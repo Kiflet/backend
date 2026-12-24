@@ -199,12 +199,17 @@ make lint                          # golangci-lint, node --check, gitleaks over 
   rendering them in JS. An update only some roles may see is sent with
   `publishTo` and those roles (billing's go to `model.CompanyRoles`); the
   hub gives it to no one else.
-- The look is the "Desk" design (light) and "Night" (dark mode): colours
-  are tokens at the top of `static/app.css`, and soft tints and status
-  colours are derived from them. Icons are lucide's: `{{icon "truck"}}`,
-  from the names in `internal/web/icons.go` (copy a new one in from
-  lucide-static). Fonts live in `static/fonts`, named with their version
-  because they are cached for good.
+- The look, by day and night, is Kiflet/web's (its `docs/design.md`,
+  section 16): number plates, road signs, and yellow only for what is late
+  or due. Colours are tokens at the top of `static/app.css`, with the
+  values of Kiflet/web's `packages/tokens/tokens.json`: change them there
+  first. Headings, figures, plates and tracking numbers are Barlow
+  Condensed (`--head`, `.mono`), the rest Barlow. A status has an icon,
+  words and a shape, never its colour alone. The driver PWA keeps its own
+  older look (`static/driver/app.css`). Icons are lucide's:
+  `{{icon "truck"}}`, from the names in `internal/web/icons.go` (copy a
+  new one in from lucide-static). Fonts live in `static/fonts`, named with
+  their version because they are cached for good.
 - Page stylesheets (the `head` block, e.g. Leaflet's) load before `app.css`,
   so `app.css` can restyle vendor widgets.
 - The sandbox imports only the standard library and `pkg/console` (a test

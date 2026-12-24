@@ -95,14 +95,14 @@
     else if (valid.length > 1) map.fitBounds(valid, { padding: [30, 30], maxZoom });
   }
 
-  // The maps draw in the page's palette (Desk or Night), read once from the
+  // The maps draw in the page's palette (day or night), read once from the
   // tokens in app.css: routes and the truck in "info", the drop-off in
   // "bad", a delivery in "good", the start in "muted".
   const css = getComputedStyle(document.documentElement);
   const tok = (name, fallback) => css.getPropertyValue(name).trim() || fallback;
   const C = {
-    info: tok("--info", "#1e40af"), good: tok("--good", "#17663a"), muted: tok("--muted", "#5f5b53"),
-    line: tok("--focus", "#8a867d"), surface: tok("--surface", "#fff"),
+    info: tok("--accent", "#00663a"), good: tok("--accent", "#00663a"), muted: tok("--muted", "#526058"),
+    line: tok("--border-strong", "#7b897f"), surface: tok("--surface", "#fff"),
   };
 
   // ---- a GPS trail -------------------------------------------------------------

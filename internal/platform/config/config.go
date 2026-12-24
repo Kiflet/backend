@@ -48,7 +48,7 @@ type Config struct {
 	MapTileURL         string
 	MapTileAttribution string
 	// MapStyleURL and MapStyleDarkURL are the MapLibre styles the driver app
-	// draws its map in, Desk and Night: the platform's own tiles once they
+	// draws its map in, by day and by night: the platform's own tiles once they
 	// are served (ROADMAP). Unset, the app shows distance and direction.
 	MapStyleURL     string
 	MapStyleDarkURL string

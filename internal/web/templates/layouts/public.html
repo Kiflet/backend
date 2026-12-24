@@ -13,7 +13,7 @@
 </head>
 <body class="public {{block "bodyclass" .}}{{end}}">
 <header class="public-top">
-  <a class="brand" href="/">{{template "logo"}}<span>{{.App.Name}}</span></a>
+  <a class="brand" href="/" aria-label="{{.App.Name}}">{{template "logo"}}<span>{{.App.Name}}</span></a>
   <span class="spacer"></span>
   <nav class="public-nav" aria-label="Site">
     <a href="/track">{{.T "nav.track"}}</a>

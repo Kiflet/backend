@@ -831,7 +831,7 @@ flowchart LR
     SC["Server components<br/>fetch with the user's session"]
     SA["Server actions<br/>forms: book, assign, settings"]
     CC["Client components<br/>map (MapLibre), live socket,<br/>tables, signature"]
-    LIB["lib/api: generated client (@kiflet/api)<br/>lib/i18n: next-intl en, am<br/>ui/: Desk and Night design (shadcn/ui)"]
+    LIB["lib/api: generated client (@kiflet/api)<br/>lib/i18n: next-intl en, am<br/>components/: the design, on @kiflet/tokens"]
   end
 
   B[Browser] --> Routes
@@ -851,15 +851,16 @@ flowchart LR
   (server components call the API with the cookie forwarded). Interactive
   parts (map, live updates, filters, the signature pad) are client
   components.
-- **The design:** the Desk (light) and Night (dark) tokens from today's
-  `static/app.css` become Tailwind theme tokens and shadcn/ui components;
-  Desk is already shadcn/ui's new-york style. Fonts (Geist) and lucide
-  icons come over as they are.
+- **The design:** number plates, road signs and the road, by day and by
+  night (Kiflet/web's `docs/design.md`, section 16). The tokens are
+  `@kiflet/tokens`; the fonts are Barlow, Barlow Condensed and Noto Sans
+  Ethiopic, the icons lucide's. The Go pages took the same colours and
+  lettering on 2026-12-24, so that the two look alike while pages move.
 - **Text:** next-intl with `en` and `am` message files. Public pages and
   everything a customer reads are in both languages from the first
   release, as now; the dashboard's Amharic waits for review (W1).
 - **Maps:** MapLibre GL with the platform's own vector tiles
-  (`tiles.kiflet.et`, section 13), in the Desk and Night styles; the
+  (`tiles.kiflet.et`, section 13), in a day and a night style; the
   trails and gaps drawn as on today's maps.
 - **Public pages are small:** tracking and confirmation pages are rendered
   on the server with almost no JavaScript, because customers open them on
@@ -1172,7 +1173,7 @@ flowchart TB
 - **Map tiles:** an extract of Ethiopia and the Djibouti corridor in
   Protomaps' PMTiles format, rebuilt monthly from OpenStreetMap, kept in
   Garage and served at `tiles.kiflet.et` by go-pmtiles as `z/x/y` vector
-  tiles, cached a day by browsers and phones. The styles, Desk and Night,
+  tiles, cached a day by browsers and phones. The styles, day and night,
   are built from `@kiflet/tokens`. Both clients use them, since
   OpenStreetMap's own tile servers are not for production apps.
 - **Smaller to start:** below 2,000 drivers everything fits on three VMs

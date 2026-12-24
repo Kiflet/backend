@@ -81,6 +81,11 @@ What changed in each release, newest first.
   delivery refused for good, and the driver's phone then deleted it, with
   the signature and the photos. The delivery is now kept without the
   number.
+- **On a phone**: the dashboard's path no longer starts with a stray arrow,
+  the closed menu no longer shades the left edge, a figure's label no
+  longer runs under its icon, the waybill and the webhooks page no longer
+  scroll sideways, and the public pages' logo has a name for a screen
+  reader.
 - **CI builds with Go's newest patch release.** It took whichever 1.27 the
   runner had cached, so govulncheck failed every pull request on
   vulnerabilities of Go 1.27.4 that 1.27.5 had already fixed.
@@ -345,6 +350,19 @@ What changed in each release, newest first.
 
 ### Changed
 
+- **The dashboard, the operator's pages and the public pages have
+  Kiflet/web's look**, an exception to the freeze agreed on 2026-12-24, so
+  that people see one look while the pages move there. Commercial-plate
+  green and white instead of beige and black, by day and by night; Barlow,
+  with Barlow Condensed for headings, figures, plates and tracking numbers,
+  and Noto Sans Ethiopic for Amharic, instead of Geist; the ቅ plate as the
+  logo and the tab's icon. Each status has its own shape as well as its
+  colour. Yellow is only for what is late or due: an open invoice, a
+  simulated provider, a temporary password and a ticket waiting for an
+  answer are outlined, and a job that fails or a delivery recorded away
+  from its address is red. A status is legible on paper, where browsers
+  leave backgrounds out. The pages show and do what they did, and the
+  driver PWA keeps its look.
 - **The driver config has the app's settings** (`docs/migration.md`,
   phase 3, M4), so they can be tuned by a deploy rather than a release of
   the app: `gps` (today's rules from the PWA's `gps.js`: 75 m, a position
