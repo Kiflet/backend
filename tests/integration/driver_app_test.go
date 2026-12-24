@@ -281,9 +281,6 @@ func TestRefusedPODLeavesNoFiles(t *testing.T) {
 
 	for name, try := range map[string]func() service.SyncResult{
 		"no recipient": func() service.SyncResult { return d.pod(service.SyncPOD{ShipmentID: shipmentID, RecipientName: " "}) },
-		"bad phone": func() service.SyncResult {
-			return d.pod(service.SyncPOD{ShipmentID: shipmentID, RecipientName: "A", RecipientPhone: "12"})
-		},
 		"bad photo": func() service.SyncResult {
 			return d.pod(service.SyncPOD{ShipmentID: shipmentID, RecipientName: "A", Photos: []string{"data:image/jpeg;base64,!!"}})
 		},
@@ -307,6 +304,31 @@ func TestRefusedPODLeavesNoFiles(t *testing.T) {
 	}
 	if files := storedFiles(t, e.files); len(files) != 1 {
 		t.Errorf("stored files %v, want the one signature", files)
+	}
+}
+
+// TestDeliveryWithUnreadablePhoneKept (FR-020, AC-020.5): the recipient's
+// phone is optional, so a slip in it costs the number, not the delivery.
+func TestDeliveryWithUnreadablePhoneKept(t *testing.T) {
+	e := newEnv(t)
+	office := e.company("Mistyped Movers")
+	driverID, phone, pin := office.addDriver("Dawit Lemma")
+	id, _ := office.book("Addis Ababa", "Adama", driverID)
+	d := e.signIn(phone, pin)
+	if r := d.status(clientID(), id, "in_transit"); !r.OK {
+		t.Fatalf("depart: %+v", r)
+	}
+	if r := d.pod(service.SyncPOD{ShipmentID: id, RecipientName: "Almaz Kebede", RecipientPhone: "0911 22"}); !r.OK {
+		t.Fatalf("a delivery with a mistyped phone: %+v, want it kept", r)
+	}
+	if got := scalar[string](t, `SELECT status FROM shipments WHERE id = $1`, id); got != "delivered" {
+		t.Errorf("the shipment is %s, want delivered", got)
+	}
+	if n := scalar[int64](t, `SELECT count(*) FROM proof_of_deliveries WHERE shipment_id = $1 AND recipient_name = 'Almaz Kebede' AND recipient_phone IS NULL`, id); n != 1 {
+		t.Errorf("%d proofs with the name and no phone, want 1", n)
+	}
+	if files := storedFiles(t, e.files); len(files) != 1 {
+		t.Errorf("stored files %v, want the signature", files)
 	}
 }
 
