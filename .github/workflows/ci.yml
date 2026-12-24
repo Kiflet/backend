@@ -18,6 +18,8 @@ concurrency:
 
 env:
   # The Dockerfile's Go release: the two move together.
+  # check-latest takes its newest patch, not the one the runner has cached:
+  # govulncheck fails on a standard library with a known hole.
   GO_VERSION: "1.27"
   SQLC_VERSION: "1.30.0"
 
@@ -35,6 +37,7 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version: ${{ env.GO_VERSION }}
+          check-latest: true
       - run: make vet
       - run: make test
       - name: golangci-lint, the JavaScript parsed, a secret scan of the history, and the API's specification linted
@@ -117,6 +120,7 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version: ${{ env.GO_VERSION }}
+          check-latest: true
       # Each run makes its own database on this server; the S3 tests start
       # their store with testcontainers.
       # With the unit tests: what both cover of each package, which fails
@@ -167,6 +171,7 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version: ${{ env.GO_VERSION }}
+          check-latest: true
       - run: make test-integration
         env:
           TEST_DATABASE_URL: postgres://logistics:logistics@localhost:5432/postgres?sslmode=disable
@@ -183,6 +188,7 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version: ${{ env.GO_VERSION }}
+          check-latest: true
       - name: Install age, which encrypts the backups
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends age
       - run: make staging-up

@@ -76,6 +76,9 @@ What changed in each release, newest first.
 
 ### Fixed
 
+- **CI builds with Go's newest patch release.** It took whichever 1.27 the
+  runner had cached, so govulncheck failed every pull request on
+  vulnerabilities of Go 1.27.4 that 1.27.5 had already fixed.
 - **`make clients-up` runs again over its data.** Its seed step refused a
   database it had already seeded, so the app never started the second
   time. `server seed --if-empty` leaves loaded data alone, and the local
