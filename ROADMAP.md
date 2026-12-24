@@ -321,7 +321,8 @@ for the migration.
   Revisit if the feed outgrows a month's entries.
 - **The Go pages and the PWA are frozen** (2026-11-19): fixes, and what the
   pilot needs. New features are operations of the API, shown by Kiflet/web
-  and Kiflet/mobile. Revisit if a client slips a month behind the pilot.
+  and Kiflet/mobile. One exception: the Go pages took Kiflet/web's look
+  (2026-12-24), so that people see one while the pages move. Revisit if a client slips a month behind the pilot.
 - **No CSRF tokens; numbered pages** (2026-11-19). Every request the
   session cookie authenticates passes Go's cross-origin check, as both the
   backend's and the web's plans now say. Lists are numbered pages with a

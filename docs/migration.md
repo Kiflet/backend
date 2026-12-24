@@ -66,6 +66,8 @@ Contents:
    shape and one set of tests (`docs/architecture.md`, section 11).
 5. **The backend serves no pages in the end.** The Go pages and the driver
    PWA are frozen from 2026-11-19: fixes, and only what the pilot needs.
+   One exception was agreed on 2026-12-24: the Go pages took Kiflet/web's
+   colours and lettering, so that nobody sees two looks while pages move.
    New features are operations of the API, shown by the clients.
 6. **Parity before removal, tests before deletion.** A page or the PWA is
    removed only when its replacement does everything it did (checked
@@ -125,7 +127,7 @@ What already fits the target and is kept:
 - The outbox tables and retry schedules for SMS, e-mail and webhooks, now
   fed to RabbitMQ.
 - The provider adapters (`pkg/sms`, `pkg/payments`) and the sandbox.
-- The design (Desk and Night tokens, Geist, lucide), the words in
+- The look, which Kiflet/web set and the Go pages share, the words in
   `internal/platform/text`, the E2E guide.
 
 ---
@@ -162,7 +164,7 @@ This repository stops serving HTML. Its only HTTP surfaces are `/api/v1/*`
 | `internal/web/app_*.go`, `public.go` | the API's operations, in `internal/modules/*/http`; the pages go to Kiflet/web | the HTML handlers are deleted with their pages, not moved |
 | the providers' callbacks (`/api/v1/sms/*`, `/api/v1/payments/*`) | `/api/callbacks/*` | done in phase 2, before any provider was given an address |
 | `internal/web/templates/**` | Kiflet/web `app/**` | deleted here as pages move (phase 4) |
-| `internal/web/static/app.css`, `app.js`, `map.js`, fonts, icons | Kiflet/web (`@kiflet/tokens`, components) | the tokens' starting values |
+| `internal/web/static/app.css`, `app.js`, `map.js`, fonts, icons | Kiflet/web (`@kiflet/tokens`, components) | the look is `@kiflet/tokens`', copied into `app.css` |
 | `internal/web/static/driver/**` | Kiflet/mobile, rewritten | frozen; kept until no driver uses it (phase 6) |
 | `internal/web/static/openapi.json` | `api/openapi/v1.yaml` | the published document shows the operations API keys reach |
 | `pkg/sms`, `pkg/payments`, `pkg/mail`, `pkg/storage`, `pkg/broker` | stay in `pkg` | adapters, no rules (ROADMAP, "Considered and not planned") |
@@ -560,7 +562,7 @@ work. Before the pilot starts, the off-site backups (ROADMAP).
    the pages that kept them together are gone; alerts and audit written by
    consumers of the events, once their modules have moved.
 6. **Map tiles:** an extract of Ethiopia and the Djibouti corridor
-   (Protomaps) in Garage, served at `tiles.kiflet.et` with Desk and Night
+   (Protomaps) in Garage, served at `tiles.kiflet.et` with day and night
    styles from `@kiflet/tokens`, for both clients; OpenStreetMap's public
    servers are not for production apps. Needed by Kiflet/web's wave 5.
 7. **Traces:** an OpenTelemetry collector on the monitoring server, for the
