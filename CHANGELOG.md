@@ -76,6 +76,11 @@ What changed in each release, newest first.
 
 ### Fixed
 
+- **A slip in the recipient's phone number no longer loses the delivery.**
+  The number is optional, but one the server couldn't read had the whole
+  delivery refused for good, and the driver's phone then deleted it, with
+  the signature and the photos. The delivery is now kept without the
+  number.
 - **CI builds with Go's newest patch release.** It took whichever 1.27 the
   runner had cached, so govulncheck failed every pull request on
   vulnerabilities of Go 1.27.4 that 1.27.5 had already fixed.

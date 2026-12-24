@@ -93,11 +93,10 @@ func (in *PODInput) Check() error {
 	if utf8.RuneCountInString(in.RecipientName) > 120 {
 		return invalid("recipient_name", "That name is too long.")
 	}
-	if p := strings.TrimSpace(in.RecipientPhone); p != "" {
-		n, err := phone.Normalize(p)
-		if err != nil {
-			return invalid("recipient_phone", err.Error())
-		}
+	// The number is optional, and one that can't be read is left out: a
+	// refusal is for good, and the phone would delete the signature and the
+	// photos over a slip in it.
+	if n, err := phone.Normalize(in.RecipientPhone); err == nil {
 		in.RecipientPhone = n
 	} else {
 		in.RecipientPhone = ""
