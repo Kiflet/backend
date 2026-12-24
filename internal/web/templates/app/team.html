@@ -101,7 +101,7 @@
 </div>
 {{end}}
 
-{{define "team-person"}}{{$u := .U}}<div class="person-cell"><span class="avatar avatar-sm" aria-hidden="true">{{initials $u.FullName}}</span><div><strong>{{$u.FullName}}</strong>{{if eq $u.ID .Me.UserID}} <span class="badge">You</span>{{end}}{{if $u.AnonymisedAt.Valid}} <span class="badge">Details removed</span>{{else if not $u.IsActive}} <span class="badge">Deactivated</span>{{else if $u.PasswordResetRequired}} <span class="badge s-delayed" title="Must choose a new password at next sign-in">Temporary password</span>{{end}}<div class="muted small">{{with $u.Phone}}{{.}}{{end}}{{if and $u.Phone $u.Email}} · {{end}}{{with $u.Email}}{{.}}{{end}}</div></div></div>{{end}}
+{{define "team-person"}}{{$u := .U}}<div class="person-cell"><span class="avatar avatar-sm" aria-hidden="true">{{initials $u.FullName}}</span><div><strong>{{$u.FullName}}</strong>{{if eq $u.ID .Me.UserID}} <span class="badge">You</span>{{end}}{{if $u.AnonymisedAt.Valid}} <span class="badge">Details removed</span>{{else if not $u.IsActive}} <span class="badge">Deactivated</span>{{else if $u.PasswordResetRequired}} <span class="badge s-pending" title="Must choose a new password at next sign-in">Temporary password</span>{{end}}<div class="muted small">{{with $u.Phone}}{{.}}{{end}}{{if and $u.Phone $u.Email}} · {{end}}{{with $u.Email}}{{.}}{{end}}</div></div></div>{{end}}
 
 {{define "team-actions"}}{{$u := .U}}{{$id := uuid $u.ID}}
 {{if $u.AnonymisedAt.Valid}}<span class="muted small">Details removed {{date $u.AnonymisedAt}}</span>

@@ -42,7 +42,7 @@
         <td><a class="mono" href="{{$href}}">{{.Number}}</a><div class="small muted">Issued {{date .IssuedAt}}</div></td>
         <td>{{invoiceKind .Kind}}<div class="small muted">{{planName .Plan}}</div></td>
         <td class="num">{{birr .TotalSantim}}</td>
-        <td>{{if eq .Status "paid"}}<span class="badge s-delivered">Paid</span>{{else if eq .Status "void"}}<span class="badge">Cancelled</span>{{else if past .DueAt}}<span class="badge s-issue">Overdue</span>{{else}}<span class="badge s-delayed">Due {{date .DueAt}}</span>{{end}}</td>
+        <td>{{if eq .Status "paid"}}<span class="badge s-delivered">Paid</span>{{else if eq .Status "void"}}<span class="badge">Cancelled</span>{{else if past .DueAt}}<span class="badge s-issue">Overdue</span>{{else}}<span class="badge s-assigned">Due {{date .DueAt}}</span>{{end}}</td>
       </tr>
       {{end}}
       </tbody>

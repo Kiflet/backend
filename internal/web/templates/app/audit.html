@@ -15,7 +15,7 @@
   <tr>
     <td class="nowrap">{{when .At}}</td>
     <td>{{.Who}}</td>
-    <td>{{.Action}}{{if .Entity}} · {{if .Link}}<a href="{{.Link}}">{{.Entity}}</a>{{else}}{{.Entity}}{{end}}{{end}}</td>
+    <td class="in-text">{{.Action}}{{if .Entity}} · {{if .Link}}<a href="{{.Link}}">{{.Entity}}</a>{{else}}{{.Entity}}{{end}}{{end}}</td>
     <td class="small">{{range .Changes}}<div><span class="muted">{{.Field}}:</span> {{with .From}}<s>{{truncate 40 .}}</s> → {{end}}{{truncate 60 .To}}</div>{{end}}</td>
     <td class="small muted mono">{{.IP}}</td>
   </tr>

@@ -355,7 +355,7 @@ driver card and the note form are left alone, being forms in use. */}}
   {{range $d.Review}}{{$pod := uuid .ID}}
   <section class="card pod" id="pod-{{$pod}}">
     <div class="card-head"><h2>{{if eq .Status "held"}}Delivery to review{{else}}Dismissed delivery record{{end}}</h2>
-      {{if .LocationVerified}}{{if bool .LocationVerified}}<span class="badge s-delivered">Location verified</span>{{else}}<span class="badge s-delayed">{{if hasNum .LocationMismatchMeters}}{{distance (num .LocationMismatchMeters)}} from destination{{else}}No GPS fix{{end}}</span>{{end}}{{end}}
+      {{if .LocationVerified}}{{if bool .LocationVerified}}<span class="badge s-delivered">Location verified</span>{{else}}<span class="badge s-issue">{{if hasNum .LocationMismatchMeters}}{{distance (num .LocationMismatchMeters)}} from destination{{else}}No GPS fix{{end}}</span>{{end}}{{end}}
     </div>
     {{if eq .Status "held"}}
     <p class="callout callout-warn"><strong>{{str .DriverName}} recorded this delivery after the shipment changed.</strong> {{heldReason (str .HeldReason)}}
@@ -386,7 +386,7 @@ driver card and the note form are left alone, being forms in use. */}}
   {{with $d.D.POD}}
   <section class="card pod">
     <div class="card-head"><h2>Proof of delivery</h2>
-      {{if .LocationVerified}}{{if bool .LocationVerified}}<span class="badge s-delivered">Location verified</span>{{else}}<span class="badge s-delayed">{{if hasNum .LocationMismatchMeters}}{{distance (num .LocationMismatchMeters)}} from destination{{else}}No GPS fix{{end}}</span>{{end}}{{end}}
+      {{if .LocationVerified}}{{if bool .LocationVerified}}<span class="badge s-delivered">Location verified</span>{{else}}<span class="badge s-issue">{{if hasNum .LocationMismatchMeters}}{{distance (num .LocationMismatchMeters)}} from destination{{else}}No GPS fix{{end}}</span>{{end}}{{end}}
     </div>
     <dl class="facts">
       <div><dt>Received by</dt><dd>{{.RecipientName}}{{with .RecipientPhone}} · <a href="{{telURL .}}">{{.}}</a>{{end}}</dd></div>
