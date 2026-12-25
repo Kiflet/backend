@@ -174,6 +174,12 @@ What changed in each release, newest first.
 
 ### Added
 
+- **Reports in the API** (`docs/migration.md`, phase 4, the rest of wave
+  3), for Kiflet/web: `GET /api/v1/reports`, with the figures, the
+  deliveries by day, week or month and the four tables, and
+  `GET /api/v1/reports.csv`, one table as a spreadsheet, both narrowed by
+  period, driver and route as the page is. A driver who isn't the
+  company's is refused, where the page showed everyone's loads.
 - **A person's account, questions to Kiflet and the audit log in the API**
   (`docs/migration.md`, phase 4, the first part of wave 3), for
   Kiflet/web: `PATCH /api/v1/me`, `POST /api/v1/me/password` and

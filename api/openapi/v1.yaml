@@ -1938,6 +1938,85 @@ paths:
           $ref: '#/components/responses/Error'
         '429':
           $ref: '#/components/responses/Error'
+  /reports:
+    get:
+      operationId: getReport
+      tags:
+      - app
+      summary: How the company's deliveries went in a period
+      description: By default the last 30 days; at most a year. A date that isn't
+        one is left out, and `from` and `to` in the answer say what it covers.
+      security:
+      - sessionCookie: []
+      parameters:
+      - $ref: '#/components/parameters/ReportFrom'
+      - $ref: '#/components/parameters/ReportTo'
+      - $ref: '#/components/parameters/ReportDriver'
+      - $ref: '#/components/parameters/ReportOrigin'
+      - $ref: '#/components/parameters/ReportDestination'
+      - $ref: '#/components/parameters/ReportGroup'
+      responses:
+        '200':
+          description: The report
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Report'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+  /reports.csv:
+    get:
+      operationId: downloadReport
+      tags:
+      - app
+      summary: One table of the report, as a spreadsheet
+      security:
+      - sessionCookie: []
+      parameters:
+      - name: section
+        in: query
+        required: true
+        schema:
+          type: string
+          enum:
+          - daily
+          - drivers
+          - routes
+          - customers
+          - cancellations
+      - $ref: '#/components/parameters/ReportFrom'
+      - $ref: '#/components/parameters/ReportTo'
+      - $ref: '#/components/parameters/ReportDriver'
+      - $ref: '#/components/parameters/ReportOrigin'
+      - $ref: '#/components/parameters/ReportDestination'
+      - $ref: '#/components/parameters/ReportGroup'
+      responses:
+        '200':
+          description: The table, with the same filters, in UTF-8 with a byte order
+            mark for Excel
+          headers:
+            Content-Disposition:
+              description: The file's name.
+              schema:
+                type: string
+          content:
+            text/csv:
+              schema:
+                type: string
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
 webhooks:
   shipment.created:
     post:
@@ -2050,6 +2129,47 @@ components:
       description: The shipment's tracking number or its id.
       schema:
         type: string
+    ReportFrom:
+      name: from
+      in: query
+      description: The first day, as 2026-12-01, in the company's time zone.
+      schema:
+        type: string
+    ReportTo:
+      name: to
+      in: query
+      description: The last day, as 2026-12-31.
+      schema:
+        type: string
+    ReportDriver:
+      name: driver
+      in: query
+      description: Only this driver's loads.
+      schema:
+        type: string
+        format: uuid
+    ReportOrigin:
+      name: origin
+      in: query
+      description: Only loads from this town, by any of its names.
+      schema:
+        type: string
+    ReportDestination:
+      name: destination
+      in: query
+      description: Only loads to this town, by any of its names.
+      schema:
+        type: string
+    ReportGroup:
+      name: group
+      in: query
+      description: What one column of the chart covers. Without it, a day for a period short enough to read, else a week.
+      schema:
+        type: string
+        enum:
+        - day
+        - week
+        - month
     Lang:
       name: lang
       in: query
@@ -4347,3 +4467,243 @@ components:
           description: Null when it wasn't recorded.
         to:
           type: string
+    Report:
+      type: object
+      required:
+      - from
+      - to
+      - presets
+      - options
+      - summary
+      - group
+      - periods
+      - drivers
+      - routes
+      - customers
+      - cancellations
+      properties:
+        from:
+          type: string
+          format: date
+        to:
+          type: string
+          format: date
+          description: The last day, included.
+        presets:
+          type: array
+          description: Periods to offer.
+          items:
+            $ref: '#/components/schemas/ReportPreset'
+        options:
+          $ref: '#/components/schemas/ReportOptions'
+        summary:
+          $ref: '#/components/schemas/ReportSummary'
+        group:
+          type: string
+          description: What each of `periods` covers; day, week or month.
+        periods:
+          type: array
+          description: Every one in the range, those without a delivery too. The first and last week or month can be partial.
+          items:
+            $ref: '#/components/schemas/ReportPeriod'
+        drivers:
+          type: array
+          description: Every active driver, and any other who delivered.
+          items:
+            $ref: '#/components/schemas/ReportDriverRow'
+        routes:
+          type: array
+          items:
+            $ref: '#/components/schemas/ReportRouteRow'
+        customers:
+          type: array
+          description: The ones with the most shipments.
+          items:
+            $ref: '#/components/schemas/ReportCustomerRow'
+        cancellations:
+          type: array
+          items:
+            $ref: '#/components/schemas/ReportCancellationRow'
+    ReportPreset:
+      type: object
+      required:
+      - label
+      - from
+      - to
+      properties:
+        label:
+          type: string
+        from:
+          type: string
+          format: date
+        to:
+          type: string
+          format: date
+    ReportOptions:
+      type: object
+      description: What the report can be narrowed to.
+      required:
+      - drivers
+      - towns
+      properties:
+        drivers:
+          type: array
+          items:
+            $ref: '#/components/schemas/ReportDriverOption'
+        towns:
+          type: array
+          items:
+            type: string
+    ReportDriverOption:
+      type: object
+      required:
+      - id
+      - name
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+    ReportSummary:
+      type: object
+      required:
+      - booked
+      - delivered
+      - on_time
+      - with_due_time
+      - on_time_rate
+      - average_transit_hours
+      - with_proof
+      - issues
+      - cancelled
+      properties:
+        booked:
+          type: integer
+        delivered:
+          type: integer
+        on_time:
+          type: integer
+        with_due_time:
+          type: integer
+          description: The deliveries `on_time` counts among.
+        on_time_rate:
+          type:
+          - number
+          - 'null'
+          description: From 0 to 1; null when none had a due time.
+        average_transit_hours:
+          type:
+          - number
+          - 'null'
+          description: From departure to delivery; null when nothing was delivered.
+        with_proof:
+          type: integer
+          description: Deliveries with a signature or a photo.
+        issues:
+          type: integer
+          description: Shipments with a problem reported.
+        cancelled:
+          type: integer
+    ReportPeriod:
+      type: object
+      required:
+      - start
+      - delivered
+      - on_time
+      properties:
+        start:
+          type: string
+          format: date
+        delivered:
+          type: integer
+        on_time:
+          type: integer
+    ReportDriverRow:
+      type: object
+      required:
+      - id
+      - name
+      - delivered
+      - on_time_rate
+      - average_transit_hours
+      - issues
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        delivered:
+          type: integer
+        on_time_rate:
+          type:
+          - number
+          - 'null'
+          description: From 0 to 1; null when none had a due time.
+        average_transit_hours:
+          type:
+          - number
+          - 'null'
+          description: From departure to delivery; null when nothing was delivered.
+        issues:
+          type: integer
+    ReportRouteRow:
+      type: object
+      required:
+      - origin
+      - destination
+      - delivered
+      - on_time_rate
+      - average_transit_hours
+      properties:
+        origin:
+          type: string
+        destination:
+          type: string
+        delivered:
+          type: integer
+        on_time_rate:
+          type:
+          - number
+          - 'null'
+          description: From 0 to 1; null when none had a due time.
+        average_transit_hours:
+          type:
+          - number
+          - 'null'
+          description: From departure to delivery; null when nothing was delivered.
+    ReportCustomerRow:
+      type: object
+      required:
+      - name
+      - phone
+      - shipments
+      - delivered
+      - last_shipment_at
+      properties:
+        name:
+          type: string
+        phone:
+          type: string
+        shipments:
+          type: integer
+        delivered:
+          type: integer
+        last_shipment_at:
+          type: string
+          format: date-time
+    ReportCancellationRow:
+      type: object
+      required:
+      - reason
+      - cancelled
+      - after_departure
+      properties:
+        reason:
+          $ref: '#/components/schemas/CodeLabel'
+        cancelled:
+          type: integer
+        after_departure:
+          type: integer
+          description: Those whose cargo had already left.

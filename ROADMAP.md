@@ -151,7 +151,7 @@ driversync, proof, tracking, messaging, notify and the rest of identity.
 - [x] Wave 1: tracking and confirmation.
 - [x] W3 and wave 2: sessions, sign-up, resets, `me`, the live socket at
       `/ws`.
-- [ ] Wave 3: account, help and the audit log (done); reports.
+- [x] Wave 3: account, help, audit log, reports.
 - [ ] Wave 4: drivers, vehicles, team, broadcasts.
 - [ ] Wave 5: shipments.
 - [ ] Wave 6: the overview and the fleet map.

@@ -918,6 +918,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/reports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * How the company's deliveries went in a period
+         * @description By default the last 30 days; at most a year. A date that isn't one is left out, and `from` and `to` in the answer say what it covers.
+         */
+        get: operations["getReport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/reports.csv": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One table of the report, as a spreadsheet */
+        get: operations["downloadReport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export interface webhooks {
     "shipment.created": {
@@ -1929,6 +1966,102 @@ export interface components {
             from: string | null;
             to: string;
         };
+        Report: {
+            /** Format: date */
+            from: string;
+            /**
+             * Format: date
+             * @description The last day, included.
+             */
+            to: string;
+            /** @description Periods to offer. */
+            presets: components["schemas"]["ReportPreset"][];
+            options: components["schemas"]["ReportOptions"];
+            summary: components["schemas"]["ReportSummary"];
+            /** @description What each of `periods` covers; day, week or month. */
+            group: string;
+            /** @description Every one in the range, those without a delivery too. The first and last week or month can be partial. */
+            periods: components["schemas"]["ReportPeriod"][];
+            /** @description Every active driver, and any other who delivered. */
+            drivers: components["schemas"]["ReportDriverRow"][];
+            routes: components["schemas"]["ReportRouteRow"][];
+            /** @description The ones with the most shipments. */
+            customers: components["schemas"]["ReportCustomerRow"][];
+            cancellations: components["schemas"]["ReportCancellationRow"][];
+        };
+        ReportPreset: {
+            label: string;
+            /** Format: date */
+            from: string;
+            /** Format: date */
+            to: string;
+        };
+        /** @description What the report can be narrowed to. */
+        ReportOptions: {
+            drivers: components["schemas"]["ReportDriverOption"][];
+            towns: string[];
+        };
+        ReportDriverOption: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+        };
+        ReportSummary: {
+            booked: number;
+            delivered: number;
+            on_time: number;
+            /** @description The deliveries `on_time` counts among. */
+            with_due_time: number;
+            /** @description From 0 to 1; null when none had a due time. */
+            on_time_rate: number | null;
+            /** @description From departure to delivery; null when nothing was delivered. */
+            average_transit_hours: number | null;
+            /** @description Deliveries with a signature or a photo. */
+            with_proof: number;
+            /** @description Shipments with a problem reported. */
+            issues: number;
+            cancelled: number;
+        };
+        ReportPeriod: {
+            /** Format: date */
+            start: string;
+            delivered: number;
+            on_time: number;
+        };
+        ReportDriverRow: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            delivered: number;
+            /** @description From 0 to 1; null when none had a due time. */
+            on_time_rate: number | null;
+            /** @description From departure to delivery; null when nothing was delivered. */
+            average_transit_hours: number | null;
+            issues: number;
+        };
+        ReportRouteRow: {
+            origin: string;
+            destination: string;
+            delivered: number;
+            /** @description From 0 to 1; null when none had a due time. */
+            on_time_rate: number | null;
+            /** @description From departure to delivery; null when nothing was delivered. */
+            average_transit_hours: number | null;
+        };
+        ReportCustomerRow: {
+            name: string;
+            phone: string;
+            shipments: number;
+            delivered: number;
+            /** Format: date-time */
+            last_shipment_at: string;
+        };
+        ReportCancellationRow: {
+            reason: components["schemas"]["CodeLabel"];
+            cancelled: number;
+            /** @description Those whose cargo had already left. */
+            after_departure: number;
+        };
     };
     responses: {
         /** @description An error. 400: the request is wrong (validation_error). 401: no working key (unauthorized). 402: a plan limit (plan_limit), or no more codes by SMS for now, to this number (too_many_codes) or to any (codes_paused). 403: the company is suspended or read-only until an invoice is paid (forbidden). 404: no such shipment for this company (not_found). 409: the shipment is in a status that doesn't allow it (conflict). 403 tenant_suspended: the company is paused (a driver's app keeps everything and tries later). 413 too_large: the request is larger than the server takes (send less at a time). 429: too many requests (rate_limited). 409 also: the first request with this Idempotency-Key is still running (idempotency_key_in_flight). 412: the shipment changed since the If-Match (version_mismatch). 422: an Idempotency-Key sent again with another request (idempotency_key_reused). */
@@ -2006,6 +2139,18 @@ export interface components {
         IdempotencyKey: string;
         /** @description The shipment's tracking number or its id. */
         Ref: string;
+        /** @description The first day, as 2026-12-01, in the company's time zone. */
+        ReportFrom: string;
+        /** @description The last day, as 2026-12-31. */
+        ReportTo: string;
+        /** @description Only this driver's loads. */
+        ReportDriver: string;
+        /** @description Only loads from this town, by any of its names. */
+        ReportOrigin: string;
+        /** @description Only loads to this town, by any of its names. */
+        ReportDestination: string;
+        /** @description What one column of the chart covers. Without it, a day for a period short enough to read, else a week. */
+        ReportGroup: "day" | "week" | "month";
         /** @description The language of the words in the answer, chosen by the reader. */
         Lang: "en" | "am";
         /** @description The token in the link texted to the receiver, /c/{token}. */
@@ -3539,6 +3684,83 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AuditPage"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
+    getReport: {
+        parameters: {
+            query?: {
+                /** @description The first day, as 2026-12-01, in the company's time zone. */
+                from?: components["parameters"]["ReportFrom"];
+                /** @description The last day, as 2026-12-31. */
+                to?: components["parameters"]["ReportTo"];
+                /** @description Only this driver's loads. */
+                driver?: components["parameters"]["ReportDriver"];
+                /** @description Only loads from this town, by any of its names. */
+                origin?: components["parameters"]["ReportOrigin"];
+                /** @description Only loads to this town, by any of its names. */
+                destination?: components["parameters"]["ReportDestination"];
+                /** @description What one column of the chart covers. Without it, a day for a period short enough to read, else a week. */
+                group?: components["parameters"]["ReportGroup"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The report */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Report"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
+    downloadReport: {
+        parameters: {
+            query: {
+                section: "daily" | "drivers" | "routes" | "customers" | "cancellations";
+                /** @description The first day, as 2026-12-01, in the company's time zone. */
+                from?: components["parameters"]["ReportFrom"];
+                /** @description The last day, as 2026-12-31. */
+                to?: components["parameters"]["ReportTo"];
+                /** @description Only this driver's loads. */
+                driver?: components["parameters"]["ReportDriver"];
+                /** @description Only loads from this town, by any of its names. */
+                origin?: components["parameters"]["ReportOrigin"];
+                /** @description Only loads to this town, by any of its names. */
+                destination?: components["parameters"]["ReportDestination"];
+                /** @description What one column of the chart covers. Without it, a day for a period short enough to read, else a week. */
+                group?: components["parameters"]["ReportGroup"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The table, with the same filters, in UTF-8 with a byte order mark for Excel */
+            200: {
+                headers: {
+                    /** @description The file's name. */
+                    "Content-Disposition"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
                 };
             };
             400: components["responses"]["Error"];
