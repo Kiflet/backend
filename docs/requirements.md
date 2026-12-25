@@ -38,8 +38,8 @@ end-to-end test names one; unit tests may.
 | FR-022 Delivery Location Verification | TestDeliveryAwayFromTheDestination |  |  |
 | FR-023 Delivery Notes | TestDeliveryNotes |  |  |
 | FR-024 SMS Fallback for Status Updates | TestDriverSMSCommands, TestEveryMoveTexted, TestInboundSMSOnceAndRepliesLimited, TestTextOvertakesAnUnsentMove, TestTextedMovesAreNotConflicts, TestTextedStartKeepsTheArrival, TestTextsThroughTheGateway |  |  |
-| FR-025 Offline Map Support (in part not built: Appendix D) |  |  |  |
-| FR-026 App Settings | TestDriverSettingsFollowTheDriver |  |  |
+| FR-025 Offline Map Support (in part not built: Appendix D) | TestPositionsInBatches |  |  |
+| FR-026 App Settings | TestDriverSettingsFollowTheDriver, TestPositionsInBatches |  |  |
 | FR-027 Dashboard Overview | TestLiveUpdatesByRole, TestTwoInstances |  |  |
 | FR-028 Live Map View | TestFleetMapKeepsTheNewestPosition |  |  |
 | FR-029 Shipment List View (Dispatcher) | TestSavedViews |  |  |
@@ -66,7 +66,7 @@ end-to-end test names one; unit tests may.
 
 ## Requirements no test names
 
-- FR-025 Offline Map Support (in part not built: Appendix D)
+None.
 
 ## Tests of operations
 
@@ -74,6 +74,7 @@ end-to-end test names one; unit tests may.
 |:--|:--|
 | TestAppVersions | integration |
 | TestBackupAndRestore | end to end |
+| TestBrokerErrors | integration |
 | TestBrokerRetries | integration |
 | TestDriverDiagnostics | integration |
 | TestDriverMapStyles | integration |

@@ -364,6 +364,11 @@ What changed in each release, newest first.
   (a username) and `SUPPORT_HOURS` add those ways to reach support to the
   Help page, beside the email address. Each is left off when not set.
 
+- **Positions are stored in batches.** A tracking worker takes up to 500
+  phones' syncs at a time and writes them in one transaction, instead of one
+  or more for each phone. A sync that can't be written is tried again
+  alone, for five minutes before it is parked (it was 50 seconds, shorter
+  than a database's failover).
 - **The driver app's versions** (phase 3, for Kiflet/mobile's M6):
   `DRIVER_APP_MINIMUM` and `DRIVER_APP_RECOMMENDED`. An app older than the
   minimum is answered `426 app_too_old` wherever it signs in or sends, and

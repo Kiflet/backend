@@ -137,15 +137,20 @@ type Querier interface {
 	// The people running Kiflet: every company's audit log, support tickets
 	// and the background jobs (FR-042 AC-042.7, FR-049).
 	CreateSupportTicket(ctx context.Context, arg CreateSupportTicketParams) (SupportTicket, error)
-	// A batch of a driver's GPS fixes in one statement: a phone back from a day
-	// without signal sends thousands. The arrays run in parallel, one element
-	// a fix, with -1 standing for a missing number and '' for a missing client
-	// ID, since an array here can't hold NULL.
+	// tenant: none, a batch holds many companies' fixes, each with its own
+	// tenant_id, checked when its phone synced.
+	// Many syncs' GPS fixes in one statement: a phone back from a day without
+	// signal sends thousands, and a tracking worker takes hundreds of phones'
+	// syncs at a time. The arrays run in parallel, one element a fix, with -1
+	// standing for a missing number and '' for a missing text, since an array
+	// here can't hold NULL.
 	//
 	// client_id carries the offline client's own row identifier. Paired with
 	// device_id and the fix's time (a partitioned table's unique keys include
 	// its partition key) it is what a retried batch conflicts on, so replaying
 	// a batch whose response was lost cannot duplicate telemetry.
+	// A driver's fixes side by side, as they are read; and two workers given
+	// the same sync wait for each other instead of deadlocking.
 	CreateTrackingEvents(ctx context.Context, arg CreateTrackingEventsParams) error
 	// Webhooks (FR-047): a company's endpoints, and the outbox of messages to
 	// them.
@@ -555,9 +560,12 @@ type Querier interface {
 	// Which alert types a member of staff is emailed and texted.
 	SetAlertChannels(ctx context.Context, arg SetAlertChannelsParams) error
 	SetAlertEmails(ctx context.Context, arg SetAlertEmailsParams) error
-	// Keeps the driver's newest position for the fleet map. An older fix,
-	// from a phone sending what it saved while offline, changes nothing.
-	SetDriverPosition(ctx context.Context, arg SetDriverPositionParams) error
+	// tenant: none, as CreateTrackingEvents.
+	// Keeps each driver's newest position for the fleet map. An older fix,
+	// from a phone sending what it saved while offline, changes nothing. A
+	// driver is in the arrays once; -1 stands for a missing number.
+	// In one order, so that two workers never wait for each other.
+	SetDriverPositions(ctx context.Context, arg SetDriverPositionsParams) error
 	// tenant: none, the company itself, by its ID; the caller holds it from the principal or the payment.
 	SetEnterpriseOffer(ctx context.Context, arg SetEnterpriseOfferParams) error
 	// Files an inbound message under the company and shipment it turned out to

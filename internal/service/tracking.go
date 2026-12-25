@@ -2,11 +2,14 @@ package service
 
 import (
 	"context"
+	"errors"
 	"github.com/kiflet/backend/internal/modules/shipments"
 	"math"
 	"slices"
+	"strings"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/kiflet/backend/internal/db"
@@ -168,8 +171,9 @@ type PositionBatch struct {
 	Pings      []Ping      `json:"pings"`
 }
 
-// trackingBatch is how many fixes go to the database in one statement.
-const trackingBatch = 1000
+// trackingBatch is how many fixes go to the database in one statement, and
+// about how many a tracking worker writes in one transaction.
+const trackingBatch = 5000
 
 // record takes a batch of fixes from a driver, discarding ones that cannot
 // be real. With RabbitMQ the rest go to the tracking workers, and are
@@ -214,82 +218,146 @@ func (s *TrackingService) record(ctx context.Context, a Actor, deviceID string, 
 		s.log.Warn().Err(err).Int("fixes", len(valid)).Msg("queue gps fixes; storing them directly")
 	}
 	metrics.PositionsQueued.WithLabelValues("direct").Add(float64(len(valid)))
-	stored, _ = s.store(ctx, b)
-	return stored, rejected
+	// The phone keeps what it wasn't told was stored, and sends it again.
+	if err := s.store(ctx, []PositionBatch{b}); err != nil {
+		s.log.Error().Err(err).Int("fixes", len(valid)).Msg("store gps fixes")
+		return 0, rejected
+	}
+	return len(valid), rejected
 }
 
-// StorePositions writes a batch the tracking workers took from RabbitMQ.
-// It fails if any fix could not be written, for the batch to be tried
-// again: fixes stored already are skipped then, by their client IDs.
-func (s *TrackingService) StorePositions(ctx context.Context, b PositionBatch) error {
-	_, err := s.store(ctx, b)
-	return err
+// StorePositions writes the syncs a tracking worker took from RabbitMQ, many
+// phones' in one transaction, and says of each whether it was stored. One
+// that failed is to be tried again: fixes stored already are skipped then,
+// by their client IDs.
+func (s *TrackingService) StorePositions(ctx context.Context, syncs []PositionBatch) []error {
+	errs := make([]error, len(syncs))
+	for start := 0; start < len(syncs); {
+		end, fixes := start, 0
+		for end < len(syncs) && (end == start || fixes+len(syncs[end].Pings) <= trackingBatch) {
+			fixes += len(syncs[end].Pings)
+			end++
+		}
+		s.storeAll(ctx, syncs[start:end], errs[start:end])
+		start = end
+	}
+	return errs
 }
 
-// store writes fixes in statements of trackingBatch, keeps the newest as
-// the driver's position, and pushes it to the map. A statement that fails
-// stores none of its fixes; the others still go in.
-func (s *TrackingService) store(ctx context.Context, b PositionBatch) (stored int, err error) {
-	// or is a number for the batch insert, which reads -1 as "none".
-	or := func(v *float64) float64 {
-		if v == nil {
-			return -1
-		}
-		return *v
+// storeAll stores syncs together. When a row among them can't be written (its
+// load was deleted a moment ago, say), it halves them until that sync fails
+// alone and the others are in. When the database is what fails, they all do.
+func (s *TrackingService) storeAll(ctx context.Context, syncs []PositionBatch, errs []error) {
+	err := s.store(ctx, syncs)
+	if err == nil {
+		return
 	}
-	var newest *Ping
-	for chunk := range slices.Chunk(b.Pings, trackingBatch) {
-		params := db.CreateTrackingEventsParams{TenantID: b.TenantID, DriverID: b.DriverID, DeviceID: toText(b.DeviceID)}
-		for _, p := range chunk {
-			battery := int32(-1)
-			if p.Battery != nil {
-				battery = int32(*p.Battery)
-			}
-			params.ShipmentIds = append(params.ShipmentIds, p.ShipmentID)
-			params.Longitudes = append(params.Longitudes, p.Lng)
-			params.Latitudes = append(params.Latitudes, p.Lat)
-			params.Accuracies = append(params.Accuracies, or(p.Accuracy))
-			params.Speeds = append(params.Speeds, or(p.Speed))
-			params.Headings = append(params.Headings, or(p.Heading))
-			params.Batteries = append(params.Batteries, battery)
-			params.Recorded = append(params.Recorded, toTimestamp(p.RecordedAt))
-			params.ClientIds = append(params.ClientIds, p.ClientID)
+	if len(syncs) == 1 || !isDataError(err) {
+		for i := range errs {
+			errs[i] = err
 		}
-		// The phone (or RabbitMQ) keeps what it wasn't told was stored,
-		// and sends it again.
-		if e := s.q.CreateTrackingEvents(ctx, params); e != nil {
-			s.log.Error().Err(e).Int("fixes", len(chunk)).Msg("store gps fixes")
-			err = e
-			continue
-		}
-		stored += len(chunk)
-		for i := range chunk {
-			if newest == nil || chunk[i].RecordedAt.After(newest.RecordedAt) {
-				newest = &chunk[i]
-			}
-		}
+		return
 	}
-	if newest != nil {
-		pos := db.SetDriverPositionParams{
-			DriverID: b.DriverID, TenantID: b.TenantID, Longitude: newest.Lng, Latitude: newest.Lat,
-			RecordedAt: toTimestamp(newest.RecordedAt),
+	half := len(syncs) / 2
+	s.storeAll(ctx, syncs[:half], errs[:half])
+	s.storeAll(ctx, syncs[half:], errs[half:])
+}
+
+// isDataError says whether Postgres refused what it was given (a value or a
+// constraint, SQLSTATE classes 22 and 23), which the rest of a batch isn't
+// to blame for.
+func isDataError(err error) bool {
+	var pg *pgconn.PgError
+	return errors.As(err, &pg) && (strings.HasPrefix(pg.Code, "22") || strings.HasPrefix(pg.Code, "23"))
+}
+
+// orNone is a number for the batch inserts, which read -1 as "none".
+func orNone(v *float64) float64 {
+	if v == nil {
+		return -1
+	}
+	return *v
+}
+
+func batteryOrNone(v *int) int32 {
+	if v == nil {
+		return -1
+	}
+	return int32(*v) //nolint:gosec // G115: a percentage, checked in record
+}
+
+// store writes syncs' fixes in one transaction, keeps the newest of each
+// driver as their position, and pushes those to the map once they are in.
+func (s *TrackingService) store(ctx context.Context, syncs []PositionBatch) error {
+	type last struct {
+		sync *PositionBatch
+		ping *Ping
+	}
+	newest := make(map[pgtype.UUID]last, len(syncs))
+	err := s.tx(ctx, func(q *db.Queries, _ *afterCommit) error {
+		var rows db.CreateTrackingEventsParams
+		flush := func() error {
+			if len(rows.ClientIds) == 0 {
+				return nil
+			}
+			err := q.CreateTrackingEvents(ctx, rows)
+			rows = db.CreateTrackingEventsParams{}
+			return err
 		}
-		if newest.Speed != nil {
-			pos.SpeedKph = toNumeric(*newest.Speed)
+		for i := range syncs {
+			b := &syncs[i]
+			for j := range b.Pings {
+				p := &b.Pings[j]
+				rows.TenantIds = append(rows.TenantIds, b.TenantID)
+				rows.DriverIds = append(rows.DriverIds, b.DriverID)
+				rows.DeviceIds = append(rows.DeviceIds, b.DeviceID)
+				rows.ShipmentIds = append(rows.ShipmentIds, p.ShipmentID)
+				rows.Longitudes = append(rows.Longitudes, p.Lng)
+				rows.Latitudes = append(rows.Latitudes, p.Lat)
+				rows.Accuracies = append(rows.Accuracies, orNone(p.Accuracy))
+				rows.Speeds = append(rows.Speeds, orNone(p.Speed))
+				rows.Headings = append(rows.Headings, orNone(p.Heading))
+				rows.Batteries = append(rows.Batteries, batteryOrNone(p.Battery))
+				rows.Recorded = append(rows.Recorded, toTimestamp(p.RecordedAt))
+				rows.ClientIds = append(rows.ClientIds, p.ClientID)
+				if n, ok := newest[b.DriverID]; !ok || p.RecordedAt.After(n.ping.RecordedAt) {
+					newest[b.DriverID] = last{b, p}
+				}
+				if len(rows.ClientIds) == trackingBatch {
+					if err := flush(); err != nil {
+						return err
+					}
+				}
+			}
 		}
-		if newest.Battery != nil {
-			pos.BatteryLevel = ptr(int32(*newest.Battery))
+		if err := flush(); err != nil {
+			return err
 		}
-		if e := s.q.SetDriverPosition(ctx, pos); e != nil {
-			s.log.Error().Err(e).Msg("keep the driver's newest position")
-			err = e
+		if len(newest) == 0 {
+			return nil
 		}
-		s.publish(b.TenantID, "location", map[string]any{
-			"driver_id": b.DriverID.String(), "name": b.DriverName, "lat": newest.Lat, "lng": newest.Lng,
-			"at": newest.RecordedAt, "speed_kph": newest.Speed, "battery": newest.Battery,
+		var pos db.SetDriverPositionsParams
+		for driver, n := range newest {
+			pos.DriverIds = append(pos.DriverIds, driver)
+			pos.TenantIds = append(pos.TenantIds, n.sync.TenantID)
+			pos.Longitudes = append(pos.Longitudes, n.ping.Lng)
+			pos.Latitudes = append(pos.Latitudes, n.ping.Lat)
+			pos.Speeds = append(pos.Speeds, orNone(n.ping.Speed))
+			pos.Batteries = append(pos.Batteries, batteryOrNone(n.ping.Battery))
+			pos.Recorded = append(pos.Recorded, toTimestamp(n.ping.RecordedAt))
+		}
+		return q.SetDriverPositions(ctx, pos)
+	})
+	if err != nil {
+		return err
+	}
+	for driver, n := range newest {
+		s.publish(n.sync.TenantID, "location", map[string]any{
+			"driver_id": driver.String(), "name": n.sync.DriverName, "lat": n.ping.Lat, "lng": n.ping.Lng,
+			"at": n.ping.RecordedAt, "speed_kph": n.ping.Speed, "battery": n.ping.Battery,
 		})
 	}
-	return stored, err
+	return nil
 }
 
 // Progress is how far along its route a load is, in percent, for the

@@ -33,13 +33,16 @@ INSERT INTO tracking_events (
     coordinates, accuracy_meters, speed_kph, heading,
     event_type, recorded_at, synced_at, device_id, battery_level, client_id
 )
-SELECT $1, p.shipment_id, $2,
+SELECT p.tenant_id, p.shipment_id, p.driver_id,
        ST_SetSRID(ST_MakePoint(p.longitude, p.latitude), 4326),
        NULLIF(p.accuracy_meters, -1), NULLIF(p.speed_kph, -1), NULLIF(p.heading, -1),
-       'gps_ping', p.recorded_at, NOW(), $3, NULLIF(p.battery_level, -1), NULLIF(p.client_id, '')
+       'gps_ping', p.recorded_at, NOW(), NULLIF(p.device_id, ''), NULLIF(p.battery_level, -1), NULLIF(p.client_id, '')
 FROM (
     -- Set-returning functions side by side in one SELECT run in step.
-    SELECT unnest($4::uuid[]) AS shipment_id,
+    SELECT unnest($1::uuid[]) AS tenant_id,
+           unnest($2::uuid[]) AS driver_id,
+           unnest($3::text[]) AS device_id,
+           unnest($4::uuid[]) AS shipment_id,
            unnest($5::float8[]) AS longitude,
            unnest($6::float8[]) AS latitude,
            unnest($7::float8[]) AS accuracy_meters,
@@ -49,13 +52,14 @@ FROM (
            unnest($11::timestamptz[]) AS recorded_at,
            unnest($12::text[]) AS client_id
 ) p
+ORDER BY p.driver_id, p.recorded_at, p.client_id
 ON CONFLICT (device_id, client_id, recorded_at) WHERE client_id IS NOT NULL AND device_id IS NOT NULL DO NOTHING
 `
 
 type CreateTrackingEventsParams struct {
-	TenantID    pgtype.UUID          `db:"tenant_id" json:"tenant_id"`
-	DriverID    pgtype.UUID          `db:"driver_id" json:"driver_id"`
-	DeviceID    *string              `db:"device_id" json:"device_id"`
+	TenantIds   []pgtype.UUID        `db:"tenant_ids" json:"tenant_ids"`
+	DriverIds   []pgtype.UUID        `db:"driver_ids" json:"driver_ids"`
+	DeviceIds   []string             `db:"device_ids" json:"device_ids"`
 	ShipmentIds []pgtype.UUID        `db:"shipment_ids" json:"shipment_ids"`
 	Longitudes  []float64            `db:"longitudes" json:"longitudes"`
 	Latitudes   []float64            `db:"latitudes" json:"latitudes"`
@@ -67,20 +71,25 @@ type CreateTrackingEventsParams struct {
 	ClientIds   []string             `db:"client_ids" json:"client_ids"`
 }
 
-// A batch of a driver's GPS fixes in one statement: a phone back from a day
-// without signal sends thousands. The arrays run in parallel, one element
-// a fix, with -1 standing for a missing number and ” for a missing client
-// ID, since an array here can't hold NULL.
+// tenant: none, a batch holds many companies' fixes, each with its own
+// tenant_id, checked when its phone synced.
+// Many syncs' GPS fixes in one statement: a phone back from a day without
+// signal sends thousands, and a tracking worker takes hundreds of phones'
+// syncs at a time. The arrays run in parallel, one element a fix, with -1
+// standing for a missing number and ” for a missing text, since an array
+// here can't hold NULL.
 //
 // client_id carries the offline client's own row identifier. Paired with
 // device_id and the fix's time (a partitioned table's unique keys include
 // its partition key) it is what a retried batch conflicts on, so replaying
 // a batch whose response was lost cannot duplicate telemetry.
+// A driver's fixes side by side, as they are read; and two workers given
+// the same sync wait for each other instead of deadlocking.
 func (q *Queries) CreateTrackingEvents(ctx context.Context, arg CreateTrackingEventsParams) error {
 	_, err := q.db.Exec(ctx, createTrackingEvents,
-		arg.TenantID,
-		arg.DriverID,
-		arg.DeviceID,
+		arg.TenantIds,
+		arg.DriverIds,
+		arg.DeviceIds,
 		arg.ShipmentIds,
 		arg.Longitudes,
 		arg.Latitudes,
@@ -360,40 +369,50 @@ func (q *Queries) MaintainTrackingPartitions(ctx context.Context, arg MaintainTr
 	return made, err
 }
 
-const setDriverPosition = `-- name: SetDriverPosition :exec
+const setDriverPositions = `-- name: SetDriverPositions :exec
 INSERT INTO driver_positions (driver_id, tenant_id, coordinates, speed_kph, battery_level, recorded_at)
-VALUES (
-    $1, $2,
-    ST_SetSRID(ST_MakePoint($3::float8, $4::float8), 4326),
-    $5, $6, $7
-)
+SELECT p.driver_id, p.tenant_id, ST_SetSRID(ST_MakePoint(p.longitude, p.latitude), 4326),
+       NULLIF(p.speed_kph, -1), NULLIF(p.battery_level, -1), p.recorded_at
+FROM (
+    SELECT unnest($1::uuid[]) AS driver_id,
+           unnest($2::uuid[]) AS tenant_id,
+           unnest($3::float8[]) AS longitude,
+           unnest($4::float8[]) AS latitude,
+           unnest($5::float8[]) AS speed_kph,
+           unnest($6::int[]) AS battery_level,
+           unnest($7::timestamptz[]) AS recorded_at
+) p
+ORDER BY p.driver_id
 ON CONFLICT (driver_id) DO UPDATE
 SET tenant_id = EXCLUDED.tenant_id, coordinates = EXCLUDED.coordinates, speed_kph = EXCLUDED.speed_kph,
     battery_level = EXCLUDED.battery_level, recorded_at = EXCLUDED.recorded_at
 WHERE EXCLUDED.recorded_at > driver_positions.recorded_at
 `
 
-type SetDriverPositionParams struct {
-	DriverID     pgtype.UUID        `db:"driver_id" json:"driver_id"`
-	TenantID     pgtype.UUID        `db:"tenant_id" json:"tenant_id"`
-	Longitude    float64            `db:"longitude" json:"longitude"`
-	Latitude     float64            `db:"latitude" json:"latitude"`
-	SpeedKph     pgtype.Numeric     `db:"speed_kph" json:"speed_kph"`
-	BatteryLevel *int32             `db:"battery_level" json:"battery_level"`
-	RecordedAt   pgtype.Timestamptz `db:"recorded_at" json:"recorded_at"`
+type SetDriverPositionsParams struct {
+	DriverIds  []pgtype.UUID        `db:"driver_ids" json:"driver_ids"`
+	TenantIds  []pgtype.UUID        `db:"tenant_ids" json:"tenant_ids"`
+	Longitudes []float64            `db:"longitudes" json:"longitudes"`
+	Latitudes  []float64            `db:"latitudes" json:"latitudes"`
+	Speeds     []float64            `db:"speeds" json:"speeds"`
+	Batteries  []int32              `db:"batteries" json:"batteries"`
+	Recorded   []pgtype.Timestamptz `db:"recorded" json:"recorded"`
 }
 
-// Keeps the driver's newest position for the fleet map. An older fix,
-// from a phone sending what it saved while offline, changes nothing.
-func (q *Queries) SetDriverPosition(ctx context.Context, arg SetDriverPositionParams) error {
-	_, err := q.db.Exec(ctx, setDriverPosition,
-		arg.DriverID,
-		arg.TenantID,
-		arg.Longitude,
-		arg.Latitude,
-		arg.SpeedKph,
-		arg.BatteryLevel,
-		arg.RecordedAt,
+// tenant: none, as CreateTrackingEvents.
+// Keeps each driver's newest position for the fleet map. An older fix,
+// from a phone sending what it saved while offline, changes nothing. A
+// driver is in the arrays once; -1 stands for a missing number.
+// In one order, so that two workers never wait for each other.
+func (q *Queries) SetDriverPositions(ctx context.Context, arg SetDriverPositionsParams) error {
+	_, err := q.db.Exec(ctx, setDriverPositions,
+		arg.DriverIds,
+		arg.TenantIds,
+		arg.Longitudes,
+		arg.Latitudes,
+		arg.Speeds,
+		arg.Batteries,
+		arg.Recorded,
 	)
 	return err
 }

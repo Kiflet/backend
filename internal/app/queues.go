@@ -17,8 +17,9 @@ import (
 )
 
 // trackingPrefetch is how many syncs' fixes a tracking worker takes at a
-// time.
-const trackingPrefetch = 50
+// time, to write together: the more are waiting, the fewer transactions
+// each of them costs.
+const trackingPrefetch = 500
 
 // brokerPositions hands GPS fixes to the tracking workers through
 // tracking.ingest. The phone is told they are stored once RabbitMQ has
@@ -35,23 +36,23 @@ func (p brokerPositions) Enqueue(ctx context.Context, b service.PositionBatch) e
 	return p.b.Publish(ctx, broker.Message{Exchange: broker.Commands, RoutingKey: "tracking.positions", Envelope: env})
 }
 
-// storePositions is the tracking worker: it writes each batch, and a batch
-// that fails is tried again, the fixes already written being skipped by
-// their client IDs.
+// storePositions is the tracking worker: it writes the syncs it is given
+// together, and those that fail are tried again.
 func storePositions(t *service.TrackingService) broker.Handler {
 	return func(ctx context.Context, batch []broker.Delivery) error {
-		var errs []error
-		for _, d := range batch {
+		errs := make(broker.Errors, len(batch))
+		syncs := make([]service.PositionBatch, 0, len(batch))
+		at := make([]int, 0, len(batch)) // where each sync is in the batch
+		for i, d := range batch {
 			var b service.PositionBatch
-			if err := json.Unmarshal(d.Envelope.Payload, &b); err != nil {
-				errs = append(errs, err)
-				continue
-			}
-			if err := t.StorePositions(ctx, b); err != nil {
-				errs = append(errs, err)
+			if errs[i] = json.Unmarshal(d.Envelope.Payload, &b); errs[i] == nil {
+				syncs, at = append(syncs, b), append(at, i)
 			}
 		}
-		return errors.Join(errs...)
+		for i, err := range t.StorePositions(ctx, syncs) {
+			errs[at[i]] = err
+		}
+		return errs.Err()
 	}
 }
 
