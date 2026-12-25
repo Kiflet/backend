@@ -96,25 +96,62 @@ func (q *Queries) CreateShipmentEvent(ctx context.Context, arg CreateShipmentEve
 	return i, err
 }
 
-const getShipmentEventByClientID = `-- name: GetShipmentEventByClientID :one
-SELECT event_type FROM shipment_events
-WHERE tenant_id = $1 AND shipment_id = $2 AND client_id = $3::text
+const getTextOfMove = `-- name: GetTextOfMove :one
+SELECT t.id, t.tenant_id, t.shipment_id, t.event_type, t.from_status, t.to_status, t.driver_id, t.previous_driver_id, t.actor_id, t.actor_name, t.source, t.note, t.reason, t.latitude, t.longitude, t.visible_to_driver, t.public, t.details, t.client_id, t.occurred_at, t.created_at FROM shipment_events t
+WHERE t.tenant_id = $1 AND t.shipment_id = $2
+  AND t.event_type = 'status_changed' AND t.source = 'sms' AND t.actor_id = $3::uuid
+  AND t.to_status = $4::text AND t.occurred_at > $5
+  AND NOT EXISTS (
+      SELECT 1 FROM shipment_events d
+      WHERE d.tenant_id = t.tenant_id AND d.shipment_id = t.shipment_id
+        AND d.event_type = 'status_updated' AND d.details->>'dates' = t.id::text)
+ORDER BY t.occurred_at, t.created_at
 LIMIT 1
 `
 
-type GetShipmentEventByClientIDParams struct {
-	TenantID   pgtype.UUID `db:"tenant_id" json:"tenant_id"`
-	ShipmentID pgtype.UUID `db:"shipment_id" json:"shipment_id"`
-	ClientID   string      `db:"client_id" json:"client_id"`
+type GetTextOfMoveParams struct {
+	TenantID   pgtype.UUID        `db:"tenant_id" json:"tenant_id"`
+	ShipmentID pgtype.UUID        `db:"shipment_id" json:"shipment_id"`
+	DriverID   pgtype.UUID        `db:"driver_id" json:"driver_id"`
+	Status     string             `db:"status" json:"status"`
+	MadeAt     pgtype.Timestamptz `db:"made_at" json:"made_at"`
 }
 
-// What an offline device's change was recorded as, if it was: a device
-// sends a batch again when the answer to it was lost.
-func (q *Queries) GetShipmentEventByClientID(ctx context.Context, arg GetShipmentEventByClientIDParams) (string, error) {
-	row := q.db.QueryRow(ctx, getShipmentEventByClientID, arg.TenantID, arg.ShipmentID, arg.ClientID)
-	var event_type string
-	err := row.Scan(&event_type)
-	return event_type, err
+// The driver's text that told of a move their app made at a time: the first
+// to that status since, unless it told of another move.
+func (q *Queries) GetTextOfMove(ctx context.Context, arg GetTextOfMoveParams) (ShipmentEvent, error) {
+	row := q.db.QueryRow(ctx, getTextOfMove,
+		arg.TenantID,
+		arg.ShipmentID,
+		arg.DriverID,
+		arg.Status,
+		arg.MadeAt,
+	)
+	var i ShipmentEvent
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.ShipmentID,
+		&i.EventType,
+		&i.FromStatus,
+		&i.ToStatus,
+		&i.DriverID,
+		&i.PreviousDriverID,
+		&i.ActorID,
+		&i.ActorName,
+		&i.Source,
+		&i.Note,
+		&i.Reason,
+		&i.Latitude,
+		&i.Longitude,
+		&i.VisibleToDriver,
+		&i.Public,
+		&i.Details,
+		&i.ClientID,
+		&i.OccurredAt,
+		&i.CreatedAt,
+	)
+	return i, err
 }
 
 const listDriverMessages = `-- name: ListDriverMessages :many
@@ -190,9 +227,13 @@ func (q *Queries) ListDriverMessages(ctx context.Context, arg ListDriverMessages
 
 const listPublicShipmentEvents = `-- name: ListPublicShipmentEvents :many
 SELECT event_type, to_status, reason, occurred_at, latitude, longitude
-FROM shipment_events
-WHERE shipment_id = $1 AND public
-ORDER BY occurred_at ASC, created_at ASC
+FROM shipment_events e
+WHERE e.shipment_id = $1 AND e.public
+  AND NOT EXISTS (
+      SELECT 1 FROM shipment_events d
+      WHERE d.shipment_id = e.shipment_id AND d.event_type = 'status_updated'
+        AND d.details->>'dates' = e.id::text)
+ORDER BY e.occurred_at ASC, e.created_at ASC
 `
 
 type ListPublicShipmentEventsRow struct {
@@ -205,6 +246,8 @@ type ListPublicShipmentEventsRow struct {
 }
 
 // tenant: none, the public tracking page: a load found by its tracking number.
+// A move told by SMS is shown once its time is known as the app dated it,
+// not as the text arrived.
 func (q *Queries) ListPublicShipmentEvents(ctx context.Context, shipmentID pgtype.UUID) ([]ListPublicShipmentEventsRow, error) {
 	rows, err := q.db.Query(ctx, listPublicShipmentEvents, shipmentID)
 	if err != nil {
@@ -405,6 +448,36 @@ func (q *Queries) ListTenantActivity(ctx context.Context, arg ListTenantActivity
 	return items, nil
 }
 
+const onlyTextedSince = `-- name: OnlyTextedSince :one
+SELECT COALESCE(bool_and(source = 'sms' AND actor_id IS NOT DISTINCT FROM $1::uuid), false)::boolean AS only_texted
+FROM shipment_events
+WHERE tenant_id = $2 AND shipment_id = $3
+  AND event_type IN ('created', 'assigned', 'unassigned', 'status_changed')
+  AND from_status IS DISTINCT FROM to_status
+  AND occurred_at > $4
+`
+
+type OnlyTextedSinceParams struct {
+	DriverID   pgtype.UUID        `db:"driver_id" json:"driver_id"`
+	TenantID   pgtype.UUID        `db:"tenant_id" json:"tenant_id"`
+	ShipmentID pgtype.UUID        `db:"shipment_id" json:"shipment_id"`
+	Since      pgtype.Timestamptz `db:"since" json:"since"`
+}
+
+// Whether a shipment's status has changed since a time, and only by the
+// driver's own texts.
+func (q *Queries) OnlyTextedSince(ctx context.Context, arg OnlyTextedSinceParams) (bool, error) {
+	row := q.db.QueryRow(ctx, onlyTextedSince,
+		arg.DriverID,
+		arg.TenantID,
+		arg.ShipmentID,
+		arg.Since,
+	)
+	var only_texted bool
+	err := row.Scan(&only_texted)
+	return only_texted, err
+}
+
 const wasAssignedTo = `-- name: WasAssignedTo :one
 SELECT EXISTS (
     SELECT 1 FROM shipment_events
@@ -425,4 +498,27 @@ func (q *Queries) WasAssignedTo(ctx context.Context, arg WasAssignedToParams) (b
 	var exists bool
 	err := row.Scan(&exists)
 	return exists, err
+}
+
+const wasClientEventRefused = `-- name: WasClientEventRefused :one
+SELECT (event_type = 'conflict' AND NOT COALESCE((details->>'overtaken')::boolean, false))::boolean AS refused
+FROM shipment_events
+WHERE tenant_id = $1 AND shipment_id = $2 AND client_id = $3::text
+LIMIT 1
+`
+
+type WasClientEventRefusedParams struct {
+	TenantID   pgtype.UUID `db:"tenant_id" json:"tenant_id"`
+	ShipmentID pgtype.UUID `db:"shipment_id" json:"shipment_id"`
+	ClientID   string      `db:"client_id" json:"client_id"`
+}
+
+// Whether an offline device's change was refused, if it was recorded: a
+// device sends a batch again when the answer to it was lost. One the
+// driver's own text had overtaken was not applied, but not refused either.
+func (q *Queries) WasClientEventRefused(ctx context.Context, arg WasClientEventRefusedParams) (bool, error) {
+	row := q.db.QueryRow(ctx, wasClientEventRefused, arg.TenantID, arg.ShipmentID, arg.ClientID)
+	var refused bool
+	err := row.Scan(&refused)
+	return refused, err
 }

@@ -76,6 +76,13 @@ What changed in each release, newest first.
 
 ### Fixed
 
+- **A driver's text no longer undoes what their app has yet to send.** A text
+  is dated by when it arrives, so after "start trip" by SMS an arrival still on
+  the phone was refused as out of date, and lost; after "arrived" by SMS, the
+  driver was told their earlier moves weren't applied. A move that was texted
+  too now takes the phone's time, which also corrects when the load left and is
+  expected, and gives a delay its reason. An older move that wasn't texted is
+  kept in the history. The office's decisions still stand.
 - **A slip in the recipient's phone number no longer loses the delivery.**
   The number is optional, but one the server couldn't read had the whole
   delivery refused for good, and the driver's phone then deleted it, with

@@ -78,6 +78,10 @@ func (Service) SetStatus(ctx context.Context, conn database.Conn, arg shipments.
 	return found(store.New(conn).SetShipmentStatus(ctx, arg))
 }
 
+func (Service) SetMoveTime(ctx context.Context, conn database.Conn, arg shipments.MoveTime) (shipments.Shipment, error) {
+	return found(store.New(conn).SetShipmentMoveTime(ctx, arg))
+}
+
 func (Service) SetConfirmToken(ctx context.Context, conn database.Conn, arg shipments.ConfirmToken) error {
 	return store.New(conn).SetShipmentConfirmToken(ctx, arg)
 }
@@ -154,6 +158,14 @@ func (Service) WasAssignedTo(ctx context.Context, conn database.Conn, arg shipme
 	return store.New(conn).WasAssignedTo(ctx, arg)
 }
 
-func (Service) EventByClientID(ctx context.Context, conn database.Conn, arg shipments.ClientEventQuery) (string, error) {
-	return store.New(conn).GetShipmentEventByClientID(ctx, arg)
+func (Service) WasRefused(ctx context.Context, conn database.Conn, arg shipments.ClientEventQuery) (bool, error) {
+	return store.New(conn).WasClientEventRefused(ctx, arg)
+}
+
+func (Service) OnlyTextedSince(ctx context.Context, conn database.Conn, arg shipments.OnlyTextedQuery) (bool, error) {
+	return store.New(conn).OnlyTextedSince(ctx, arg)
+}
+
+func (Service) TextOfMove(ctx context.Context, conn database.Conn, arg shipments.TextOfMoveQuery) (shipments.Event, error) {
+	return store.New(conn).GetTextOfMove(ctx, arg)
 }

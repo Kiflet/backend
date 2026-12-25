@@ -41,7 +41,8 @@ type StatusChange struct {
 // It returns model.ErrSameStatus when the shipment is already in that status,
 // which callers treat as success, and ErrStaleUpdate when the update was
 // recorded before the shipment's current state was set: the update is kept
-// in the timeline as a conflict but not applied.
+// in the timeline as a conflict but not applied. A driver's own text doesn't
+// make what their phone recorded before it out of date (applyTexted).
 func (s *ShipmentService) ChangeStatus(ctx context.Context, a Actor, id pgtype.UUID, ch StatusChange) (shipments.Shipment, error) {
 	var out shipments.Shipment
 	var result error
@@ -68,11 +69,11 @@ func (s *ShipmentService) applyStatus(ctx context.Context, q *db.Queries, after 
 	// A change the device sent before, whose answer it never received, gets
 	// the same answer again, and nothing happens twice.
 	if ch.ClientID != "" {
-		kind, err := s.shipmentData.EventByClientID(ctx, q.Conn(), shipments.ClientEventQuery{
+		refused, err := s.shipmentData.WasRefused(ctx, q.Conn(), shipments.ClientEventQuery{
 			TenantID: cur.TenantID, ShipmentID: cur.ID, ClientID: ch.ClientID,
 		})
 		switch {
-		case err == nil && kind == "conflict":
+		case err == nil && refused:
 			return cur, ErrStaleUpdate
 		case err == nil:
 			return cur, nil
@@ -83,15 +84,27 @@ func (s *ShipmentService) applyStatus(ctx context.Context, q *db.Queries, after 
 	if a.IsDriver() && cur.DriverID != a.UserID {
 		return cur, notYours(cur.DriverID)
 	}
-	terr := model.CheckTransition(cur.Status, ch.Status, ch.By)
-	if errors.Is(terr, model.ErrSameStatus) {
-		return s.updateStatusDetail(ctx, q, after, a, cur, ch)
-	}
 
 	now := s.now()
 	occurred := now
 	if !ch.OccurredAt.IsZero() && ch.OccurredAt.Before(now) {
 		occurred = ch.OccurredAt
+	}
+	if ch.By == model.ActorDriver && model.IsOnRoad(ch.Status) && cur.StatusChangedAt.Valid && occurred.Before(cur.StatusChangedAt.Time) {
+		texted, err := s.shipmentData.OnlyTextedSince(ctx, q.Conn(), shipments.OnlyTextedQuery{
+			TenantID: cur.TenantID, ShipmentID: cur.ID, DriverID: a.UserID, Since: toTimestamp(occurred),
+		})
+		if err != nil {
+			return cur, err
+		}
+		if texted {
+			return s.applyTexted(ctx, q, after, a, cur, ch, occurred)
+		}
+	}
+
+	terr := model.CheckTransition(cur.Status, ch.Status, ch.By)
+	if errors.Is(terr, model.ErrSameStatus) {
+		return s.updateStatusDetail(ctx, q, after, a, cur, ch)
 	}
 
 	// An offline update that happened before the shipment's current state was
@@ -100,12 +113,8 @@ func (s *ShipmentService) applyStatus(ctx context.Context, q *db.Queries, after 
 	// the new state. Proof of delivery is exempt: a signature is stronger
 	// evidence than anything recorded since. So is the office accepting one.
 	if ch.By != model.ActorPOD && ch.By != model.ActorReview && cur.StatusChangedAt.Valid && occurred.Before(cur.StatusChangedAt.Time) {
-		reason := strings.TrimSpace(ch.Reason)
-		if !contains(model.ReasonsFor(ch.Status), reason) {
-			reason = ""
-		}
 		s.event(ctx, q, after, a, cur, shipments.Change{
-			Type: "conflict", From: cur.Status, To: ch.Status, Reason: reason, ClientID: ch.ClientID,
+			Type: "conflict", From: cur.Status, To: ch.Status, Reason: knownReason(ch), ClientID: ch.ClientID,
 			Lat: ch.Lat, Lng: ch.Lng, OccurredAt: occurred,
 			Note: fmt.Sprintf("%s update from %s was not applied: the shipment had already changed to %s.",
 				model.StatusLabel(ch.Status), occurred.In(s.cfg.Location).Format("2 Jan 15:04"), model.StatusLabel(cur.Status)),
@@ -154,12 +163,8 @@ func (s *ShipmentService) applyStatus(ctx context.Context, q *db.Queries, after 
 	}
 
 	firstDeparture := ch.Status == model.StatusInTransit && !cur.PickedUpAt.Valid
-	if firstDeparture && !out.EtaManual && out.OriginLat != nil && out.DestinationLat != nil {
-		eta := s.estimateArrival(ctx, q, out.TenantID, out.OriginCity, out.DestinationCity,
-			*out.OriginLat, *out.OriginLng, *out.DestinationLat, *out.DestinationLng, occurred)
-		if err := s.shipmentData.SetETA(ctx, q.Conn(), shipments.ETA{ID: out.ID, TenantID: out.TenantID, EstimatedDelivery: toTimestamp(eta)}); err == nil {
-			out.EstimatedDelivery = toTimestamp(eta)
-		}
+	if firstDeparture {
+		s.expectAfterDeparture(ctx, q, &out, occurred)
 	}
 
 	// The receiver's text links to the page where they confirm receipt.
@@ -177,6 +182,92 @@ func (s *ShipmentService) applyStatus(ctx context.Context, q *db.Queries, after 
 	})
 
 	return out, nil
+}
+
+// expectAfterDeparture works out when a load that left at a time arrives,
+// unless the office has said when.
+func (s *ShipmentService) expectAfterDeparture(ctx context.Context, q *db.Queries, sh *shipments.Shipment, left time.Time) {
+	if sh.EtaManual || sh.OriginLat == nil || sh.DestinationLat == nil {
+		return
+	}
+	eta := s.estimateArrival(ctx, q, sh.TenantID, sh.OriginCity, sh.DestinationCity,
+		*sh.OriginLat, *sh.OriginLng, *sh.DestinationLat, *sh.DestinationLng, left)
+	if err := s.shipmentData.SetETA(ctx, q.Conn(), shipments.ETA{ID: sh.ID, TenantID: sh.TenantID, EstimatedDelivery: toTimestamp(eta)}); err == nil {
+		sh.EstimatedDelivery = toTimestamp(eta)
+	}
+}
+
+// applyTexted takes a move the driver's app brings after their own texts
+// (FR-024) changed the shipment, and nobody else did. A text is dated by when it
+// arrived, which says nothing of when the driver made the move it tells of,
+// so on its own it would make every move still on the phone out of date.
+//
+// A move they texted too is the same move: it is dated by the phone, and the
+// ones made after it follow as usual. One they didn't text is older than
+// their latest word, which stands: it is kept in the history, not applied,
+// and not refused, since nobody decided against it.
+func (s *ShipmentService) applyTexted(ctx context.Context, q *db.Queries, after *afterCommit, a Actor, cur shipments.Shipment, ch StatusChange, occurred time.Time) (shipments.Shipment, error) {
+	reason, note := knownReason(ch), strings.TrimSpace(truncate(ch.Note, 1000))
+
+	told, err := s.shipmentData.TextOfMove(ctx, q.Conn(), shipments.TextOfMoveQuery{
+		TenantID: cur.TenantID, ShipmentID: cur.ID, DriverID: a.UserID, Status: ch.Status, MadeAt: toTimestamp(occurred),
+	})
+	if isNoRows(err) {
+		s.event(ctx, q, after, a, cur, shipments.Change{
+			Type: "conflict", From: cur.Status, To: ch.Status, Reason: reason, ClientID: ch.ClientID,
+			Lat: ch.Lat, Lng: ch.Lng, OccurredAt: occurred, Details: map[string]any{"overtaken": true},
+			Note: strings.TrimSpace(fmt.Sprintf("%s update from %s was not applied: the driver had since reported %s by SMS. %s",
+				model.StatusLabel(ch.Status), occurred.In(s.cfg.Location).Format("2 Jan 15:04"), model.StatusLabel(cur.Status), note)),
+		})
+		return cur, nil
+	}
+	if err != nil {
+		return cur, err
+	}
+
+	last := cur.Status == ch.Status && told.OccurredAt.Time.Equal(cur.StatusChangedAt.Time)
+	departed := cur.PickedUpAt.Valid && occurred.Before(cur.PickedUpAt.Time)
+	out, err := s.shipmentData.SetMoveTime(ctx, q.Conn(), shipments.MoveTime{
+		ID: cur.ID, TenantID: cur.TenantID, Status: ch.Status, MadeAt: toTimestamp(occurred), IsLast: last,
+	})
+	if err != nil {
+		return cur, err
+	}
+	if departed && ch.Status == model.StatusInTransit {
+		s.expectAfterDeparture(ctx, q, &out, occurred)
+	}
+
+	// A text has no reason for a delay or a problem; the app does. It is
+	// news, unless the driver has reported another since.
+	if reason == "" {
+		reason = deref(told.Reason)
+	}
+	if note == "" {
+		note = deref(told.Note)
+	}
+	news := last && model.ReasonsFor(ch.Status) != nil && (reason != deref(told.Reason) || note != deref(told.Note)) &&
+		deref(cur.StatusReason) == deref(told.Reason) && deref(cur.StatusNote) == deref(told.Note)
+	if news {
+		if out, err = s.shipmentData.SetStatusDetail(ctx, q.Conn(), shipments.StatusDetail{
+			StatusReason: toText(reason), StatusNote: toText(note), ID: cur.ID, TenantID: cur.TenantID,
+		}); err != nil {
+			return cur, err
+		}
+	}
+	s.event(ctx, q, after, a, out, shipments.Change{
+		Type: "status_updated", From: ch.Status, To: ch.Status, Reason: reason, Note: note,
+		Lat: ch.Lat, Lng: ch.Lng, Public: true, ClientID: ch.ClientID, OccurredAt: occurred, DriverID: cur.DriverID,
+		Details: map[string]any{"dates": told.ID.String()}, Dated: !news,
+	})
+	return out, nil
+}
+
+// knownReason is a change's reason, if it is one of its status's.
+func knownReason(ch StatusChange) string {
+	if reason := strings.TrimSpace(ch.Reason); contains(model.ReasonsFor(ch.Status), reason) {
+		return reason
+	}
+	return ""
 }
 
 // updateStatusDetail handles a report of the status a shipment is already

@@ -18,10 +18,16 @@ ORDER BY occurred_at ASC, created_at ASC;
 
 -- name: ListPublicShipmentEvents :many
 -- tenant: none, the public tracking page: a load found by its tracking number.
+-- A move told by SMS is shown once its time is known as the app dated it,
+-- not as the text arrived.
 SELECT event_type, to_status, reason, occurred_at, latitude, longitude
-FROM shipment_events
-WHERE shipment_id = $1 AND public
-ORDER BY occurred_at ASC, created_at ASC;
+FROM shipment_events e
+WHERE e.shipment_id = $1 AND e.public
+  AND NOT EXISTS (
+      SELECT 1 FROM shipment_events d
+      WHERE d.shipment_id = e.shipment_id AND d.event_type = 'status_updated'
+        AND d.details->>'dates' = e.id::text)
+ORDER BY e.occurred_at ASC, e.created_at ASC;
 
 -- name: ListTenantActivity :many
 SELECT e.*, s.tracking_number
@@ -66,9 +72,35 @@ SELECT EXISTS (
     WHERE tenant_id = $1 AND shipment_id = $2 AND event_type = 'assigned' AND driver_id = $3
 );
 
--- name: GetShipmentEventByClientID :one
--- What an offline device's change was recorded as, if it was: a device
--- sends a batch again when the answer to it was lost.
-SELECT event_type FROM shipment_events
+-- name: WasClientEventRefused :one
+-- Whether an offline device's change was refused, if it was recorded: a
+-- device sends a batch again when the answer to it was lost. One the
+-- driver's own text had overtaken was not applied, but not refused either.
+SELECT (event_type = 'conflict' AND NOT COALESCE((details->>'overtaken')::boolean, false))::boolean AS refused
+FROM shipment_events
 WHERE tenant_id = sqlc.arg(tenant_id) AND shipment_id = sqlc.arg(shipment_id) AND client_id = sqlc.arg(client_id)::text
+LIMIT 1;
+
+-- name: OnlyTextedSince :one
+-- Whether a shipment's status has changed since a time, and only by the
+-- driver's own texts.
+SELECT COALESCE(bool_and(source = 'sms' AND actor_id IS NOT DISTINCT FROM sqlc.arg(driver_id)::uuid), false)::boolean AS only_texted
+FROM shipment_events
+WHERE tenant_id = sqlc.arg(tenant_id) AND shipment_id = sqlc.arg(shipment_id)
+  AND event_type IN ('created', 'assigned', 'unassigned', 'status_changed')
+  AND from_status IS DISTINCT FROM to_status
+  AND occurred_at > sqlc.arg(since);
+
+-- name: GetTextOfMove :one
+-- The driver's text that told of a move their app made at a time: the first
+-- to that status since, unless it told of another move.
+SELECT t.* FROM shipment_events t
+WHERE t.tenant_id = sqlc.arg(tenant_id) AND t.shipment_id = sqlc.arg(shipment_id)
+  AND t.event_type = 'status_changed' AND t.source = 'sms' AND t.actor_id = sqlc.arg(driver_id)::uuid
+  AND t.to_status = sqlc.arg(status)::text AND t.occurred_at > sqlc.arg(made_at)
+  AND NOT EXISTS (
+      SELECT 1 FROM shipment_events d
+      WHERE d.tenant_id = t.tenant_id AND d.shipment_id = t.shipment_id
+        AND d.event_type = 'status_updated' AND d.details->>'dates' = t.id::text)
+ORDER BY t.occurred_at, t.created_at
 LIMIT 1;

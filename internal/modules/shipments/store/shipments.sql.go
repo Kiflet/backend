@@ -1134,6 +1134,86 @@ func (q *Queries) SetShipmentETA(ctx context.Context, arg SetShipmentETAParams) 
 	return err
 }
 
+const setShipmentMoveTime = `-- name: SetShipmentMoveTime :one
+UPDATE shipments
+SET status_changed_at = CASE WHEN $1::boolean THEN $2 ELSE status_changed_at END,
+    picked_up_at = CASE
+        WHEN $3::text IN ('in_transit', 'arrived') THEN LEAST(picked_up_at, $2)
+        ELSE picked_up_at
+    END,
+    updated_at = NOW()
+WHERE id = $4 AND tenant_id = $5
+RETURNING id, tenant_id, tracking_number, origin_address, destination_address, customer_name, customer_phone, cargo_description, cargo_weight, cargo_value, special_instructions, driver_id, vehicle_id, status, status_note, status_reason, estimated_delivery, actual_delivery, created_at, updated_at, created_by, status_changed_at, priority, origin_city, destination_city, origin_lat, origin_lng, destination_lat, destination_lng, destination_precise, picked_up_at, confirm_token, customer_confirmed_at, customer_feedback, eta_manual, planned_pickup_at, anonymised_at, consignee_name, consignee_phone, cargo_pieces, cargo_unit, cargo_value_santim, version
+`
+
+type SetShipmentMoveTimeParams struct {
+	IsLast   bool               `db:"is_last" json:"is_last"`
+	MadeAt   pgtype.Timestamptz `db:"made_at" json:"made_at"`
+	Status   string             `db:"status" json:"status"`
+	ID       pgtype.UUID        `db:"id" json:"id"`
+	TenantID pgtype.UUID        `db:"tenant_id" json:"tenant_id"`
+}
+
+// When a move the driver told by SMS was made, once their app says: sooner
+// than the text. The status is dated by it if that move is the last one
+// (is_last), and the departure if it was dated by the text.
+func (q *Queries) SetShipmentMoveTime(ctx context.Context, arg SetShipmentMoveTimeParams) (Shipment, error) {
+	row := q.db.QueryRow(ctx, setShipmentMoveTime,
+		arg.IsLast,
+		arg.MadeAt,
+		arg.Status,
+		arg.ID,
+		arg.TenantID,
+	)
+	var i Shipment
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.TrackingNumber,
+		&i.OriginAddress,
+		&i.DestinationAddress,
+		&i.CustomerName,
+		&i.CustomerPhone,
+		&i.CargoDescription,
+		&i.CargoWeight,
+		&i.CargoValue,
+		&i.SpecialInstructions,
+		&i.DriverID,
+		&i.VehicleID,
+		&i.Status,
+		&i.StatusNote,
+		&i.StatusReason,
+		&i.EstimatedDelivery,
+		&i.ActualDelivery,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.CreatedBy,
+		&i.StatusChangedAt,
+		&i.Priority,
+		&i.OriginCity,
+		&i.DestinationCity,
+		&i.OriginLat,
+		&i.OriginLng,
+		&i.DestinationLat,
+		&i.DestinationLng,
+		&i.DestinationPrecise,
+		&i.PickedUpAt,
+		&i.ConfirmToken,
+		&i.CustomerConfirmedAt,
+		&i.CustomerFeedback,
+		&i.EtaManual,
+		&i.PlannedPickupAt,
+		&i.AnonymisedAt,
+		&i.ConsigneeName,
+		&i.ConsigneePhone,
+		&i.CargoPieces,
+		&i.CargoUnit,
+		&i.CargoValueSantim,
+		&i.Version,
+	)
+	return i, err
+}
+
 const setShipmentStatus = `-- name: SetShipmentStatus :one
 UPDATE shipments
 SET status = $1,

@@ -38,6 +38,7 @@ type (
 	DriverChange         = store.SetShipmentDriverParams
 	StatusDetail         = store.SetShipmentStatusDetailParams
 	StatusUpdate         = store.SetShipmentStatusParams
+	MoveTime             = store.SetShipmentMoveTimeParams
 	ConfirmToken         = store.SetShipmentConfirmTokenParams
 	CustomerConfirmation = store.SetCustomerConfirmationParams
 	CustomerFeedback     = store.SetCustomerFeedbackParams
@@ -54,7 +55,9 @@ type (
 	DriverMessagesQuery  = store.ListDriverMessagesParams
 	UnassignedQuery      = store.ListShipmentsUnassignedFromDriverSinceParams
 	AssignedQuery        = store.WasAssignedToParams
-	ClientEventQuery     = store.GetShipmentEventByClientIDParams
+	ClientEventQuery     = store.WasClientEventRefusedParams
+	OnlyTextedQuery      = store.OnlyTextedSinceParams
+	TextOfMoveQuery      = store.GetTextOfMoveParams
 )
 
 // ErrNoShipment is a shipment that isn't there, or isn't the company's.
@@ -95,6 +98,9 @@ type Shipments interface {
 
 	// SetStatus moves the shipment to a status.
 	SetStatus(ctx context.Context, conn database.Conn, arg StatusUpdate) (Shipment, error)
+
+	// SetMoveTime dates a move told by SMS as the driver's app does.
+	SetMoveTime(ctx context.Context, conn database.Conn, arg MoveTime) (Shipment, error)
 
 	// SetConfirmToken stores the hash of a customer's confirmation link.
 	SetConfirmToken(ctx context.Context, conn database.Conn, arg ConfirmToken) error
@@ -153,6 +159,12 @@ type Shipments interface {
 	// WasAssignedTo says whether a driver ever had a shipment.
 	WasAssignedTo(ctx context.Context, conn database.Conn, arg AssignedQuery) (bool, error)
 
-	// EventByClientID is the kind of event a device's change was recorded as, if it was.
-	EventByClientID(ctx context.Context, conn database.Conn, arg ClientEventQuery) (string, error)
+	// WasRefused says whether a device's change was refused, if it was recorded: with no rows, it wasn't.
+	WasRefused(ctx context.Context, conn database.Conn, arg ClientEventQuery) (bool, error)
+
+	// OnlyTextedSince says whether a shipment's status has changed since a time, and only by the driver's own texts.
+	OnlyTextedSince(ctx context.Context, conn database.Conn, arg OnlyTextedQuery) (bool, error)
+
+	// TextOfMove is the driver's text that told of a move their app made, if one did: otherwise no rows.
+	TextOfMove(ctx context.Context, conn database.Conn, arg TextOfMoveQuery) (Event, error)
 }

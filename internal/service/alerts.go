@@ -149,6 +149,9 @@ func (c *core) alertsFor(ctx context.Context, tx events.Tx, ev events.Event) err
 		}
 
 	case "status_updated":
+		if e.Dated {
+			break // told by SMS already
+		}
 		// The new alert replaces the open one, which described the old cause.
 		typ, severity, what := AlertDelayReported, SeverityWarning, "delay"
 		if e.To == model.StatusIssue {
