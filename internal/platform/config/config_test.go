@@ -78,6 +78,49 @@ func TestProductionRequiresPublicURL(t *testing.T) {
 	}
 }
 
+// TestProductionStorageIsReachable: uploads are signed for an address phones
+// can reach, never for the store's name on the server's own network.
+func TestProductionStorageIsReachable(t *testing.T) {
+	t.Setenv("APP_SECRET_FILE", filepath.Join(t.TempDir(), "secret"))
+	t.Setenv("BILLING_BANK_DETAILS", "Commercial Bank of Ethiopia, account 1000123456789, Kiflet PLC")
+	t.Setenv("PUBLIC_URL", "https://app.example.et")
+	for _, tc := range []struct {
+		name, environment, storage, endpoint, public string
+		want                                         string
+		refused                                      bool
+	}{
+		{"Garage beside the app", "production", "s3", "http://garage:3900", "", "https://files.app.example.et", false},
+		{"a private address", "production", "s3", "http://10.0.0.4:3900", "", "https://files.app.example.et", false},
+		{"an address of its own", "production", "s3", "http://garage:3900", "https://files.example.et/", "https://files.example.et", false},
+		{"a hosted store", "production", "s3", "https://s3.eu-central-1.example.com", "", "", false},
+		{"AWS", "production", "s3", "", "", "", false},
+		{"files on the disk", "production", "local", "", "", "", false},
+		{"development", "development", "s3", "http://localhost:3900", "", "", false},
+		{"a private public address", "production", "s3", "http://garage:3900", "https://garage:3900", "", true},
+		{"plain HTTP, which phones refuse", "production", "s3", "http://garage:3900", "http://files.example.et", "", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("ENVIRONMENT", tc.environment)
+			t.Setenv("STORAGE_TYPE", tc.storage)
+			t.Setenv("S3_ENDPOINT", tc.endpoint)
+			t.Setenv("S3_PUBLIC_ENDPOINT", tc.public)
+			c, err := Load()
+			if tc.refused {
+				if err == nil || !strings.Contains(err.Error(), "S3_PUBLIC_ENDPOINT") {
+					t.Fatalf("error %v, want S3_PUBLIC_ENDPOINT refused", err)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if c.S3PublicEndpoint != tc.want {
+				t.Errorf("S3PublicEndpoint = %q, want %q", c.S3PublicEndpoint, tc.want)
+			}
+		})
+	}
+}
+
 func TestBadTimezone(t *testing.T) {
 	t.Setenv("APP_SECRET_FILE", filepath.Join(t.TempDir(), "secret"))
 	t.Setenv("APP_TIMEZONE", "Mars/Olympus")

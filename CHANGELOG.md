@@ -76,6 +76,15 @@ What changed in each release, newest first.
 
 ### Fixed
 
+- **Phones can reach storage.** With Garage beside the app, the driver
+  app's uploads were signed for `http://garage:3900`, a name only the
+  server's own network knows, so no photo or signature sent from a phone
+  could arrive. In production they are now signed for
+  `https://files.DOMAIN`, which Caddy passes to Garage, and only requests
+  signed in their address. A deployment with Garage needs a DNS record for
+  it (`docs/deploy.md`, "Files in Garage"). The app refuses to start with an
+  `S3_PUBLIC_ENDPOINT` that phones can't reach, and staging's tests upload
+  from outside, as a phone does.
 - **A driver's text no longer undoes what their app has yet to send.** A text
   is dated by when it arrives, so after "start trip" by SMS an arrival still on
   the phone was refused as out of date, and lost; after "arrived" by SMS, the

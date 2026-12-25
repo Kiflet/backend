@@ -8,6 +8,8 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"net/netip"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -69,7 +71,9 @@ type Config struct {
 	// Caddy wants it.
 	S3ForcePathStyle bool
 	// S3PublicEndpoint is where browsers and phones reach the store, for
-	// presigned URLs, when the app reaches it at a private address.
+	// presigned URLs, when the app reaches it at a private address. In
+	// production it is files.<PUBLIC_URL's host> unless set, which Caddy
+	// passes to Garage (deployments/Caddyfile).
 	S3PublicEndpoint string
 
 	// RabbitMQURL connects to RabbitMQ (amqp://user:password@host:5672/).
@@ -334,6 +338,9 @@ func Load() (*Config, error) {
 			// stops working offline.
 			return nil, fmt.Errorf("PUBLIC_URL must be an https:// address in production, not %q", c.PublicURL)
 		}
+		if err := c.checkPublicStorage(); err != nil {
+			return nil, err
+		}
 	}
 	if c.Roles, err = ParseRoles(getEnv("ROLES", "all")); err != nil {
 		return nil, err
@@ -365,6 +372,43 @@ func Load() (*Config, error) {
 		return nil, errors.New("BILLING_BANK_DETAILS must be set in production: without a payment provider, a bank transfer is the only way companies can pay")
 	}
 	return c, nil
+}
+
+// checkPublicStorage makes sure phones can reach the store their uploads
+// are signed for: a name only the server's own network knows, such as
+// http://garage:3900, would fail on every phone, and only there.
+func (c *Config) checkPublicStorage() error {
+	if c.StorageType != "s3" {
+		return nil
+	}
+	if c.S3PublicEndpoint == "" && privateEndpoint(c.S3Endpoint) {
+		c.S3PublicEndpoint = "https://files." + strings.TrimPrefix(c.PublicURL, "https://")
+	}
+	if e := c.S3PublicEndpoint; e != "" && (!strings.HasPrefix(e, "https://") || privateEndpoint(e)) {
+		return fmt.Errorf("S3_PUBLIC_ENDPOINT must be an https:// address phones can reach, not %q", e)
+	}
+	return nil
+}
+
+// privateEndpoint says whether an S3 endpoint is one only the server's own
+// network reaches: a bare name, as Compose gives a service, or a private or
+// loopback address. No endpoint is AWS's own.
+func privateEndpoint(endpoint string) bool {
+	if endpoint == "" {
+		return false
+	}
+	if !strings.Contains(endpoint, "://") {
+		endpoint = "http://" + endpoint
+	}
+	u, err := url.Parse(endpoint)
+	if err != nil {
+		return false
+	}
+	host := u.Hostname()
+	if ip, err := netip.ParseAddr(host); err == nil {
+		return ip.IsPrivate() || ip.IsLoopback() || ip.IsLinkLocalUnicast()
+	}
+	return !strings.Contains(host, ".") || strings.HasSuffix(host, ".internal") || strings.HasSuffix(host, ".local")
 }
 
 // PaymentProviders are the providers PAYMENT_PROVIDER lists, none for mock

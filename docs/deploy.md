@@ -215,6 +215,18 @@ the app as one node, with the `garage` profile:
    the bucket, allows `PUBLIC_URL` to use presigned URLs, and has
    unfinished uploads cleaned up after a day. It runs at every deploy and
    changes only what is missing; the app starts once it has finished.
+3. A DNS record for `files.DOMAIN`, to this machine, beside `DOMAIN`'s.
+   The driver app puts its photos and signatures straight into storage, at
+   addresses the app signs for `https://files.DOMAIN`, and Caddy passes
+   those, and only those, to Garage. Without the record the office works
+   and every delivery sent from a phone waits for its photos. For another
+   name, change the site in `deployments/Caddyfile` and set
+   `S3_PUBLIC_ENDPOINT` to its address. The app refuses to start with one
+   that phones can't reach.
+
+To check it, `curl -i https://files.DOMAIN/` answers 404 from Caddy, with a
+valid certificate; `TestDelivery` in `tests/e2e` uploads through it on
+staging.
 
 Garage keeps one copy of each file on this machine, and no older versions:
 the backups (above) hold the bucket, and take it off the machine. Its
