@@ -703,6 +703,60 @@ func (q *Queries) ListShipmentsByIDs(ctx context.Context, arg ListShipmentsByIDs
 	return items, nil
 }
 
+const listShipmentsByPhone = `-- name: ListShipmentsByPhone :many
+SELECT s.tracking_number, s.status, s.origin_city, s.destination_city,
+       s.estimated_delivery, s.actual_delivery, s.created_at,
+       t.name AS company_name
+FROM shipments s
+JOIN tenants t ON t.id = s.tenant_id
+WHERE (s.customer_phone = $1 OR s.consignee_phone = $1)
+  AND s.created_at > NOW() - INTERVAL '90 days'
+ORDER BY s.created_at DESC
+LIMIT 50
+`
+
+type ListShipmentsByPhoneRow struct {
+	TrackingNumber    string             `db:"tracking_number" json:"tracking_number"`
+	Status            string             `db:"status" json:"status"`
+	OriginCity        *string            `db:"origin_city" json:"origin_city"`
+	DestinationCity   *string            `db:"destination_city" json:"destination_city"`
+	EstimatedDelivery pgtype.Timestamptz `db:"estimated_delivery" json:"estimated_delivery"`
+	ActualDelivery    pgtype.Timestamptz `db:"actual_delivery" json:"actual_delivery"`
+	CreatedAt         pgtype.Timestamptz `db:"created_at" json:"created_at"`
+	CompanyName       string             `db:"company_name" json:"company_name"`
+}
+
+// tenant: none, a person's shipments with every company: the ones booked
+// with their phone and the ones it receives, once they proved it is theirs.
+func (q *Queries) ListShipmentsByPhone(ctx context.Context, phone string) ([]ListShipmentsByPhoneRow, error) {
+	rows, err := q.db.Query(ctx, listShipmentsByPhone, phone)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListShipmentsByPhoneRow{}
+	for rows.Next() {
+		var i ListShipmentsByPhoneRow
+		if err := rows.Scan(
+			&i.TrackingNumber,
+			&i.Status,
+			&i.OriginCity,
+			&i.DestinationCity,
+			&i.EstimatedDelivery,
+			&i.ActualDelivery,
+			&i.CreatedAt,
+			&i.CompanyName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listShipmentsForDriverSync = `-- name: ListShipmentsForDriverSync :many
 SELECT id, tenant_id, tracking_number, origin_address, destination_address, customer_name, customer_phone, cargo_description, cargo_weight, cargo_value, special_instructions, driver_id, vehicle_id, status, status_note, status_reason, estimated_delivery, actual_delivery, created_at, updated_at, created_by, status_changed_at, priority, origin_city, destination_city, origin_lat, origin_lng, destination_lat, destination_lng, destination_precise, picked_up_at, confirm_token, customer_confirmed_at, customer_feedback, eta_manual, planned_pickup_at, anonymised_at, consignee_name, consignee_phone, cargo_pieces, cargo_unit, cargo_value_santim, version FROM shipments
 WHERE driver_id = $1

@@ -43,7 +43,7 @@
       <section class="card">
         <h2>{{$.T "track.updates"}}</h2>
         <ol class="timeline">
-          {{range $t.Timeline}}
+          {{range $t.Updates}}
           <li class="tl"><div class="tl-dot"></div><div class="tl-body">
             <p class="tl-title">{{.Label}}</p>
             {{with .Detail}}<p class="tl-detail">{{.}}</p>{{end}}

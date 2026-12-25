@@ -28,7 +28,7 @@ const (
 
 var (
 	errCodeInvalid = identity.ErrCodeInvalid
-	errCodeBudget  = &Error{Kind: KindLimit, Message: "We can't send codes right now. Please try again in a few hours.", Key: "error.code_budget"}
+	errCodeBudget  = &Error{Kind: KindLimit, Code: "codes_paused", Message: "We can't send codes right now. Please try again in a few hours.", Key: "error.code_budget"}
 )
 
 func randomDigits(n int) string {

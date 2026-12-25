@@ -40,7 +40,7 @@ const CodeTTL = 10 * time.Minute
 // The errors of a code. Their Key is the customer text (internal/platform/text).
 var (
 	ErrCodeInvalid  = &apperror.Error{Kind: apperror.KindInvalid, Field: "code", Message: "That code is wrong or has expired. Request a new one.", Key: "error.code_invalid"}
-	ErrCodeTooMany  = &apperror.Error{Kind: apperror.KindLimit, Message: "Too many codes requested for this number. Try again in an hour.", Key: "error.code_too_many"}
+	ErrCodeTooMany  = &apperror.Error{Kind: apperror.KindLimit, Code: "too_many_codes", Message: "Too many codes requested for this number. Try again in an hour.", Key: "error.code_too_many"}
 	ErrCodeAttempts = &apperror.Error{Kind: apperror.KindInvalid, Field: "code", Message: "Too many wrong attempts. Request a new code.", Key: "error.code_attempts"}
 )
 

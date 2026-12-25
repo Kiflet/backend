@@ -120,6 +120,7 @@ var en = map[string]string{
 	"error.number_unknown":      "We couldn't find that tracking number. Check it and try again.",
 	"error.link_gone":           "This link has expired or is not valid.",
 	"error.feedback_required":   "Tell us what went wrong.",
+	"error.lookup_expired":      "Ask for a new code to see your shipments.",
 	"error.phone":               "Enter an Ethiopian mobile number, for example 0911234567.",
 	"error.code_invalid":        "That code is wrong or has expired. Request a new one.",
 	"error.code_too_many":       "Too many codes requested for this number. Try again in an hour.",

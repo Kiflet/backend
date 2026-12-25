@@ -33,8 +33,9 @@ tags:
     the driver's phone number and PIN, and sends the token it gets with every other
     call.
 - name: app
-  description: Kiflet/web's operations, called with the session cookie alone. An
-    API key calling one gets 403.
+  description: Kiflet/web's operations, called with the session cookie alone, or
+    with nothing for the pages customers see. A request with an Authorization header
+    (an API key, or a driver's token) gets 403.
 paths:
   /shipments:
     get:
@@ -876,6 +877,263 @@ paths:
           $ref: '#/components/responses/Error'
         '429':
           $ref: '#/components/responses/Error'
+  /track/{number}:
+    get:
+      operationId: trackShipment
+      tags:
+      - app
+      summary: Follow a load by its tracking number
+      description: What anyone with the number may see. It names no person, and
+        gives the truck's place only roughly. The words are in `lang` or, without
+        it, in the language the company writes to its customers in; `language`
+        says which.
+      security: []
+      parameters:
+      - name: number
+        in: path
+        required: true
+        description: The tracking number, in capitals or not.
+        schema:
+          type: string
+      - $ref: '#/components/parameters/Lang'
+      responses:
+        '200':
+          description: The load
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TrackedShipment'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+  /track/phone:
+    post:
+      operationId: requestTrackingCode
+      tags:
+      - app
+      summary: Ask for a code to see a phone's loads
+      description: Texts a 6-digit code to the number if loads were booked with it
+        or are sent to it. The answer is the same either way.
+      security: []
+      parameters:
+      - $ref: '#/components/parameters/Lang'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - phone
+              properties:
+                phone:
+                  type: string
+                  description: An Ethiopian mobile number, however it is written.
+      responses:
+        '200':
+          description: Asked; a code is on its way if the number has loads
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - phone
+                properties:
+                  phone:
+                    type: string
+                    description: The number as it is kept, to send back with the code.
+        '400':
+          $ref: '#/components/responses/Error'
+        '402':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+  /track/phone/verify:
+    post:
+      operationId: verifyTrackingCode
+      tags:
+      - app
+      summary: Send the code from the text
+      description: The right code sets the `lookup` cookie, which listMyShipments
+        reads for the next half hour. Its path is /track, the web app's own pages,
+        so the web app's server passes it on to the API.
+      security: []
+      parameters:
+      - $ref: '#/components/parameters/Lang'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - phone
+              - code
+              properties:
+                phone:
+                  type: string
+                code:
+                  type: string
+      responses:
+        '200':
+          description: The phone is verified
+          headers:
+            Set-Cookie:
+              description: The `lookup` cookie, HttpOnly.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - ok
+                - expires_at
+                properties:
+                  ok:
+                    type: boolean
+                  expires_at:
+                    type: string
+                    format: date-time
+                    description: When the cookie stops working.
+        '400':
+          $ref: '#/components/responses/Error'
+        '402':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+  /track/mine:
+    get:
+      operationId: listMyShipments
+      tags:
+      - app
+      summary: The loads of a verified phone
+      description: The loads booked with the phone and the ones it receives, with
+        any company, newest first; at most 50, of the last 90 days. Without the
+        `lookup` cookie of verifyTrackingCode, or once it has expired, 401.
+      security:
+      - lookupCookie: []
+      parameters:
+      - $ref: '#/components/parameters/Lang'
+      responses:
+        '200':
+          description: The loads
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - language
+                - phone
+                - shipments
+                properties:
+                  language:
+                    type: string
+                  phone:
+                    type: string
+                    description: The phone, most of its digits hidden.
+                  shipments:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/TrackedShipmentSummary'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+  /confirm/{token}:
+    parameters:
+    - $ref: '#/components/parameters/ConfirmToken'
+    - $ref: '#/components/parameters/Lang'
+    get:
+      operationId: getDeliveryConfirmation
+      tags:
+      - app
+      summary: What a confirmation link shows
+      description: The delivery the receiver was texted a link about, with who
+        received it and the proof. The link works for 30 days after the delivery.
+        The words are in `lang` or, without it, in the language the company writes
+        to its customers in.
+      security: []
+      responses:
+        '200':
+          description: The delivery
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeliveryConfirmation'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+    post:
+      operationId: answerDeliveryConfirmation
+      tags:
+      - app
+      summary: Say how the load arrived
+      description: Received in good order, or with a problem, which alerts the
+        company. The same answer sent again changes nothing.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeliveryAnswer'
+      responses:
+        '200':
+          description: Recorded; the delivery as it is now
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeliveryConfirmation'
+        '400':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+  /confirm/{token}/media/{n}:
+    get:
+      operationId: getDeliveryConfirmationMedia
+      tags:
+      - app
+      summary: The signature or a photo of the delivery
+      security: []
+      parameters:
+      - $ref: '#/components/parameters/ConfirmToken'
+      - name: n
+        in: path
+        required: true
+        description: The file's `n` in the delivery's `media`.
+        schema:
+          type: integer
+      responses:
+        '200':
+          description: The picture
+          content:
+            image/*:
+              schema:
+                type: string
+                format: binary
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
 webhooks:
   shipment.created:
     post:
@@ -940,6 +1198,11 @@ components:
       type: http
       scheme: bearer
       description: The token from signing in on the driver app, one per device.
+    lookupCookie:
+      type: apiKey
+      in: cookie
+      name: lookup
+      description: The cookie verifyTrackingCode sets, for the loads of one phone.
   headers:
     ETag:
       description: 'The record''s version, quoted ("3"). Send it back as If-Match to change the record only if no one has since.'
@@ -973,10 +1236,27 @@ components:
       description: The shipment's tracking number or its id.
       schema:
         type: string
+    Lang:
+      name: lang
+      in: query
+      description: The language of the words in the answer, chosen by the reader.
+      schema:
+        type: string
+        enum:
+        - en
+        - am
+    ConfirmToken:
+      name: token
+      in: path
+      required: true
+      description: The token in the link texted to the receiver, /c/{token}.
+      schema:
+        type: string
   responses:
     Error:
       description: 'An error. 400: the request is wrong (validation_error). 401:
-        no working key (unauthorized). 402: a plan limit (plan_limit). 403: the
+        no working key (unauthorized). 402: a plan limit (plan_limit), or no more codes
+        by SMS for now, to this number (too_many_codes) or to any (codes_paused). 403: the
         company is suspended or read-only until an invoice is paid (forbidden).
         404: no such shipment for this company (not_found). 409: the shipment is
         in a status that doesn''t allow it (conflict). 403 tenant_suspended:
@@ -2363,3 +2643,305 @@ components:
           type: boolean
         vibrate:
           type: boolean
+    Carrier:
+      description: The company that carries a load, as its customers see it.
+      type: object
+      required:
+      - name
+      - phone
+      properties:
+        name:
+          type: string
+        phone:
+          type: string
+          description: The company's number for its customers; empty when it gave none.
+    TrackedPlace:
+      description: Where a load starts or goes, by its town.
+      type: object
+      required:
+      - town
+      - lat
+      - lng
+      properties:
+        town:
+          type: string
+        lat:
+          type:
+          - number
+          - 'null'
+          description: The town's centre, never the customer's gate. Null when the
+            town isn't one the service knows.
+        lng:
+          type:
+          - number
+          - 'null'
+    TrackedShipment:
+      description: A load as anyone with its tracking number sees it.
+      type: object
+      required:
+      - tracking_number
+      - language
+      - carrier
+      - status
+      - late
+      - origin
+      - destination
+      - expected_at
+      - delivered_at
+      - confirmed
+      - confirm_by_text
+      - km_left
+      - last_seen
+      - steps
+      - updates
+      properties:
+        tracking_number:
+          type: string
+        language:
+          type: string
+          description: The language of the words, en or am.
+        carrier:
+          $ref: '#/components/schemas/Carrier'
+        status:
+          $ref: '#/components/schemas/CodeLabel'
+        late:
+          type: boolean
+          description: It is past the time it was expected, and not delivered.
+        origin:
+          $ref: '#/components/schemas/TrackedPlace'
+        destination:
+          $ref: '#/components/schemas/TrackedPlace'
+        expected_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        delivered_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        confirmed:
+          type: boolean
+          description: The receiver has confirmed the delivery.
+        confirm_by_text:
+          type: boolean
+          description: On delivery the receiver is texted a link to confirm it.
+        km_left:
+          type:
+          - integer
+          - 'null'
+          description: Roughly how far the truck has still to drive, by road. Null
+            when that isn't known, or the load isn't on the road.
+        last_seen:
+          description: Where the truck was last seen, while the load is on the road.
+          anyOf:
+          - $ref: '#/components/schemas/RoughPosition'
+          - type: 'null'
+        steps:
+          type: array
+          description: The stages of the journey, in order. A cancelled load has
+            reached none.
+          items:
+            $ref: '#/components/schemas/TrackingStep'
+        updates:
+          type: array
+          description: What has happened, oldest first.
+          items:
+            $ref: '#/components/schemas/TrackingUpdate'
+    RoughPosition:
+      type: object
+      required:
+      - place
+      - lat
+      - lng
+      - at
+      properties:
+        place:
+          type: string
+          description: In words, such as "near Adama" or "45 km from Adama".
+        lat:
+          type: number
+          description: Rounded to about 5 km.
+        lng:
+          type: number
+        at:
+          type: string
+          format: date-time
+    TrackingStep:
+      type: object
+      required:
+      - code
+      - label
+      - state
+      - at
+      properties:
+        code:
+          type: string
+          description: booked, preparing, on_the_way, arrived or delivered.
+        label:
+          type: string
+        state:
+          type: string
+          enum:
+          - done
+          - now
+          - next
+          description: Behind the load, where it is, or still to come. A delivered
+            load is at its last step.
+        at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+          description: When the step was reached, if it was.
+    TrackingUpdate:
+      type: object
+      required:
+      - at
+      - event
+      - detail
+      properties:
+        at:
+          type: string
+          format: date-time
+        event:
+          description: booked, assigned or confirmed, or the status the load moved to.
+          $ref: '#/components/schemas/CodeLabel'
+        detail:
+          type: string
+          description: More about it, such as why it is delayed; often empty.
+    TrackedShipmentSummary:
+      description: One of a phone's loads, in a list.
+      type: object
+      required:
+      - tracking_number
+      - carrier
+      - status
+      - origin
+      - destination
+      - booked_at
+      - expected_at
+      - delivered_at
+      properties:
+        tracking_number:
+          type: string
+        carrier:
+          type: string
+          description: The company's name.
+        status:
+          $ref: '#/components/schemas/CodeLabel'
+        origin:
+          type: string
+          description: The town.
+        destination:
+          type: string
+          description: The town.
+        booked_at:
+          type: string
+          format: date-time
+        expected_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        delivered_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+    DeliveryConfirmation:
+      description: A delivery as whoever holds its confirmation link sees it.
+      type: object
+      required:
+      - tracking_number
+      - language
+      - carrier
+      - status
+      - origin
+      - destination
+      - cargo
+      - delivered_at
+      - received_by
+      - media
+      - confirmed_at
+      - problem
+      - actions
+      properties:
+        tracking_number:
+          type: string
+        language:
+          type: string
+          description: The language of the words, en or am.
+        carrier:
+          $ref: '#/components/schemas/Carrier'
+        status:
+          $ref: '#/components/schemas/CodeLabel'
+        origin:
+          type: string
+          description: The town.
+        destination:
+          type: string
+          description: The town.
+        cargo:
+          type: string
+          description: What was carried; may be empty.
+        delivered_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        received_by:
+          type: string
+          description: Who took delivery; empty when no proof was recorded.
+        media:
+          type: array
+          description: The proof's pictures, each at getDeliveryConfirmationMedia.
+          items:
+            $ref: '#/components/schemas/DeliveryMedia'
+        confirmed_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+          description: When the receiver confirmed it arrived in good order.
+        problem:
+          type: string
+          description: The problem the receiver reported, in their words; empty
+            when they reported none.
+        actions:
+          type: array
+          description: The answers it takes now, confirm (received) and report_problem
+            (problem). Once confirmed, a problem can still be reported.
+          items:
+            type: string
+            enum:
+            - confirm
+            - report_problem
+    DeliveryMedia:
+      type: object
+      required:
+      - n
+      - kind
+      properties:
+        n:
+          type: integer
+        kind:
+          type: string
+          enum:
+          - signature
+          - photo
+    DeliveryAnswer:
+      type: object
+      required:
+      - answer
+      properties:
+        answer:
+          type: string
+          enum:
+          - received
+          - problem
+        note:
+          type: string
+          description: What is wrong, required with a problem. 1,000 characters are
+            kept.

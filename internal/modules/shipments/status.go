@@ -1,0 +1,22 @@
+package shipments
+
+import "github.com/kiflet/backend/internal/modules/shipments/domain"
+
+// The statuses, for the modules that show or react to them. What may
+// follow what is in domain.
+const (
+	StatusPending   = domain.StatusPending
+	StatusAssigned  = domain.StatusAssigned
+	StatusInTransit = domain.StatusInTransit
+	StatusDelayed   = domain.StatusDelayed
+	StatusIssue     = domain.StatusIssue
+	StatusArrived   = domain.StatusArrived
+	StatusDelivered = domain.StatusDelivered
+	StatusCancelled = domain.StatusCancelled
+)
+
+// IsOnRoad reports whether a load in this status is being driven.
+func IsOnRoad(status string) bool { return domain.IsOnRoad(status) }
+
+// IsFinal reports whether nothing follows this status.
+func IsFinal(status string) bool { return domain.IsFinalStatus(status) }

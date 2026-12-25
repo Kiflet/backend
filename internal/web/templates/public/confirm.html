@@ -1,30 +1,30 @@
 {{define "bodyclass"}}narrow{{end}}
-{{define "content"}}{{$c := .Data.C}}{{$s := $c.Shipment}}{{$tok := .Data.Token}}
+{{define "content"}}{{$c := .Data.C}}{{$tok := .Data.Token}}
 <section class="card auth">
   <p class="muted small">{{$c.CompanyName}}</p>
   <h1>{{$.T "confirm.title"}}</h1>
-  <p class="mono">{{$s.TrackingNumber}}</p>
-  <p>{{str $s.OriginCity}} → {{str $s.DestinationCity}}{{with $s.CargoDescription}} · {{.}}{{end}}</p>
+  <p class="mono">{{$c.TrackingNumber}}</p>
+  <p>{{$c.Origin}} → {{$c.Destination}}{{with $c.Cargo}} · {{.}}{{end}}</p>
 
-  {{if eq $s.Status "delivered"}}
-    {{with $c.POD}}
+  {{if $c.Delivered}}
+    {{with $c.Proof}}
     <dl class="facts">
       <div><dt>{{$.T "confirm.delivered"}}</dt><dd>{{$.When .RecordedAt}}</dd></div>
-      <div><dt>{{$.T "confirm.received_by"}}</dt><dd>{{.RecipientName}}</dd></div>
+      <div><dt>{{$.T "confirm.received_by"}}</dt><dd>{{.ReceivedBy}}</dd></div>
     </dl>
     <div class="pod-media">
-      {{if .HasSignature}}<figure><img src="/c/{{$tok}}/media/0" alt="{{$.T "confirm.signature"}}" class="signature"><figcaption>{{$.T "confirm.signature"}}</figcaption></figure>{{end}}
+      {{if .Signature}}<figure><img src="/c/{{$tok}}/media/0" alt="{{$.T "confirm.signature"}}" class="signature"><figcaption>{{$.T "confirm.signature"}}</figcaption></figure>{{end}}
       {{range $n := .Photos}}<figure><img src="/c/{{$tok}}/media/{{$n}}" alt="{{$.T "confirm.photo" $n}}" loading="lazy"></figure>{{end}}
     </div>
     {{else}}
-    <p>{{$.T "confirm.delivered_at" ($.When $s.ActualDelivery)}}</p>
+    <p>{{$.T "confirm.delivered_at" ($.When $c.DeliveredAt)}}</p>
     {{end}}
 
-    {{if $s.CustomerConfirmedAt.Valid}}
-      {{if $s.CustomerFeedback}}
-      <p class="callout callout-warn">{{$.T "confirm.problem_reported" ($.Ago $s.CustomerConfirmedAt) $c.CompanyName}}</p>
+    {{if $c.ConfirmedAt}}
+      {{if $c.Problem}}
+      <p class="callout callout-warn">{{$.T "confirm.problem_reported" ($.Ago $c.ConfirmedAt) $c.CompanyName}}</p>
       {{else}}
-      <p class="callout callout-good">{{$.T "confirm.confirmed" ($.Ago $s.CustomerConfirmedAt)}}</p>
+      <p class="callout callout-good">{{$.T "confirm.confirmed" ($.Ago $c.ConfirmedAt)}}</p>
       {{end}}
     {{else}}
     <form method="post" action="/c/{{$tok}}" class="stack">
@@ -43,8 +43,8 @@
     </details>
     {{end}}
   {{else}}
-  <p>{{$.TH "confirm.status_html" (lower ($.Status $s.Status))}}</p>
+  <p>{{$.TH "confirm.status_html" (lower ($.Status $c.Status))}}</p>
   {{end}}
-  <p class="small"><a href="/track/{{$s.TrackingNumber}}">{{$.T "confirm.full"}}</a></p>
+  <p class="small"><a href="/track/{{$c.TrackingNumber}}">{{$.T "confirm.full"}}</a></p>
 </section>
 {{end}}

@@ -79,8 +79,9 @@ the plan, not from those.
   which `shipments.History.Record` writes and publishes on the bus as
   `shipment.<type>` (booking, assigning and status changes still in
   `internal/service`), driversync's feed, proof's uploads (the
-  proofs themselves still in `internal/service`) and notify's pushes to
-  drivers' phones (texts and email still in `internal/service`).
+  proofs themselves still in `internal/service`), notify's pushes to
+  drivers' phones (texts and email still in `internal/service`) and
+  customer: tracking and confirming a delivery, for the pages and the API.
 - `internal/service`: the business rules not yet in a module. Handlers
   stay thin.
 - `internal/model`: plans and prices, and aliases of what moved to the

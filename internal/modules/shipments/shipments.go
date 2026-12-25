@@ -27,6 +27,7 @@ type (
 	PublicEvent   = store.ListPublicShipmentEventsRow
 	ActivityEntry = store.ListTenantActivityRow
 	DriverMessage = store.ListDriverMessagesRow
+	PhoneShipment = store.ListShipmentsByPhoneRow
 )
 
 // The arguments of Shipments' methods.
@@ -78,6 +79,11 @@ type Shipments interface {
 
 	// ByConfirmToken finds the shipment a customer's confirmation link is for.
 	ByConfirmToken(ctx context.Context, conn database.Conn, confirmToken *string) (Shipment, error)
+
+	// ForPhone are a person's latest shipments with any company, booked
+	// with their phone or received by it, newest first: at most 50, of the
+	// last 90 days.
+	ForPhone(ctx context.Context, conn database.Conn, phone string) ([]PhoneShipment, error)
 
 	// Create books a shipment.
 	Create(ctx context.Context, conn database.Conn, arg NewShipment) (Shipment, error)

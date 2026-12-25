@@ -22,6 +22,19 @@ WHERE tracking_number = $1;
 SELECT * FROM shipments
 WHERE confirm_token = $1;
 
+-- name: ListShipmentsByPhone :many
+-- tenant: none, a person's shipments with every company: the ones booked
+-- with their phone and the ones it receives, once they proved it is theirs.
+SELECT s.tracking_number, s.status, s.origin_city, s.destination_city,
+       s.estimated_delivery, s.actual_delivery, s.created_at,
+       t.name AS company_name
+FROM shipments s
+JOIN tenants t ON t.id = s.tenant_id
+WHERE (s.customer_phone = sqlc.arg(phone) OR s.consignee_phone = sqlc.arg(phone))
+  AND s.created_at > NOW() - INTERVAL '90 days'
+ORDER BY s.created_at DESC
+LIMIT 50;
+
 -- name: CreateShipment :one
 INSERT INTO shipments (
     tenant_id, tracking_number, priority,

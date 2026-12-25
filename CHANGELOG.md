@@ -74,8 +74,17 @@ What changed in each release, newest first.
   code that imports it changes its imports. `LICENSE` points at this
   repository's issues.
 
+- **The customer module** (phase 4, wave 1): `internal/modules/customer`
+  has what a customer sees and does without an account: following a load,
+  finding a phone's loads, and confirming a delivery. The pages and the new
+  API operations call it. `internal/service/shipment_public.go` is gone.
+
 ### Fixed
 
+- **A customer's answer is recorded once.** A confirmation link opened on
+  two phones, or a button tapped twice, could put two confirmations in the
+  shipment's history, and the same problem sent again was recorded, and sent
+  to the company's webhooks, again.
 - **Links that work for whoever holds them stay out of the log.** Every
   request's path was logged in full, so the log held the links that reset a
   password (good for an hour, once), confirm an email address, and show a
@@ -158,6 +167,14 @@ What changed in each release, newest first.
 
 ### Added
 
+- **Tracking and confirmation in the API** (`docs/migration.md`, phase 4,
+  wave 1), for Kiflet/web's first pages: `GET /api/v1/track/{number}`,
+  `POST /api/v1/track/phone` and `/verify`, `GET /api/v1/track/mine`,
+  `GET` and `POST /api/v1/confirm/{token}` and its pictures. Words and
+  errors are in English or Amharic: the one asked for with `?lang=`, else
+  the company's. They are the first operations tagged `app`: a request with
+  an API key gets 403. They show what the pages show, and a problem can now
+  also be reported after confirming, with the boxes open.
 - **Deliveries name their uploaded files** (`docs/migration.md`, phase 3,
   M5): a sync's delivery may give `signature_file` and `photo_files`, each
   a storage key from `POST /api/v1/driver/uploads` with when and where it
@@ -436,6 +453,10 @@ What changed in each release, newest first.
 
 ### Changed
 
+- **Too many codes has a code of its own.** When a number has asked for too
+  many codes, or the day's budget of them is spent, the API's error code is
+  now `too_many_codes` or `codes_paused`, not `plan_limit`, which is about
+  a company's plan. The status is still 402.
 - **The dashboard, the operator's pages and the public pages have
   Kiflet/web's look**, an exception to the freeze agreed on 2026-12-24, so
   that people see one look while the pages move there. Commercial-plate

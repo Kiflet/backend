@@ -361,7 +361,11 @@ func (s *Server) requireMetricsToken(next http.Handler) http.Handler {
 
 func (s *Server) tooManyRequests(w http.ResponseWriter, r *http.Request) {
 	if strings.HasPrefix(r.URL.Path, "/api/") {
-		writeJSONError(w, r, http.StatusTooManyRequests, "rate_limited", "Too many requests. Wait a minute and try again.")
+		msg := "Too many requests. Wait a minute and try again."
+		if customerCall(r) {
+			msg = text.T(customerLang(r), "error.slow_down_detail")
+		}
+		writeJSONError(w, r, http.StatusTooManyRequests, "rate_limited", msg)
 		return
 	}
 	lang := s.errorLang(r)
