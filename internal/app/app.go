@@ -158,6 +158,7 @@ func New(cfg *config.Config, pool *pgxpool.Pool, log zerolog.Logger, opts Option
 	// The bus writes every event to the outbox when RabbitMQ is there to
 	// carry it on; without it nothing would read them.
 	bus := events.New(a.broker != nil, nil, log)
+	phones := driversyncapp.New(pool, bus)
 	svc := service.New(service.Deps{
 		Audit:         auditapp.New(pool, log),
 		Tenancy:       tenancyapp.New(),
@@ -169,7 +170,8 @@ func New(cfg *config.Config, pool *pgxpool.Pool, log zerolog.Logger, opts Option
 		Fleet:         fleetapp.New(pool),
 		Shipments:     shipmentsapp.New(bus),
 		ShipmentFiles: shipmentsapp.New(bus),
-		Feed:          driversyncapp.New(pool, bus),
+		Feed:          phones,
+		Devices:       phones,
 		Uploads:       proofapp.NewUploads(pool, store, cfg.Secret, cfg.PublicURL),
 		Bus:           bus,
 		Pool:          pool, Log: log, Publisher: live, Positions: positions,

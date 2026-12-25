@@ -132,7 +132,7 @@ func (s *DataService) AnonymisePerson(ctx context.Context, p *Principal, id pgty
 		if err := q.AnonymiseSupportAuthor(ctx, db.AnonymiseSupportAuthorParams{AuthorName: name, AuthorID: id, TenantID: p.TenantID}); err != nil {
 			return err
 		}
-		if err := q.DeletePersonDeviceData(ctx, id); err != nil {
+		if err := s.devices.Forget(ctx, q.Conn(), p.TenantID, id); err != nil {
 			return err
 		}
 		if err := q.DeleteMessagesToPerson(ctx, db.DeleteMessagesToPersonParams{

@@ -3,3 +3,36 @@
 //   sqlc v1.30.0
 
 package store
+
+import (
+	"github.com/jackc/pgx/v5/pgtype"
+)
+
+type DriverDevice struct {
+	TenantID           pgtype.UUID        `db:"tenant_id" json:"tenant_id"`
+	DriverID           pgtype.UUID        `db:"driver_id" json:"driver_id"`
+	DeviceID           string             `db:"device_id" json:"device_id"`
+	Platform           string             `db:"platform" json:"platform"`
+	AppVersion         *string            `db:"app_version" json:"app_version"`
+	AppBuild           *string            `db:"app_build" json:"app_build"`
+	Model              *string            `db:"model" json:"model"`
+	OsVersion          *string            `db:"os_version" json:"os_version"`
+	BatteryLevel       *int32             `db:"battery_level" json:"battery_level"`
+	PowerSaving        bool               `db:"power_saving" json:"power_saving"`
+	TrackingPaused     bool               `db:"tracking_paused" json:"tracking_paused"`
+	Pending            *int32             `db:"pending" json:"pending"`
+	OldestPendingAt    pgtype.Timestamptz `db:"oldest_pending_at" json:"oldest_pending_at"`
+	PositionsWaiting   *int32             `db:"positions_waiting" json:"positions_waiting"`
+	StorageKb          *int32             `db:"storage_kb" json:"storage_kb"`
+	DataTodayKb        *int32             `db:"data_today_kb" json:"data_today_kb"`
+	ClockOffsetSeconds *int32             `db:"clock_offset_seconds" json:"clock_offset_seconds"`
+	LocationPermission *string            `db:"location_permission" json:"location_permission"`
+	LocationPrecise    *bool              `db:"location_precise" json:"location_precise"`
+	Notifications      *bool              `db:"notifications" json:"notifications"`
+	BatteryExempt      *bool              `db:"battery_exempt" json:"battery_exempt"`
+	Recording          *bool              `db:"recording" json:"recording"`
+	RecordingStoppedAt pgtype.Timestamptz `db:"recording_stopped_at" json:"recording_stopped_at"`
+	LastFixAt          pgtype.Timestamptz `db:"last_fix_at" json:"last_fix_at"`
+	FirstSyncAt        pgtype.Timestamptz `db:"first_sync_at" json:"first_sync_at"`
+	LastSyncAt         pgtype.Timestamptz `db:"last_sync_at" json:"last_sync_at"`
+}

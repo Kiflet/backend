@@ -35,6 +35,9 @@ const (
 	AlertSMSPaused          = "sms_paused"
 	AlertDelivered          = "delivered"
 	AlertRouteDeviation     = "route_deviation"
+	// AlertRecordingStopped is a driver's app no longer recording a trip,
+	// though its load is on the road.
+	AlertRecordingStopped = "recording_stopped"
 	// AlertLicenceDue, AlertInsuranceDue and AlertInspectionDue are in papers.go.
 )
 
@@ -46,13 +49,13 @@ const (
 )
 
 // resolvedByCompletion are the alerts a shipment's completion makes moot.
-var resolvedByCompletion = []string{AlertETAExceeded, AlertDelayReported, AlertIssueReported, AlertDriverOffline, AlertPickupOverdue, AlertLongStop}
+var resolvedByCompletion = []string{AlertETAExceeded, AlertDelayReported, AlertIssueReported, AlertDriverOffline, AlertPickupOverdue, AlertLongStop, AlertRecordingStopped}
 
 // AlertTypes lists the alert types in the order the account page offers
 // them for email, most urgent first.
 var AlertTypes = []string{
 	AlertIssueReported, AlertDeliveryHeld, AlertCustomerIssue, AlertDeliveryOnCanceled,
-	AlertDelayReported, AlertETAExceeded, AlertPickupOverdue, AlertRouteDeviation, AlertLongStop, AlertDriverOffline,
+	AlertDelayReported, AlertETAExceeded, AlertPickupOverdue, AlertRouteDeviation, AlertLongStop, AlertDriverOffline, AlertRecordingStopped,
 	AlertPODLocation, AlertDeliveredNoPOD, AlertSyncConflict,
 	AlertLicenceDue, AlertInsuranceDue, AlertInspectionDue,
 	AlertDelivered, AlertDriverMessage, AlertDriverLimitNear, AlertSMSQuotaNear, AlertSMSPaused,

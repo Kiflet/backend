@@ -22,7 +22,7 @@ end-to-end test names one; unit tests may.
 | FR-006 Shipment Creation | TestAmharicNamesFit, TestBookingEstimate, TestCargoPieces, TestCargoValueInSantim, TestConsignee, TestDeliveryLifecycle, TestPlannedPickup, TestShipmentCharges | TestDelivery |  |
 | FR-007 Shipment Assignment | TestBulkAssign, TestDeliveryLifecycle, TestLoadLimitUnderALock, TestVehicleOnOneTripWithinCapacity | TestDelivery |  |
 | FR-008 Shipment Status Updates | TestDeliveryLifecycle |  |  |
-| FR-009 Shipment Search & Filtering | TestSavedViews, TestSearchByPhoneInAnyForm |  |  |
+| FR-009 Shipment Search & Filtering | TestPhoneHealth, TestSavedViews, TestSearchByPhoneInAnyForm |  |  |
 | FR-010 Shipment Details View | TestShipmentDocuments |  |  |
 | FR-011 Shipment Editing | TestNewDestinationTextsTheDriver |  |  |
 | FR-012 Shipment Cancellation | TestCancelReasonsFollowTheRoad, TestReopenFollowsTheRules |  |  |
@@ -46,7 +46,7 @@ end-to-end test names one; unit tests may.
 | FR-030 Shipment Detail View (Dispatcher) | TestALongTripEndsWhereTheTruckIs |  |  |
 | FR-031 Driver Management | TestAmharicNamesFit, TestDeactivatedDriverIsSignedOut, TestDriverLicence, TestPhoneTakenElsewhereIsExplained |  |  |
 | FR-032 Vehicle Management | TestVehicleOnOneTripWithinCapacity, TestVehiclePapers |  |  |
-| FR-033 Notifications & Alerts | TestAlertBadgeIsPerPerson, TestAlertEmails, TestAlertRules, TestAlertsFromTheRoad, TestDeliveredAlertCanBeTurnedOff, TestDismissedAlertsStayDismissed, TestHeadingAwayFromTheDestination, TestLongStop, TestPlannedPickup, TestRepeatDelayIsRecorded, TestResolveAndRecipients |  |  |
+| FR-033 Notifications & Alerts | TestAlertBadgeIsPerPerson, TestAlertEmails, TestAlertRules, TestAlertsFromTheRoad, TestDeliveredAlertCanBeTurnedOff, TestDismissedAlertsStayDismissed, TestHeadingAwayFromTheDestination, TestLongStop, TestPhoneHealth, TestPlannedPickup, TestRepeatDelayIsRecorded, TestResolveAndRecipients |  |  |
 | FR-034 Reports & Analytics | TestCancelReasonsFollowTheRoad, TestReportFilters |  |  |
 | FR-035 Dispatcher Messaging | TestAlertsFromTheRoad, TestDriverMessagesAreTheOffice, TestFeedBroadcasts, TestManyMessagesArriveInPages, TestMessageEveryDriverOnTheRoad, TestOfficeMessageFallsBackToSMS |  |  |
 | FR-036 Shipment Tracking (Customer) | TestCodeLimitsLookTheSame, TestCodeTriesCannotRace, TestCustomersInAmharic, TestDeliveryLifecycle, TestPublicTrackingIsMinimal, TestTrackingPageDetails | TestDelivery |  |
@@ -75,6 +75,7 @@ end-to-end test names one; unit tests may.
 | TestAppVersions | integration |
 | TestBackupAndRestore | end to end |
 | TestBrokerRetries | integration |
+| TestDriverDiagnostics | integration |
 | TestDriverMapStyles | integration |
 | TestEdge | end to end |
 | TestGarageSetup | integration |

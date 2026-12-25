@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/kiflet/backend/internal/db"
+	"github.com/kiflet/backend/internal/modules/driversync"
 	"github.com/kiflet/backend/internal/platform/geo"
 )
 
@@ -163,6 +164,39 @@ func (j *Jobs) CheckStops(ctx context.Context) error {
 		}
 		for _, a := range raise {
 			j.raise(ctx, q, after, a)
+		}
+		return nil
+	})
+}
+
+// CheckRecording alerts on trips the driver's app has stopped recording: the
+// map would show an old position with nothing to say why. It resolves itself
+// once the app records again.
+func (j *Jobs) CheckRecording(ctx context.Context) error {
+	stopped, err := j.q.ListRecordingStopped(ctx)
+	if err != nil {
+		return err
+	}
+	now := j.now()
+	still := make([]pgtype.UUID, 0, len(stopped))
+	for _, st := range stopped {
+		still = append(still, st.ID)
+	}
+	return j.tx(ctx, func(q *db.Queries, after *afterCommit) error {
+		if err := q.AcknowledgeRecordingAgain(ctx, still); err != nil {
+			return err
+		}
+		for _, st := range stopped {
+			what := "Ask them to open Kiflet."
+			if st.LocationPermission == driversync.LocationDenied {
+				what = "The phone doesn't let Kiflet use its location: ask them to allow it in the phone's settings."
+			}
+			j.raise(ctx, q, after, newAlert{
+				TenantID: st.TenantID, ShipmentID: st.ID, DriverID: st.DriverID, Type: AlertRecordingStopped, Severity: SeverityWarning,
+				Message: fmt.Sprintf("%s's phone hasn't recorded the trip of %s for %s. %s",
+					st.DriverName, st.TrackingNumber, humanDuration(now.Sub(st.StoppedAt.Time)), what),
+				Episode: st.Episode,
+			})
 		}
 		return nil
 	})

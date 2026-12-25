@@ -95,6 +95,8 @@ type Deps struct {
 	ShipmentFiles shipments.Files
 	// Feed is the driversync module's change feed, which the sync reads.
 	Feed driversync.Feed
+	// Devices are the same module's: the drivers' phones.
+	Devices driversync.Devices
 	// Uploads are the proof module's: files a driver's app is about to
 	// store.
 	Uploads   proof.Uploads
@@ -161,7 +163,7 @@ func New(d Deps) *Services {
 	if d.Publisher == nil {
 		d.Publisher = nopPublisher{}
 	}
-	c := &core{pool: d.Pool, q: db.New(d.Pool), log: d.Log, pub: d.Publisher, now: d.Now, cfg: d.Settings, auditLog: d.Audit, tenancy: d.Tenancy, sessions: d.Sessions, codes: d.Codes, links: d.Links, signups: d.Signups, users: d.Users, fleet: d.Fleet, shipmentData: d.Shipments, shipmentFiles: d.ShipmentFiles, feed: d.Feed, uploads: d.Uploads,
+	c := &core{pool: d.Pool, q: db.New(d.Pool), log: d.Log, pub: d.Publisher, now: d.Now, cfg: d.Settings, auditLog: d.Audit, tenancy: d.Tenancy, sessions: d.Sessions, codes: d.Codes, links: d.Links, signups: d.Signups, users: d.Users, fleet: d.Fleet, shipmentData: d.Shipments, shipmentFiles: d.ShipmentFiles, feed: d.Feed, devices: d.Devices, uploads: d.Uploads,
 		positions: d.Positions, bus: d.Bus, remoteWorkers: d.RemoteWorkers, work: d.Work}
 
 	s := &Services{Uploads: d.Uploads}
@@ -223,6 +225,7 @@ type core struct {
 	shipmentData  shipments.Shipments
 	shipmentFiles shipments.Files
 	feed          driversync.Feed
+	devices       driversync.Devices
 	uploads       proof.Uploads
 	// positions and outbox: see Deps.
 	positions     PositionQueue

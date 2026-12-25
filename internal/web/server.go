@@ -227,6 +227,7 @@ func (s *Server) Handler() http.Handler {
 				r.With(s.requireAppVersion).Post("/driver/pin", s.apiChangePIN)
 				r.With(s.requireAppVersion).Post("/driver/sync", s.apiSync)
 				r.With(s.requireAppVersion).Post("/driver/uploads", s.apiPrepareUploads)
+				r.Post("/driver/diagnostics", asActor(s.idempotent(s.apiDriverDiagnostics)))
 			})
 		})
 		// Everything else: signing in, and the public API.
@@ -344,6 +345,7 @@ func (s *Server) Handler() http.Handler {
 				r.Get("/drivers/message", s.broadcastPage)
 				r.Post("/drivers/message", s.broadcastSend)
 				r.Get("/drivers/{id}", s.driverDetail)
+				r.Get("/drivers/{id}/reports/{report}", s.driverReport)
 				r.Get("/alerts", s.alertList)
 				r.Post("/alerts/{id}/ack", s.alertAck)
 				r.Post("/alerts/read", s.alertsRead)

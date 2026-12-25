@@ -20,6 +20,9 @@ type Querier interface {
 	AcknowledgeMovedStops(ctx context.Context, stillStopped []pgtype.UUID) error
 	// Papers renewed: what was open about the old date is resolved.
 	AcknowledgePapersAlerts(ctx context.Context, arg AcknowledgePapersAlertsParams) error
+	// tenant: none, the alerts job, across every company; each alert is matched to its own load.
+	// A phone recording again, or a load no longer on the road.
+	AcknowledgeRecordingAgain(ctx context.Context, stillStopped []pgtype.UUID) error
 	// A shipment that reaches a final state resolves whatever was open on it.
 	AcknowledgeShipmentAlerts(ctx context.Context, arg AcknowledgeShipmentAlertsParams) error
 	// tenant: none, the alerts job, across every company; each alert is matched to its own load.
@@ -169,8 +172,6 @@ type Querier interface {
 	DeleteOldWebhookDeliveries(ctx context.Context, createdAt pgtype.Timestamptz) error
 	// tenant: none, loads the caller has already chosen (one company's, or those past retention), by ID.
 	DeletePODMediaForShipments(ctx context.Context, ids []pgtype.UUID) error
-	// tenant: none, a person being removed, by the user ID the caller found in their company.
-	DeletePersonDeviceData(ctx context.Context, driverID pgtype.UUID) error
 	DeleteSavedFilter(ctx context.Context, arg DeleteSavedFilterParams) (int64, error)
 	// tenant: none, retention, across every company.
 	DeleteSentOutboxEvents(ctx context.Context, before pgtype.Timestamptz) error
@@ -348,6 +349,12 @@ type Querier interface {
 	// consignee, or the customer when the shipment names none.
 	ListRecentRecipients(ctx context.Context, arg ListRecentRecipientsParams) ([]ListRecentRecipientsRow, error)
 	ListRecentShipmentsByVehicle(ctx context.Context, arg ListRecentShipmentsByVehicleParams) ([]ListRecentShipmentsByVehicleRow, error)
+	// tenant: none, the alerts job, across every company; each phone is matched to its own driver's loads.
+	// Loads on the road whose driver's phone, the one that synced last, has said
+	// for ten minutes that its app isn't recording the trip, though the driver
+	// shares their location. The first of each driver's loads stands for them
+	// all. The episode is when recording stopped.
+	ListRecordingStopped(ctx context.Context) ([]ListRecordingStoppedRow, error)
 	ListRefundsDue(ctx context.Context) ([]ListRefundsDueRow, error)
 	// Proofs of delivery held for the office to review, and those it dismissed.
 	ListReviewPODs(ctx context.Context, arg ListReviewPODsParams) ([]ListReviewPODsRow, error)
@@ -573,8 +580,6 @@ type Querier interface {
 	TouchAPIKey(ctx context.Context, id pgtype.UUID) error
 	UpdateWebhookEndpoint(ctx context.Context, arg UpdateWebhookEndpointParams) (WebhookEndpoint, error)
 	UpsertAlertRules(ctx context.Context, arg UpsertAlertRulesParams) error
-	// tenant: none, sync_metadata has no tenant_id: a row per driver, by the driver's ID, which belongs to one company.
-	UpsertSyncMetadata(ctx context.Context, arg UpsertSyncMetadataParams) error
 	VoidInvoice(ctx context.Context, arg VoidInvoiceParams) (int64, error)
 	// For the billing job, across companies: a plan invoice left unpaid past
 	// its due date lapses, since its price was worked out for that moment.

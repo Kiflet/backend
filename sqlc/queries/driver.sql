@@ -25,23 +25,6 @@ FROM shipments
 WHERE shipments.driver_id = sqlc.arg(driver_id) AND shipments.tenant_id = sqlc.arg(tenant_id)
   AND shipments.created_at >= sqlc.arg(since);
 
--- name: UpsertSyncMetadata :exec
--- tenant: none, sync_metadata has no tenant_id: a row per driver, by the driver's ID, which belongs to one company.
-INSERT INTO sync_metadata (
-    driver_id, last_sync_at, device_id, app_version, battery_level,
-    pending_sync_count, storage_used_kb, clock_offset_seconds, tracking_paused, power_saving
-) VALUES ($1, NOW(), $2, $3, $4, $5, $6, $7, $8, $9)
-ON CONFLICT (driver_id) DO UPDATE SET
-    last_sync_at = NOW(),
-    device_id = EXCLUDED.device_id,
-    app_version = EXCLUDED.app_version,
-    battery_level = EXCLUDED.battery_level,
-    pending_sync_count = EXCLUDED.pending_sync_count,
-    storage_used_kb = EXCLUDED.storage_used_kb,
-    clock_offset_seconds = EXCLUDED.clock_offset_seconds,
-    tracking_paused = EXCLUDED.tracking_paused,
-    power_saving = EXCLUDED.power_saving;
-
 -- name: GetSyncMetadata :one
 -- tenant: none, sync_metadata has no tenant_id: a row per driver, by the driver's ID, which belongs to one company.
 SELECT * FROM sync_metadata WHERE driver_id = $1;

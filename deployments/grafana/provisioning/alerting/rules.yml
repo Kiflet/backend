@@ -60,7 +60,7 @@ groups:
             model:
               refId: A
               instant: true
-              expr: time() - max by (name) (kiflet_job_last_success_timestamp_seconds{name=~"driver_check|eta_check|pickup_check|route_check|stop_check|outbox_requeue|billing"})
+              expr: time() - max by (name) (kiflet_job_last_success_timestamp_seconds{name=~"driver_check|eta_check|pickup_check|route_check|stop_check|recording_check|outbox_requeue|billing"})
           - refId: C
             datasourceUid: __expr__
             model:

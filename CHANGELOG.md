@@ -364,6 +364,20 @@ What changed in each release, newest first.
   (a username) and `SUPPORT_HOURS` add those ways to reach support to the
   Help page, beside the email address. Each is left off when not set.
 
+- **The driver app's versions** (phase 3, for Kiflet/mobile's M6):
+  `DRIVER_APP_MINIMUM` and `DRIVER_APP_RECOMMENDED`. An app older than the
+  minimum is answered `426 app_too_old` wherever it signs in or sends, and
+  the config names both versions for each platform. The PWA is never too old.
+- **Each phone's health.** The app says with each sync which phone it is on,
+  what the phone allows, whether it is recording the trip and what is waiting
+  (`device`, in `SyncRequest`). It is kept for each phone (`driver_devices`)
+  and shown on the driver's page. The office is alerted when a trip on the
+  road hasn't been recorded for ten minutes, unless the driver has turned
+  sharing off, and the alert resolves itself.
+- **Reports from drivers' phones**: `POST /api/v1/driver/diagnostics` keeps
+  the app's own log for support to read from the driver's page, twenty for
+  each driver and for 30 days.
+
 - **Alerts on what the audit found unwatched.** Grafana now emails when
   messages are parked in a RabbitMQ queue, when a queue hasn't emptied for 15
   minutes, when events aren't published or RabbitMQ takes no positions, when

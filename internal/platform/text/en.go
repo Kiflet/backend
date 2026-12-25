@@ -212,6 +212,7 @@ var en = map[string]string{
 	"office.alert.delivered":                 "Delivered",
 	"office.alert.route_deviation":           "Moving away from the destination",
 	"office.alert.long_stop":                 "Long stop",
+	"office.alert.recording_stopped":         "Trip not being recorded",
 	"office.alert.licence_due":               "Driving licence running out",
 	"office.alert.insurance_due":             "Insurance running out",
 	"office.alert.inspection_due":            "Inspection (ቦሎ) due",

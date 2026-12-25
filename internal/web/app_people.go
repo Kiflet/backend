@@ -1,11 +1,14 @@
 package web
 
 import (
+	"bytes"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/url"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
 
@@ -56,9 +59,37 @@ func (s *Server) driverDetail(w http.ResponseWriter, r *http.Request) {
 		last = &mapPoint{d.Location.Latitude, d.Location.Longitude, d.Driver.FullName}
 	}
 	v := s.view(w, r, d.Driver.FullName, "drivers", map[string]any{
-		"D": d, "Last": last, "OnTime": service.OnTimeRate(d.Performance.OnTime, d.Performance.WithEta),
+		"D": d, "Last": last, "Phone": phoneFacts(d.Phones, time.Now()), "OnTime": service.OnTimeRate(d.Performance.OnTime, d.Performance.WithEta),
 	})
 	s.render(w, r, http.StatusOK, "app/driver", v)
+}
+
+// driverReport is a report the driver sent from their app, as the app wrote
+// it, for support to read.
+func (s *Server) driverReport(w http.ResponseWriter, r *http.Request) {
+	id, err := pathID(r, "id")
+	if err != nil {
+		s.notFound(w, r)
+		return
+	}
+	report, err := pathID(r, "report")
+	if err != nil {
+		s.notFound(w, r)
+		return
+	}
+	raw, err := s.svc.Users.Diagnostics(r.Context(), principal(r).TenantID, id, report)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	var out bytes.Buffer
+	if err := json.Indent(&out, raw, "", "  "); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	_, _ = w.Write(out.Bytes())
 }
 
 func (s *Server) driverFormData(r *http.Request, u *db.User) (map[string]any, error) {

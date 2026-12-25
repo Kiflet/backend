@@ -1,8 +1,9 @@
 // Package driversync is the driversync module (docs/architecture.md,
 // section 4): what keeps a driver's phone right. It owns driver_feed and
 // driver_feed_heads, the change feed the sync reads (section 11, "The
-// driver sync"); the sync itself, and the devices' tables, move here from
-// internal/service with phase 3 of docs/migration.md.
+// driver sync"), and driver_devices, driver_diagnostics and sync_metadata,
+// what the phones report of themselves (Devices); the sync itself moves
+// here from internal/service with phase 3 of docs/migration.md.
 //
 // Every change a driver's phone must hear of writes an entry, in the
 // transaction of the change: a load that changed or was taken away, a note

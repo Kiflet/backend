@@ -219,6 +219,7 @@ var am = map[string]string{
 	"office.alert.delivered":                 "ተረክቧል",
 	"office.alert.route_deviation":           "ከመድረሻው እየራቀ ነው",
 	"office.alert.long_stop":                 "ረጅም ቆይታ",
+	"office.alert.recording_stopped":         "ጉዞው እየተመዘገበ አይደለም",
 	"office.alert.licence_due":               "መንጃ ፈቃዱ ሊያልቅ ነው",
 	"office.alert.insurance_due":             "ኢንሹራንሱ ሊያልቅ ነው",
 	"office.alert.inspection_due":            "የቦሎ ምርመራ ደርሷል",
