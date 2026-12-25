@@ -83,7 +83,18 @@ export function setup() {
     for (let n = i; n < Math.min(i + 100, phones.length); n++) batch.push(request(phones[n], n, "", []));
     for (const res of http.batch(batch)) cursors.push(res.status === 200 ? res.json("cursor") : "");
   }
-  return { cursors };
+  return { cursors, run: RUN };
+}
+
+// IDs are UUIDs, as the app makes them. The first part says which phones the
+// position is from, for report.sql; the rest, which position of this run.
+const LIVE_ID = "11fe0000";
+const BACK_ID = "bac20000";
+const RUN = Math.floor(Math.random() * 0xffffffff);
+const hex = (n, digits) => n.toString(16).padStart(digits, "0").slice(-digits);
+function id(kind, run, i, k) {
+  const r = hex(run, 8);
+  return `${kind}-${r.slice(0, 4)}-4${hex(k, 3)}-8${r.slice(5)}-${hex(i, 12)}`;
 }
 
 function fix(p, n, id, at, k) {
@@ -114,7 +125,7 @@ export function live(data) {
   const i = exec.scenario.iterationInTest;
   const n = i % LIVE;
   const p = phones[n];
-  const res = sync(data, p, n, [fix(p, n, `live-${i}`, Date.now(), Math.floor(i / LIVE))]);
+  const res = sync(data, p, n, [fix(p, n, id(LIVE_ID, data.run, i, 0), Date.now(), Math.floor(i / LIVE))]);
   check(res, { "live: position taken": (r) => stored(r, 1) });
 }
 
@@ -127,7 +138,7 @@ export function reconnect(data) {
   const now = Date.now();
   const locations = [];
   for (let k = 0, at = now - BACKLOG; at < now; k++, at += FIX_EVERY) {
-    locations.push(fix(p, n, `back-${i}-${k}`, at, k));
+    locations.push(fix(p, n, id(BACK_ID, data.run, i, k), at, k));
   }
   const res = sync(data, p, n, locations);
   reconnectDuration.add(res.timings.duration);

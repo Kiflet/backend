@@ -4,41 +4,47 @@
 -- Many syncs' GPS fixes in one statement: a phone back from a day without
 -- signal sends thousands, and a tracking worker takes hundreds of phones'
 -- syncs at a time. The arrays run in parallel, one element a fix, with -1
--- standing for a missing number and '' for a missing text, since an array
--- here can't hold NULL.
+-- standing for a missing number, since an array here can't hold NULL.
 --
--- client_id carries the offline client's own row identifier. Paired with
--- device_id and the fix's time (a partitioned table's unique keys include
--- its partition key) it is what a retried batch conflicts on, so replaying
--- a batch whose response was lost cannot duplicate telemetry.
+-- client_id is the ID the phone gave the fix. A phone that never heard the
+-- answer sends the fix again, and its time comes out a moment apart from the
+-- first, the phone's clock being measured anew with each request: a fix of
+-- the driver's with the same ID within two minutes is the same one. Two
+-- workers given one sync at once have the same times, and the key stops the
+-- second.
 INSERT INTO tracking_events (
-    tenant_id, shipment_id, driver_id,
-    coordinates, accuracy_meters, speed_kph, heading,
-    event_type, recorded_at, synced_at, device_id, battery_level, client_id
+    recorded_at, synced_at, latitude, longitude, tenant_id, driver_id, shipment_id, client_id,
+    accuracy_meters, speed_kph, heading, battery_level
 )
-SELECT p.tenant_id, p.shipment_id, p.driver_id,
-       ST_SetSRID(ST_MakePoint(p.longitude, p.latitude), 4326),
-       NULLIF(p.accuracy_meters, -1), NULLIF(p.speed_kph, -1), NULLIF(p.heading, -1),
-       'gps_ping', p.recorded_at, NOW(), NULLIF(p.device_id, ''), NULLIF(p.battery_level, -1), NULLIF(p.client_id, '')
+SELECT p.recorded_at, NOW(), p.latitude, p.longitude, p.tenant_id, p.driver_id, p.shipment_id, p.client_id,
+       NULLIF(p.accuracy_meters, -1), NULLIF(p.speed_kph, -1), NULLIF(p.heading, -1), NULLIF(p.battery_level, -1)
 FROM (
     -- Set-returning functions side by side in one SELECT run in step.
     SELECT unnest(sqlc.arg(tenant_ids)::uuid[]) AS tenant_id,
            unnest(sqlc.arg(driver_ids)::uuid[]) AS driver_id,
-           unnest(sqlc.arg(device_ids)::text[]) AS device_id,
            unnest(sqlc.arg(shipment_ids)::uuid[]) AS shipment_id,
            unnest(sqlc.arg(longitudes)::float8[]) AS longitude,
            unnest(sqlc.arg(latitudes)::float8[]) AS latitude,
-           unnest(sqlc.arg(accuracies)::float8[]) AS accuracy_meters,
-           unnest(sqlc.arg(speeds)::float8[]) AS speed_kph,
-           unnest(sqlc.arg(headings)::float8[]) AS heading,
-           unnest(sqlc.arg(batteries)::int[]) AS battery_level,
+           unnest(sqlc.arg(accuracies)::real[]) AS accuracy_meters,
+           unnest(sqlc.arg(speeds)::real[]) AS speed_kph,
+           unnest(sqlc.arg(headings)::real[]) AS heading,
+           unnest(sqlc.arg(batteries)::smallint[]) AS battery_level,
            unnest(sqlc.arg(recorded)::timestamptz[]) AS recorded_at,
-           unnest(sqlc.arg(client_ids)::text[]) AS client_id
+           unnest(sqlc.arg(client_ids)::uuid[]) AS client_id
 ) p
+-- A look into the key for each fix (LIMIT keeps it one, whatever the
+-- planner thinks of the batch).
+LEFT JOIN LATERAL (
+    SELECT true AS stored FROM tracking_events t
+    WHERE t.driver_id = p.driver_id AND t.client_id = p.client_id
+      AND t.recorded_at BETWEEN p.recorded_at - INTERVAL '2 minutes' AND p.recorded_at + INTERVAL '2 minutes'
+    LIMIT 1
+) had ON true
+WHERE had.stored IS NULL
 -- A driver's fixes side by side, as they are read; and two workers given
 -- the same sync wait for each other instead of deadlocking.
 ORDER BY p.driver_id, p.recorded_at, p.client_id
-ON CONFLICT (device_id, client_id, recorded_at) WHERE client_id IS NOT NULL AND device_id IS NOT NULL DO NOTHING;
+ON CONFLICT (driver_id, recorded_at, client_id) DO NOTHING;
 
 -- name: LockDriverPositions :many
 -- tenant: none, as CreateTrackingEvents.
@@ -89,14 +95,13 @@ RETURNING driver_id;
 -- only one of them, so a shipment's route is the driver's track over the time
 -- the shipment was on board, plus anything explicitly tagged to it.
 -- The newest max_points positions, oldest first, so a long trip still ends
--- where the truck is now.
+-- where the truck is now. None is from before the shipment was booked or
+-- on board (not_before), which spares looking in every day's partition.
 SELECT latest.* FROM (
-    SELECT id, shipment_id, event_type, note,
-           ST_Y(coordinates)::float8 AS latitude,
-           ST_X(coordinates)::float8 AS longitude,
-           accuracy_meters, speed_kph, battery_level, recorded_at
+    SELECT latitude, longitude, accuracy_meters, speed_kph, battery_level, recorded_at
     FROM tracking_events
     WHERE tenant_id = sqlc.arg(tenant_id)
+      AND recorded_at >= sqlc.arg(not_before)
       AND (
         shipment_id = sqlc.arg(shipment_id)
         OR (sqlc.narg(driver_id)::uuid IS NOT NULL
@@ -128,9 +133,7 @@ WHERE p.tenant_id = $1
 ORDER BY p.driver_id;
 
 -- name: GetLatestDriverLocation :one
-SELECT ST_Y(coordinates)::float8 AS latitude,
-       ST_X(coordinates)::float8 AS longitude,
-       accuracy_meters, speed_kph, battery_level, recorded_at, synced_at
+SELECT latitude, longitude, accuracy_meters, speed_kph, battery_level, recorded_at, synced_at
 FROM tracking_events
 WHERE tenant_id = $1 AND driver_id = $2
 ORDER BY recorded_at DESC
@@ -140,16 +143,14 @@ LIMIT 1;
 -- Where a shipment on the road was last seen, for the public tracking page:
 -- its driver's newest position, or one sent for the shipment itself by a
 -- driver who had it before.
-SELECT ST_Y(p.coordinates)::float8 AS latitude,
-       ST_X(p.coordinates)::float8 AS longitude,
-       p.recorded_at
+SELECT p.latitude, p.longitude, p.recorded_at
 FROM (
-    SELECT dp.coordinates, dp.recorded_at
+    SELECT ST_Y(dp.coordinates)::float8 AS latitude, ST_X(dp.coordinates)::float8 AS longitude, dp.recorded_at
     FROM driver_positions dp
     WHERE dp.tenant_id = sqlc.arg(tenant_id) AND dp.driver_id = sqlc.narg(driver_id)::uuid
       AND dp.recorded_at >= sqlc.arg(window_start)
     UNION ALL
-    (SELECT t.coordinates, t.recorded_at
+    (SELECT t.latitude, t.longitude, t.recorded_at
      FROM tracking_events t
      WHERE t.tenant_id = sqlc.arg(tenant_id) AND t.shipment_id = sqlc.arg(shipment_id)
        AND t.recorded_at >= sqlc.arg(window_start)
@@ -158,9 +159,6 @@ FROM (
 ) p
 ORDER BY p.recorded_at DESC
 LIMIT 1;
-
--- name: CountTrackingEventsByShipment :one
-SELECT COUNT(*) FROM tracking_events WHERE shipment_id = $1 AND tenant_id = $2;
 
 -- name: MaintainTrackingPartitions :one
 -- tenant: none, tracking partitions are shared by every company.

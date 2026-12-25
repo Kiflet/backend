@@ -387,6 +387,10 @@ What changed in each release, newest first.
 - **Lighter syncs.** A sync no longer loads all of the driver's loads to
   check a few positions, nor all of the company's vehicles to name one
   truck, nor looks through every company's open alerts for the driver's.
+- **Positions take half the space, and are stored once.** A row of
+  `tracking_events` with its indexes is 244 bytes, from 526. Positions a
+  phone sends again because the answer was lost are no longer stored twice:
+  their times come out a moment apart, which the old key took for new ones.
 - **The driver app's versions** (phase 3, for Kiflet/mobile's M6):
   `DRIVER_APP_MINIMUM` and `DRIVER_APP_RECOMMENDED`. An app older than the
   minimum is answered `426 app_too_old` wherever it signs in or sends, and

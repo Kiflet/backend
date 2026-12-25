@@ -252,6 +252,41 @@ func TestPositionsKeptAfterReassignment(t *testing.T) {
 	}
 }
 
+// TestPositionsSentAgain (FR-019, FR-039): positions sent again, because the
+// answer to them was lost, are stored once. The phone's clock is measured
+// anew with each request, so the second time they are a moment apart from
+// the first.
+func TestPositionsSentAgain(t *testing.T) {
+	e := newEnv(t)
+	office := e.company("Lost Answers Freight")
+	driverID, phone, pin := office.addDriver("Rahel Tesfaye")
+	id, _ := office.book("Addis Ababa", "Adama", driverID)
+	d := e.signIn(phone, pin)
+	if r := d.status(clientID(), id, "in_transit"); !r.OK {
+		t.Fatalf("depart: %+v", r)
+	}
+	// A phone an hour fast, with positions 30 seconds apart. One it took
+	// before it made UUIDs has no ID.
+	clock := time.Now().Add(time.Hour)
+	var locs []service.SyncLocation
+	for i := range 20 {
+		locs = append(locs, service.SyncLocation{
+			ClientID: uuid.NewString(), ShipmentID: id, Lat: 8.75 + float64(i)*0.001, Lng: 38.98,
+			RecordedAt: clock.Add(time.Duration(i-20) * 30 * time.Second),
+		})
+	}
+	locs[3].ClientID, locs[4].ClientID = "", "loc-4"
+	for _, late := range []time.Duration{0, 1700 * time.Millisecond, 9 * time.Second} {
+		sent := clock.Add(-late) // on its way for longer
+		if resp, code := d.sync(service.SyncRequest{DeviceTime: &sent, Locations: locs}); code != http.StatusOK || resp.LocationsStored != 20 {
+			t.Fatalf("sync: status %d, %d positions stored, want 20", code, resp.LocationsStored)
+		}
+	}
+	if n := scalar[int64](t, `SELECT count(*) FROM tracking_events WHERE shipment_id = $1`, id); n != 20 {
+		t.Errorf("%d positions kept of 20 sent three times", n)
+	}
+}
+
 // TestSyncNamesTheTruck (FR-009): a load reaches the phone with its truck's
 // plate, also once the truck is out of service.
 func TestSyncNamesTheTruck(t *testing.T) {

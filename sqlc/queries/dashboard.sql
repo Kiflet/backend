@@ -145,15 +145,15 @@ FROM (
 JOIN LATERAL (
     -- The last fix at least an hour before, or else the first since: one
     -- step into the index each, in one or two days' partitions.
-    SELECT f.coordinates::geography AS there
+    SELECT ST_SetSRID(ST_MakePoint(f.longitude, f.latitude), 4326)::geography AS there
     FROM (
-        (SELECT t.coordinates, t.recorded_at FROM tracking_events t
+        (SELECT t.latitude, t.longitude, t.recorded_at FROM tracking_events t
          WHERE t.tenant_id = l.tenant_id AND t.driver_id = l.driver_id AND t.recorded_at > l.picked_up_at
            AND t.recorded_at > NOW() - INTERVAL '2 hours'
            AND t.recorded_at BETWEEN l.recorded_at - INTERVAL '90 minutes' AND l.recorded_at - INTERVAL '60 minutes'
          ORDER BY t.recorded_at DESC LIMIT 1)
         UNION ALL
-        (SELECT t.coordinates, t.recorded_at FROM tracking_events t
+        (SELECT t.latitude, t.longitude, t.recorded_at FROM tracking_events t
          WHERE t.tenant_id = l.tenant_id AND t.driver_id = l.driver_id AND t.recorded_at > l.picked_up_at
            AND t.recorded_at > NOW() - INTERVAL '2 hours'
            AND t.recorded_at BETWEEN l.recorded_at - INTERVAL '60 minutes' AND l.recorded_at - INTERVAL '45 minutes'

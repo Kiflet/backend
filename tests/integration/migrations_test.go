@@ -5,6 +5,7 @@ package integration
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"io/fs"
 	"net/url"
@@ -23,24 +24,22 @@ import (
 // TestMigrations (operations): the migrations build the schema, each can run
 // a second time without changing it, and they come down to nothing and up
 // again to the same schema. A database is migrated when the app starts, so a
-// migration that half ran must be safe to run again.
+// migration that half ran must be safe to run again. Each is run again
+// before the next: a later one may drop what an earlier one reads.
 func TestMigrations(t *testing.T) {
 	ctx := context.Background()
 	conn, db := scratchDatabase(t)
-
-	if err := goose.UpContext(ctx, db, "."); err != nil {
-		t.Fatalf("up: %v", err)
-	}
-	built := schemaOf(t, conn)
-	if !strings.Contains(built, "table shipments") || !strings.Contains(built, "trigger CREATE TRIGGER audit_logs_append_only") {
-		t.Fatalf("the migrations built something unexpected:\n%s", built)
-	}
 
 	files, err := fs.Glob(migrations.FS, "*.up.sql")
 	if err != nil || len(files) == 0 {
 		t.Fatalf("no migrations: %v", err)
 	}
+	slices.Sort(files)
 	for _, name := range files {
+		if err := goose.UpByOneContext(ctx, db, "."); err != nil {
+			t.Fatalf("up to %s: %v", name, err)
+		}
+		once := schemaOf(t, conn)
 		raw, err := fs.ReadFile(migrations.FS, name)
 		if err != nil {
 			t.Fatal(err)
@@ -48,9 +47,16 @@ func TestMigrations(t *testing.T) {
 		if _, err := conn.Exec(ctx, upSection(string(raw))); err != nil {
 			t.Fatalf("%s again: %v", name, err)
 		}
-		if after := schemaOf(t, conn); after != built {
-			t.Fatalf("%s run again changed the schema:\n%s", name, schemaDiff(built, after))
+		if after := schemaOf(t, conn); after != once {
+			t.Fatalf("%s run again changed the schema:\n%s", name, schemaDiff(once, after))
 		}
+	}
+	if err := goose.UpByOneContext(ctx, db, "."); !errors.Is(err, goose.ErrNoNextVersion) {
+		t.Fatalf("a migration the test didn't run again: %v", err)
+	}
+	built := schemaOf(t, conn)
+	if !strings.Contains(built, "table shipments") || !strings.Contains(built, "trigger CREATE TRIGGER audit_logs_append_only") {
+		t.Fatalf("the migrations built something unexpected:\n%s", built)
 	}
 
 	if err := goose.DownToContext(ctx, db, ".", 0); err != nil {
@@ -176,4 +182,44 @@ func schemaDiff(a, b string) string {
 		}
 	}
 	return strings.Join(out, "\n")
+}
+
+// TestSmallerPositionsKeepsTheRows (FR-019): positions stored before their
+// table was made smaller are all there after, and after going back.
+func TestSmallerPositionsKeepsTheRows(t *testing.T) {
+	ctx := context.Background()
+	conn, db := scratchDatabase(t)
+	const before, smaller = 20261225000300, 20261225000400
+	if err := goose.UpToContext(ctx, db, ".", before); err != nil {
+		t.Fatal(err)
+	}
+	const known = "0d6f7a52-1f0e-4b0b-8d6e-2f1f3c1b7a90"
+	if _, err := conn.Exec(ctx, `
+WITH t AS (INSERT INTO tenants (name, slug, plan) VALUES ('Kept Freight', 'kept-freight', 'trial') RETURNING id),
+u AS (INSERT INTO users (tenant_id, full_name, phone, role, password_hash) SELECT id, 'Kept Driver', '0911000001', 'driver', 'x' FROM t RETURNING id, tenant_id),
+s AS (INSERT INTO shipments (tenant_id, tracking_number, driver_id, customer_name, customer_phone, origin_address, destination_address, status)
+	SELECT tenant_id, 'KEPT-1', id, 'Customer', '0911000002', 'Addis Ababa', 'Adama', 'in_transit' FROM u RETURNING id, tenant_id, driver_id)
+INSERT INTO tracking_events (tenant_id, shipment_id, driver_id, coordinates, accuracy_meters, speed_kph, battery_level, event_type, recorded_at, synced_at, device_id, client_id)
+SELECT s.tenant_id, s.id, s.driver_id, ST_SetSRID(ST_MakePoint(38.75, 9 + n * 0.01), 4326), 12.5, 40, 80, 'gps_ping', NOW() - n * INTERVAL '1 day', NOW(), 'phone',
+	CASE n WHEN 0 THEN '`+known+`' WHEN 1 THEN 'fix-1' END
+FROM s, generate_series(0, 99) n`); err != nil {
+		t.Fatal(err)
+	}
+	count := func(what, where string, want int) {
+		t.Helper()
+		var n int
+		if err := conn.QueryRow(ctx, "SELECT count(*) FROM tracking_events WHERE "+where).Scan(&n); err != nil || n != want {
+			t.Errorf("%s: %d positions, want %d (%v)", what, n, want, err)
+		}
+	}
+	if err := goose.UpToContext(ctx, db, ".", smaller); err != nil {
+		t.Fatal(err)
+	}
+	count("after", "round(((latitude - 9) * 100)::numeric) BETWEEN 0 AND 99 AND longitude = 38.75 AND accuracy_meters = 12.5 AND speed_kph = 40 AND battery_level = 80", 100)
+	count("the phone's own ID", "client_id = '"+known+"'", 1)
+	count("a day each", "tableoid::regclass::text = 'tracking_events_p' || to_char(recorded_at AT TIME ZONE 'UTC', 'YYYYMMDD') AND recorded_at > NOW() - INTERVAL '89 days'", 89)
+	if err := goose.DownToContext(ctx, db, ".", before); err != nil {
+		t.Fatal(err)
+	}
+	count("back again", "round(((ST_Y(coordinates) - 9) * 100)::numeric) BETWEEN 0 AND 99 AND event_type = 'gps_ping'", 100)
 }

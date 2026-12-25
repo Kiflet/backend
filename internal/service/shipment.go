@@ -951,9 +951,13 @@ func (s *ShipmentService) Trail(ctx context.Context, tenantID, id pgtype.UUID) (
 
 func (s *ShipmentService) route(ctx context.Context, sh shipments.Shipment, max int32) ([]db.ListShipmentRouteRow, error) {
 	start, end := shipmentWindow(sh, s.now())
+	since := start // the load may be booked after it left
+	if sh.CreatedAt.Time.Before(since) {
+		since = sh.CreatedAt.Time
+	}
 	return s.q.ListShipmentRoute(ctx, db.ListShipmentRouteParams{
 		TenantID: sh.TenantID, ShipmentID: sh.ID, DriverID: sh.DriverID,
-		WindowStart: toTimestamp(start), WindowEnd: toTimestamp(end), MaxPoints: max,
+		NotBefore: toTimestamp(since), WindowStart: toTimestamp(start), WindowEnd: toTimestamp(end), MaxPoints: max,
 	})
 }
 

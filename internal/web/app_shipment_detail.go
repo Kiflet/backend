@@ -216,7 +216,7 @@ func (s *Server) shipmentLocationsCSV(w http.ResponseWriter, r *http.Request) {
 		_ = cw.Write([]string{
 			pt.RecordedAt.Time.In(s.cfg.Timezone).Format("2006-01-02 15:04:05"),
 			strconv.FormatFloat(pt.Latitude, 'f', 6, 64), strconv.FormatFloat(pt.Longitude, 'f', 6, 64),
-			numStr(toFloat(pt.AccuracyMeters)), numStr(toFloat(pt.SpeedKph)), battery, pt.EventType,
+			numStr(toFloat(pt.AccuracyMeters)), numStr(toFloat(pt.SpeedKph)), battery, "gps_ping",
 		})
 	}
 	cw.Flush()
@@ -449,9 +449,12 @@ func tripFrom(d *service.ShipmentDetail) tripView {
 		last := d.Route[n-1]
 		pos = &service.DriverPin{Lat: last.Latitude, Lng: last.Longitude, At: last.RecordedAt.Time}
 		t.LastAt = last.RecordedAt.Time
-		t.Battery = last.BatteryLevel
-		if f, err := last.SpeedKph.Float64Value(); err == nil && f.Valid {
-			t.SpeedKPH, t.HasSpeed = f.Float64, true
+		if b := last.BatteryLevel; b != nil {
+			level := int32(*b)
+			t.Battery = &level
+		}
+		if last.SpeedKph != nil {
+			t.SpeedKPH, t.HasSpeed = toFloat(last.SpeedKph), true
 		}
 		place, m := geo.Nearest(last.Latitude, last.Longitude)
 		t.Near, t.NearKm = place.Name, m/1000

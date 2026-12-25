@@ -331,8 +331,8 @@ func TestALongTripEndsWhereTheTruckIs(t *testing.T) {
 	}
 	exec(t, `UPDATE shipments SET picked_up_at = NOW() - INTERVAL '3 days' WHERE id = $1`, shipmentID)
 	// 2,500 positions a minute apart heading north; the newest is at 9.25 N.
-	exec(t, `INSERT INTO tracking_events (tenant_id, shipment_id, driver_id, coordinates, event_type, recorded_at)
-		SELECT s.tenant_id, s.id, s.driver_id, ST_SetSRID(ST_MakePoint(38.74, 9.0 + i * 0.0001), 4326), 'gps_ping',
+	exec(t, `INSERT INTO tracking_events (tenant_id, shipment_id, driver_id, client_id, latitude, longitude, recorded_at)
+		SELECT s.tenant_id, s.id, s.driver_id, gen_random_uuid(), 9.0 + i * 0.0001, 38.74,
 		       NOW() - (2500 - i) * INTERVAL '1 minute'
 		FROM shipments s, generate_series(1, 2500) i WHERE s.id = $1`, shipmentID)
 

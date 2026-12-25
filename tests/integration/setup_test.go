@@ -477,12 +477,14 @@ func (d *driverApp) sync(req service.SyncRequest) (service.SyncResponse, int) {
 	if os.Getenv("TEST_RABBITMQ") != "" && resp.LocationsStored > 0 {
 		// Through RabbitMQ the positions are written a moment later: the
 		// test goes on once they are, as it would without.
-		ids := make([]string, 0, len(req.Locations))
+		var loads []string
+		var lats, lngs []float64
 		for _, l := range req.Locations {
-			ids = append(ids, l.ClientID)
+			loads, lats, lngs = append(loads, l.ShipmentID), append(lats, l.Lat), append(lngs, l.Lng)
 		}
 		eventually(d.e.t, "the positions written by the tracking worker", func() bool {
-			return scalar[int64](d.e.t, `SELECT count(DISTINCT client_id) FROM tracking_events WHERE client_id = ANY($1)`, ids) >= int64(resp.LocationsStored)
+			return scalar[int64](d.e.t, `SELECT count(*) FROM tracking_events
+				WHERE shipment_id::text = ANY($1) AND (latitude, longitude) IN (SELECT unnest($2::float8[]), unnest($3::float8[]))`, loads, lats, lngs) >= int64(resp.LocationsStored)
 		})
 	}
 	return resp, code

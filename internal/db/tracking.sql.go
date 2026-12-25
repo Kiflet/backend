@@ -11,64 +11,50 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-const countTrackingEventsByShipment = `-- name: CountTrackingEventsByShipment :one
-SELECT COUNT(*) FROM tracking_events WHERE shipment_id = $1 AND tenant_id = $2
-`
-
-type CountTrackingEventsByShipmentParams struct {
-	ShipmentID pgtype.UUID `db:"shipment_id" json:"shipment_id"`
-	TenantID   pgtype.UUID `db:"tenant_id" json:"tenant_id"`
-}
-
-func (q *Queries) CountTrackingEventsByShipment(ctx context.Context, arg CountTrackingEventsByShipmentParams) (int64, error) {
-	row := q.db.QueryRow(ctx, countTrackingEventsByShipment, arg.ShipmentID, arg.TenantID)
-	var count int64
-	err := row.Scan(&count)
-	return count, err
-}
-
 const createTrackingEvents = `-- name: CreateTrackingEvents :exec
 INSERT INTO tracking_events (
-    tenant_id, shipment_id, driver_id,
-    coordinates, accuracy_meters, speed_kph, heading,
-    event_type, recorded_at, synced_at, device_id, battery_level, client_id
+    recorded_at, synced_at, latitude, longitude, tenant_id, driver_id, shipment_id, client_id,
+    accuracy_meters, speed_kph, heading, battery_level
 )
-SELECT p.tenant_id, p.shipment_id, p.driver_id,
-       ST_SetSRID(ST_MakePoint(p.longitude, p.latitude), 4326),
-       NULLIF(p.accuracy_meters, -1), NULLIF(p.speed_kph, -1), NULLIF(p.heading, -1),
-       'gps_ping', p.recorded_at, NOW(), NULLIF(p.device_id, ''), NULLIF(p.battery_level, -1), NULLIF(p.client_id, '')
+SELECT p.recorded_at, NOW(), p.latitude, p.longitude, p.tenant_id, p.driver_id, p.shipment_id, p.client_id,
+       NULLIF(p.accuracy_meters, -1), NULLIF(p.speed_kph, -1), NULLIF(p.heading, -1), NULLIF(p.battery_level, -1)
 FROM (
     -- Set-returning functions side by side in one SELECT run in step.
     SELECT unnest($1::uuid[]) AS tenant_id,
            unnest($2::uuid[]) AS driver_id,
-           unnest($3::text[]) AS device_id,
-           unnest($4::uuid[]) AS shipment_id,
-           unnest($5::float8[]) AS longitude,
-           unnest($6::float8[]) AS latitude,
-           unnest($7::float8[]) AS accuracy_meters,
-           unnest($8::float8[]) AS speed_kph,
-           unnest($9::float8[]) AS heading,
-           unnest($10::int[]) AS battery_level,
-           unnest($11::timestamptz[]) AS recorded_at,
-           unnest($12::text[]) AS client_id
+           unnest($3::uuid[]) AS shipment_id,
+           unnest($4::float8[]) AS longitude,
+           unnest($5::float8[]) AS latitude,
+           unnest($6::real[]) AS accuracy_meters,
+           unnest($7::real[]) AS speed_kph,
+           unnest($8::real[]) AS heading,
+           unnest($9::smallint[]) AS battery_level,
+           unnest($10::timestamptz[]) AS recorded_at,
+           unnest($11::uuid[]) AS client_id
 ) p
+LEFT JOIN LATERAL (
+    SELECT true AS stored FROM tracking_events t
+    WHERE t.driver_id = p.driver_id AND t.client_id = p.client_id
+      AND t.recorded_at BETWEEN p.recorded_at - INTERVAL '2 minutes' AND p.recorded_at + INTERVAL '2 minutes'
+    LIMIT 1
+) had ON true
+WHERE had.stored IS NULL
 ORDER BY p.driver_id, p.recorded_at, p.client_id
-ON CONFLICT (device_id, client_id, recorded_at) WHERE client_id IS NOT NULL AND device_id IS NOT NULL DO NOTHING
+ON CONFLICT (driver_id, recorded_at, client_id) DO NOTHING
 `
 
 type CreateTrackingEventsParams struct {
 	TenantIds   []pgtype.UUID        `db:"tenant_ids" json:"tenant_ids"`
 	DriverIds   []pgtype.UUID        `db:"driver_ids" json:"driver_ids"`
-	DeviceIds   []string             `db:"device_ids" json:"device_ids"`
 	ShipmentIds []pgtype.UUID        `db:"shipment_ids" json:"shipment_ids"`
 	Longitudes  []float64            `db:"longitudes" json:"longitudes"`
 	Latitudes   []float64            `db:"latitudes" json:"latitudes"`
-	Accuracies  []float64            `db:"accuracies" json:"accuracies"`
-	Speeds      []float64            `db:"speeds" json:"speeds"`
-	Headings    []float64            `db:"headings" json:"headings"`
-	Batteries   []int32              `db:"batteries" json:"batteries"`
+	Accuracies  []float32            `db:"accuracies" json:"accuracies"`
+	Speeds      []float32            `db:"speeds" json:"speeds"`
+	Headings    []float32            `db:"headings" json:"headings"`
+	Batteries   []int16              `db:"batteries" json:"batteries"`
 	Recorded    []pgtype.Timestamptz `db:"recorded" json:"recorded"`
-	ClientIds   []string             `db:"client_ids" json:"client_ids"`
+	ClientIds   []pgtype.UUID        `db:"client_ids" json:"client_ids"`
 }
 
 // tenant: none, a batch holds many companies' fixes, each with its own
@@ -76,20 +62,22 @@ type CreateTrackingEventsParams struct {
 // Many syncs' GPS fixes in one statement: a phone back from a day without
 // signal sends thousands, and a tracking worker takes hundreds of phones'
 // syncs at a time. The arrays run in parallel, one element a fix, with -1
-// standing for a missing number and ” for a missing text, since an array
-// here can't hold NULL.
+// standing for a missing number, since an array here can't hold NULL.
 //
-// client_id carries the offline client's own row identifier. Paired with
-// device_id and the fix's time (a partitioned table's unique keys include
-// its partition key) it is what a retried batch conflicts on, so replaying
-// a batch whose response was lost cannot duplicate telemetry.
+// client_id is the ID the phone gave the fix. A phone that never heard the
+// answer sends the fix again, and its time comes out a moment apart from the
+// first, the phone's clock being measured anew with each request: a fix of
+// the driver's with the same ID within two minutes is the same one. Two
+// workers given one sync at once have the same times, and the key stops the
+// second.
+// A look into the key for each fix (LIMIT keeps it one, whatever the
+// planner thinks of the batch).
 // A driver's fixes side by side, as they are read; and two workers given
 // the same sync wait for each other instead of deadlocking.
 func (q *Queries) CreateTrackingEvents(ctx context.Context, arg CreateTrackingEventsParams) error {
 	_, err := q.db.Exec(ctx, createTrackingEvents,
 		arg.TenantIds,
 		arg.DriverIds,
-		arg.DeviceIds,
 		arg.ShipmentIds,
 		arg.Longitudes,
 		arg.Latitudes,
@@ -118,9 +106,7 @@ func (q *Queries) DropOldTrackingPartitions(ctx context.Context, before pgtype.T
 }
 
 const getLatestDriverLocation = `-- name: GetLatestDriverLocation :one
-SELECT ST_Y(coordinates)::float8 AS latitude,
-       ST_X(coordinates)::float8 AS longitude,
-       accuracy_meters, speed_kph, battery_level, recorded_at, synced_at
+SELECT latitude, longitude, accuracy_meters, speed_kph, battery_level, recorded_at, synced_at
 FROM tracking_events
 WHERE tenant_id = $1 AND driver_id = $2
 ORDER BY recorded_at DESC
@@ -135,9 +121,9 @@ type GetLatestDriverLocationParams struct {
 type GetLatestDriverLocationRow struct {
 	Latitude       float64            `db:"latitude" json:"latitude"`
 	Longitude      float64            `db:"longitude" json:"longitude"`
-	AccuracyMeters pgtype.Numeric     `db:"accuracy_meters" json:"accuracy_meters"`
-	SpeedKph       pgtype.Numeric     `db:"speed_kph" json:"speed_kph"`
-	BatteryLevel   *int32             `db:"battery_level" json:"battery_level"`
+	AccuracyMeters *float32           `db:"accuracy_meters" json:"accuracy_meters"`
+	SpeedKph       *float32           `db:"speed_kph" json:"speed_kph"`
+	BatteryLevel   *int16             `db:"battery_level" json:"battery_level"`
 	RecordedAt     pgtype.Timestamptz `db:"recorded_at" json:"recorded_at"`
 	SyncedAt       pgtype.Timestamptz `db:"synced_at" json:"synced_at"`
 }
@@ -223,16 +209,14 @@ func (q *Queries) GetLatestDriverLocations(ctx context.Context, tenantID pgtype.
 }
 
 const getLatestShipmentPosition = `-- name: GetLatestShipmentPosition :one
-SELECT ST_Y(p.coordinates)::float8 AS latitude,
-       ST_X(p.coordinates)::float8 AS longitude,
-       p.recorded_at
+SELECT p.latitude, p.longitude, p.recorded_at
 FROM (
-    SELECT dp.coordinates, dp.recorded_at
+    SELECT ST_Y(dp.coordinates)::float8 AS latitude, ST_X(dp.coordinates)::float8 AS longitude, dp.recorded_at
     FROM driver_positions dp
     WHERE dp.tenant_id = $1 AND dp.driver_id = $2::uuid
       AND dp.recorded_at >= $3
     UNION ALL
-    (SELECT t.coordinates, t.recorded_at
+    (SELECT t.latitude, t.longitude, t.recorded_at
      FROM tracking_events t
      WHERE t.tenant_id = $1 AND t.shipment_id = $4
        AND t.recorded_at >= $3
@@ -272,28 +256,27 @@ func (q *Queries) GetLatestShipmentPosition(ctx context.Context, arg GetLatestSh
 }
 
 const listShipmentRoute = `-- name: ListShipmentRoute :many
-SELECT latest.id, latest.shipment_id, latest.event_type, latest.note, latest.latitude, latest.longitude, latest.accuracy_meters, latest.speed_kph, latest.battery_level, latest.recorded_at FROM (
-    SELECT id, shipment_id, event_type, note,
-           ST_Y(coordinates)::float8 AS latitude,
-           ST_X(coordinates)::float8 AS longitude,
-           accuracy_meters, speed_kph, battery_level, recorded_at
+SELECT latest.latitude, latest.longitude, latest.accuracy_meters, latest.speed_kph, latest.battery_level, latest.recorded_at FROM (
+    SELECT latitude, longitude, accuracy_meters, speed_kph, battery_level, recorded_at
     FROM tracking_events
     WHERE tenant_id = $1
+      AND recorded_at >= $2
       AND (
-        shipment_id = $2
-        OR ($3::uuid IS NOT NULL
-            AND driver_id = $3::uuid
-            AND recorded_at >= $4
-            AND recorded_at <= $5)
+        shipment_id = $3
+        OR ($4::uuid IS NOT NULL
+            AND driver_id = $4::uuid
+            AND recorded_at >= $5
+            AND recorded_at <= $6)
       )
     ORDER BY recorded_at DESC
-    LIMIT $6
+    LIMIT $7
 ) latest
 ORDER BY latest.recorded_at ASC
 `
 
 type ListShipmentRouteParams struct {
 	TenantID    pgtype.UUID        `db:"tenant_id" json:"tenant_id"`
+	NotBefore   pgtype.Timestamptz `db:"not_before" json:"not_before"`
 	ShipmentID  pgtype.UUID        `db:"shipment_id" json:"shipment_id"`
 	DriverID    pgtype.UUID        `db:"driver_id" json:"driver_id"`
 	WindowStart pgtype.Timestamptz `db:"window_start" json:"window_start"`
@@ -302,15 +285,11 @@ type ListShipmentRouteParams struct {
 }
 
 type ListShipmentRouteRow struct {
-	ID             pgtype.UUID        `db:"id" json:"id"`
-	ShipmentID     pgtype.UUID        `db:"shipment_id" json:"shipment_id"`
-	EventType      string             `db:"event_type" json:"event_type"`
-	Note           *string            `db:"note" json:"note"`
 	Latitude       float64            `db:"latitude" json:"latitude"`
 	Longitude      float64            `db:"longitude" json:"longitude"`
-	AccuracyMeters pgtype.Numeric     `db:"accuracy_meters" json:"accuracy_meters"`
-	SpeedKph       pgtype.Numeric     `db:"speed_kph" json:"speed_kph"`
-	BatteryLevel   *int32             `db:"battery_level" json:"battery_level"`
+	AccuracyMeters *float32           `db:"accuracy_meters" json:"accuracy_meters"`
+	SpeedKph       *float32           `db:"speed_kph" json:"speed_kph"`
+	BatteryLevel   *int16             `db:"battery_level" json:"battery_level"`
 	RecordedAt     pgtype.Timestamptz `db:"recorded_at" json:"recorded_at"`
 }
 
@@ -318,10 +297,12 @@ type ListShipmentRouteRow struct {
 // only one of them, so a shipment's route is the driver's track over the time
 // the shipment was on board, plus anything explicitly tagged to it.
 // The newest max_points positions, oldest first, so a long trip still ends
-// where the truck is now.
+// where the truck is now. None is from before the shipment was booked or
+// on board (not_before), which spares looking in every day's partition.
 func (q *Queries) ListShipmentRoute(ctx context.Context, arg ListShipmentRouteParams) ([]ListShipmentRouteRow, error) {
 	rows, err := q.db.Query(ctx, listShipmentRoute,
 		arg.TenantID,
+		arg.NotBefore,
 		arg.ShipmentID,
 		arg.DriverID,
 		arg.WindowStart,
@@ -336,10 +317,6 @@ func (q *Queries) ListShipmentRoute(ctx context.Context, arg ListShipmentRoutePa
 	for rows.Next() {
 		var i ListShipmentRouteRow
 		if err := rows.Scan(
-			&i.ID,
-			&i.ShipmentID,
-			&i.EventType,
-			&i.Note,
 			&i.Latitude,
 			&i.Longitude,
 			&i.AccuracyMeters,
