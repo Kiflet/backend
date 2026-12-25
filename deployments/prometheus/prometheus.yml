@@ -45,3 +45,14 @@ scrape_configs:
         type: A
         port: 15692
         refresh_interval: 30s
+  # The same, for each queue: how many messages wait, and how many are
+  # parked in the .dead ones, which the alerts read.
+  - job_name: rabbitmq-queues
+    metrics_path: /metrics/detailed
+    params:
+      family: [queue_coarse_metrics]
+    dns_sd_configs:
+      - names: ["rabbitmq."]
+        type: A
+        port: 15692
+        refresh_interval: 30s

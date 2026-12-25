@@ -274,6 +274,8 @@ type Querier interface {
 	// One for a text already recorded (a late failure after delivered) isn't
 	// kept. Delivered is final here too.
 	KeepEarlySMSReport(ctx context.Context, arg KeepEarlySMSReportParams) error
+	// tenant: none, the whole database's backups, which scripts/backup.sh records.
+	LastBackup(ctx context.Context) (pgtype.Timestamptz, error)
 	// tenant: none, the platform's background jobs, which serve every company.
 	// Takes a timed job's lease unless another worker holds it. true when
 	// taken.

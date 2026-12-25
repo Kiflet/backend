@@ -84,6 +84,10 @@ SET started_at = EXCLUDED.started_at, duration_ms = EXCLUDED.duration_ms, error 
 -- tenant: none, the platform's own page, for operators.
 SELECT * FROM job_runs ORDER BY name;
 
+-- name: LastBackup :one
+-- tenant: none, the whole database's backups, which scripts/backup.sh records.
+SELECT last_ok_at FROM job_runs WHERE name = 'backup';
+
 -- name: OutboxHealth :many
 -- tenant: none, the platform's own page, for operators.
 -- Texts and emails waiting, and those sent or failed in the last day.

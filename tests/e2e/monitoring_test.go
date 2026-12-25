@@ -13,7 +13,8 @@ import (
 
 // TestMonitoring (operations): Prometheus scrapes the app over the internal
 // network with its token, and Grafana shows it. Each figure is read through
-// Grafana's Prometheus data source, as its dashboard reads them.
+// Grafana's Prometheus data source, as its dashboard reads them. Every alert
+// rule evaluates, those on RabbitMQ's queues included.
 func TestMonitoring(t *testing.T) {
 	var health struct {
 		Database string `json:"database"`
@@ -31,6 +32,8 @@ func TestMonitoring(t *testing.T) {
 		`sum(kiflet_http_requests_total{job="kiflet"})`,
 		`sum(kiflet_messages_total{job="kiflet",channel="sms",result="sent"})`,
 		`count(kiflet_job_last_success_timestamp_seconds{job="kiflet"})`,
+		`ceil(max(kiflet_database_connections_ratio))`,
+		`count(rabbitmq_detailed_queue_messages_ready{queue="tracking.ingest.dead"})`,
 	} {
 		within(t, 90*time.Second, "Prometheus to have "+q, func() bool { return query(t, q) >= 1 })
 	}
@@ -43,6 +46,41 @@ func TestMonitoring(t *testing.T) {
 	}
 	if code := grafana(t, "/api/dashboards/uid/kiflet-overview", &dash); code != http.StatusOK || dash.Dashboard.Title != "Kiflet" || len(dash.Dashboard.Panels) == 0 {
 		t.Errorf("the Kiflet dashboard: status %d, %q with %d panels", code, dash.Dashboard.Title, len(dash.Dashboard.Panels))
+	}
+
+	// A rule Grafana can't evaluate never fires.
+	var rules struct {
+		Data struct {
+			Groups []struct {
+				Rules []struct {
+					Name      string `json:"name"`
+					Health    string `json:"health"`
+					LastError string `json:"lastError"`
+				} `json:"rules"`
+			} `json:"groups"`
+		} `json:"data"`
+	}
+	within(t, 3*time.Minute, "Grafana to have evaluated every alert rule", func() bool {
+		if code := grafana(t, "/api/prometheus/grafana/api/v1/rules", &rules); code != http.StatusOK {
+			return false
+		}
+		n := 0
+		for _, g := range rules.Data.Groups {
+			for _, r := range g.Rules {
+				if r.Health == "" || r.Health == "unknown" {
+					return false
+				}
+				n++
+			}
+		}
+		return n > 0
+	})
+	for _, g := range rules.Data.Groups {
+		for _, r := range g.Rules {
+			if r.Health == "error" || r.LastError != "" {
+				t.Errorf("the alert %q can't be evaluated: %s", r.Name, r.LastError)
+			}
+		}
 	}
 }
 

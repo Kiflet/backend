@@ -33,6 +33,7 @@ import (
 	"github.com/kiflet/backend/pkg/broker"
 	"github.com/kiflet/backend/pkg/console"
 	"github.com/kiflet/backend/pkg/mail"
+	"github.com/kiflet/backend/pkg/metrics"
 	"github.com/kiflet/backend/pkg/payments"
 	"github.com/kiflet/backend/pkg/sms"
 	"github.com/kiflet/backend/pkg/storage"
@@ -105,6 +106,11 @@ func New(cfg *config.Config, pool *pgxpool.Pool, log zerolog.Logger, opts Option
 	if err != nil {
 		return nil, fmt.Errorf("email: %w", err)
 	}
+
+	metrics.WatchPool(func() float64 {
+		s := pool.Stat()
+		return float64(s.AcquiredConns()) / float64(s.MaxConns())
+	})
 
 	hub := websocket.NewHub(log.With().Str("component", "live").Logger())
 	go hub.Run()

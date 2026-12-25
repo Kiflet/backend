@@ -80,6 +80,7 @@ end-to-end test names one; unit tests may.
 | TestMetrics | integration |
 | TestMigrations | integration |
 | TestMonitoring | end to end |
+| TestParkedMessages | integration |
 | TestPointInTimeRestore | end to end |
 | TestProvidersWithOtherSettings | integration |
 | TestRabbitMQ | integration |

@@ -342,6 +342,73 @@ func TestBrokerRetries(t *testing.T) {
 	_, _ = ch.QueuePurge("test.flaky.dead", false)
 }
 
+// TestParkedMessages (operations): once what parked them is fixed, a queue's
+// parked messages are put back and handled, each with all its attempts
+// again; one that still fails is parked again rather than going round.
+func TestParkedMessages(t *testing.T) {
+	queue := broker.Queue{
+		Name: "test.parked", Bindings: []broker.Binding{{Exchange: broker.Commands, Key: "test.parked"}},
+		RetryAfter: 100 * time.Millisecond, MaxAttempts: 2,
+	}
+	broker.Topology = append(broker.Topology, queue)
+	t.Cleanup(func() { broker.Topology = broker.Topology[:len(broker.Topology)-1] })
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	b, err := broker.Dial(ctx, rabbitURL(t), zerolog.Nop())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer b.Close()
+
+	var fixed atomic.Bool
+	var mu sync.Mutex
+	handled := map[string]int{} // by ID, the attempt that worked
+	go b.Consume(ctx, queue.Name, 1, func(_ context.Context, batch []broker.Delivery) error {
+		d := batch[0]
+		var p struct{ Hopeless bool }
+		_ = json.Unmarshal(d.Envelope.Payload, &p)
+		if p.Hopeless || !fixed.Load() {
+			return errors.New("refused")
+		}
+		mu.Lock()
+		defer mu.Unlock()
+		handled[d.Envelope.ID] = d.Attempt
+		return nil
+	})
+	var ids []string
+	for _, hopeless := range []bool{false, false, true} {
+		env, _ := broker.NewEnvelope("test.parked", "", map[string]bool{"Hopeless": hopeless})
+		if err := b.Publish(ctx, broker.Message{Exchange: broker.Commands, RoutingKey: "test.parked", Envelope: env}); err != nil {
+			t.Fatal(err)
+		}
+		ids = append(ids, env.ID)
+	}
+	parked := func(want int) func() bool {
+		return func() bool {
+			n, err := b.Parked(ctx, queue.Name)
+			if err != nil {
+				t.Fatal(err)
+			}
+			return n == want
+		}
+	}
+	eventually(t, "three messages parked", parked(3))
+
+	fixed.Store(true)
+	if n, err := b.RetryParked(ctx, queue.Name); err != nil || n != 3 {
+		t.Fatalf("put back %d, %v, want 3", n, err)
+	}
+	eventually(t, "the two that can work handled", func() bool {
+		mu.Lock()
+		defer mu.Unlock()
+		return handled[ids[0]] == 1 && handled[ids[1]] == 1
+	})
+	eventually(t, "the third parked again", parked(1))
+	if _, err := b.RetryParked(ctx, "no.such.queue"); err == nil {
+		t.Error("a queue that doesn't exist was accepted")
+	}
+}
+
 // TestScheduledJobs (operations): with two apps on RabbitMQ, one scheduler
 // leads and names each timed job once on jobs.scheduled, and the workers run
 // them: every job runs, and none twice.

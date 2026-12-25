@@ -90,6 +90,10 @@ app's bucket is backed up too, every object of it, as a fourth archive
 (`kiflet_<time>_objects.tar.gz`): Garage keeps no versions, so this is
 the only copy of a file deleted by mistake.
 
+Once everything is done, the copy off the machine included, `backup.sh`
+records it in the database, and with the monitoring profile an alert is
+emailed when the last one is more than 28 hours old, or none was ever made.
+
 ### Off the machine, encrypted
 
 A backup on the machine it protects is lost with it. With `backup.env`,
@@ -278,6 +282,22 @@ example, `tracking.ingest.dead`) and logged. With the monitoring profile,
 `kiflet_event_outbox_oldest_seconds` shows how far the outbox lags, and
 RabbitMQ's own figures (queue depths, consumers) are scraped from it.
 
+### Parked messages
+
+An alert is emailed as soon as a message is parked. The worker's log says
+why (`message parked after its last attempt`, with the error). Positions
+parked in `tracking.ingest.dead` are missing from the map and the history
+until they are put back. Once the cause is fixed:
+
+```bash
+docker compose -f deployments/docker-compose.prod.yml exec app kiflet parked
+docker compose -f deployments/docker-compose.prod.yml exec app kiflet parked retry tracking.ingest
+```
+
+The first counts them, by queue. The second puts one queue's back, each
+with all its attempts again. It is safe to repeat: every handler ignores
+what it has already done.
+
 RabbitMQ keeps its queues in the `rabbitmq-data` volume. The backups
 leave it out: what is in it is either in the database already or on its
 way there.
@@ -322,6 +342,22 @@ Redis doesn't answer within 100 ms, each instance counts on its own until
 it does, which `kiflet_limits_local` shows. Redis logs a warning at start
 about the host's memory overcommit setting; its file is only a
 convenience here, so the warning can be left.
+
+## Database connections
+
+Each process opens at most `DB_MAX_CONNS` connections (20 by default), and
+Postgres accepts 200 (`POSTGRES_MAX_CONNECTIONS`), a few of them kept for
+its administrator. Every process has its own: `APP_REPLICAS` plus
+`WORKER_REPLICAS`, times `DB_MAX_CONNS`, stays under 150, which leaves room
+for a deploy, when old and new run together, and for the backups. An alert
+is emailed at 80%, and when one process has all of its own in use for five
+minutes: that is more often a slow query than too few connections.
+
+Postgres's memory is set for a machine of 4 GB or more that it shares with
+the app: `POSTGRES_SHARED_BUFFERS=512MB` and `POSTGRES_CACHE_SIZE=1536MB`
+(what it may count on the system to cache). On a machine of its own, give
+them a quarter and three quarters of its memory. All of these go in `.env`,
+and the first `docker compose … up -d` after a change restarts Postgres.
 
 ## Upgrading PostgreSQL
 
