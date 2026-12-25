@@ -387,6 +387,8 @@ What changed in each release, newest first.
 - **Lighter syncs.** A sync no longer loads all of the driver's loads to
   check a few positions, nor all of the company's vehicles to name one
   truck, nor looks through every company's open alerts for the driver's.
+- **Searching shipments takes half the time,** and one part of the hourly
+  data retention failing no longer keeps the others from running.
 - **Notifications on drivers' phones** (phase 3, M5):
   `POST /api/v1/driver/push-token`, and pushes through Expo for a new load,
   a change, a cancellation and a message from the office, in the driver's

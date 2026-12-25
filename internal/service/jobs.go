@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgtype"
+
 	"github.com/kiflet/backend/internal/db"
 	"github.com/kiflet/backend/internal/model"
 	"github.com/kiflet/backend/internal/modules/driversync"
@@ -253,71 +255,50 @@ func (j *Jobs) CheckPickups(ctx context.Context) error {
 }
 
 // Retention deletes data past its keeping period and removes customers'
-// details from shipments finished more than a year ago (FR-041).
+// details from shipments finished more than a year ago (FR-041). A part
+// that fails doesn't keep the others from their work.
 func (j *Jobs) Retention(ctx context.Context) error {
 	now := j.now()
-	if n, err := j.data.AnonymiseFinished(ctx, now.Add(-j.cfg.RetainShipments)); err != nil {
-		return err
-	} else if n > 0 {
-		j.log.Info().Int("shipments", n).Msg("removed customer details from old shipments")
-	}
-	if days, err := j.q.DropOldTrackingPartitions(ctx, toTimestamp(now.Add(-retainTracking))); err != nil {
-		return err
-	} else if days > 0 {
-		j.log.Info().Int32("days", days).Msg("dropped old positions")
-	}
-	if err := j.q.DeleteSentOutboxEvents(ctx, toTimestamp(now.Add(-retainOutbox))); err != nil {
-		return err
-	}
-	if err := j.q.DeleteOldProcessedMessages(ctx, toTimestamp(now.Add(-retainProcessed))); err != nil {
-		return err
-	}
-	if err := j.q.DeleteOldAlerts(ctx, toTimestamp(now.Add(-retainAlerts))); err != nil {
-		return err
-	}
-	if err := j.q.DeleteOldEarlySMSReports(ctx, toTimestamp(now.Add(-retainEarlySMSReports))); err != nil {
-		return err
-	}
-	if err := j.q.DeleteOldIdempotencyKeys(ctx, toTimestamp(now.Add(-keepIdempotencyKeys))); err != nil {
-		return err
-	}
-	if err := j.q.DeleteOldSMS(ctx, toTimestamp(now.Add(-retainSMS))); err != nil {
-		return err
-	}
-	if err := j.q.DeleteOldEmails(ctx, toTimestamp(now.Add(-retainEmail))); err != nil {
-		return err
-	}
-	if err := j.q.DeleteOldWebhookDeliveries(ctx, toTimestamp(now.Add(-retainWebhooks))); err != nil {
-		return err
-	}
-	if err := j.links.DeleteOld(ctx, now.Add(-retainLinks)); err != nil {
-		return err
-	}
-	if n, err := j.feed.Prune(ctx, now.Add(-driversync.Retention)); err != nil {
-		return err
-	} else if n > 0 {
-		j.log.Info().Int64("drivers", n).Msg("pruned the driver feed")
-	}
-	if err := j.devices.PruneDevices(ctx, now); err != nil {
-		return err
-	}
-	if j.uploads != nil {
-		if n, err := j.uploads.Expire(ctx, now.Add(-proof.Retention)); err != nil {
-			return err
-		} else if n > 0 {
-			j.log.Info().Int("uploads", n).Msg("removed uploads no delivery used")
+	before := func(keep time.Duration) pgtype.Timestamptz { return toTimestamp(now.Add(-keep)) }
+	var errs []error
+	part := func(what string, err error) {
+		if err != nil {
+			errs = append(errs, fmt.Errorf("%s: %w", what, err))
 		}
 	}
-	if err := j.q.DeleteOldBroadcasts(ctx, toTimestamp(now.Add(-retainBroadcasts))); err != nil {
-		return err
+	// some is part for one that says how many it did.
+	some := func(what string, n int64, err error) {
+		part(what, err)
+		if err == nil && n > 0 {
+			j.log.Info().Int64("count", n).Msg("retention: " + what)
+		}
 	}
-	if err := j.signups.DeleteExpired(ctx, now); err != nil {
-		return err
+
+	shipments, err := j.data.AnonymiseFinished(ctx, now.Add(-j.cfg.RetainShipments))
+	some("customer details of old shipments", int64(shipments), err)
+	days, err := j.q.DropOldTrackingPartitions(ctx, before(retainTracking))
+	some("days of positions", int64(days), err)
+	part("sent events", j.q.DeleteSentOutboxEvents(ctx, before(retainOutbox)))
+	part("messages handled", j.q.DeleteOldProcessedMessages(ctx, before(retainProcessed)))
+	part("alerts", j.q.DeleteOldAlerts(ctx, before(retainAlerts)))
+	part("early SMS reports", j.q.DeleteOldEarlySMSReports(ctx, before(retainEarlySMSReports)))
+	part("idempotency keys", j.q.DeleteOldIdempotencyKeys(ctx, before(keepIdempotencyKeys)))
+	part("texts", j.q.DeleteOldSMS(ctx, before(retainSMS)))
+	part("email", j.q.DeleteOldEmails(ctx, before(retainEmail)))
+	part("webhook deliveries", j.q.DeleteOldWebhookDeliveries(ctx, before(retainWebhooks)))
+	part("email links", j.links.DeleteOld(ctx, now.Add(-retainLinks)))
+	drivers, err := j.feed.Prune(ctx, now.Add(-driversync.Retention))
+	some("drivers' change feeds", drivers, err)
+	part("phones and their reports", j.devices.PruneDevices(ctx, now))
+	if j.uploads != nil {
+		n, err := j.uploads.Expire(ctx, now.Add(-proof.Retention))
+		some("uploads no delivery used", int64(n), err)
 	}
-	if err := j.sessions.DeleteExpired(ctx); err != nil {
-		return err
-	}
-	return j.codes.DeleteExpired(ctx)
+	part("broadcasts", j.q.DeleteOldBroadcasts(ctx, before(retainBroadcasts)))
+	part("sign-ups", j.signups.DeleteExpired(ctx, now))
+	part("sessions", j.sessions.DeleteExpired(ctx))
+	part("codes", j.codes.DeleteExpired(ctx))
+	return errors.Join(errs...)
 }
 
 // TrackingPartitions makes the coming week's partitions of
