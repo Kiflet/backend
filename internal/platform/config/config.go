@@ -126,6 +126,14 @@ type Config struct {
 	EthioTelecomAPIKey   string
 	EthioTelecomSenderID string
 
+	// PushProvider carries notifications to drivers' phones: mock (printed
+	// to the terminal), expo, or none. ExpoAccessToken goes with each
+	// request when Expo's account asks for it; ExpoPushURL is the service,
+	// empty for Expo's own.
+	PushProvider    string
+	ExpoAccessToken string
+	ExpoPushURL     string
+
 	// MailProvider is mock (printed to the terminal) or smtp.
 	MailProvider string
 	MailFrom     string
@@ -246,6 +254,9 @@ func Load() (*Config, error) {
 		EthioTelecomAPIURL:      getEnv("ETHIO_TELECOM_API_URL", ""),
 		EthioTelecomAPIKey:      getEnv("ETHIO_TELECOM_API_KEY", ""),
 		EthioTelecomSenderID:    getEnv("ETHIO_TELECOM_SENDER_ID", ""),
+		PushProvider:            strings.ToLower(getEnv("PUSH_PROVIDER", "")),
+		ExpoAccessToken:         getEnv("EXPO_ACCESS_TOKEN", ""),
+		ExpoPushURL:             getEnv("EXPO_PUSH_URL", ""),
 		MailProvider:            getEnv("MAIL_PROVIDER", "mock"),
 		MailFrom:                getEnv("MAIL_FROM", ""),
 		SMTPAddr:                getEnv("SMTP_ADDR", ""),
@@ -291,6 +302,15 @@ func Load() (*Config, error) {
 		if c.IsProduction() {
 			c.PaymentProvider = "none"
 		}
+	}
+	if c.PushProvider == "" {
+		c.PushProvider = "mock"
+		if c.IsProduction() {
+			c.PushProvider = "none"
+		}
+	}
+	if !slices.Contains([]string{"mock", "expo", "none"}, c.PushProvider) {
+		return nil, fmt.Errorf("PUSH_PROVIDER is %q; it must be expo, mock or none", c.PushProvider)
 	}
 	if err := c.checkPaymentProviders(); err != nil {
 		return nil, err
@@ -527,6 +547,9 @@ func (c *Config) MockedProviders() []string {
 	}
 	if c.PaymentProvider == "mock" {
 		out = append(out, "payments")
+	}
+	if c.PushProvider == "mock" {
+		out = append(out, "push notifications")
 	}
 	return out
 }

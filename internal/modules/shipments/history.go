@@ -69,6 +69,15 @@ type Changed struct {
 	Lat            *float64  `json:"lat,omitempty"`
 	Lng            *float64  `json:"lng,omitempty"`
 	OccurredAt     time.Time `json:"occurred_at"`
+	// What the drivers are told of it (the notify module): the load's
+	// driver after the change, the one it was taken from, whether the
+	// driver is new to it, whether they are to know, and, when it was
+	// edited, what changed.
+	LoadDriverID     string   `json:"load_driver_id,omitempty"`
+	PreviousDriverID string   `json:"previous_driver_id,omitempty"`
+	NewDriver        bool     `json:"new_driver,omitempty"`
+	VisibleToDriver  bool     `json:"visible_to_driver,omitempty"`
+	Fields           []string `json:"fields,omitempty"`
 
 	// For the subscribers in this process: the history's row, the shipment
 	// as it is after the change, who made it, and the change in full.

@@ -792,6 +792,44 @@ paths:
           $ref: '#/components/responses/Error'
         '429':
           $ref: '#/components/responses/Error'
+  /driver/push-token:
+    post:
+      operationId: registerPushToken
+      tags:
+      - driver
+      summary: Say where to notify this phone
+      description: Sent at sign-in, and whenever Expo gives the phone another
+        token. The phone is notified of a new load, a change, a cancellation
+        and a message from the office, for as long as this sign-in lasts. A
+        notification's data has a `type` (`load_assigned`, `load_changed`,
+        `load_cancelled` or `message`), and `load_id` and `ref` when it is
+        about a load; a `load_cancelled` has a `reason` (`cancelled`,
+        `reassigned` or `unassigned`). It never names a customer. The app
+        syncs for the rest. The app must have made the Android channels `work`
+        and `messages`, or nothing is shown.
+      security:
+      - driverToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PushToken'
+      responses:
+        '200':
+          $ref: '#/components/responses/OK'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '413':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
   /driver/diagnostics:
     post:
       operationId: sendDriverDiagnostics
@@ -1730,6 +1768,25 @@ components:
           type:
           - integer
           - 'null'
+    PushToken:
+      type: object
+      required:
+      - token
+      - platform
+      - device_id
+      properties:
+        token:
+          type: string
+          description: The phone's Expo push token, `ExponentPushToken[…]`
+        platform:
+          type: string
+          enum:
+          - android
+          - ios
+        device_id:
+          type: string
+          maxLength: 100
+          description: The same as the sync's
     DriverDiagnostics:
       type: object
       required:

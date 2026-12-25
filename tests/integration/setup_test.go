@@ -173,7 +173,7 @@ func newEnv(t *testing.T, options ...func(*setup)) *env {
 	cfg := &config.Config{
 		Port: "0", PublicURL: base, AppName: "Kiflet", Timezone: tz, Environment: "test",
 		Secret: []byte("integration-test-secret-0123456789abcdef"), SMSProvider: "mock", SMSNumber: "6060", MailProvider: "mock",
-		StorageType: "local", StoragePath: t.TempDir(), MetricsToken: metricsToken, PaymentProvider: "mock",
+		StorageType: "local", StoragePath: t.TempDir(), MetricsToken: metricsToken, PaymentProvider: "mock", PushProvider: "mock",
 		CBEBirr:      config.CBEBirrSettings{MerchantID: cbeMerchant, CallbackUsername: cbeUser, CallbackPassword: cbePassword},
 		SupportEmail: "support@kiflet.test", BankDetails: "Test Bank, account 123",
 		SupportPhone: "+251 11 000 0000", SupportTelegram: "kiflet_support",
@@ -237,8 +237,11 @@ func (e *env) received(kind, to, text string) console.Item {
 	deadline := time.Now().Add(5 * time.Second)
 	for {
 		items := e.inbox.Items()
-		if kind == "sms" && e.texts != nil {
+		switch {
+		case kind == "sms" && e.texts != nil:
 			items = e.texts(to)
+		case kind == "push" && os.Getenv("TEST_RABBITMQ") != "":
+			items = inboxes.items() // any running app may have sent it
 		}
 		for _, it := range items {
 			if it.Kind == kind && it.To == to && it.At.After(e.seen[key]) && strings.Contains(it.Title+"\n"+it.Body, text) {

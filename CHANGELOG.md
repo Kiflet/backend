@@ -387,6 +387,11 @@ What changed in each release, newest first.
 - **Lighter syncs.** A sync no longer loads all of the driver's loads to
   check a few positions, nor all of the company's vehicles to name one
   truck, nor looks through every company's open alerts for the driver's.
+- **Notifications on drivers' phones** (phase 3, M5):
+  `POST /api/v1/driver/push-token`, and pushes through Expo for a new load,
+  a change, a cancellation and a message from the office, in the driver's
+  language and without the customer's name, for as long as the driver is
+  signed in on the phone. Off in production until `PUSH_PROVIDER=expo`.
 - **Positions take half the space, and are stored once.** A row of
   `tracking_events` with its indexes is 244 bytes, from 526. Positions a
   phone sends again because the answer was lost are no longer stored twice:

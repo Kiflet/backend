@@ -489,6 +489,25 @@ its figures are a floor. The test the plan asks for runs on a machine the
 size of production's, with k6 on another (set `BASE_URL`, and copy
 `tmp/load-phones.json` there).
 
+## Notifications on drivers' phones
+
+The driver app is notified of a new load, a change, a cancellation and a
+message from the office through Expo's push service, which hands them to
+Google and Apple. Until it is turned on, production sends none, and the
+phones hear of a change with their next sync.
+
+1. Make the app's project at expo.dev and give it the Firebase key
+   (Kiflet/mobile's `docs/migration.md`).
+2. In Expo's account, make an access token and turn on "Enhanced security
+   for push notifications", so that no one else can notify the drivers.
+3. Set `PUSH_PROVIDER=expo` and `EXPO_ACCESS_TOKEN`, and restart the app
+   and the workers. They call `https://exp.host` (`EXPO_PUSH_URL` sends
+   them elsewhere, for a test).
+
+`kiflet_messages_total{channel="push"}` counts them: `sent`, `retry`,
+`skipped` (the phone no longer has the app) and `failed`. `failed` is a
+wrong key or token: the log says which.
+
 ## Connecting the real providers
 
 The adapters follow what each provider publishes, and the sandbox plays the

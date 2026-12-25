@@ -346,6 +346,19 @@ type ProofOfDelivery struct {
 	LocationReason         *string            `db:"location_reason" json:"location_reason"`
 }
 
+type PushToken struct {
+	Token     string             `db:"token" json:"token"`
+	TenantID  pgtype.UUID        `db:"tenant_id" json:"tenant_id"`
+	DriverID  pgtype.UUID        `db:"driver_id" json:"driver_id"`
+	SessionID pgtype.UUID        `db:"session_id" json:"session_id"`
+	DeviceID  string             `db:"device_id" json:"device_id"`
+	Platform  string             `db:"platform" json:"platform"`
+	CreatedAt pgtype.Timestamptz `db:"created_at" json:"created_at"`
+	UpdatedAt pgtype.Timestamptz `db:"updated_at" json:"updated_at"`
+	TicketID  *string            `db:"ticket_id" json:"ticket_id"`
+	TicketAt  pgtype.Timestamptz `db:"ticket_at" json:"ticket_at"`
+}
+
 type SavedFilter struct {
 	ID        pgtype.UUID        `db:"id" json:"id"`
 	TenantID  pgtype.UUID        `db:"tenant_id" json:"tenant_id"`

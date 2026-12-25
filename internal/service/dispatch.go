@@ -10,6 +10,8 @@ import (
 
 	"github.com/kiflet/backend/internal/db"
 	"github.com/kiflet/backend/internal/modules/driversync"
+	"github.com/kiflet/backend/internal/modules/notify"
+	"github.com/kiflet/backend/internal/platform/events"
 )
 
 // Dispatch tools on top of single shipments: assigning several at once,
@@ -204,6 +206,15 @@ func (s *ShipmentService) Broadcast(ctx context.Context, a Actor, text string) (
 		}
 		if err := s.feed.Add(ctx, eventTx(q, after), entries...); err != nil {
 			return err
+		}
+		if s.bus != nil {
+			sent := notify.Broadcast{BroadcastID: b.ID.String(), SenderID: a.UserID.String()}
+			for _, d := range drivers {
+				sent.DriverIDs = append(sent.DriverIDs, d.ID.String())
+			}
+			if err := s.bus.Publish(ctx, eventTx(q, after), events.Event{Type: notify.BroadcastSent, TenantID: a.TenantID, Payload: sent}); err != nil {
+				return err
+			}
 		}
 		res.Drivers = len(drivers)
 		s.audit(ctx, q, a, "drivers_messaged", "broadcast", b.ID, nil,

@@ -323,6 +323,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/driver/push-token": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Say where to notify this phone
+         * @description Sent at sign-in, and whenever Expo gives the phone another token. The phone is notified of a new load, a change, a cancellation and a message from the office, for as long as this sign-in lasts. A notification's data has a `type` (`load_assigned`, `load_changed`, `load_cancelled` or `message`), and `load_id` and `ref` when it is about a load; a `load_cancelled` has a `reason` (`cancelled`, `reassigned` or `unassigned`). It never names a customer. The app syncs for the rest. The app must have made the Android channels `work` and `messages`, or nothing is shown.
+         */
+        post: operations["registerPushToken"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/driver/diagnostics": {
         parameters: {
             query?: never;
@@ -743,6 +763,14 @@ export interface components {
              */
             oldest_waiting_at?: string | null;
             data_today_kb?: number | null;
+        };
+        PushToken: {
+            /** @description The phone's Expo push token, `ExponentPushToken[…]` */
+            token: string;
+            /** @enum {string} */
+            platform: "android" | "ios";
+            /** @description The same as the sync's */
+            device_id: string;
         };
         DriverDiagnostics: {
             device_id?: string;
@@ -1598,6 +1626,28 @@ export interface operations {
             403: components["responses"]["Error"];
             413: components["responses"]["Error"];
             426: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
+    registerPushToken: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PushToken"];
+            };
+        };
+        responses: {
+            200: components["responses"]["OK"];
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            413: components["responses"]["Error"];
+            422: components["responses"]["Error"];
             429: components["responses"]["Error"];
         };
     };

@@ -13,6 +13,7 @@ import (
 	driversyncapp "github.com/kiflet/backend/internal/modules/driversync/app"
 	fleetapp "github.com/kiflet/backend/internal/modules/fleet/app"
 	identityapp "github.com/kiflet/backend/internal/modules/identity/app"
+	notifyapp "github.com/kiflet/backend/internal/modules/notify/app"
 	proofapp "github.com/kiflet/backend/internal/modules/proof/app"
 	shipmentsapp "github.com/kiflet/backend/internal/modules/shipments/app"
 	tenancyapp "github.com/kiflet/backend/internal/modules/tenancy/app"
@@ -26,6 +27,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/rs/zerolog"
 
+	"github.com/kiflet/backend/internal/modules/notify"
 	"github.com/kiflet/backend/internal/platform/config"
 	"github.com/kiflet/backend/internal/platform/events"
 	"github.com/kiflet/backend/internal/service"
@@ -159,19 +161,39 @@ func New(cfg *config.Config, pool *pgxpool.Pool, log zerolog.Logger, opts Option
 	// carry it on; without it nothing would read them.
 	bus := events.New(a.broker != nil, nil, log)
 	phones := driversyncapp.New(pool, bus)
+	sessions, users, loads := identityapp.NewSessions(pool, nil, cfg.SupportEmail), identityapp.NewUsers(pool), shipmentsapp.New(bus)
+	pushLog := log.With().Str("component", "push").Logger()
+	pushes := notifyapp.NewPushes(notifyapp.Deps{
+		Pool: pool, Sender: pushSender(cfg, out), Sessions: sessions, Users: users, Loads: loads, Location: cfg.Timezone, Log: pushLog,
+	})
+	switch {
+	case a.broker != nil:
+		// Even with no one to send them: the queue fills with every event.
+		if roles.Has("worker") {
+			a.workers = append(a.workers, func(ctx context.Context) {
+				a.broker.Consume(ctx, "notify.push", pushPrefetch, tellDrivers(pushes, pushLog))
+			})
+		}
+	case cfg.PushProvider != "none" && cfg.PushProvider != "":
+		local := newLocalPushes(pushes, pushLog)
+		bus.After("shipment.*", local.add)
+		bus.After(notify.BroadcastSent, local.add)
+		a.workers = append(a.workers, local.Run)
+	}
 	svc := service.New(service.Deps{
 		Audit:         auditapp.New(pool, log),
 		Tenancy:       tenancyapp.New(),
-		Sessions:      identityapp.NewSessions(pool, nil, cfg.SupportEmail),
+		Sessions:      sessions,
 		Codes:         identityapp.NewCodes(pool, cfg.Secret, nil),
 		Links:         identityapp.NewLinks(pool),
 		Signups:       identityapp.NewSignups(pool),
-		Users:         identityapp.NewUsers(pool),
+		Users:         users,
 		Fleet:         fleetapp.New(pool),
-		Shipments:     shipmentsapp.New(bus),
-		ShipmentFiles: shipmentsapp.New(bus),
+		Shipments:     loads,
+		ShipmentFiles: loads,
 		Feed:          phones,
 		Devices:       phones,
+		Pushes:        pushes,
 		Uploads:       proofapp.NewUploads(pool, store, cfg.Secret, cfg.PublicURL),
 		Bus:           bus,
 		Pool:          pool, Log: log, Publisher: live, Positions: positions,
