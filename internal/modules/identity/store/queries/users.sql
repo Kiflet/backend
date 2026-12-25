@@ -91,6 +91,9 @@ WHERE id = $1;
 -- for the platform admin only (UserService.Names checks).
 SELECT id, full_name FROM users WHERE id = ANY(sqlc.arg(ids)::uuid[]);
 
+-- name: CompanyPeopleByIDs :many
+SELECT id, full_name, role FROM users WHERE tenant_id = $1 AND id = ANY(sqlc.arg(ids)::uuid[]);
+
 -- name: SetEmailVerified :execrows
 UPDATE users SET email_verified_at = NOW(), updated_at = NOW()
 WHERE id = $1 AND tenant_id = $2 AND email = sqlc.arg(email) AND email_verified_at IS NULL;

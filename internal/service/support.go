@@ -8,6 +8,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/kiflet/backend/internal/db"
+	"github.com/kiflet/backend/internal/platform/apperror"
 )
 
 // SupportService carries questions from companies to the people running
@@ -22,6 +23,9 @@ const (
 	TicketClosed   = "closed"
 )
 
+// TicketStates are a ticket's statuses.
+var TicketStates = []string{TicketOpen, TicketAnswered, TicketClosed}
+
 // Ticket is one conversation, as either side sees it.
 type Ticket struct {
 	ID, TenantID  pgtype.UUID
@@ -35,18 +39,19 @@ type Ticket struct {
 	Messages      []db.SupportMessage
 }
 
+// supportText checks a question, answering with every field at fault.
 func supportText(subject, body string) (string, string, error) {
 	subject, body = strings.TrimSpace(subject), strings.TrimSpace(body)
+	var bad apperror.Problems
 	if subject == "" {
-		return "", "", invalid("subject", "Say in a few words what it's about.")
-	}
-	if len([]rune(subject)) > 200 {
-		return "", "", invalid("subject", "Keep the subject under 200 characters.")
+		bad.Add("subject", "Say in a few words what it's about.")
+	} else if len([]rune(subject)) > 200 {
+		bad.Add("subject", "Keep the subject under 200 characters.")
 	}
 	if err := supportBody(body); err != nil {
-		return "", "", err
+		bad.AddErr(err)
 	}
-	return subject, body, nil
+	return subject, body, bad.Err()
 }
 
 func supportBody(body string) error {

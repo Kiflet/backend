@@ -255,6 +255,9 @@ var am = map[string]string{
 	"office.payment.failed":   "አልተሳካም",
 	"office.payment.expired":  "ጊዜው አልፏል",
 	"office.payment.refunded": "ተመላሽ ተደርጓል",
+	"office.ticket.open":      "መልስ በመጠበቅ ላይ",
+	"office.ticket.answered":  "መልስ ተሰጥቷል",
+	"office.ticket.closed":    "ተዘግቷል",
 
 	"driver.move.in_transit": "ጉዞ ጀምር",
 	"driver.move.resume":     "ጉዞ ቀጥል",

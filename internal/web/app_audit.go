@@ -1,10 +1,12 @@
 package web
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -79,6 +81,11 @@ var auditActions = map[string]string{
 	"webhook_deleted":            "Removed a webhook",
 }
 
+// auditLabel is an audited action in words; one without any is its code's.
+func auditLabel(action string) string {
+	return cmp.Or(auditActions[action], strings.ReplaceAll(action, "_", " "))
+}
+
 func (s *Server) userNames(ctx context.Context, tenantID pgtype.UUID) map[pgtype.UUID]string {
 	out := s.driverNames(ctx, tenantID)
 	if staff, err := s.svc.Users.Staff(ctx, tenantID); err == nil {
@@ -107,12 +114,9 @@ func (s *Server) auditLog(w http.ResponseWriter, r *http.Request) {
 	drivers := s.driverNames(r.Context(), p.TenantID)
 	rows := make([]auditRow, 0, len(logs))
 	for _, l := range logs {
-		row := auditRow{At: l.At, Who: names[l.UserID], Action: auditActions[l.Action], Entity: l.EntityType, IP: l.IP}
+		row := auditRow{At: l.At, Who: names[l.UserID], Action: auditLabel(l.Action), Entity: l.EntityType, IP: l.IP}
 		if row.Who == "" {
 			row.Who = "System"
-		}
-		if row.Action == "" {
-			row.Action = strings.ReplaceAll(l.Action, "_", " ")
 		}
 		if l.EntityID.Valid {
 			switch l.EntityType {
@@ -137,7 +141,8 @@ func (s *Server) auditLog(w http.ResponseWriter, r *http.Request) {
 	s.render(w, r, http.StatusOK, "app/audit", v)
 }
 
-// auditDiff lists the fields that differ between the old and new values.
+// auditDiff lists the fields that differ between the old and new values,
+// by name.
 func auditDiff(oldRaw, newRaw []byte) []auditChange {
 	var before, after map[string]any
 	_ = json.Unmarshal(oldRaw, &before)
@@ -148,11 +153,24 @@ func auditDiff(oldRaw, newRaw []byte) []auditChange {
 		if had && fmt.Sprint(ov) == fmt.Sprint(nv) {
 			continue
 		}
-		c := auditChange{Field: strings.ReplaceAll(k, "_", " "), To: fmt.Sprint(nv)}
+		c := auditChange{Field: strings.ReplaceAll(k, "_", " "), To: auditValue(nv)}
 		if had {
-			c.From = fmt.Sprint(ov)
+			c.From = auditValue(ov)
 		}
 		out = append(out, c)
 	}
+	slices.SortFunc(out, func(a, b auditChange) int { return cmp.Compare(a.Field, b.Field) })
 	return out
+}
+
+// auditValue is a recorded value as people read it: a large number without
+// an exponent, and nothing for null.
+func auditValue(v any) string {
+	switch v := v.(type) {
+	case nil:
+		return ""
+	case float64:
+		return strconv.FormatFloat(v, 'f', -1, 64)
+	}
+	return fmt.Sprint(v)
 }

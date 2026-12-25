@@ -44,6 +44,13 @@ func (s *Service) List(ctx context.Context, tenantID pgtype.UUID, page, perPage 
 	return records(rows), err
 }
 
+func (s *Service) After(ctx context.Context, tenantID pgtype.UUID, p audit.Place, limit int) ([]audit.Record, error) {
+	rows, err := s.q.ListAuditLogsAfter(ctx, store.ListAuditLogsAfterParams{
+		TenantID: tenantID, At: pgtype.Timestamptz{Time: p.At, Valid: !p.At.IsZero()}, ID: p.ID, MaxRows: int32(limit), //nolint:gosec // a page's size
+	})
+	return records(rows), err
+}
+
 func (s *Service) Search(ctx context.Context, f audit.Filter, page, perPage int) ([]audit.Record, error) {
 	limit, offset := database.Page(page, perPage)
 	arg := store.SearchAuditLogsParams{TenantID: f.TenantID, Action: text(f.Action), Ip: text(f.IP), MaxRows: limit, Skip: offset}

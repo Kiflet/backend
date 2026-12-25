@@ -1210,6 +1210,38 @@ paths:
           $ref: '#/components/responses/Error'
         '429':
           $ref: '#/components/responses/Error'
+    patch:
+      operationId: updateMe
+      tags:
+      - app
+      summary: Change your own details
+      description: >-
+        What is left out stays. A new email address has to be confirmed again, with the link sent to it.
+      security:
+      - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MyDetails'
+      responses:
+        '200':
+          description: The person as they are now
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Me'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
   /signup/options:
     get:
       operationId: getSignupOptions
@@ -1542,6 +1574,367 @@ paths:
         '403':
           $ref: '#/components/responses/Error'
         '404':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+  /me/password:
+    post:
+      operationId: changePassword
+      tags:
+      - app
+      summary: Choose your own password
+      description: >-
+        Signs out every other browser. Someone signed in with a password they were given sends no current one.
+      security:
+      - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PasswordChange'
+      responses:
+        '200':
+          $ref: '#/components/responses/OK'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+  /me/verify-email:
+    post:
+      operationId: resendEmailVerification
+      tags:
+      - app
+      summary: Send the link that confirms your email address again
+      security:
+      - sessionCookie: []
+      responses:
+        '200':
+          $ref: '#/components/responses/OK'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '402':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+  /me/alert-emails:
+    get:
+      operationId: getAlertEmails
+      tags:
+      - app
+      summary: Which alerts are emailed to you
+      security:
+      - sessionCookie: []
+      responses:
+        '200':
+          description: Every type of alert
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AlertEmails'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+    put:
+      operationId: setAlertEmails
+      tags:
+      - app
+      summary: Choose which alerts are emailed to you
+      security:
+      - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AlertEmailChoice'
+      responses:
+        '200':
+          description: Every type of alert
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AlertEmails'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+  /me/sessions:
+    get:
+      operationId: listSessions
+      tags:
+      - app
+      summary: Where you are signed in
+      security:
+      - sessionCookie: []
+      responses:
+        '200':
+          description: The browsers signed in
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Sessions'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+  /me/sessions/{id}/revoke:
+    parameters:
+    - name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    post:
+      operationId: revokeSession
+      tags:
+      - app
+      summary: Sign one of your browsers out
+      description: >-
+        Your own session clears its cookie, as signing out does. One that has ended is answered the same.
+      security:
+      - sessionCookie: []
+      responses:
+        '200':
+          $ref: '#/components/responses/OK'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+  /me/sessions/revoke-others:
+    post:
+      operationId: revokeOtherSessions
+      tags:
+      - app
+      summary: Sign out everywhere else
+      security:
+      - sessionCookie: []
+      responses:
+        '200':
+          $ref: '#/components/responses/OK'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+  /tickets:
+    get:
+      operationId: listTickets
+      tags:
+      - app
+      summary: The company's questions to Kiflet
+      description: >-
+        The 200 latest, those not closed first.
+      security:
+      - sessionCookie: []
+      responses:
+        '200':
+          description: The questions
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Tickets'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+    post:
+      operationId: openTicket
+      tags:
+      - app
+      summary: Ask Kiflet a question
+      security:
+      - sessionCookie: []
+      parameters:
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NewTicket'
+      responses:
+        '201':
+          description: Asked
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ticket'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+  /tickets/{id}:
+    parameters:
+    - name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    get:
+      operationId: getTicket
+      tags:
+      - app
+      summary: A question and its answers
+      description: >-
+        The company's own; for Kiflet's operator, any company's.
+      security:
+      - sessionCookie: []
+      responses:
+        '200':
+          description: The question
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ticket'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+  /tickets/{id}/reply:
+    parameters:
+    - name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    post:
+      operationId: replyToTicket
+      tags:
+      - app
+      summary: Write to a question again
+      description: >-
+        Reopens one that was closed. The operator's reply marks it answered, and is emailed to whoever asked.
+      security:
+      - sessionCookie: []
+      parameters:
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TicketReply'
+      responses:
+        '200':
+          description: The question as it is now
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ticket'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+  /tickets/{id}/close:
+    parameters:
+    - name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    post:
+      operationId: closeTicket
+      tags:
+      - app
+      summary: Close a question
+      security:
+      - sessionCookie: []
+      responses:
+        '200':
+          description: The question as it is now
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ticket'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+  /audit:
+    get:
+      operationId: listAudit
+      tags:
+      - app
+      summary: Who did what in the company, newest first
+      description: >-
+        For admins. An endless feed; `next` asks for the page after this one.
+      security:
+      - sessionCookie: []
+      parameters:
+      - name: after
+        in: query
+        description: The `next` of the page before.
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Up to 50 actions
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditPage'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
           $ref: '#/components/responses/Error'
         '429':
           $ref: '#/components/responses/Error'
@@ -3653,3 +4046,304 @@ components:
           - 'null'
           description: What puts it right, choose_plan, pay or resume_renewal; null
             when nothing does, or for someone who can't.
+    MyDetails:
+      type: object
+      properties:
+        full_name:
+          type: string
+        email:
+          type: string
+          description: Empty takes it away, if there is a phone to sign in with.
+        phone:
+          type: string
+          description: Empty takes it away, if there is an email address to sign in with.
+    PasswordChange:
+      type: object
+      required:
+      - new_password
+      properties:
+        current_password:
+          type: string
+        new_password:
+          type: string
+          description: 8 to 72 characters.
+    AlertEmails:
+      type: object
+      required:
+      - alerts
+      properties:
+        alerts:
+          type: array
+          items:
+            $ref: '#/components/schemas/AlertEmail'
+    AlertEmail:
+      type: object
+      required:
+      - code
+      - label
+      - emailed
+      properties:
+        code:
+          type: string
+        label:
+          type: string
+        emailed:
+          type: boolean
+          description: Once the address is confirmed.
+    AlertEmailChoice:
+      type: object
+      required:
+      - codes
+      properties:
+        codes:
+          type: array
+          description: The alerts to email; every other is not. One there is no
+            longer is ignored.
+          items:
+            type: string
+    Sessions:
+      type: object
+      required:
+      - sessions
+      properties:
+        sessions:
+          type: array
+          items:
+            $ref: '#/components/schemas/BrowserSession'
+    BrowserSession:
+      type: object
+      required:
+      - id
+      - current
+      - device
+      - ip
+      - started_at
+      - last_active_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        current:
+          type: boolean
+          description: The one asking.
+        device:
+          type: string
+          description: Such as Chrome on Android; empty when unknown.
+        ip:
+          type: string
+        started_at:
+          type: string
+          format: date-time
+        last_active_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+    Tickets:
+      type: object
+      required:
+      - tickets
+      properties:
+        tickets:
+          type: array
+          items:
+            $ref: '#/components/schemas/TicketSummary'
+    TicketSummary:
+      type: object
+      required:
+      - id
+      - number
+      - subject
+      - status
+      - opened_by
+      - messages
+      - created_at
+      - updated_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        number:
+          type: integer
+          format: int64
+        subject:
+          type: string
+        status:
+          $ref: '#/components/schemas/CodeLabel'
+        opened_by:
+          type: string
+          description: Empty when they have gone.
+        messages:
+          type: integer
+          description: How many there are.
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    Ticket:
+      type: object
+      required:
+      - id
+      - number
+      - subject
+      - status
+      - company
+      - opened_by
+      - created_at
+      - messages
+      - actions
+      properties:
+        id:
+          type: string
+          format: uuid
+        number:
+          type: integer
+          format: int64
+        subject:
+          type: string
+        status:
+          $ref: '#/components/schemas/CodeLabel'
+        company:
+          type: string
+        opened_by:
+          type: string
+          description: Empty when they have gone.
+        created_at:
+          type: string
+          format: date-time
+        messages:
+          type: array
+          description: The oldest first; the first is the question.
+          items:
+            $ref: '#/components/schemas/TicketMessage'
+        actions:
+          type: array
+          description: reply, and close until it is closed.
+          items:
+            type: string
+    TicketMessage:
+      type: object
+      required:
+      - author
+      - from_kiflet
+      - body
+      - at
+      properties:
+        author:
+          type: string
+        from_kiflet:
+          type: boolean
+        body:
+          type: string
+          description: Plain text, with its line breaks.
+        at:
+          type: string
+          format: date-time
+    NewTicket:
+      type: object
+      required:
+      - subject
+      - body
+      properties:
+        subject:
+          type: string
+          description: At most 200 characters.
+        body:
+          type: string
+          description: At most 5,000 characters.
+    TicketReply:
+      type: object
+      required:
+      - body
+      properties:
+        body:
+          type: string
+          description: At most 5,000 characters.
+    AuditPage:
+      type: object
+      required:
+      - entries
+      - next
+      properties:
+        entries:
+          type: array
+          items:
+            $ref: '#/components/schemas/AuditEntry'
+        next:
+          type:
+          - string
+          - 'null'
+          description: Send it back as `after` for older ones; null at the end.
+    AuditEntry:
+      type: object
+      required:
+      - id
+      - at
+      - who
+      - action
+      - subject
+      - changes
+      - ip
+      properties:
+        id:
+          type: string
+          format: uuid
+        at:
+          type: string
+          format: date-time
+        who:
+          type:
+          - string
+          - 'null'
+          description: Null when it wasn't one of the company's people, such as a
+            wrong password for nobody's account, or a job of the system's.
+        action:
+          $ref: '#/components/schemas/CodeLabel'
+        subject:
+          description: What it was done to, if anything has a page or a name.
+          anyOf:
+          - $ref: '#/components/schemas/AuditSubject'
+          - type: 'null'
+        changes:
+          type: array
+          items:
+            $ref: '#/components/schemas/AuditChange'
+        ip:
+          type: string
+          description: Empty for what the system did.
+    AuditSubject:
+      type: object
+      required:
+      - type
+      - id
+      - name
+      properties:
+        type:
+          type: string
+          description: driver, staff, vehicle, shipment and others.
+        id:
+          type: string
+          format: uuid
+        name:
+          type:
+          - string
+          - 'null'
+          description: A person's; null for anything else, or once they have gone.
+    AuditChange:
+      type: object
+      required:
+      - field
+      - from
+      - to
+      properties:
+        field:
+          type: string
+        from:
+          type:
+          - string
+          - 'null'
+          description: Null when it wasn't recorded.
+        to:
+          type: string

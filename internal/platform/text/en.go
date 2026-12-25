@@ -250,6 +250,9 @@ var en = map[string]string{
 	"office.payment.failed":   "Failed",
 	"office.payment.expired":  "Expired",
 	"office.payment.refunded": "Refunded",
+	"office.ticket.open":      "Waiting for an answer",
+	"office.ticket.answered":  "Answered",
+	"office.ticket.closed":    "Closed",
 
 	"driver.move.in_transit": "Start trip",
 	"driver.move.resume":     "Back on the road",

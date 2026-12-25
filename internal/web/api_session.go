@@ -98,7 +98,7 @@ func (s *Server) signedIn(w http.ResponseWriter, res *service.LoginResult, persi
 }
 
 func roleCode(p *service.Principal) api.CodeLabel {
-	return api.CodeLabel{Code: p.Role, Label: text.Label(text.English, text.Office, "role", p.Role)}
+	return api.CodeLabel{Code: p.Role, Label: text.Label(text.English, text.Office, text.KindRole, p.Role)}
 }
 
 func (s *Server) apiSignIn(w http.ResponseWriter, r *http.Request) {

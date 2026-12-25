@@ -22,6 +22,7 @@ const (
 	KindRefusal  = "refusal" // why the server refused a driver's item
 	KindRemoval  = "removal" // why a load was taken off a driver's phone
 	KindPriority = "priority"
+	KindTicket   = "ticket" // a question to Kiflet's support
 )
 
 // Label is a code's words for an audience, in lang: the audience's own

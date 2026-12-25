@@ -65,6 +65,18 @@ func (u Users) Names(ctx context.Context, ids []pgtype.UUID) (map[pgtype.UUID]st
 	return out, nil
 }
 
+func (u Users) People(ctx context.Context, tenantID pgtype.UUID, ids []pgtype.UUID) (map[pgtype.UUID]identity.Person, error) {
+	rows, err := u.q.CompanyPeopleByIDs(ctx, store.CompanyPeopleByIDsParams{TenantID: tenantID, Ids: ids})
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[pgtype.UUID]identity.Person, len(rows))
+	for _, r := range rows {
+		out[r.ID] = identity.Person{Name: r.FullName, Role: r.Role}
+	}
+	return out, nil
+}
+
 func (Users) Create(ctx context.Context, conn database.Conn, n identity.NewUser) (identity.User, error) {
 	return store.New(conn).CreateUser(ctx, store.CreateUserParams(n))
 }

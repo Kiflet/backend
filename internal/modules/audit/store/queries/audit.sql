@@ -12,6 +12,15 @@ WHERE tenant_id = $1
 ORDER BY created_at DESC
 LIMIT $2 OFFSET $3;
 
+-- name: ListAuditLogsAfter :many
+-- From after a place in the log, so that rows written meanwhile don't move
+-- the next page.
+SELECT * FROM audit_logs
+WHERE tenant_id = sqlc.arg(tenant_id)
+  AND (sqlc.narg(at)::timestamptz IS NULL OR (created_at, id) < (sqlc.narg(at)::timestamptz, sqlc.narg(id)::uuid))
+ORDER BY created_at DESC, id DESC
+LIMIT sqlc.arg(max_rows);
+
 -- name: SearchAuditLogs :many
 -- Every company's log, for the platform admin (AC-042.7): a company's own
 -- rows and the platform's actions on it.
