@@ -223,26 +223,31 @@ func (q *Queries) GetLatestDriverLocations(ctx context.Context, tenantID pgtype.
 }
 
 const getLatestShipmentPosition = `-- name: GetLatestShipmentPosition :one
-SELECT ST_Y(coordinates)::float8 AS latitude,
-       ST_X(coordinates)::float8 AS longitude,
-       recorded_at
-FROM tracking_events
-WHERE tenant_id = $1
-  AND (
-    shipment_id = $2
-    OR ($3::uuid IS NOT NULL
-        AND driver_id = $3::uuid
-        AND recorded_at >= $4)
-  )
-ORDER BY recorded_at DESC
+SELECT ST_Y(p.coordinates)::float8 AS latitude,
+       ST_X(p.coordinates)::float8 AS longitude,
+       p.recorded_at
+FROM (
+    SELECT dp.coordinates, dp.recorded_at
+    FROM driver_positions dp
+    WHERE dp.tenant_id = $1 AND dp.driver_id = $2::uuid
+      AND dp.recorded_at >= $3
+    UNION ALL
+    (SELECT t.coordinates, t.recorded_at
+     FROM tracking_events t
+     WHERE t.tenant_id = $1 AND t.shipment_id = $4
+       AND t.recorded_at >= $3
+     ORDER BY t.recorded_at DESC
+     LIMIT 1)
+) p
+ORDER BY p.recorded_at DESC
 LIMIT 1
 `
 
 type GetLatestShipmentPositionParams struct {
 	TenantID    pgtype.UUID        `db:"tenant_id" json:"tenant_id"`
-	ShipmentID  pgtype.UUID        `db:"shipment_id" json:"shipment_id"`
 	DriverID    pgtype.UUID        `db:"driver_id" json:"driver_id"`
 	WindowStart pgtype.Timestamptz `db:"window_start" json:"window_start"`
+	ShipmentID  pgtype.UUID        `db:"shipment_id" json:"shipment_id"`
 }
 
 type GetLatestShipmentPositionRow struct {
@@ -251,13 +256,15 @@ type GetLatestShipmentPositionRow struct {
 	RecordedAt pgtype.Timestamptz `db:"recorded_at" json:"recorded_at"`
 }
 
-// Where the shipment was last seen, for the public tracking page.
+// Where a shipment on the road was last seen, for the public tracking page:
+// its driver's newest position, or one sent for the shipment itself by a
+// driver who had it before.
 func (q *Queries) GetLatestShipmentPosition(ctx context.Context, arg GetLatestShipmentPositionParams) (GetLatestShipmentPositionRow, error) {
 	row := q.db.QueryRow(ctx, getLatestShipmentPosition,
 		arg.TenantID,
-		arg.ShipmentID,
 		arg.DriverID,
 		arg.WindowStart,
+		arg.ShipmentID,
 	)
 	var i GetLatestShipmentPositionRow
 	err := row.Scan(&i.Latitude, &i.Longitude, &i.RecordedAt)
@@ -350,6 +357,54 @@ func (q *Queries) ListShipmentRoute(ctx context.Context, arg ListShipmentRoutePa
 	return items, nil
 }
 
+const lockDriverPositions = `-- name: LockDriverPositions :many
+SELECT driver_id, recorded_at,
+       COALESCE(ST_Y(standing_at), ST_Y(coordinates))::float8 AS standing_lat,
+       COALESCE(ST_X(standing_at), ST_X(coordinates))::float8 AS standing_lng,
+       COALESCE(standing_since, recorded_at)::timestamptz AS standing_since
+FROM driver_positions
+WHERE driver_id = ANY($1::uuid[])
+ORDER BY driver_id
+FOR UPDATE
+`
+
+type LockDriverPositionsRow struct {
+	DriverID      pgtype.UUID        `db:"driver_id" json:"driver_id"`
+	RecordedAt    pgtype.Timestamptz `db:"recorded_at" json:"recorded_at"`
+	StandingLat   float64            `db:"standing_lat" json:"standing_lat"`
+	StandingLng   float64            `db:"standing_lng" json:"standing_lng"`
+	StandingSince pgtype.Timestamptz `db:"standing_since" json:"standing_since"`
+}
+
+// tenant: none, as CreateTrackingEvents.
+// What is known of where these drivers are, held until the transaction
+// ends, so that two workers with positions of one driver take turns.
+func (q *Queries) LockDriverPositions(ctx context.Context, driverIds []pgtype.UUID) ([]LockDriverPositionsRow, error) {
+	rows, err := q.db.Query(ctx, lockDriverPositions, driverIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []LockDriverPositionsRow{}
+	for rows.Next() {
+		var i LockDriverPositionsRow
+		if err := rows.Scan(
+			&i.DriverID,
+			&i.RecordedAt,
+			&i.StandingLat,
+			&i.StandingLng,
+			&i.StandingSince,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const maintainTrackingPartitions = `-- name: MaintainTrackingPartitions :one
 SELECT tracking_events_maintain($1::int, make_interval(days => $2::int))::int AS made
 `
@@ -370,9 +425,10 @@ func (q *Queries) MaintainTrackingPartitions(ctx context.Context, arg MaintainTr
 }
 
 const setDriverPositions = `-- name: SetDriverPositions :many
-INSERT INTO driver_positions (driver_id, tenant_id, coordinates, speed_kph, battery_level, recorded_at)
+INSERT INTO driver_positions (driver_id, tenant_id, coordinates, speed_kph, battery_level, recorded_at, standing_at, standing_since)
 SELECT p.driver_id, p.tenant_id, ST_SetSRID(ST_MakePoint(p.longitude, p.latitude), 4326),
-       NULLIF(p.speed_kph, -1), NULLIF(p.battery_level, -1), p.recorded_at
+       NULLIF(p.speed_kph, -1), NULLIF(p.battery_level, -1), p.recorded_at,
+       ST_SetSRID(ST_MakePoint(p.standing_lng, p.standing_lat), 4326), p.standing_since
 FROM (
     SELECT unnest($1::uuid[]) AS driver_id,
            unnest($2::uuid[]) AS tenant_id,
@@ -380,31 +436,38 @@ FROM (
            unnest($4::float8[]) AS latitude,
            unnest($5::float8[]) AS speed_kph,
            unnest($6::int[]) AS battery_level,
-           unnest($7::timestamptz[]) AS recorded_at
+           unnest($7::timestamptz[]) AS recorded_at,
+           unnest($8::float8[]) AS standing_lng,
+           unnest($9::float8[]) AS standing_lat,
+           unnest($10::timestamptz[]) AS standing_since
 ) p
 ORDER BY p.driver_id
 ON CONFLICT (driver_id) DO UPDATE
 SET tenant_id = EXCLUDED.tenant_id, coordinates = EXCLUDED.coordinates, speed_kph = EXCLUDED.speed_kph,
-    battery_level = EXCLUDED.battery_level, recorded_at = EXCLUDED.recorded_at
+    battery_level = EXCLUDED.battery_level, recorded_at = EXCLUDED.recorded_at,
+    standing_at = EXCLUDED.standing_at, standing_since = EXCLUDED.standing_since
 WHERE EXCLUDED.recorded_at > driver_positions.recorded_at
 RETURNING driver_id
 `
 
 type SetDriverPositionsParams struct {
-	DriverIds  []pgtype.UUID        `db:"driver_ids" json:"driver_ids"`
-	TenantIds  []pgtype.UUID        `db:"tenant_ids" json:"tenant_ids"`
-	Longitudes []float64            `db:"longitudes" json:"longitudes"`
-	Latitudes  []float64            `db:"latitudes" json:"latitudes"`
-	Speeds     []float64            `db:"speeds" json:"speeds"`
-	Batteries  []int32              `db:"batteries" json:"batteries"`
-	Recorded   []pgtype.Timestamptz `db:"recorded" json:"recorded"`
+	DriverIds     []pgtype.UUID        `db:"driver_ids" json:"driver_ids"`
+	TenantIds     []pgtype.UUID        `db:"tenant_ids" json:"tenant_ids"`
+	Longitudes    []float64            `db:"longitudes" json:"longitudes"`
+	Latitudes     []float64            `db:"latitudes" json:"latitudes"`
+	Speeds        []float64            `db:"speeds" json:"speeds"`
+	Batteries     []int32              `db:"batteries" json:"batteries"`
+	Recorded      []pgtype.Timestamptz `db:"recorded" json:"recorded"`
+	StandingLngs  []float64            `db:"standing_lngs" json:"standing_lngs"`
+	StandingLats  []float64            `db:"standing_lats" json:"standing_lats"`
+	StandingSince []pgtype.Timestamptz `db:"standing_since" json:"standing_since"`
 }
 
 // tenant: none, as CreateTrackingEvents.
-// Keeps each driver's newest position for the fleet map. An older fix,
-// from a phone sending what it saved while offline, changes nothing. A
-// driver is in the arrays once; -1 stands for a missing number. Returns the
-// drivers who moved.
+// Keeps each driver's newest position for the fleet map, and since when
+// they have been standing there. An older fix, from a phone sending what it
+// saved while offline, changes nothing. A driver is in the arrays once; -1
+// stands for a missing number. Returns the drivers who moved.
 // In one order, so that two workers never wait for each other.
 func (q *Queries) SetDriverPositions(ctx context.Context, arg SetDriverPositionsParams) ([]pgtype.UUID, error) {
 	rows, err := q.db.Query(ctx, setDriverPositions,
@@ -415,6 +478,9 @@ func (q *Queries) SetDriverPositions(ctx context.Context, arg SetDriverPositions
 		arg.Speeds,
 		arg.Batteries,
 		arg.Recorded,
+		arg.StandingLngs,
+		arg.StandingLats,
+		arg.StandingSince,
 	)
 	if err != nil {
 		return nil, err

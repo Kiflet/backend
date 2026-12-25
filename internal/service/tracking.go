@@ -3,7 +3,7 @@ package service
 import (
 	"context"
 	"errors"
-	"github.com/kiflet/backend/internal/modules/shipments"
+	"maps"
 	"math"
 	"slices"
 	"strings"
@@ -14,6 +14,7 @@ import (
 
 	"github.com/kiflet/backend/internal/db"
 	"github.com/kiflet/backend/internal/model"
+	"github.com/kiflet/backend/internal/modules/shipments"
 	"github.com/kiflet/backend/internal/platform/geo"
 	"github.com/kiflet/backend/pkg/metrics"
 )
@@ -293,65 +294,50 @@ func batteryOrNone(v *int) int32 {
 // store writes syncs' fixes in one transaction, keeps the newest of each
 // driver as their position, and has the dashboards told of those that moved.
 func (s *TrackingService) store(ctx context.Context, syncs []PositionBatch) error {
-	type last struct {
-		sync *PositionBatch
-		ping *Ping
+	trucks := map[pgtype.UUID]*truck{}
+	for i := range syncs {
+		b := &syncs[i]
+		t := trucks[b.DriverID]
+		if t == nil {
+			t = &truck{tenantID: b.TenantID, name: b.DriverName}
+			trucks[b.DriverID] = t
+		}
+		for j := range b.Pings {
+			t.fixes = append(t.fixes, &b.Pings[j])
+		}
 	}
-	newest := make(map[pgtype.UUID]last, len(syncs))
 	var moved []pgtype.UUID
 	err := s.tx(ctx, func(q *db.Queries, _ *afterCommit) error {
-		var rows db.CreateTrackingEventsParams
-		flush := func() error {
-			if len(rows.ClientIds) == 0 {
-				return nil
-			}
-			err := q.CreateTrackingEvents(ctx, rows)
-			rows = db.CreateTrackingEventsParams{}
+		if err := insertFixes(ctx, q, syncs); err != nil {
 			return err
 		}
-		for i := range syncs {
-			b := &syncs[i]
-			for j := range b.Pings {
-				p := &b.Pings[j]
-				rows.TenantIds = append(rows.TenantIds, b.TenantID)
-				rows.DriverIds = append(rows.DriverIds, b.DriverID)
-				rows.DeviceIds = append(rows.DeviceIds, b.DeviceID)
-				rows.ShipmentIds = append(rows.ShipmentIds, p.ShipmentID)
-				rows.Longitudes = append(rows.Longitudes, p.Lng)
-				rows.Latitudes = append(rows.Latitudes, p.Lat)
-				rows.Accuracies = append(rows.Accuracies, orNone(p.Accuracy))
-				rows.Speeds = append(rows.Speeds, orNone(p.Speed))
-				rows.Headings = append(rows.Headings, orNone(p.Heading))
-				rows.Batteries = append(rows.Batteries, batteryOrNone(p.Battery))
-				rows.Recorded = append(rows.Recorded, toTimestamp(p.RecordedAt))
-				rows.ClientIds = append(rows.ClientIds, p.ClientID)
-				if n, ok := newest[b.DriverID]; !ok || p.RecordedAt.After(n.ping.RecordedAt) {
-					newest[b.DriverID] = last{b, p}
-				}
-				if len(rows.ClientIds) == trackingBatch {
-					if err := flush(); err != nil {
-						return err
-					}
-				}
-			}
-		}
-		if err := flush(); err != nil {
+		known, err := q.LockDriverPositions(ctx, slices.Collect(maps.Keys(trucks)))
+		if err != nil {
 			return err
 		}
-		if len(newest) == 0 {
-			return nil
+		for _, k := range known {
+			trucks[k.DriverID].stands(k.StandingLat, k.StandingLng, k.StandingSince.Time, k.RecordedAt.Time)
 		}
 		var pos db.SetDriverPositionsParams
-		for driver, n := range newest {
+		for driver, t := range trucks {
+			newest := t.follow()
+			if newest == nil {
+				continue
+			}
 			pos.DriverIds = append(pos.DriverIds, driver)
-			pos.TenantIds = append(pos.TenantIds, n.sync.TenantID)
-			pos.Longitudes = append(pos.Longitudes, n.ping.Lng)
-			pos.Latitudes = append(pos.Latitudes, n.ping.Lat)
-			pos.Speeds = append(pos.Speeds, orNone(n.ping.Speed))
-			pos.Batteries = append(pos.Batteries, batteryOrNone(n.ping.Battery))
-			pos.Recorded = append(pos.Recorded, toTimestamp(n.ping.RecordedAt))
+			pos.TenantIds = append(pos.TenantIds, t.tenantID)
+			pos.Longitudes = append(pos.Longitudes, newest.Lng)
+			pos.Latitudes = append(pos.Latitudes, newest.Lat)
+			pos.Speeds = append(pos.Speeds, orNone(newest.Speed))
+			pos.Batteries = append(pos.Batteries, batteryOrNone(newest.Battery))
+			pos.Recorded = append(pos.Recorded, toTimestamp(newest.RecordedAt))
+			pos.StandingLngs = append(pos.StandingLngs, t.lng)
+			pos.StandingLats = append(pos.StandingLats, t.lat)
+			pos.StandingSince = append(pos.StandingSince, toTimestamp(t.since))
 		}
-		var err error
+		if len(pos.DriverIds) == 0 {
+			return nil
+		}
 		moved, err = q.SetDriverPositions(ctx, pos)
 		return err
 	})
@@ -359,13 +345,87 @@ func (s *TrackingService) store(ctx context.Context, syncs []PositionBatch) erro
 		return err
 	}
 	for _, driver := range moved {
-		n := newest[driver]
-		s.moved.add(n.sync.TenantID, LivePosition{
-			DriverID: driver.String(), Name: n.sync.DriverName, Lat: n.ping.Lat, Lng: n.ping.Lng,
-			At: n.ping.RecordedAt, SpeedKPH: n.ping.Speed, Battery: n.ping.Battery,
+		t := trucks[driver]
+		newest := t.fixes[len(t.fixes)-1]
+		s.moved.add(t.tenantID, LivePosition{
+			DriverID: driver.String(), Name: t.name, Lat: newest.Lat, Lng: newest.Lng,
+			At: newest.RecordedAt, SpeedKPH: newest.Speed, Battery: newest.Battery,
 		})
 	}
 	return nil
+}
+
+// insertFixes writes every fix of the syncs, trackingBatch to a statement.
+func insertFixes(ctx context.Context, q *db.Queries, syncs []PositionBatch) error {
+	var rows db.CreateTrackingEventsParams
+	flush := func() error {
+		if len(rows.ClientIds) == 0 {
+			return nil
+		}
+		err := q.CreateTrackingEvents(ctx, rows)
+		rows = db.CreateTrackingEventsParams{}
+		return err
+	}
+	for _, b := range syncs {
+		for _, p := range b.Pings {
+			rows.TenantIds = append(rows.TenantIds, b.TenantID)
+			rows.DriverIds = append(rows.DriverIds, b.DriverID)
+			rows.DeviceIds = append(rows.DeviceIds, b.DeviceID)
+			rows.ShipmentIds = append(rows.ShipmentIds, p.ShipmentID)
+			rows.Longitudes = append(rows.Longitudes, p.Lng)
+			rows.Latitudes = append(rows.Latitudes, p.Lat)
+			rows.Accuracies = append(rows.Accuracies, orNone(p.Accuracy))
+			rows.Speeds = append(rows.Speeds, orNone(p.Speed))
+			rows.Headings = append(rows.Headings, orNone(p.Heading))
+			rows.Batteries = append(rows.Batteries, batteryOrNone(p.Battery))
+			rows.Recorded = append(rows.Recorded, toTimestamp(p.RecordedAt))
+			rows.ClientIds = append(rows.ClientIds, p.ClientID)
+			if len(rows.ClientIds) == trackingBatch {
+				if err := flush(); err != nil {
+					return err
+				}
+			}
+		}
+	}
+	return flush()
+}
+
+// stopRadius is how far a truck may be from where it stopped and still be
+// standing there, in metres: a yard's length, and a phone's error.
+const stopRadius = 300
+
+// truck follows a driver's fixes to where they are now and since when they
+// have been standing there, which is what the check for long stops reads.
+type truck struct {
+	tenantID pgtype.UUID
+	name     string
+	fixes    []*Ping // in order of time, once followed
+
+	lat, lng float64   // where it stands
+	since    time.Time // since when; zero when it has never been seen
+	last     time.Time // the newest fix counted
+}
+
+// stands is what is known of the truck already.
+func (t *truck) stands(lat, lng float64, since, last time.Time) {
+	t.lat, t.lng, t.since, t.last = lat, lng, since, last
+}
+
+// follow counts the fixes newer than those counted before, and returns the
+// newest; nil if there is none.
+func (t *truck) follow() *Ping {
+	slices.SortStableFunc(t.fixes, func(a, b *Ping) int { return a.RecordedAt.Compare(b.RecordedAt) })
+	var newest *Ping
+	for _, f := range t.fixes {
+		if !f.RecordedAt.After(t.last) {
+			continue
+		}
+		if t.since.IsZero() || geo.DistanceMeters(t.lat, t.lng, f.Lat, f.Lng) > stopRadius {
+			t.lat, t.lng, t.since = f.Lat, f.Lng, f.RecordedAt
+		}
+		t.last, newest = f.RecordedAt, f
+	}
+	return newest
 }
 
 // Progress is how far along its route a load is, in percent, for the

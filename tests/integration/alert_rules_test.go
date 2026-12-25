@@ -109,18 +109,14 @@ func TestLongStop(t *testing.T) {
 		t.Fatalf("depart: %+v", r)
 	}
 	exec(t, `UPDATE shipments SET picked_up_at = NOW() - INTERVAL '3 hours' WHERE id = $1`, id)
-	ping := func(lat, lng float64, ago string) {
-		exec(t, `INSERT INTO tracking_events (tenant_id, shipment_id, driver_id, coordinates, event_type, recorded_at)
-			SELECT tenant_id, id, driver_id, ST_SetSRID(ST_MakePoint($2, $3), 4326), 'gps_ping', NOW() - $4::interval
-			FROM shipments WHERE id = $1`, id, lng, lat, ago)
-	}
+	ping := func(lat, lng float64, ago time.Duration) { e.position(id, lat, lng, ago) }
 	open := func() int64 {
 		return scalar[int64](t, `SELECT count(*) FROM alerts WHERE shipment_id = $1 AND alert_type = 'long_stop' AND acknowledged_at IS NULL`, id)
 	}
 	// Moving, then an hour on one spot in the open country of Afar.
-	ping(10.20, 39.95, "90 minutes")
+	ping(10.20, 39.95, 90*time.Minute)
 	for m := 60; m >= 0; m -= 5 {
-		ping(10.30, 40.00, (time.Duration(m) * time.Minute).String())
+		ping(10.30, 40.00, time.Duration(m)*time.Minute)
 	}
 	for range 2 {
 		if err := e.svc.Jobs.CheckStops(ctx); err != nil {
@@ -135,7 +131,7 @@ func TestLongStop(t *testing.T) {
 	}
 
 	// It moves on.
-	ping(10.33, 40.00, "0s")
+	ping(10.33, 40.00, 0)
 	if err := e.svc.Jobs.CheckStops(ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -149,9 +145,9 @@ func TestLongStop(t *testing.T) {
 	// With the rule off, a stop raises nothing.
 	office.mustPost("/app/alerts/rules", rulesForm(map[string]string{"stop_on": ""}))
 	exec(t, `DELETE FROM alerts WHERE shipment_id = $1`, id)
-	exec(t, `DELETE FROM tracking_events WHERE shipment_id = $1`, id)
+	exec(t, `DELETE FROM driver_positions WHERE driver_id = $1`, driverID)
 	for m := 60; m >= 0; m -= 5 {
-		ping(10.30, 40.00, (time.Duration(m) * time.Minute).String())
+		ping(10.30, 40.00, time.Duration(m)*time.Minute)
 	}
 	if err := e.svc.Jobs.CheckStops(ctx); err != nil {
 		t.Fatal(err)

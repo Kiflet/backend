@@ -242,7 +242,9 @@ type Querier interface {
 	GetLatestDriverLocation(ctx context.Context, arg GetLatestDriverLocationParams) (GetLatestDriverLocationRow, error)
 	// The fleet map: where each active driver was last seen, within a week.
 	GetLatestDriverLocations(ctx context.Context, tenantID pgtype.UUID) ([]GetLatestDriverLocationsRow, error)
-	// Where the shipment was last seen, for the public tracking page.
+	// Where a shipment on the road was last seen, for the public tracking page:
+	// its driver's newest position, or one sent for the shipment itself by a
+	// driver who had it before.
 	GetLatestShipmentPosition(ctx context.Context, arg GetLatestShipmentPositionParams) (GetLatestShipmentPositionRow, error)
 	// The oldest unpaid renewal or usage invoice: what read-only mode hangs on.
 	GetOldestDebt(ctx context.Context, tenantID pgtype.UUID) (Invoice, error)
@@ -320,10 +322,11 @@ type Querier interface {
 	// tenant: none, the platform's own page, for operators.
 	ListJobRuns(ctx context.Context) ([]JobRun, error)
 	// Across tenants. Loads on the road whose truck has stood within 300 m of
-	// where it is now for the company's stop_minutes (alert_rules) or longer,
-	// going by fixes from the last 20 minutes. The stop began at the first fix
-	// after the last one more than 300 m away; it is the episode, so each stop
-	// is raised once. Whether it is in a town is decided by the caller.
+	// one place for the company's stop_minutes (alert_rules) or longer, going by
+	// a position from the last 20 minutes. The stop began when the truck came to
+	// stand there (driver_positions.standing_since), or when the load left; that
+	// is the episode, so each stop is raised once. Whether it is in a town is
+	// decided by the caller.
 	ListLongStops(ctx context.Context) ([]ListLongStopsRow, error)
 	// Unpaid renewal and usage invoices past their due date, until the company
 	// has been told it is read-only.
@@ -431,6 +434,10 @@ type Querier interface {
 	ListVehiclesWithDrivers(ctx context.Context, tenantID pgtype.UUID) ([]ListVehiclesWithDriversRow, error)
 	ListWebhookDeliveries(ctx context.Context, arg ListWebhookDeliveriesParams) ([]ListWebhookDeliveriesRow, error)
 	ListWebhookEndpoints(ctx context.Context, tenantID pgtype.UUID) ([]ListWebhookEndpointsRow, error)
+	// tenant: none, as CreateTrackingEvents.
+	// What is known of where these drivers are, held until the transaction
+	// ends, so that two workers with positions of one driver take turns.
+	LockDriverPositions(ctx context.Context, driverIds []pgtype.UUID) ([]LockDriverPositionsRow, error)
 	LockInvoice(ctx context.Context, arg LockInvoiceParams) (Invoice, error)
 	// tenant: none, a provider quotes the invoice by its number, which is unique across companies; the invoice carries its company.
 	LockInvoiceByNumber(ctx context.Context, number string) (Invoice, error)
@@ -561,10 +568,10 @@ type Querier interface {
 	SetAlertChannels(ctx context.Context, arg SetAlertChannelsParams) error
 	SetAlertEmails(ctx context.Context, arg SetAlertEmailsParams) error
 	// tenant: none, as CreateTrackingEvents.
-	// Keeps each driver's newest position for the fleet map. An older fix,
-	// from a phone sending what it saved while offline, changes nothing. A
-	// driver is in the arrays once; -1 stands for a missing number. Returns the
-	// drivers who moved.
+	// Keeps each driver's newest position for the fleet map, and since when
+	// they have been standing there. An older fix, from a phone sending what it
+	// saved while offline, changes nothing. A driver is in the arrays once; -1
+	// stands for a missing number. Returns the drivers who moved.
 	// In one order, so that two workers never wait for each other.
 	SetDriverPositions(ctx context.Context, arg SetDriverPositionsParams) ([]pgtype.UUID, error)
 	// tenant: none, the company itself, by its ID; the caller holds it from the principal or the payment.

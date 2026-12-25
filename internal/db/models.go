@@ -150,12 +150,14 @@ type DriverFeedHead struct {
 }
 
 type DriverPosition struct {
-	DriverID     pgtype.UUID        `db:"driver_id" json:"driver_id"`
-	TenantID     pgtype.UUID        `db:"tenant_id" json:"tenant_id"`
-	Coordinates  interface{}        `db:"coordinates" json:"coordinates"`
-	SpeedKph     pgtype.Numeric     `db:"speed_kph" json:"speed_kph"`
-	BatteryLevel *int32             `db:"battery_level" json:"battery_level"`
-	RecordedAt   pgtype.Timestamptz `db:"recorded_at" json:"recorded_at"`
+	DriverID      pgtype.UUID        `db:"driver_id" json:"driver_id"`
+	TenantID      pgtype.UUID        `db:"tenant_id" json:"tenant_id"`
+	Coordinates   interface{}        `db:"coordinates" json:"coordinates"`
+	SpeedKph      pgtype.Numeric     `db:"speed_kph" json:"speed_kph"`
+	BatteryLevel  *int32             `db:"battery_level" json:"battery_level"`
+	RecordedAt    pgtype.Timestamptz `db:"recorded_at" json:"recorded_at"`
+	StandingAt    interface{}        `db:"standing_at" json:"standing_at"`
+	StandingSince pgtype.Timestamptz `db:"standing_since" json:"standing_since"`
 }
 
 type Email struct {
