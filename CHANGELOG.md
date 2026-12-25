@@ -76,6 +76,11 @@ What changed in each release, newest first.
 
 ### Fixed
 
+- **Links that work for whoever holds them stay out of the log.** Every
+  request's path was logged in full, so the log held the links that reset a
+  password (good for an hour, once), confirm an email address, and show a
+  customer their delivery with its signature and photos (for 30 days). They
+  are now logged as their route, `/reset/{token}`.
 - **Phones can reach storage.** With Garage beside the app, the driver
   app's uploads were signed for `http://garage:3900`, a name only the
   server's own network knows, so no photo or signature sent from a phone

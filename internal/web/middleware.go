@@ -90,7 +90,7 @@ func (s *Server) recoverer(next http.Handler) http.Handler {
 				if v == http.ErrAbortHandler {
 					panic(v)
 				}
-				s.log.Error().Interface("panic", v).Bytes("stack", debug.Stack()).Str("path", r.URL.Path).Msg("handler panic")
+				s.log.Error().Interface("panic", v).Bytes("stack", debug.Stack()).Str("path", logPath(r)).Msg("handler panic")
 				http.Error(w, "Something went wrong on our side.", http.StatusInternalServerError)
 			}
 		}()
@@ -122,10 +122,23 @@ func (s *Server) logRequests(next http.Handler) http.Handler {
 		if ww.Status() >= 500 {
 			ev = s.log.Error()
 		}
-		ev.Str("method", r.Method).Str("path", r.URL.Path).Int("status", ww.Status()).
+		ev.Str("method", r.Method).Str("path", logPath(r)).Int("status", ww.Status()).
 			Int("bytes", ww.BytesWritten()).Dur("duration", time.Since(start)).
 			Str("ip", remoteIP(r)).Str("request_id", chimw.GetReqID(r.Context())).Msg("request")
 	})
+}
+
+// logPath is the request's path for the log. A link that works for whoever
+// holds it (a password reset, an email confirmation, a customer's
+// confirmation of a delivery) is logged as its route: a log is read by more
+// people, and kept longer, than the link is for.
+func logPath(r *http.Request) string {
+	if rc := chi.RouteContext(r.Context()); rc != nil {
+		if p := rc.RoutePattern(); strings.Contains(p, "{token}") {
+			return p
+		}
+	}
+	return r.URL.Path
 }
 
 // observeRequest counts a request under its route pattern, such as

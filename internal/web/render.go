@@ -282,7 +282,7 @@ func (s *Server) fail(w http.ResponseWriter, r *http.Request, err error) {
 		s.notFound(w, r)
 		return
 	}
-	s.log.Error().Err(err).Str("path", r.URL.Path).Msg("request failed")
+	s.log.Error().Err(err).Str("path", logPath(r)).Msg("request failed")
 	detail := text.T(lang, "error.internal_detail")
 	if p := principal(r); p != nil && !p.IsPlatformAdmin() && strings.HasPrefix(r.URL.Path, "/app") {
 		detail += " If it keeps happening, tell us on the Help page."
@@ -361,7 +361,7 @@ func (s *Server) apiError(w http.ResponseWriter, r *http.Request, err error) {
 		}})
 		return
 	}
-	s.log.Error().Err(err).Str("path", r.URL.Path).Msg("api request failed")
+	s.log.Error().Err(err).Str("path", logPath(r)).Msg("api request failed")
 	writeJSONError(w, r, http.StatusInternalServerError, "internal", "Something went wrong on our side. Please try again.")
 }
 
