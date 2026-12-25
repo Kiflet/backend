@@ -353,7 +353,8 @@ type Querier interface {
 	// Loads on the road whose driver's phone, the one that synced last, has said
 	// for ten minutes that its app isn't recording the trip, though the driver
 	// shares their location. The first of each driver's loads stands for them
-	// all. The episode is when recording stopped.
+	// all. It isn't recording since it stopped, or since the load left; that is
+	// the episode.
 	ListRecordingStopped(ctx context.Context) ([]ListRecordingStoppedRow, error)
 	ListRefundsDue(ctx context.Context) ([]ListRefundsDueRow, error)
 	// Proofs of delivery held for the office to review, and those it dismissed.

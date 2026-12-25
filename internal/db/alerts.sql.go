@@ -414,8 +414,9 @@ func (q *Queries) ListAlerts(ctx context.Context, arg ListAlertsParams) ([]ListA
 const listRecordingStopped = `-- name: ListRecordingStopped :many
 SELECT DISTINCT ON (s.driver_id)
        s.id, s.tenant_id, s.tracking_number, s.driver_id, u.full_name AS driver_name,
-       d.recording_stopped_at::timestamptz AS stopped_at, COALESCE(d.location_permission, '')::text AS location_permission,
-       floor(extract(epoch FROM d.recording_stopped_at))::bigint::text AS episode
+       GREATEST(d.recording_stopped_at, s.picked_up_at)::timestamptz AS stopped_at,
+       COALESCE(d.location_permission, '')::text AS location_permission,
+       floor(extract(epoch FROM GREATEST(d.recording_stopped_at, s.picked_up_at)))::bigint::text AS episode
 FROM shipments s
 JOIN users u ON u.id = s.driver_id AND u.tenant_id = s.tenant_id
 JOIN LATERAL (
@@ -445,7 +446,8 @@ type ListRecordingStoppedRow struct {
 // Loads on the road whose driver's phone, the one that synced last, has said
 // for ten minutes that its app isn't recording the trip, though the driver
 // shares their location. The first of each driver's loads stands for them
-// all. The episode is when recording stopped.
+// all. It isn't recording since it stopped, or since the load left; that is
+// the episode.
 func (q *Queries) ListRecordingStopped(ctx context.Context) ([]ListRecordingStoppedRow, error) {
 	rows, err := q.db.Query(ctx, listRecordingStopped)
 	if err != nil {
