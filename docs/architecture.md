@@ -1032,6 +1032,15 @@ PWA keeps working while it learns to honour `full`.
 | `invalid` | the item can't be read; the message says why | no |
 | `server_error` | the server failed | yes |
 
+**A driver's own texts** (FR-024) never make a move `stale`. A text is dated by
+when it arrived, not by when the driver made the move it tells of. So when
+only the driver's texts have changed a load since a move was made, a move
+they texted too is the same move, dated by the phone, and those made after it
+follow as usual. One they didn't text is older than their latest word: it is
+answered as accepted and kept in the history, without rolling the load back.
+What the office decided since still stands. The other way round is not
+covered: a text that arrives after the sync of later moves is taken as new.
+
 The whole request can be answered `401` (signed out: sign in again),
 `403` `tenant_suspended` (the company is paused: keep everything, try
 later), `413` (too large: halve the batches), `426` `app_too_old` (update

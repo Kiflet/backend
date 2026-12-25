@@ -381,6 +381,10 @@ func timelineFrom(e shipments.Event, names map[pgtype.UUID]string) timelineItem 
 		if e.Reason != nil {
 			it.Detail = model.ReasonLabel(*e.Reason)
 		}
+		if _, ok := details["dates"]; ok {
+			it.Title = model.StatusLabel(to)
+			it.Detail = strings.TrimPrefix(it.Detail+" · First told by SMS; this is when it happened", " · ")
+		}
 	case "note":
 		it.Title = "Internal note"
 	case "message":

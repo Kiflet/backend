@@ -34,6 +34,7 @@ type Change struct {
 	FirstDeparture bool         // status_changed: the load's first move to in transit
 	Recipient      string       // status_changed: who took delivery, from the proof
 	By             domain.Actor // status_changed: how it was made
+	Dated          bool         // status_updated: it only says when a move told by SMS was made
 	POD            *PODCheck    // pod_recorded: where the proof was recorded
 	// Company is the shipment's company as the publisher read it in this
 	// transaction: subscribers read its settings here instead of looking

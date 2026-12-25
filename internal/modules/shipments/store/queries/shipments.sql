@@ -129,6 +129,20 @@ SET status = sqlc.arg(status),
 WHERE id = sqlc.arg(id) AND tenant_id = sqlc.arg(tenant_id)
 RETURNING *;
 
+-- name: SetShipmentMoveTime :one
+-- When a move the driver told by SMS was made, once their app says: sooner
+-- than the text. The status is dated by it if that move is the last one
+-- (is_last), and the departure if it was dated by the text.
+UPDATE shipments
+SET status_changed_at = CASE WHEN sqlc.arg(is_last)::boolean THEN sqlc.arg(made_at) ELSE status_changed_at END,
+    picked_up_at = CASE
+        WHEN sqlc.arg(status)::text IN ('in_transit', 'arrived') THEN LEAST(picked_up_at, sqlc.arg(made_at))
+        ELSE picked_up_at
+    END,
+    updated_at = NOW()
+WHERE id = sqlc.arg(id) AND tenant_id = sqlc.arg(tenant_id)
+RETURNING *;
+
 -- name: SetShipmentConfirmToken :exec
 UPDATE shipments SET confirm_token = sqlc.arg(confirm_token)
 WHERE id = sqlc.arg(id) AND tenant_id = sqlc.arg(tenant_id) AND confirm_token IS NULL;

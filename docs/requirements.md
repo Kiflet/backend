@@ -37,7 +37,7 @@ end-to-end test names one; unit tests may.
 | FR-021 Proof of Delivery - Photo | TestDeliveriesStoredInS3, TestDeliveryByPresignedFiles, TestDeliveryByUploadedFiles, TestDeliveryMediaRecorded, TestHugePhotoRefused, TestPresignedURLs, TestPresignedUploads, TestRefusedPODLeavesNoFiles, TestUploadsThroughTheAPI | TestDelivery |  |
 | FR-022 Delivery Location Verification | TestDeliveryAwayFromTheDestination |  |  |
 | FR-023 Delivery Notes | TestDeliveryNotes |  |  |
-| FR-024 SMS Fallback for Status Updates | TestDriverSMSCommands, TestInboundSMSOnceAndRepliesLimited, TestTextsThroughTheGateway |  |  |
+| FR-024 SMS Fallback for Status Updates | TestDriverSMSCommands, TestEveryMoveTexted, TestInboundSMSOnceAndRepliesLimited, TestTextOvertakesAnUnsentMove, TestTextedMovesAreNotConflicts, TestTextedStartKeepsTheArrival, TestTextsThroughTheGateway |  |  |
 | FR-025 Offline Map Support (in part not built: Appendix D) |  |  |  |
 | FR-026 App Settings | TestDriverSettingsFollowTheDriver |  |  |
 | FR-027 Dashboard Overview | TestLiveUpdatesByRole, TestTwoInstances |  |  |
@@ -53,7 +53,7 @@ end-to-end test names one; unit tests may.
 | FR-037 SMS Notifications (Customer) | TestConsignee, TestCustomersInAmharic, TestCustomersInEnglishByDefault, TestDeliveryReportBeforeTheTextIsSaved, TestGatewayFaults, TestSMSTexts, TestTextsThroughTheGateway | TestDelivery |  |
 | FR-038 Delivery Confirmation (Customer) | TestDeliveryLifecycle | TestDelivery |  |
 | FR-039 Automatic Sync Protocol | TestDriverConfig, TestFeedBroadcasts, TestFeedDeliversLateCommits, TestFeedFullDownloads, TestFeedPageOfExactlyTheLimit, TestFeedRemovesWithReasons, TestManyMessagesArriveInPages, TestSlowPhoneClock, TestSyncRefusals, TestSyncReplayIsIdempotent |  |  |
-| FR-040 Conflict Resolution | TestHeldPODAfterReassignment, TestHeldPODOnCancelledShipment, TestOfficeDecisionWinsOverStaleDriverUpdate, TestResentSyncIsNotAConflict, TestSyncRefusals, TestVersionsRaisedByEdits |  |  |
+| FR-040 Conflict Resolution | TestEveryMoveTexted, TestHeldPODAfterReassignment, TestHeldPODOnCancelledShipment, TestOfficeDecisionWinsOverStaleDriverUpdate, TestOfficeStillWinsOverATextedMove, TestResentSyncIsNotAConflict, TestSyncRefusals, TestTextOvertakesAnUnsentMove, TestTextedMovesAreNotConflicts, TestTextedStartKeepsTheArrival, TestVersionsRaisedByEdits |  |  |
 | FR-041 Data Retention | TestExportHoldsEverything, TestRemovePersonDetails, TestRetentionClearsAccountLinks, TestRetentionRemovesOldCustomerDetails |  |  |
 | FR-042 Audit Logging | TestHistoryIsAppendOnly, TestPlatformAuditAndHealth |  |  |
 | FR-043 Subscription Plans | TestCancelSubscription, TestCancelWithRenewalUnpaid, TestDowngradeWaitsForTheEndOfThePeriod, TestEnterpriseTerms, TestPayingForAPlan, TestTrialEndMakesTheAccountReadOnly, TestTrialNotices, TestUpgradeIsProrated |  |  |
