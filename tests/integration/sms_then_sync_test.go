@@ -83,9 +83,9 @@ func (r *textedTrip) send(moves ...service.SyncStatus) {
 		if code != http.StatusOK || len(resp.Results) != len(moves) {
 			r.t.Fatalf("attempt %d: status %d, results %+v", attempt+1, code, resp.Results)
 		}
-		for i, res := range resp.Results {
+		for _, res := range resp.Results {
 			if !res.OK {
-				r.t.Errorf("attempt %d: %s: %+v, want ok", attempt+1, moves[i].Status, res)
+				r.t.Errorf("attempt %d: %+v, want ok, of %+v", attempt+1, res, moves)
 			}
 		}
 	}
