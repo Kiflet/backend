@@ -109,8 +109,8 @@ type Config struct {
 	WorkerTracking string
 	WorkerLive     string
 	// WorkerSMS, WorkerMail and WorkerWebhooks, the same for texts, email
-	// and webhooks: through RabbitMQ's notify.sms, notify.email and
-	// webhook.deliver, or each worker drawing from Postgres.
+	// and webhooks: through RabbitMQ's notify.code, notify.sms, notify.email
+	// and webhook.deliver, or each worker drawing from Postgres.
 	WorkerSMS      string
 	WorkerMail     string
 	WorkerWebhooks string

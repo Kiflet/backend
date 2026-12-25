@@ -148,7 +148,7 @@ func New(cfg *config.Config, pool *pgxpool.Pool, log zerolog.Logger, opts Option
 		positions = brokerPositions{a.broker}
 	}
 	senders := map[string]bool{
-		service.WorkSMS: cfg.WorkerSMS == "queue", service.WorkMail: cfg.WorkerMail == "queue",
+		service.WorkSMS: cfg.WorkerSMS == "queue", service.WorkCodes: cfg.WorkerSMS == "queue", service.WorkMail: cfg.WorkerMail == "queue",
 		service.WorkWebhooks: cfg.WorkerWebhooks == "queue",
 	}
 	var work service.WorkQueue
@@ -213,7 +213,7 @@ func New(cfg *config.Config, pool *pgxpool.Pool, log zerolog.Logger, opts Option
 			})
 		}
 		deliver := map[string]func(context.Context, []pgtype.UUID) error{
-			service.WorkSMS: svc.SMS.DeliverQueued, service.WorkMail: svc.Mail.DeliverQueued,
+			service.WorkSMS: svc.SMS.DeliverQueued, service.WorkCodes: svc.SMS.DeliverQueued, service.WorkMail: svc.Mail.DeliverQueued,
 			service.WorkWebhooks: svc.Webhooks.DeliverQueued,
 		}
 		for kind, on := range senders {

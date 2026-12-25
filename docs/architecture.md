@@ -301,7 +301,7 @@ flowchart TD
 | proof | `proof_of_deliveries`, `pod_media` (each file, with when and where it was taken), `uploads` (presigned uploads not yet used) | `proof.recorded`, `proof.reviewed` | |
 | tracking | `tracking_events` (partitioned; `mocked` marks a position from a mock location), `driver_positions` | `tracking.position_stored`, `.stop_started`, `.off_route`, `.arrived_near`, `.driver_seen` | `tracking.positions` (commands) |
 | alerts | `alerts`, `alert_rules` | `alert.raised`, `alert.resolved` | shipment, tracking and fleet events; `jobs.alerts.*` |
-| notify | `sms_messages`, `sms_opt_outs`, `emails`, `push_tokens` | `sms.status_reported`, `sms.inbound` | `notify.sms`, `notify.email`, `notify.push` |
+| notify | `sms_messages`, `sms_opt_outs`, `emails`, `push_tokens` | `sms.status_reported`, `sms.inbound` | `notify.code`, `notify.sms`, `notify.email`, `notify.push` |
 | messaging | `broadcasts`, `broadcast_recipients`; messages between a driver and the office are shipment events (`shipment_events`), written through shipments | `message.sent` | |
 | driversync | `driver_feed`, `driver_feed_heads`, `driver_devices`, `driver_diagnostics`, `sync_metadata` | | shipment events and `message.sent`, within their transactions (section 11, "The driver sync") |
 | customer | confirmation links | `customer.confirmed` | |
@@ -546,7 +546,8 @@ flowchart LR
 | `tracking.ingest` | quorum | tracking worker, 2–6 | 500 (batches) | 30 retries over 5 minutes, each sync on its own, then `tracking.ingest.dead` with an alert to the operator |
 | `tracking.analyse` | quorum | tracking worker | 100 | retry; the next position re-evaluates anyway |
 | `alerts.evaluate` | quorum | jobs worker | 50 | retry ×5, dead letter |
-| `notify.sms` | quorum | notify worker | 20 (gateway rate) | delayed retries over 24 h, then marked failed in `sms_messages` |
+| `notify.code` | quorum | notify worker, its own consumer | 5 messages, 4 texts at a time | codes and passwords, which someone is waiting for: a retry after a minute, then marked failed when the code has expired |
+| `notify.sms` | quorum | notify worker | 5 messages of up to 20 texts, 4 texts at a time | delayed retries over 24 h, then marked failed in `sms_messages` |
 | `notify.email` | quorum | notify worker | 20 | delayed retries over 24 h |
 | `notify.push` | quorum | notify worker | 100 | 3 retries; an invalid token is deleted |
 | `webhook.deliver` | quorum, one per delivery | integrations worker | 20 | Standard Webhooks schedule over 24 h, as today |

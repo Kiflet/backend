@@ -103,6 +103,11 @@ var Topology = []Queue{
 	// The senders. A message names rows in Postgres, which keep their own
 	// retry schedule: these retries are for the database being away.
 	{
+		// Codes and passwords, which someone is waiting for.
+		Name: "notify.code", Bindings: []Binding{{Commands, "notify.code"}},
+		RetryAfter: 10 * time.Second, MaxAttempts: 5,
+	},
+	{
 		Name: "notify.sms", Bindings: []Binding{{Commands, "notify.sms"}},
 		RetryAfter: 30 * time.Second, MaxAttempts: 5,
 	},

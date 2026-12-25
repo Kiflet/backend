@@ -265,14 +265,16 @@ runs beside the app with the `rabbitmq` profile. With it:
   and run by the workers, each job on whichever worker takes it, so a long
   retention run doesn't hold up the alert checks. A job not taken before
   its next turn is dropped rather than run twice in a row.
-- Texts, email and webhooks reach the workers through `notify.sms`,
+- Texts, email and webhooks reach the workers through `notify.code`
+  (codes and passwords, which someone is waiting for), `notify.sms`,
   `notify.email` and `webhook.deliver`. Each is still written to its
   table first, which keeps its record, its lease and its retry schedule:
   a message names the rows to send, and a worker claims them by ID, so a
   message seen twice sends nothing twice. Each worker's sweeper publishes
   what is due whenever a queue is empty: retries whose time has come, and
-  anything whose message was lost. A worker holds at most five messages of
-  twenty rows, which caps how hard the workers press on the SMS gateway.
+  anything whose message was lost. A worker sends four codes and four
+  other texts at a time, which caps how hard it presses on the SMS
+  gateway.
 
 To turn it on, in `.env`:
 

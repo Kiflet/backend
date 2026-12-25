@@ -10,14 +10,16 @@ import (
 
 // The senders whose work can go through RabbitMQ.
 const (
-	WorkSMS      = "sms"
+	WorkSMS = "sms"
+	// WorkCodes is the texts someone is waiting for: codes and passwords.
+	WorkCodes    = "codes"
 	WorkMail     = "mail"
 	WorkWebhooks = "webhooks"
 )
 
 // WorkQueue hands the texts, email and webhooks queued in Postgres to the
-// workers through RabbitMQ (docs/architecture.md, section 6): notify.sms,
-// notify.email and webhook.deliver. The rows stay the record, with their
+// workers through RabbitMQ (docs/architecture.md, section 6): notify.code,
+// notify.sms, notify.email and webhook.deliver. The rows stay the record, with their
 // leases and retry schedules; a message names the rows that are due, and
 // a worker claims them by ID. A message for a row already sent, held by
 // another worker or not yet due changes nothing, so repeats are harmless.
@@ -91,23 +93,16 @@ func (c *core) sweep(ctx context.Context, kind string, wake <-chan struct{}, eve
 	}
 }
 
-// DeliverQueued sends the texts a notify.sms message names that are
-// still due. Told to stop, it finishes the text in hand and hands back the
-// rest, as drain does, and returns ctx's error so the message is left for
-// another worker.
+// DeliverQueued sends the texts a notify.sms or notify.code message names
+// that are still due. Told to stop, it finishes the texts in hand and hands
+// back the rest, as drain does, and returns ctx's error so the message is
+// left for another worker.
 func (s *SMSService) DeliverQueued(ctx context.Context, ids []pgtype.UUID) error {
 	batch, err := s.q.ClaimSMSByIDs(context.WithoutCancel(ctx), ids)
 	if err != nil {
 		return err
 	}
-	for i, m := range batch {
-		if ctx.Err() != nil {
-			s.release(batch[i:])
-			return ctx.Err()
-		}
-		s.deliver(ctx, m)
-	}
-	return nil
+	return s.sendAll(ctx, batch)
 }
 
 // DeliverQueued sends the email a notify.email message names, stopping as
