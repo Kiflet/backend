@@ -72,6 +72,16 @@ SELECT EXISTS (
     WHERE tenant_id = $1 AND shipment_id = $2 AND event_type = 'assigned' AND driver_id = $3
 );
 
+-- name: HeldAmong :many
+-- Which of these shipments a driver has or ever had, for the positions
+-- their phone sends.
+SELECT s.id FROM shipments s
+WHERE s.tenant_id = sqlc.arg(tenant_id) AND s.id = ANY(sqlc.arg(ids)::uuid[])
+  AND (s.driver_id = sqlc.arg(driver_id)::uuid OR EXISTS (
+    SELECT 1 FROM shipment_events e
+    WHERE e.tenant_id = s.tenant_id AND e.shipment_id = s.id AND e.event_type = 'assigned' AND e.driver_id = sqlc.arg(driver_id)::uuid
+  ));
+
 -- name: WasClientEventRefused :one
 -- Whether an offline device's change was refused, if it was recorded: a
 -- device sends a batch again when the answer to it was lost. One the

@@ -22,7 +22,7 @@ end-to-end test names one; unit tests may.
 | FR-006 Shipment Creation | TestAmharicNamesFit, TestBookingEstimate, TestCargoPieces, TestCargoValueInSantim, TestConsignee, TestDeliveryLifecycle, TestPlannedPickup, TestShipmentCharges | TestDelivery |  |
 | FR-007 Shipment Assignment | TestBulkAssign, TestDeliveryLifecycle, TestLoadLimitUnderALock, TestVehicleOnOneTripWithinCapacity | TestDelivery |  |
 | FR-008 Shipment Status Updates | TestDeliveryLifecycle |  |  |
-| FR-009 Shipment Search & Filtering | TestPhoneHealth, TestSavedViews, TestSearchByPhoneInAnyForm |  |  |
+| FR-009 Shipment Search & Filtering | TestPhoneHealth, TestSavedViews, TestSearchByPhoneInAnyForm, TestSyncNamesTheTruck |  |  |
 | FR-010 Shipment Details View | TestShipmentDocuments |  |  |
 | FR-011 Shipment Editing | TestNewDestinationTextsTheDriver |  |  |
 | FR-012 Shipment Cancellation | TestCancelReasonsFollowTheRoad, TestReopenFollowsTheRules |  |  |

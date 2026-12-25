@@ -132,6 +132,43 @@ func (q *Queries) ListActiveVehiclesByTenant(ctx context.Context, tenantID pgtyp
 	return items, nil
 }
 
+const listPlates = `-- name: ListPlates :many
+SELECT id, plate_number FROM vehicles
+WHERE tenant_id = $1 AND id = ANY($2::uuid[])
+`
+
+type ListPlatesParams struct {
+	TenantID pgtype.UUID   `db:"tenant_id" json:"tenant_id"`
+	Ids      []pgtype.UUID `db:"ids" json:"ids"`
+}
+
+type ListPlatesRow struct {
+	ID          pgtype.UUID `db:"id" json:"id"`
+	PlateNumber string      `db:"plate_number" json:"plate_number"`
+}
+
+// Some vehicles' plates, those out of service too: a load still says which
+// truck took it.
+func (q *Queries) ListPlates(ctx context.Context, arg ListPlatesParams) ([]ListPlatesRow, error) {
+	rows, err := q.db.Query(ctx, listPlates, arg.TenantID, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListPlatesRow{}
+	for rows.Next() {
+		var i ListPlatesRow
+		if err := rows.Scan(&i.ID, &i.PlateNumber); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const updateVehicle = `-- name: UpdateVehicle :one
 UPDATE vehicles
 SET plate_number = $3,

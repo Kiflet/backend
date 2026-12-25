@@ -154,6 +154,10 @@ func (Service) UnassignedFromDriverSince(ctx context.Context, conn database.Conn
 	return store.New(conn).ListShipmentsUnassignedFromDriverSince(ctx, arg)
 }
 
+func (Service) HeldAmong(ctx context.Context, conn database.Conn, arg shipments.HeldQuery) ([]pgtype.UUID, error) {
+	return store.New(conn).HeldAmong(ctx, arg)
+}
+
 func (Service) WasAssignedTo(ctx context.Context, conn database.Conn, arg shipments.AssignedQuery) (bool, error) {
 	return store.New(conn).WasAssignedTo(ctx, arg)
 }

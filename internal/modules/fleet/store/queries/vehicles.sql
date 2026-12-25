@@ -9,6 +9,12 @@ SELECT * FROM vehicles
 WHERE tenant_id = $1 AND is_active
 ORDER BY plate_number;
 
+-- name: ListPlates :many
+-- Some vehicles' plates, those out of service too: a load still says which
+-- truck took it.
+SELECT id, plate_number FROM vehicles
+WHERE tenant_id = sqlc.arg(tenant_id) AND id = ANY(sqlc.arg(ids)::uuid[]);
+
 -- name: CreateVehicle :one
 INSERT INTO vehicles (tenant_id, plate_number, vehicle_type, capacity_kg, is_active, insurance_expires_on, inspection_due_on)
 VALUES ($1, $2, $3, $4, true, sqlc.narg(insurance_expires_on), sqlc.narg(inspection_due_on))

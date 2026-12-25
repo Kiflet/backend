@@ -52,6 +52,8 @@ type Fleet interface {
 	Vehicle(ctx context.Context, conn database.Conn, tenantID, id pgtype.UUID) (Vehicle, error)
 	// ActiveVehicles are a company's vehicles in service, by plate.
 	ActiveVehicles(ctx context.Context, conn database.Conn, tenantID pgtype.UUID) ([]Vehicle, error)
+	// Plates are the plates of some of a company's vehicles, by ID.
+	Plates(ctx context.Context, conn database.Conn, tenantID pgtype.UUID, ids []pgtype.UUID) (map[pgtype.UUID]string, error)
 	CountVehicles(ctx context.Context, conn database.Conn, tenantID pgtype.UUID) (int64, error)
 	// CreateVehicle registers a checked vehicle. A plate already
 	// registered is an apperror on plate_number.

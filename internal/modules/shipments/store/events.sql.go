@@ -154,6 +154,43 @@ func (q *Queries) GetTextOfMove(ctx context.Context, arg GetTextOfMoveParams) (S
 	return i, err
 }
 
+const heldAmong = `-- name: HeldAmong :many
+SELECT s.id FROM shipments s
+WHERE s.tenant_id = $1 AND s.id = ANY($2::uuid[])
+  AND (s.driver_id = $3::uuid OR EXISTS (
+    SELECT 1 FROM shipment_events e
+    WHERE e.tenant_id = s.tenant_id AND e.shipment_id = s.id AND e.event_type = 'assigned' AND e.driver_id = $3::uuid
+  ))
+`
+
+type HeldAmongParams struct {
+	TenantID pgtype.UUID   `db:"tenant_id" json:"tenant_id"`
+	Ids      []pgtype.UUID `db:"ids" json:"ids"`
+	DriverID pgtype.UUID   `db:"driver_id" json:"driver_id"`
+}
+
+// Which of these shipments a driver has or ever had, for the positions
+// their phone sends.
+func (q *Queries) HeldAmong(ctx context.Context, arg HeldAmongParams) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, heldAmong, arg.TenantID, arg.Ids, arg.DriverID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []pgtype.UUID{}
+	for rows.Next() {
+		var id pgtype.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listDriverMessages = `-- name: ListDriverMessages :many
 SELECT e.id, e.shipment_id, e.event_type, e.to_status, e.note, e.actor_name, e.created_at, s.tracking_number
 FROM shipment_events e
