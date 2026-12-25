@@ -535,6 +535,8 @@ paths:
           $ref: '#/components/responses/Error'
         '403':
           $ref: '#/components/responses/Error'
+        '426':
+          $ref: '#/components/responses/Error'
         '429':
           $ref: '#/components/responses/Error'
   /driver/pin-reset/request:
@@ -574,6 +576,8 @@ paths:
                     type: string
         '400':
           $ref: '#/components/responses/Error'
+        '426':
+          $ref: '#/components/responses/Error'
         '429':
           $ref: '#/components/responses/Error'
   /driver/pin-reset/confirm:
@@ -610,6 +614,8 @@ paths:
         '401':
           $ref: '#/components/responses/Error'
         '403':
+          $ref: '#/components/responses/Error'
+        '426':
           $ref: '#/components/responses/Error'
         '429':
           $ref: '#/components/responses/Error'
@@ -657,6 +663,8 @@ paths:
           $ref: '#/components/responses/Error'
         '401':
           $ref: '#/components/responses/Error'
+        '426':
+          $ref: '#/components/responses/Error'
         '429':
           $ref: '#/components/responses/Error'
   /driver/uploads:
@@ -696,6 +704,8 @@ paths:
         '403':
           $ref: '#/components/responses/Error'
         '413':
+          $ref: '#/components/responses/Error'
+        '426':
           $ref: '#/components/responses/Error'
         '429':
           $ref: '#/components/responses/Error'
@@ -777,6 +787,8 @@ paths:
         '403':
           $ref: '#/components/responses/Error'
         '413':
+          $ref: '#/components/responses/Error'
+        '426':
           $ref: '#/components/responses/Error'
         '429':
           $ref: '#/components/responses/Error'
@@ -1453,6 +1465,13 @@ components:
           type: integer
           description: How long a move may wait for data, in seconds, before
             the app offers to send it by SMS.
+        min_app_version:
+          $ref: '#/components/schemas/AppVersions'
+          description: The oldest app the server takes. An older one is answered
+            426 app_too_old. Absent while there is none.
+        recommended_app_version:
+          $ref: '#/components/schemas/AppVersions'
+          description: The app suggests updating to it. Absent while there is none.
         map_styles:
           description: The map's MapLibre styles, Desk (light) and Night (dark).
             Absent until the platform serves its tiles; the app then shows
@@ -1466,6 +1485,14 @@ components:
               type: string
             dark:
               type: string
+    AppVersions:
+      type: object
+      description: A version of the driver app for each platform that has one.
+      properties:
+        android:
+          type: string
+        ios:
+          type: string
     DriverGPS:
       type: object
       description: How the app records a trip, in metres and seconds.

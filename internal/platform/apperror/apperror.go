@@ -65,6 +65,8 @@ const (
 	KindPrecondition
 	// KindTooLarge is a request larger than the server takes.
 	KindTooLarge
+	// KindUpgrade is an app older than the server takes.
+	KindUpgrade
 )
 
 // HTTPStatus maps a Kind to a status code.
@@ -84,6 +86,8 @@ func (k Kind) HTTPStatus() int {
 		return http.StatusPreconditionFailed
 	case KindTooLarge:
 		return http.StatusRequestEntityTooLarge
+	case KindUpgrade:
+		return http.StatusUpgradeRequired
 	default:
 		return http.StatusBadRequest
 	}
@@ -107,6 +111,8 @@ func (k Kind) Code() string {
 		return "version_mismatch"
 	case KindTooLarge:
 		return "too_large"
+	case KindUpgrade:
+		return "app_too_old"
 	default:
 		return "validation_error"
 	}

@@ -72,6 +72,7 @@ end-to-end test names one; unit tests may.
 
 | Test | Suite |
 |:--|:--|
+| TestAppVersions | integration |
 | TestBackupAndRestore | end to end |
 | TestBrokerRetries | integration |
 | TestDriverMapStyles | integration |

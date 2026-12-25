@@ -619,11 +619,20 @@ export interface components {
             };
             /** @description How long a move may wait for data, in seconds, before the app offers to send it by SMS. */
             sms_fallback_after_s: number;
+            /** @description The oldest app the server takes. An older one is answered 426 app_too_old. Absent while there is none. */
+            min_app_version?: components["schemas"]["AppVersions"];
+            /** @description The app suggests updating to it. Absent while there is none. */
+            recommended_app_version?: components["schemas"]["AppVersions"];
             /** @description The map's MapLibre styles, Desk (light) and Night (dark). Absent until the platform serves its tiles; the app then shows distance and direction only. */
             map_styles?: {
                 light: string;
                 dark: string;
             };
+        };
+        /** @description A version of the driver app for each platform that has one. */
+        AppVersions: {
+            android?: string;
+            ios?: string;
         };
         /** @description How the app records a trip, in metres and seconds. */
         DriverGPS: {
@@ -1348,6 +1357,7 @@ export interface operations {
             400: components["responses"]["Error"];
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
+            426: components["responses"]["Error"];
             429: components["responses"]["Error"];
         };
     };
@@ -1379,6 +1389,7 @@ export interface operations {
                 };
             };
             400: components["responses"]["Error"];
+            426: components["responses"]["Error"];
             429: components["responses"]["Error"];
         };
     };
@@ -1404,6 +1415,7 @@ export interface operations {
             400: components["responses"]["Error"];
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
+            426: components["responses"]["Error"];
             429: components["responses"]["Error"];
         };
     };
@@ -1440,6 +1452,7 @@ export interface operations {
             200: components["responses"]["OK"];
             400: components["responses"]["Error"];
             401: components["responses"]["Error"];
+            426: components["responses"]["Error"];
             429: components["responses"]["Error"];
         };
     };
@@ -1469,6 +1482,7 @@ export interface operations {
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             413: components["responses"]["Error"];
+            426: components["responses"]["Error"];
             429: components["responses"]["Error"];
         };
     };
@@ -1530,6 +1544,7 @@ export interface operations {
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             413: components["responses"]["Error"];
+            426: components["responses"]["Error"];
             429: components["responses"]["Error"];
         };
     };

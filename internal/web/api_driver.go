@@ -110,6 +110,13 @@ func (s *Server) buildDriverConfig() ([]byte, string) {
 		dark := cmp.Or(s.cfg.MapStyleDarkURL, light)
 		config["map_styles"] = map[string]string{"light": light, "dark": dark}
 	}
+	// The update screen's version and the banner's, for each platform.
+	if v := s.cfg.DriverAppMinimum; len(v) > 0 {
+		config["min_app_version"] = v
+	}
+	if v := s.cfg.DriverAppRecommended; len(v) > 0 {
+		config["recommended_app_version"] = v
+	}
 	body, err := json.Marshal(config)
 	if err != nil {
 		panic(err) // maps of strings
@@ -152,6 +159,23 @@ func driverLabels() map[string]map[string]map[string]string {
 		}
 	}
 	return out
+}
+
+// errAppTooOld answers an app below the minimum version: it keeps everything
+// it holds and asks the driver to update.
+var errAppTooOld = &service.Error{Kind: service.KindUpgrade, Message: "This version of Kiflet is too old. Update the app to go on; nothing on this phone is lost."}
+
+// requireAppVersion refuses a driver app older than the server takes
+// (DRIVER_APP_MINIMUM). Signing out and the configuration, which says what
+// the minimum is, are open to any.
+func (s *Server) requireAppVersion(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if s.cfg.DriverAppMinimum.Below(r.Header.Get("X-App-Platform"), r.Header.Get("X-App-Version")) {
+			s.apiError(w, r, errAppTooOld)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
 }
 
 type driverLoginRequest struct {

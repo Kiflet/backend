@@ -137,6 +137,24 @@ func TestProductionStorageIsReachable(t *testing.T) {
 	}
 }
 
+func TestDriverAppVersions(t *testing.T) {
+	t.Setenv("APP_SECRET_FILE", filepath.Join(t.TempDir(), "secret"))
+	t.Setenv("DRIVER_APP_MINIMUM", "1.2.0")
+	t.Setenv("DRIVER_APP_RECOMMENDED", "android=1.4.0")
+	c, err := Load()
+	if err != nil || c.DriverAppMinimum["ios"] != "1.2.0" || c.DriverAppRecommended["android"] != "1.4.0" {
+		t.Fatalf("minimum %v, recommended %v, %v", c.DriverAppMinimum, c.DriverAppRecommended, err)
+	}
+	t.Setenv("DRIVER_APP_RECOMMENDED", "1.1.0")
+	if _, err := Load(); err == nil {
+		t.Error("recommending a version the server refuses was accepted")
+	}
+	t.Setenv("DRIVER_APP_MINIMUM", "new")
+	if _, err := Load(); err == nil || !strings.Contains(err.Error(), "DRIVER_APP_MINIMUM") {
+		t.Errorf("a minimum that isn't a version: %v", err)
+	}
+}
+
 func TestBadTimezone(t *testing.T) {
 	t.Setenv("APP_SECRET_FILE", filepath.Join(t.TempDir(), "secret"))
 	t.Setenv("APP_TIMEZONE", "Mars/Olympus")
