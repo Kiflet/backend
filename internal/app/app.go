@@ -199,6 +199,11 @@ func New(cfg *config.Config, pool *pgxpool.Pool, log zerolog.Logger, opts Option
 		return nil, err
 	}
 	a.Services, a.web = svc, srv
+	// Positions are stored by the workers, or by the web processes when
+	// RabbitMQ can't take them.
+	if roles.Has("web") || roles.Has("worker") {
+		a.workers = append(a.workers, svc.Tracking.RunLive)
+	}
 	if roles.Has("worker") {
 		a.workers = append(a.workers, svc.SMS.Run, svc.Mail.Run, svc.Webhooks.Run,
 			(&workListener{pool: pool, svc: svc, log: log.With().Str("component", "work").Logger()}).Run)

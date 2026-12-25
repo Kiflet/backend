@@ -218,3 +218,28 @@ func TestHub_ClientCount(t *testing.T) {
 	hub.unregisterClient(client1)
 	assert.Equal(t, 1, hub.ClientCount())
 }
+
+func TestHubTenants(t *testing.T) {
+	hub := NewHub(newTestHubLogger())
+	changed := func() bool {
+		select {
+		case <-hub.Changed():
+			return true
+		default:
+			return false
+		}
+	}
+	first := newTestHubClient(t, hub, "tenant-1", "user-1")
+	second := newTestHubClient(t, hub, "tenant-1", "user-2")
+	assert.False(t, changed())
+
+	hub.registerClient(first)
+	assert.True(t, changed(), "a company's first dashboard")
+	assert.Equal(t, []string{"tenant-1"}, hub.Tenants())
+	hub.registerClient(second)
+	hub.unregisterClient(first)
+	assert.False(t, changed(), "the company still has one open")
+	hub.unregisterClient(second)
+	assert.True(t, changed(), "its last one went")
+	assert.Empty(t, hub.Tenants())
+}

@@ -40,11 +40,12 @@ FROM (
 ORDER BY p.driver_id, p.recorded_at, p.client_id
 ON CONFLICT (device_id, client_id, recorded_at) WHERE client_id IS NOT NULL AND device_id IS NOT NULL DO NOTHING;
 
--- name: SetDriverPositions :exec
+-- name: SetDriverPositions :many
 -- tenant: none, as CreateTrackingEvents.
 -- Keeps each driver's newest position for the fleet map. An older fix,
 -- from a phone sending what it saved while offline, changes nothing. A
--- driver is in the arrays once; -1 stands for a missing number.
+-- driver is in the arrays once; -1 stands for a missing number. Returns the
+-- drivers who moved.
 INSERT INTO driver_positions (driver_id, tenant_id, coordinates, speed_kph, battery_level, recorded_at)
 SELECT p.driver_id, p.tenant_id, ST_SetSRID(ST_MakePoint(p.longitude, p.latitude), 4326),
        NULLIF(p.speed_kph, -1), NULLIF(p.battery_level, -1), p.recorded_at
@@ -62,7 +63,8 @@ ORDER BY p.driver_id
 ON CONFLICT (driver_id) DO UPDATE
 SET tenant_id = EXCLUDED.tenant_id, coordinates = EXCLUDED.coordinates, speed_kph = EXCLUDED.speed_kph,
     battery_level = EXCLUDED.battery_level, recorded_at = EXCLUDED.recorded_at
-WHERE EXCLUDED.recorded_at > driver_positions.recorded_at;
+WHERE EXCLUDED.recorded_at > driver_positions.recorded_at
+RETURNING driver_id;
 
 -- name: ListShipmentRoute :many
 -- A truck carries several shipments at once and its pings are attributed to

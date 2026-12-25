@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -340,6 +341,77 @@ func TestBrokerRetries(t *testing.T) {
 		t.Errorf("parked message %q, headers %v", d.MessageId, d.Headers)
 	}
 	_, _ = ch.QueuePurge("test.flaky.dead", false)
+}
+
+// watched is a broker.Watched a test changes.
+type watched struct {
+	mu      sync.Mutex
+	tenants []string
+	changed chan struct{}
+}
+
+func (w *watched) Tenants() []string {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return slices.Clone(w.tenants)
+}
+
+func (w *watched) Changed() <-chan struct{} { return w.changed }
+
+func (w *watched) set(tenants ...string) {
+	w.mu.Lock()
+	w.tenants = tenants
+	w.mu.Unlock()
+	w.changed <- struct{}{}
+}
+
+// TestLiveSubscriptions (operations): an instance is sent the live updates
+// of the companies whose dashboards it holds, from the moment one opens, and
+// not the others'.
+func TestLiveSubscriptions(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	b, err := broker.Dial(ctx, rabbitURL(t), zerolog.Nop())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer b.Close()
+	here, later, never := clientID(), clientID(), clientID()
+	w := &watched{tenants: []string{here}, changed: make(chan struct{}, 1)}
+	var mu sync.Mutex
+	got := map[string]int{}
+	go b.SubscribeLive(ctx, w, func(tenantID string, _ []byte) {
+		mu.Lock()
+		defer mu.Unlock()
+		got[tenantID]++
+	})
+	count := func(tenant string) int {
+		mu.Lock()
+		defer mu.Unlock()
+		return got[tenant]
+	}
+	publish := func(tenants ...string) {
+		for _, tenant := range tenants {
+			if err := b.PublishLive(ctx, tenant, []byte(`{}`)); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	eventually(t, "the open company's updates", func() bool {
+		publish(later, never, here)
+		return count(here) > 0
+	})
+	if count(later) != 0 {
+		t.Error("sent the updates of a company with no dashboard open")
+	}
+	w.set(here, later)
+	eventually(t, "the updates of a company that opened a dashboard", func() bool {
+		publish(never, later)
+		return count(later) > 0
+	})
+	if count(never) != 0 {
+		t.Error("sent the updates of a company with no dashboard open")
+	}
 }
 
 // TestBrokerErrors (operations): a handler that names the messages that

@@ -191,7 +191,7 @@ func New(d Deps) *Services {
 	s.Tenants = &TenantService{core: c, auth: s.Auth, billing: s.Billing}
 	s.Reports = &ReportService{core: c}
 	s.Tracking = &TrackingService{core: c}
-	s.Sync = &SyncService{core: c, shipments: s.Shipments, media: s.Media}
+	s.Sync = &SyncService{core: c, shipments: s.Shipments, media: s.Media, tracking: s.Tracking}
 	s.Data = &DataService{core: c, media: s.Media}
 	s.Support = &SupportService{core: c}
 	s.Health = &HealthService{core: c}

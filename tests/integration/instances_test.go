@@ -12,11 +12,34 @@ import (
 	"time"
 
 	"github.com/gorilla/websocket"
+
+	"github.com/kiflet/backend/internal/service"
 )
 
 // live opens a dashboard's live updates on the browser's own instance and
 // returns the update types it receives, with the shipment each is about.
 func (b *browser) live() <-chan string {
+	b.e.t.Helper()
+	raw, out := b.liveRaw(), make(chan string, 64)
+	go func() {
+		defer close(out)
+		for msg := range raw {
+			var m struct {
+				Type string `json:"type"`
+				Data struct {
+					ID string `json:"id"`
+				} `json:"data"`
+			}
+			if json.Unmarshal(msg, &m) == nil {
+				out <- m.Type + " " + m.Data.ID
+			}
+		}
+	}()
+	return out
+}
+
+// liveRaw is live with each update as it was sent.
+func (b *browser) liveRaw() <-chan []byte {
 	b.e.t.Helper()
 	dialer := websocket.Dialer{Jar: b.c.Jar, HandshakeTimeout: 5 * time.Second}
 	conn, res, err := dialer.Dial("ws"+strings.TrimPrefix(b.e.srv.URL, "http")+"/app/live", http.Header{"Origin": {b.e.srv.URL}})
@@ -28,7 +51,7 @@ func (b *browser) live() <-chan string {
 		b.e.t.Fatalf("live updates: %v (status %d)", err, status)
 	}
 	b.e.t.Cleanup(func() { conn.Close() })
-	out := make(chan string, 64)
+	out := make(chan []byte, 64)
 	go func() {
 		defer close(out)
 		for {
@@ -36,15 +59,7 @@ func (b *browser) live() <-chan string {
 			if err != nil {
 				return
 			}
-			var m struct {
-				Type string `json:"type"`
-				Data struct {
-					ID string `json:"id"`
-				} `json:"data"`
-			}
-			if json.Unmarshal(raw, &m) == nil {
-				out <- m.Type + " " + m.Data.ID
-			}
+			out <- raw
 		}
 	}()
 	return out
@@ -143,5 +158,74 @@ func TestLiveUpdatesByRole(t *testing.T) {
 	}
 	if got := seen(dispatcherLive, "shipment "+shipment); slices.Contains(got, "payment") || slices.Contains(got, "invoice") {
 		t.Errorf("the dispatcher was sent billing updates: %v", got)
+	}
+}
+
+// TestLivePositions (FR-026, FR-027): where a company's trucks have moved to
+// reaches its dashboards in one update, the newest position of each, and no
+// other company's. What a phone saved while it was offline moves nobody back.
+func TestLivePositions(t *testing.T) {
+	e := newEnv(t)
+	office, other := e.company("Moving Freight"), e.company("Watching Freight")
+	var phones []*driverApp
+	var loads []string
+	for _, name := range []string{"Hana Girma", "Abebe Kebede"} {
+		driverID, phone, pin := office.addDriver(name)
+		id, _ := office.book("Addis Ababa", "Adama", driverID)
+		phones, loads = append(phones, e.signIn(phone, pin)), append(loads, id)
+	}
+	now := time.Now().Truncate(time.Second)
+	send := func(i int, lat float64, at time.Time) {
+		t.Helper()
+		resp, _ := phones[i].sync(service.SyncRequest{Locations: []service.SyncLocation{{ClientID: clientID(), ShipmentID: loads[i], Lat: lat, Lng: 38.75, RecordedAt: at}}})
+		if resp.LocationsStored != 1 {
+			t.Fatalf("%d positions stored, want 1", resp.LocationsStored)
+		}
+	}
+	mine, theirs := office.liveRaw(), other.liveRaw()
+	time.Sleep(200 * time.Millisecond) // the hub registers both
+
+	send(0, 9.01, now.Add(-2*time.Minute))
+	send(0, 9.02, now.Add(-time.Minute))
+	send(1, 8.95, now.Add(-time.Minute))
+	send(0, 9.50, now.Add(-time.Hour))
+	e.svc.Tracking.PublishMoved()
+
+	// The updates' own clock may tick between two syncs, so take them until
+	// both trucks are where they should be; an update never moves one back.
+	at := map[string]float64{}
+	deadline := time.After(10 * time.Second)
+	for at["Hana Girma"] != 9.02 || at["Abebe Kebede"] != 8.95 {
+		select {
+		case raw, ok := <-mine:
+			if !ok {
+				t.Fatal("the live updates closed")
+			}
+			var m struct {
+				Type string `json:"type"`
+				Data struct {
+					Drivers []service.LivePosition `json:"drivers"`
+				} `json:"data"`
+			}
+			if err := json.Unmarshal(raw, &m); err != nil {
+				t.Fatal(err)
+			}
+			if m.Type != "locations" {
+				continue
+			}
+			for _, d := range m.Data.Drivers {
+				if d.Lat == 9.50 {
+					t.Error("a position saved while offline moved the truck back")
+				}
+				at[d.Name] = d.Lat
+			}
+		case <-deadline:
+			t.Fatalf("the dashboard has the trucks at %v", at)
+		}
+	}
+	select {
+	case m := <-theirs:
+		t.Errorf("another company's dashboard was sent %s", m)
+	case <-time.After(300 * time.Millisecond):
 	}
 }

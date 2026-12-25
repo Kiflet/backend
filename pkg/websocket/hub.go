@@ -2,6 +2,7 @@ package websocket
 
 import (
 	"encoding/json"
+	"maps"
 	"slices"
 	"sync"
 
@@ -17,6 +18,7 @@ type Hub struct {
 	Unregister chan *Client
 
 	broadcast chan tenantMessage
+	changed   chan struct{}
 	mutex     sync.RWMutex
 	tenants   map[string]map[*Client]bool // each company's clients, by tenant ID
 	logger    zerolog.Logger
@@ -32,6 +34,7 @@ func NewHub(logger zerolog.Logger) *Hub {
 		Register:   make(chan *Client),
 		Unregister: make(chan *Client),
 		broadcast:  make(chan tenantMessage, 512),
+		changed:    make(chan struct{}, 1),
 		tenants:    make(map[string]map[*Client]bool),
 		logger:     logger,
 	}
@@ -60,6 +63,7 @@ func (h *Hub) registerClient(client *Client) {
 	if clients == nil {
 		clients = make(map[*Client]bool)
 		h.tenants[client.TenantID] = clients
+		h.signal()
 	}
 	if clients[client] {
 		return
@@ -84,6 +88,7 @@ func (h *Hub) unregisterClient(client *Client) {
 	delete(clients, client)
 	if len(clients) == 0 {
 		delete(h.tenants, client.TenantID)
+		h.signal()
 	}
 	close(client.Send)
 	metrics.WebSocketConnections.Dec()
@@ -94,6 +99,26 @@ func (h *Hub) unregisterClient(client *Client) {
 		Msg("WebSocket client disconnected")
 }
 
+// signal says that the companies connected have changed; one is enough
+// however many did.
+func (h *Hub) signal() {
+	select {
+	case h.changed <- struct{}{}:
+	default:
+	}
+}
+
+// Changed receives when a company's first dashboard connects or its last
+// one goes, for whoever brings the hub its messages to ask Tenants again.
+func (h *Hub) Changed() <-chan struct{} { return h.changed }
+
+// Tenants are the companies with a dashboard open here.
+func (h *Hub) Tenants() []string {
+	h.mutex.RLock()
+	defer h.mutex.RUnlock()
+	return slices.Collect(maps.Keys(h.tenants))
+}
+
 // send hands a message to every client of one company that may receive
 // it. A client whose buffer is full misses the message: the hub never waits
 // for a slow browser.
@@ -101,8 +126,12 @@ func (h *Hub) send(msg tenantMessage) {
 	h.mutex.RLock()
 	defer h.mutex.RUnlock()
 
+	clients := h.tenants[msg.tenantID]
+	if len(clients) == 0 {
+		return
+	}
 	roles := rolesOf(msg.message)
-	for client := range h.tenants[msg.tenantID] {
+	for client := range clients {
 		if roles != nil && !slices.Contains(roles, client.Role) {
 			continue
 		}

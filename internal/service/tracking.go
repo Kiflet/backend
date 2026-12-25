@@ -20,7 +20,11 @@ import (
 
 // TrackingService records driver positions and serves the live map
 // (FR-025–028).
-type TrackingService struct{ *core }
+type TrackingService struct {
+	*core
+	// moved is what the dashboards are yet to be told (RunLive).
+	moved livePositions
+}
 
 // Driver connectivity on the map: live within 15 minutes, stale within four
 // hours (the offline-alert threshold), offline beyond.
@@ -287,13 +291,14 @@ func batteryOrNone(v *int) int32 {
 }
 
 // store writes syncs' fixes in one transaction, keeps the newest of each
-// driver as their position, and pushes those to the map once they are in.
+// driver as their position, and has the dashboards told of those that moved.
 func (s *TrackingService) store(ctx context.Context, syncs []PositionBatch) error {
 	type last struct {
 		sync *PositionBatch
 		ping *Ping
 	}
 	newest := make(map[pgtype.UUID]last, len(syncs))
+	var moved []pgtype.UUID
 	err := s.tx(ctx, func(q *db.Queries, _ *afterCommit) error {
 		var rows db.CreateTrackingEventsParams
 		flush := func() error {
@@ -346,15 +351,18 @@ func (s *TrackingService) store(ctx context.Context, syncs []PositionBatch) erro
 			pos.Batteries = append(pos.Batteries, batteryOrNone(n.ping.Battery))
 			pos.Recorded = append(pos.Recorded, toTimestamp(n.ping.RecordedAt))
 		}
-		return q.SetDriverPositions(ctx, pos)
+		var err error
+		moved, err = q.SetDriverPositions(ctx, pos)
+		return err
 	})
 	if err != nil {
 		return err
 	}
-	for driver, n := range newest {
-		s.publish(n.sync.TenantID, "location", map[string]any{
-			"driver_id": driver.String(), "name": n.sync.DriverName, "lat": n.ping.Lat, "lng": n.ping.Lng,
-			"at": n.ping.RecordedAt, "speed_kph": n.ping.Speed, "battery": n.ping.Battery,
+	for _, driver := range moved {
+		n := newest[driver]
+		s.moved.add(n.sync.TenantID, LivePosition{
+			DriverID: driver.String(), Name: n.sync.DriverName, Lat: n.ping.Lat, Lng: n.ping.Lng,
+			At: n.ping.RecordedAt, SpeedKPH: n.ping.Speed, Battery: n.ping.Battery,
 		})
 	}
 	return nil

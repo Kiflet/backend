@@ -56,11 +56,17 @@ func storePositions(t *service.TrackingService) broker.Handler {
 	}
 }
 
+// watchedHub is the hub, which also says whose dashboards it holds.
+type watchedHub interface {
+	localHub
+	broker.Watched
+}
+
 // brokerLive carries live updates between instances through RabbitMQ's
 // kiflet.live exchange, in place of Postgres's NOTIFY (liveRelay).
 type brokerLive struct {
 	broker *broker.Broker
-	hub    localHub
+	hub    watchedHub
 	log    zerolog.Logger
 }
 
@@ -75,9 +81,10 @@ func (l *brokerLive) BroadcastToTenant(tenantID string, message []byte) {
 	}
 }
 
-// Run hands the updates every instance publishes to this one's dashboards.
+// Run hands the updates any instance publishes for this one's dashboards'
+// companies to them.
 func (l *brokerLive) Run(ctx context.Context) {
-	l.broker.SubscribeLive(ctx, l.hub.BroadcastToTenant)
+	l.broker.SubscribeLive(ctx, l.hub, l.hub.BroadcastToTenant)
 }
 
 // senderQueues are the queues of the senders whose work goes through

@@ -28,6 +28,7 @@ type SyncService struct {
 	*core
 	shipments *ShipmentService
 	media     *MediaService
+	tracking  *TrackingService
 }
 
 // SyncRequest is one sync round trip from the driver app.
@@ -386,8 +387,7 @@ func (s *SyncService) Sync(ctx context.Context, p *Principal, req SyncRequest, c
 				RecordedAt: correct(l.RecordedAt),
 			})
 		}
-		tracking := &TrackingService{core: s.core}
-		resp.LocationsStored, _ = tracking.record(ctx, actor, req.DeviceID, pings, allowed)
+		resp.LocationsStored, _ = s.tracking.record(ctx, actor, req.DeviceID, pings, allowed)
 	}
 
 	for _, r := range resp.Results {
