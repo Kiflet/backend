@@ -149,7 +149,7 @@ driversync, proof, tracking, messaging, notify and the rest of identity.
 ### Phase 4: the web's API, with Kiflet/web
 
 - [x] Wave 1: tracking and confirmation.
-- [ ] W3 and wave 2: sessions, sign-up, resets, `me`, the live socket at
+- [x] W3 and wave 2: sessions, sign-up, resets, `me`, the live socket at
       `/ws`.
 - [ ] Wave 3: account, help, audit log, reports.
 - [ ] Wave 4: drivers, vehicles, team, broadcasts.

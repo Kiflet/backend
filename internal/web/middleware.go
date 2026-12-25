@@ -253,6 +253,12 @@ func (s *Server) requireStaff(next http.Handler) http.Handler {
 		if err == nil {
 			p, err = s.svc.Auth.Authenticate(r.Context(), c.Value, service.SessionWeb)
 		}
+		// A database that doesn't answer says nothing of the session: the
+		// cookie stays, for the next request.
+		if _, ended := service.AsError(err); err != nil && c != nil && !ended {
+			s.fail(w, r, err)
+			return
+		}
 		if err != nil {
 			s.clearSessionCookie(w)
 			// Someone whose session just ended is told why; someone who was
@@ -436,7 +442,16 @@ func assetVersion(fsys fs.FS) string {
 // /api/callbacks, checked by their secrets and signatures. Every request a
 // cookie may authenticate, the API's included, is checked.
 func crossOrigin(next http.Handler) http.Handler {
-	checked := http.NewCrossOriginProtection().Handler(next)
+	protection := http.NewCrossOriginProtection()
+	protection.SetDenyHandler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		const msg = "This request came from another site."
+		if strings.HasPrefix(r.URL.Path, "/api/") {
+			writeJSONError(w, r, http.StatusForbidden, "cross_site", msg)
+			return
+		}
+		http.Error(w, msg, http.StatusForbidden)
+	}))
+	checked := protection.Handler(next)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Authorization") != "" || strings.HasPrefix(r.URL.Path, "/api/callbacks/") {
 			next.ServeHTTP(w, r)

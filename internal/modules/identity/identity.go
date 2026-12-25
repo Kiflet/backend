@@ -113,7 +113,7 @@ const (
 // The errors of signing in and of a session.
 var (
 	ErrSessionRevoked  = &apperror.Error{Kind: apperror.KindUnauthorized, Message: "Your session has ended. Please sign in again."}
-	ErrAccountInactive = &apperror.Error{Kind: apperror.KindForbidden, Message: "This account has been deactivated. Contact your administrator."}
+	ErrAccountInactive = &apperror.Error{Kind: apperror.KindForbidden, Code: "account_inactive", Message: "This account has been deactivated. Contact your administrator."}
 	ErrSessionIdle     = &apperror.Error{Kind: apperror.KindUnauthorized, Message: "You were signed out after 8 hours without activity."}
 )
 

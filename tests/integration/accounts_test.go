@@ -138,7 +138,7 @@ func TestPasswordReset(t *testing.T) {
 
 	// An address not yet confirmed gets no link: it may be mistyped, and
 	// belong to someone else (audit R5).
-	if p := e.browser().post("/forgot", url.Values{"email": {office.email}}); p.Status != http.StatusOK || !strings.Contains(p.Body, "Check your email") {
+	if p := e.browser().post("/forgot", url.Values{"identifier": {office.email}}); p.Status != http.StatusOK || !strings.Contains(p.Body, "Check your email") {
 		t.Fatalf("forgot, unconfirmed: status %d", p.Status)
 	}
 	if n := scalar[int64](t, `SELECT COUNT(*) FROM emails WHERE to_address = $1 AND purpose = 'password_reset'`, office.email); n != 0 {
@@ -147,7 +147,7 @@ func TestPasswordReset(t *testing.T) {
 	office.confirmEmail()
 
 	for _, addr := range []string{office.email, unknown} {
-		if p := e.browser().post("/forgot", url.Values{"email": {addr}}); p.Status != http.StatusOK || !strings.Contains(p.Body, "Check your email") {
+		if p := e.browser().post("/forgot", url.Values{"identifier": {addr}}); p.Status != http.StatusOK || !strings.Contains(p.Body, "Check your email") {
 			t.Fatalf("forgot %s: status %d\n%s", addr, p.Status, errorText(p.Body))
 		}
 	}
@@ -195,7 +195,7 @@ func TestChangedEmailNeedsConfirming(t *testing.T) {
 	e := newEnv(t)
 	office := e.company("Moving Address")
 	office.get(verifyLinkRe.FindString(e.received("email", office.email, "/verify-email/").Body))
-	e.browser().post("/forgot", url.Values{"email": {office.email}})
+	e.browser().post("/forgot", url.Values{"identifier": {office.email}})
 	oldReset := resetLinkRe.FindString(e.received("email", office.email, "/reset/").Body)
 
 	next := fmt.Sprintf("new%d@example.et", rand.IntN(1e9))
@@ -265,11 +265,11 @@ func TestRateLimits(t *testing.T) {
 		}
 
 		for i := range 10 {
-			if p := b.post("/forgot", url.Values{"email": {fmt.Sprintf("nobody%d@example.et", i)}}); p.Status != http.StatusOK {
+			if p := b.post("/forgot", url.Values{"identifier": {fmt.Sprintf("nobody%d@example.et", i)}}); p.Status != http.StatusOK {
 				return fmt.Sprintf("reset request %d: status %d, want it taken", i+1, p.Status)
 			}
 		}
-		if p := b.post("/forgot", url.Values{"email": {"nobody@example.et"}}); p.Status != http.StatusTooManyRequests {
+		if p := b.post("/forgot", url.Values{"identifier": {"nobody@example.et"}}); p.Status != http.StatusTooManyRequests {
 			return fmt.Sprintf("the 11th reset request in a minute: status %d, want 429", p.Status)
 		}
 		return ""

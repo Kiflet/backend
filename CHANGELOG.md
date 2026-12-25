@@ -81,6 +81,12 @@ What changed in each release, newest first.
 
 ### Fixed
 
+- **A database that doesn't answer signs nobody out.** The dashboard took
+  any failure to read a session for its end and cleared its cookie, so a
+  few seconds without the database sent everyone at work to the sign-in
+  page. It now shows an error, and the next request goes on.
+- **A form names every field at fault.** Signing up, and adding or editing
+  a person, stopped at the first; now each has its message at once.
 - **A customer's answer is recorded once.** A confirmation link opened on
   two phones, or a button tapped twice, could put two confirmations in the
   shipment's history, and the same problem sent again was recorded, and sent
@@ -167,6 +173,19 @@ What changed in each release, newest first.
 
 ### Added
 
+- **Signing in, signing up and the dashboard's frame in the API**
+  (`docs/migration.md`, phase 4, W3 and wave 2), for Kiflet/web:
+  `POST` and `DELETE /api/v1/session`; `GET /api/v1/signup/options`,
+  `GET` and `POST /api/v1/signup`, `/verify` and `/resend`;
+  `POST /api/v1/password/forgot`, `GET` and `POST
+  /api/v1/password/reset/{token}`, `POST /api/v1/password/reset-phone`;
+  `POST /api/v1/email/verify/{token}`; and `GET /api/v1/me`: the person,
+  company and role, the pages they see, the company's standing with what
+  puts it right, and what waits for them. The session is the Go pages'
+  cookie, so one sign-in serves both. The live updates are also at `/ws`.
+  Refusals a program must tell apart have codes: `wrong_app`,
+  `account_locked`, `account_inactive`, `password_change_required` and,
+  for a request from another site, `cross_site`.
 - **Tracking and confirmation in the API** (`docs/migration.md`, phase 4,
   wave 1), for Kiflet/web's first pages: `GET /api/v1/track/{number}`,
   `POST /api/v1/track/phone` and `/verify`, `GET /api/v1/track/mine`,

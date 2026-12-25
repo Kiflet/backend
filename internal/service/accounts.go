@@ -33,6 +33,41 @@ var (
 	errLinksTooMany = &Error{Kind: KindLimit, Message: "We've sent several emails in the last hour. Check your inbox and spam folder, or try again later."}
 )
 
+// ResetSent is how someone was sent a way to choose a new password: a link
+// by email or a code by SMS, and the address or number as it is kept.
+type ResetSent struct {
+	By string
+	To string
+}
+
+// The ways in ResetSent.
+const (
+	ResetByEmail = "email"
+	ResetBySMS   = "sms"
+)
+
+// RequestReset sends a way to choose a new password to whoever signs in
+// with this email address or phone number, if anyone does: the answer is
+// the same either way.
+func (s *AuthService) RequestReset(ctx context.Context, identifier string, ci ClientInfo) (ResetSent, error) {
+	identifier = strings.TrimSpace(identifier)
+	if identifier == "" {
+		return ResetSent{}, invalid("identifier", "Enter the email address or phone number you sign in with.")
+	}
+	out := ResetSent{By: ResetByEmail, To: strings.ToLower(identifier)}
+	var err error
+	if strings.Contains(identifier, "@") {
+		err = s.RequestPasswordReset(ctx, identifier, ci)
+	} else {
+		out.By = ResetBySMS
+		out.To, err = s.RequestPasswordCode(ctx, identifier)
+	}
+	if de, ok := AsError(err); ok && de.Field != "" {
+		return ResetSent{}, invalid("identifier", de.Message)
+	}
+	return out, err
+}
+
 // RequestPasswordReset emails a reset link to the staff member who signs in
 // with this address. The answer is the same whether or not the address has
 // an account, so the form can't be used to find out who works where; for

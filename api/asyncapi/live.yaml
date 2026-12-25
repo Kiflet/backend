@@ -10,16 +10,19 @@ info:
     cookie, and is told when something of its company changes. A message
     says what changed, not all of it: the page fetches again what it shows.
     A message that names roles reaches only the dashboards of those roles;
-    one that names none reaches the whole company. The Go dashboard
-    connects at /app/live; Kiflet/web will at /ws.
+    one that names none reaches the whole company. Kiflet/web connects at
+    /ws and the Go dashboard, until its pages have moved, at /app/live:
+    both get the same messages. /ws refuses a connection with the API's
+    errors: 401 without a session, 403 to someone who must first choose
+    their own password and to Kiflet's operator, who works for no company.
 servers:
   app:
     host: app.kiflet.et
     protocol: wss
 channels:
   live:
-    address: /app/live
-    messages:
+    address: /ws
+    messages: &messages
       shipment:
         $ref: '#/components/messages/shipment'
       locations:
@@ -30,11 +33,18 @@ channels:
         $ref: '#/components/messages/payment'
       invoice:
         $ref: '#/components/messages/invoice'
+  goDashboard:
+    address: /app/live
+    messages: *messages
 operations:
   receiveUpdates:
     action: receive
     channel:
       $ref: '#/channels/live'
+  receiveUpdatesInTheGoDashboard:
+    action: receive
+    channel:
+      $ref: '#/channels/goDashboard'
 components:
   schemas:
     roles:

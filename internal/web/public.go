@@ -125,6 +125,20 @@ func (s *Server) signupToken(r *http.Request) string {
 	return ""
 }
 
+func (s *Server) setSignupCookie(w http.ResponseWriter, token string) {
+	http.SetCookie(w, &http.Cookie{
+		Name: signupCookie, Value: token, Path: "/signup", MaxAge: 3600,
+		HttpOnly: true, Secure: s.cfg.SecureCookies(), SameSite: http.SameSiteLaxMode,
+	})
+}
+
+func (s *Server) clearSignupCookie(w http.ResponseWriter) {
+	http.SetCookie(w, &http.Cookie{
+		Name: signupCookie, Path: "/signup", MaxAge: -1,
+		HttpOnly: true, Secure: s.cfg.SecureCookies(), SameSite: http.SameSiteLaxMode,
+	})
+}
+
 func (s *Server) signup(w http.ResponseWriter, r *http.Request) {
 	plan, cycle := signupPlan(r.PostFormValue("plan"))
 	token, err := s.svc.Tenants.StartSignup(r.Context(), service.SignupInput{
@@ -139,10 +153,7 @@ func (s *Server) signup(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
-	http.SetCookie(w, &http.Cookie{
-		Name: signupCookie, Value: token, Path: "/signup", MaxAge: 3600,
-		HttpOnly: true, Secure: s.cfg.SecureCookies(), SameSite: http.SameSiteLaxMode,
-	})
+	s.setSignupCookie(w, token)
 	http.Redirect(w, r, "/signup/verify", http.StatusSeeOther)
 }
 
@@ -194,7 +205,7 @@ func (s *Server) signupVerify(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
-	http.SetCookie(w, &http.Cookie{Name: signupCookie, Path: "/signup", MaxAge: -1, HttpOnly: true, Secure: s.cfg.SecureCookies(), SameSite: http.SameSiteLaxMode})
+	s.clearSignupCookie(w)
 	s.setSessionCookie(w, res.Token, time.Time{})
 	if res.Invoice != nil {
 		s.setFlash(w, "success", fmt.Sprintf("Welcome to %s! Your company is set up, and your %d-day free trial has started. "+
@@ -232,33 +243,21 @@ func (s *Server) forgotPage(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) forgot(w http.ResponseWriter, r *http.Request) {
-	email := strings.TrimSpace(r.PostFormValue("identifier"))
-	if email == "" {
-		email = strings.TrimSpace(r.PostFormValue("email"))
-	}
-	// A phone number gets a code by SMS, for staff without a confirmed
-	// email address.
-	if email != "" && !strings.Contains(email, "@") {
-		p, err := s.svc.Auth.RequestPasswordCode(r.Context(), email)
-		if err != nil {
-			v := s.view(w, r, "Reset your password", "", map[string]any{})
-			if !s.formError(w, r, "public/forgot", v, err) {
-				s.fail(w, r, err)
-			}
-			return
-		}
-		s.render(w, r, http.StatusOK, "public/reset_phone", s.view(w, r, "Choose a new password", "", map[string]any{"Sent": true, "Phone": p}))
-		return
-	}
-	if err := s.svc.Auth.RequestPasswordReset(r.Context(), email, clientInfo(r)); err != nil {
+	sent, err := s.svc.Auth.RequestReset(r.Context(), r.PostFormValue("identifier"), clientInfo(r))
+	if err != nil {
 		v := s.view(w, r, "Reset your password", "", map[string]any{})
 		if !s.formError(w, r, "public/forgot", v, err) {
 			s.fail(w, r, err)
 		}
 		return
 	}
-	v := s.view(w, r, "Check your email", "", map[string]any{"Sent": true, "Email": strings.ToLower(email)})
-	s.render(w, r, http.StatusOK, "public/forgot", v)
+	// A phone number gets a code by SMS, for staff without a confirmed
+	// email address.
+	if sent.By == service.ResetBySMS {
+		s.render(w, r, http.StatusOK, "public/reset_phone", s.view(w, r, "Choose a new password", "", map[string]any{"Sent": true, "Phone": sent.To}))
+		return
+	}
+	s.render(w, r, http.StatusOK, "public/forgot", s.view(w, r, "Check your email", "", map[string]any{"Sent": true, "Email": sent.To}))
 }
 
 func (s *Server) resetPhonePage(w http.ResponseWriter, r *http.Request) {

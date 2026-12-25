@@ -49,6 +49,28 @@ func TestStanding(t *testing.T) {
 	}
 }
 
+// What the standing banner offers, for every state a company can be in.
+func TestStandingAction(t *testing.T) {
+	ends := time.Date(2026, 11, 5, 0, 0, 0, 0, time.UTC)
+	for _, c := range []struct {
+		st   Standing
+		want string
+	}{
+		{Standing{State: StandingTrialing}, StandingChoosePlan},
+		{Standing{State: StandingTrialEnded}, StandingChoosePlan},
+		{Standing{State: StandingActive}, ""},
+		{Standing{State: StandingActive, Ends: ends}, StandingResume},
+		{Standing{State: StandingDue}, StandingPay},
+		{Standing{State: StandingPastDue, Ends: ends}, StandingPay},
+		{Standing{State: StandingReadOnly}, StandingPay},
+		{Standing{State: StandingEnded, Ends: ends}, StandingChoosePlan},
+	} {
+		if got := c.st.Action(); got != c.want {
+			t.Errorf("%s, ending %v: %q, want %q", c.st.State, c.st.Ends, got, c.want)
+		}
+	}
+}
+
 func TestMoney(t *testing.T) {
 	cases := map[int64]string{0: "ETB 0.00", 50: "ETB 0.50", 287500: "ETB 2,875.00", 1035000000: "ETB 10,350,000.00"}
 	for santim, want := range cases {

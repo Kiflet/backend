@@ -14,6 +14,7 @@ import (
 
 	"github.com/kiflet/backend/internal/db"
 	"github.com/kiflet/backend/internal/model"
+	"github.com/kiflet/backend/internal/platform/apperror"
 	"github.com/kiflet/backend/internal/platform/geo"
 	"github.com/kiflet/backend/pkg/hash"
 )
@@ -55,35 +56,34 @@ type newCompany struct {
 	plan, cycle  string
 }
 
+// validate checks the form, answering with every field at fault.
 func (in SignupInput) validate() (newCompany, error) {
 	var c newCompany
+	var bad apperror.Problems
 	c.name = strings.Join(strings.Fields(in.Company), " ")
-	if utf8.RuneCountInString(c.name) < 2 {
-		return c, invalid("company", "Enter your company's name.")
-	}
-	if utf8.RuneCountInString(c.name) > 120 {
-		return c, invalid("company", "That name is too long.")
+	switch n := utf8.RuneCountInString(c.name); {
+	case n < 2:
+		bad.Add("company", "Enter your company's name.")
+	case n > 120:
+		bad.Add("company", "That name is too long.")
 	}
 	c.city = "Addis Ababa"
 	if strings.TrimSpace(in.City) != "" {
-		p, ok := geo.Lookup(in.City)
-		if !ok {
-			return c, invalid("city", "Pick your base town from the list.")
+		if p, ok := geo.Lookup(in.City); ok {
+			c.city = p.Name
+		} else {
+			bad.Add("city", "Pick your base town from the list.")
 		}
-		c.city = p.Name
 	}
 	var err error
-	c.admin, err = validatePerson(PersonInput{FullName: in.AdminName, Phone: in.Phone, Email: in.Email}, true)
-	if err != nil {
+	if c.admin, err = validatePerson(PersonInput{FullName: in.AdminName, Phone: in.Phone, Email: in.Email}, true); err != nil && !bad.AddErr(err) {
 		return c, err
 	}
-	if c.admin.email == nil {
-		return c, invalid("email", "Enter your email address.")
+	if strings.TrimSpace(in.Email) == "" {
+		bad.Add("email", "Enter your email address.")
 	}
 	if err := checkPassword(in.Password); err != nil {
-		e := *err.(*Error) // a copy: checkPassword may return a shared value
-		e.Field = "password"
-		return c, &e
+		bad.Add("password", err.Error())
 	}
 	c.plan, c.cycle = in.Plan, in.Cycle
 	if c.plan == "" {
@@ -93,10 +93,13 @@ func (in SignupInput) validate() (newCompany, error) {
 		c.cycle = model.CycleMonthly
 	}
 	if p, ok := model.PlanByCode(c.plan); !ok || !(p.SelfServe || p.Code == model.PlanTrial) {
-		return c, invalid("plan", "Choose the free trial or a plan.")
+		bad.Add("plan", "Choose the free trial or a plan.")
 	}
 	if !model.ValidCycle(c.cycle) {
-		return c, invalid("cycle", "Choose monthly or annual billing.")
+		bad.Add("cycle", "Choose monthly or annual billing.")
+	}
+	if err := bad.Err(); err != nil {
+		return c, err
 	}
 	c.passwordHash, err = hash.Password(in.Password)
 	return c, err

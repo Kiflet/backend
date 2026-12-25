@@ -109,6 +109,9 @@ func TestCrossOrigin(t *testing.T) {
 		if w.Code != c.want {
 			t.Errorf("%s: %d, want %d", c.name, w.Code, c.want)
 		}
+		if w.Code == http.StatusForbidden && strings.HasPrefix(c.path, "/api/") && !strings.Contains(w.Body.String(), `"code":"cross_site"`) {
+			t.Errorf("%s: the refusal isn't the API's: %s", c.name, w.Body)
+		}
 	}
 }
 
