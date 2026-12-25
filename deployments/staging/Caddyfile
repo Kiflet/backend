@@ -17,7 +17,7 @@ http:// {
 	redir https://{host}:8443{uri} 308
 }
 
-# {$DOMAIN}, kiflet.localhost:8443.
+# {$DOMAIN}, kiflet.localhost:8443, and its files.kiflet.localhost:8443.
 import /etc/caddy/production.caddy
 
 # The provider sandbox: phones, telebirr's checkout, faults and its API.

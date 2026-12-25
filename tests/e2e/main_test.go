@@ -36,6 +36,7 @@ import (
 var (
 	appURL      = setting("E2E_APP_URL", "https://kiflet.localhost:8443")
 	plainURL    = setting("E2E_HTTP_URL", "http://kiflet.localhost:8088")
+	filesURL    = setting("E2E_FILES_URL", "https://files.kiflet.localhost:8443")
 	sandboxURL  = setting("E2E_SANDBOX_URL", "https://sandbox.kiflet.localhost:8443")
 	mailURL     = setting("E2E_MAIL_URL", "https://mail.kiflet.localhost:8443")
 	grafanaURL  = setting("E2E_GRAFANA_URL", "https://grafana.kiflet.localhost:8443")
