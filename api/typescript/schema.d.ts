@@ -1376,6 +1376,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/shipments/filters": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What the shipments page can be narrowed by
+         * @description Drivers who have left and vehicles out of service too: their shipments are still found.
+         */
+        get: operations["getShipmentFilters"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/shipments/options": {
         parameters: {
             query?: never;
@@ -4435,6 +4455,20 @@ export interface components {
             /** @description What kind it is. */
             type: components["schemas"]["CodeLabel"] | null;
             capacity_kg: number | null;
+        };
+        ShipmentFilters: {
+            statuses: components["schemas"]["CodeLabel"][];
+            priorities: components["schemas"]["CodeLabel"][];
+            drivers: components["schemas"]["DriverFilter"][];
+            vehicles: components["schemas"]["VehicleRef"][];
+            towns: components["schemas"]["TownOption"][];
+        };
+        DriverFilter: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** @description False once they are deactivated. */
+            active: boolean;
         };
         ShipmentOptions: {
             towns: components["schemas"]["TownOption"][];
@@ -8430,6 +8464,29 @@ export interface operations {
                 };
             };
             400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
+    getShipmentFilters: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The choices of each filter */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShipmentFilters"];
+                };
+            };
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             429: components["responses"]["Error"];
