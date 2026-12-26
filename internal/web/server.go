@@ -242,6 +242,7 @@ func (s *Server) Handler() http.Handler {
 			s.mountCustomerAPI(r, lookup, strict)
 			s.mountSessionAPI(r, signIn, lookup, strict)
 			s.mountAccountAPI(r, signIn)
+			s.mountReportsAPI(r)
 			// The public API, for a company's own systems.
 			s.mountPublicAPI(r)
 		})

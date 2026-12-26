@@ -198,11 +198,17 @@ func niceCeil(n int64) int64 {
 	return 10 * p
 }
 
+// reportFilter is what a request asks a report to cover, but for a driver.
+func (s *Server) reportFilter(q url.Values) service.ReportFilter {
+	from, to := s.svc.Reports.Range(q.Get("from"), q.Get("to"))
+	return service.ReportFilter{From: from, To: to, Origin: service.Town(q.Get("origin")), Destination: service.Town(q.Get("destination"))}
+}
+
 func (s *Server) reports(w http.ResponseWriter, r *http.Request) {
 	p := principal(r)
 	q := r.URL.Query()
-	from, to := s.svc.Reports.Range(q.Get("from"), q.Get("to"))
-	rf := service.ReportFilter{From: from, To: to, Origin: service.Town(q.Get("origin")), Destination: service.Town(q.Get("destination"))}
+	rf := s.reportFilter(q)
+	from, to := rf.From, rf.To
 	drivers, err := s.svc.Users.Drivers(r.Context(), p.TenantID, false, "")
 	if err != nil {
 		s.fail(w, r, err)

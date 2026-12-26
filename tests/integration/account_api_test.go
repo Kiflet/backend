@@ -214,3 +214,72 @@ func TestAuditAPI(t *testing.T) {
 	office.refused("no place in the log", http.StatusBadRequest, "validation_error", "GET", "/api/v1/audit?after="+strings.Repeat("x", 12), nil, nil)
 	e.operator().refused("the operator", http.StatusForbidden, "forbidden", "GET", "/api/v1/audit", nil, nil)
 }
+
+// TestReportsAPI (FR-034): the reports' figures, narrowed to a driver, a
+// route and a period, and their tables as spreadsheets.
+func TestReportsAPI(t *testing.T) {
+	e := newEnv(t)
+	office := e.company("Report API")
+	a, _, _ := office.addDriver("Alemitu Bekele")
+	b, _, _ := office.addDriver("Birhanu Tesfaye")
+	s1, _ := office.book("Adama", "Addis Ababa", a)
+	s2, _ := office.book("Addis Ababa", "Hawassa", a)
+	s3, _ := office.book("Adama", "Addis Ababa", b)
+	exec(t, `UPDATE shipments SET status = 'delivered', picked_up_at = NOW() - INTERVAL '5 hours', actual_delivery = NOW() - INTERVAL '1 hour',
+		estimated_delivery = CASE WHEN id = $2 THEN NOW() - INTERVAL '3 hours' ELSE NOW() END WHERE id = ANY($1::uuid[])`, []string{s1, s2, s3}, s2)
+	s4, _ := office.book("Adama", "Jimma", b)
+	exec(t, `UPDATE shipments SET status = 'cancelled', status_reason = 'customer_request' WHERE id = $1`, s4)
+
+	report := func(query string) (rep api.Report) {
+		t.Helper()
+		office.call(http.StatusOK, "GET", "/api/v1/reports?"+query, nil, &rep)
+		return rep
+	}
+	all := report("")
+	sum := all.Summary
+	if sum.Booked != 4 || sum.Delivered != 3 || sum.OnTime != 2 || sum.WithDueTime != 3 || sum.Cancelled != 1 ||
+		sum.OnTimeRate == nil || *sum.OnTimeRate < 0.66 || *sum.OnTimeRate > 0.67 || sum.AverageTransitHours == nil || *sum.AverageTransitHours != 4 {
+		t.Errorf("the summary: %+v", sum)
+	}
+	if all.Group != "day" || len(all.Periods) != 30 || len(all.Presets) == 0 || len(all.Options.Drivers) != 2 || !slices.Contains(all.Options.Towns, "Hawassa") {
+		t.Errorf("the page's parts: by %s, %d periods, %+v, %+v", all.Group, len(all.Periods), all.Presets, all.Options.Drivers)
+	}
+	delivered := 0
+	for _, p := range all.Periods {
+		delivered += p.Delivered
+	}
+	if delivered != 3 || len(all.Cancellations) != 1 || all.Cancellations[0].Reason.Label == "" || all.Cancellations[0].AfterDeparture != 0 {
+		t.Errorf("%d deliveries on the chart; cancellations %+v", delivered, all.Cancellations)
+	}
+
+	// One driver, from a town by its other name, by the month.
+	one := report("driver=" + a + "&origin=nazret&group=month")
+	if one.Summary.Delivered != 1 || one.Group != "month" || len(one.Routes) != 1 || one.Routes[0].Origin != "Adama" || one.Routes[0].Destination != "Addis Ababa" {
+		t.Errorf("one driver from Adama: %+v %+v", one.Summary, one.Routes)
+	}
+	if none := report("from=2020-01-01&to=2020-01-07"); none.Summary.OnTimeRate != nil || none.Summary.AverageTransitHours != nil ||
+		len(none.Periods) != 7 || none.From.String() != "2020-01-01" || none.To.String() != "2020-01-07" {
+		t.Errorf("a week with nothing: %+v from %s to %s", none.Summary, none.From, none.To)
+	}
+
+	// Someone else's driver is refused, not read as everyone.
+	other := e.company("Other API Reports")
+	theirs, _, _ := other.addDriver("Someone Else")
+	for _, d := range []string{theirs, "nobody"} {
+		if f := office.refused("a driver who isn't theirs", http.StatusBadRequest, "validation_error", "GET", "/api/v1/reports?driver="+d, nil, nil); f.Error.Fields["driver"] == "" {
+			t.Errorf("driver %s: %+v", d, f)
+		}
+	}
+	var empty api.Report
+	other.call(http.StatusOK, "GET", "/api/v1/reports", nil, &empty)
+	if empty.Summary.Booked != 0 || len(empty.Customers) != 0 {
+		t.Errorf("another company's report: %+v", empty)
+	}
+
+	csv := office.get("/api/v1/reports.csv?section=routes&driver=" + a)
+	if csv.Status != http.StatusOK || !strings.Contains(csv.Body, "Adama,Addis Ababa,1,100.0,4.0") || !strings.Contains(csv.Body, "Addis Ababa,Hawassa,1,0.0,4.0") {
+		t.Errorf("the routes' spreadsheet: status %d\n%s", csv.Status, csv.Body)
+	}
+	office.refused("no such table", http.StatusBadRequest, "validation_error", "GET", "/api/v1/reports.csv?section=secrets", nil, nil)
+	e.operator().refused("the operator", http.StatusForbidden, "forbidden", "GET", "/api/v1/reports", nil, nil)
+}
