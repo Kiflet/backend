@@ -31,18 +31,21 @@ import (
 // exportData sends everything the company holds as one ZIP: a CSV for each
 // kind of record, and its deliveries' signatures and photos (AC-041.5).
 func (s *Server) exportData(w http.ResponseWriter, r *http.Request) {
-	p := principal(r)
-	ex, err := s.svc.Data.Export(r.Context(), p, clientInfo(r))
+	ex, err := s.svc.Data.Export(r.Context(), principal(r), clientInfo(r))
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
+	s.sendExport(w, r, ex)
+}
+
+func (s *Server) sendExport(w http.ResponseWriter, r *http.Request, ex *service.Export) {
 	name := fmt.Sprintf("%s-data-%s.zip", fileSlug(strings.ToLower(ex.Company.Name)), ex.At.In(s.cfg.Timezone).Format("2006-01-02"))
 	w.Header().Set("Content-Type", "application/zip")
 	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s"`, name))
 	w.Header().Set("Cache-Control", "no-store")
 	zw := zip.NewWriter(w)
-	err = s.writeExport(r.Context(), zw, ex, p.Name)
+	err := s.writeExport(r.Context(), zw, ex, principal(r).Name)
 	if err == nil {
 		err = zw.Close()
 	}

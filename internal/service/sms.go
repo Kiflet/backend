@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"sync"
@@ -473,6 +474,27 @@ var smsCodes = map[string]string{
 	"3": model.StatusArrived,
 	"4": model.StatusDelivered,
 	"5": model.StatusIssue,
+}
+
+// SMSCodes are the codes a driver may text, in order.
+var SMSCodes = slices.Sorted(maps.Keys(smsCodes))
+
+// The state of a text beside the statuses it is stored with: what the
+// network said of one that was sent.
+const (
+	SMSDelivered   = "delivered"
+	SMSUndelivered = "undelivered"
+)
+
+// SMSStates are the states of a text.
+var SMSStates = []string{"queued", "sending", "sent", SMSDelivered, SMSUndelivered, "failed", "received", "skipped"}
+
+// SMSState is what became of a text.
+func SMSState(status string, delivery *string) string {
+	if status == "sent" && delivery != nil {
+		return *delivery
+	}
+	return status
 }
 
 // SMSCommands are the texts a driver may send for each status, {ref}

@@ -247,6 +247,7 @@ func (s *Server) Handler() http.Handler {
 			s.mountShipmentsAPI(r)
 			s.mountShipmentAPI(r)
 			s.mountOverviewAPI(r)
+			s.mountSettingsAPI(r)
 			// The public API, for a company's own systems and Kiflet/web.
 			s.mountPublicAPI(r)
 		})

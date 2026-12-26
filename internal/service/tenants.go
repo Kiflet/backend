@@ -288,17 +288,32 @@ func (s *TenantService) Get(ctx context.Context, id pgtype.UUID) (db.Tenant, err
 // SettingsInput is the company settings form (tenancy.Settings).
 type SettingsInput = tenancy.Settings
 
-// UpdateSettings saves the company profile and notification preferences.
-func (s *TenantService) UpdateSettings(ctx context.Context, p *Principal, in SettingsInput, ci ClientInfo) (db.Tenant, error) {
+// UpdateSettings changes the company profile and notification preferences:
+// change is given them as they are.
+func (s *TenantService) UpdateSettings(ctx context.Context, p *Principal, change func(*SettingsInput), ci ClientInfo) (db.Tenant, error) {
 	if !p.CanManageCompany() {
 		return db.Tenant{}, ErrUnauthorized
 	}
-	cur, t, err := s.tenancy.UpdateSettings(ctx, s.q.Conn(), p.TenantID, in)
-	if err != nil {
-		return db.Tenant(t), err
-	}
-	s.audit(ctx, s.q, p.Actor(SourceDashboard, ci.IP, ci.UserAgent), "settings_updated", "tenant", t.ID, cur, t)
-	return db.Tenant(t), nil
+	var out db.Tenant
+	err := s.tx(ctx, func(q *db.Queries, _ *afterCommit) error {
+		held, err := s.tenancy.ForUpdate(ctx, q.Conn(), p.TenantID)
+		if err != nil {
+			return err
+		}
+		if err := CheckVersion(ctx, held.Version); err != nil {
+			return err
+		}
+		in := tenancy.SettingsOf(held)
+		change(&in)
+		was, now, err := s.tenancy.UpdateSettings(ctx, q.Conn(), p.TenantID, in)
+		if err != nil {
+			return err
+		}
+		out = db.Tenant(now)
+		s.audit(ctx, q, p.Actor(SourceDashboard, ci.IP, ci.UserAgent), "settings_updated", "tenant", now.ID, was, now)
+		return nil
+	})
+	return out, err
 }
 
 // Usage is a company's consumption against its plan.

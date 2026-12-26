@@ -11,7 +11,7 @@ import (
 )
 
 type Querier interface {
-	AcknowledgeAlert(ctx context.Context, arg AcknowledgeAlertParams) error
+	AcknowledgeAlert(ctx context.Context, arg AcknowledgeAlertParams) (int64, error)
 	// tenant: none, the driver's own alerts, by the driver's ID, which belongs to one company.
 	// A driver who syncs again is no longer offline.
 	AcknowledgeDriverAlerts(ctx context.Context, arg AcknowledgeDriverAlertsParams) error
@@ -276,6 +276,7 @@ type Querier interface {
 	// than this one, and another driver on any of them.
 	GetVehicleLoad(ctx context.Context, arg GetVehicleLoadParams) (GetVehicleLoadRow, error)
 	GetWebhookEndpoint(ctx context.Context, arg GetWebhookEndpointParams) (WebhookEndpoint, error)
+	GetWebhookEndpointForUpdate(ctx context.Context, arg GetWebhookEndpointForUpdateParams) (WebhookEndpoint, error)
 	// tenant: none, the webhook queue, which delivers every company's events.
 	// Where a claimed message goes, read as it is sent: a changed address or
 	// secret applies to messages still waiting.

@@ -1911,6 +1911,416 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/alerts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The alerts page
+         * @description Read again when an `alert` message comes on the live socket. The tabs count what the filters find.
+         */
+        get: operations["listAlerts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/alerts/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Clear your own count of new alerts
+         * @description For the person signed in; everyone has their own count.
+         */
+        post: operations["markAlertsRead"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/alerts/{id}/resolve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Resolve an alert
+         * @description One resolved already stays as it was.
+         */
+        post: operations["resolveAlert"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/alert-rules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** When the company is alerted */
+        get: operations["getAlertRules"];
+        /**
+         * Change when the company is alerted
+         * @description Admins only. A rule turned off keeps its limit.
+         */
+        put: operations["setAlertRules"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/alert-recipients": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Who gets alerts by email and SMS
+         * @description Admins only. Everyone sees every alert on the alerts page; this is who gets a copy.
+         */
+        get: operations["getAlertRecipients"];
+        /**
+         * Choose who gets alerts by email and SMS
+         * @description Admins only. Someone left out stays as they are. Alerts by SMS count among the company's texts.
+         */
+        put: operations["setAlertRecipients"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The company's settings
+         * @description Admins only, as all of the settings, the keys, the webhooks and the texts are.
+         */
+        get: operations["getSettings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Change the company's settings
+         * @description A field left out stays as it is; an empty `tin`, `contact_phone` or `contact_email` removes it.
+         */
+        patch: operations["updateSettings"];
+        trace?: never;
+    };
+    "/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Download everything Kiflet holds for the company
+         * @description One ZIP: a CSV for each kind of record, and the deliveries' signatures, photos and documents. Recorded in the audit log.
+         */
+        post: operations["exportData"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api-keys": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The company's API keys */
+        get: operations["listApiKeys"];
+        put?: never;
+        /**
+         * Make an API key
+         * @description The key is shown this once: a replay (`Idempotency-Key`) leaves it out. 402 when the company holds as many as it can.
+         */
+        post: operations["createApiKey"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api-keys/{id}/revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Revoke an API key
+         * @description Requests that send it are refused from then on.
+         */
+        post: operations["revokeApiKey"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/webhooks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The company's webhooks */
+        get: operations["listWebhooks"];
+        put?: never;
+        /**
+         * Add a webhook
+         * @description An https address on the internet. What it is sent is in the webhooks' own description. 402 when the company has as many as it can.
+         */
+        post: operations["createWebhook"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/webhooks/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** A webhook */
+        get: operations["getWebhook"];
+        put?: never;
+        post?: never;
+        /**
+         * Remove a webhook
+         * @description Its messages go too, those waiting included.
+         */
+        delete: operations["deleteWebhook"];
+        options?: never;
+        head?: never;
+        /** Change its address or events */
+        patch: operations["updateWebhook"];
+        trace?: never;
+    };
+    "/webhooks/{id}/secret": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** The secret its messages are signed with */
+        get: operations["getWebhookSecret"];
+        put?: never;
+        /**
+         * Give it a new secret
+         * @description Every message is signed with it from then on, retries included.
+         */
+        post: operations["rollWebhookSecret"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/webhooks/{id}/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send it a test
+         * @description How it went is in its deliveries a moment later.
+         */
+        post: operations["testWebhook"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/webhooks/{id}/pause": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Pause a webhook
+         * @description Its messages wait until it is resumed.
+         */
+        post: operations["pauseWebhook"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/webhooks/{id}/resume": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Resume a webhook
+         * @description The messages that waited are sent.
+         */
+        post: operations["resumeWebhook"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/webhooks/{id}/deliveries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** What it was sent */
+        get: operations["listWebhookDeliveries"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/webhooks/{id}/deliveries/{delivery}/resend": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                delivery: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send a message again
+         * @description One that was delivered or failed; 404 while it is still being sent.
+         */
+        post: operations["resendWebhookDelivery"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/sms": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Every text sent and received
+         * @description Phone numbers are partly hidden, and so is a text with a code or a password in it.
+         */
+        get: operations["listSms"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/sms/simulate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Receive a text as if from a driver's phone
+         * @description Only where texts are simulated (`can_simulate`); 404 elsewhere.
+         */
+        post: operations["simulateSms"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export interface webhooks {
     "shipment.created": {
@@ -4083,6 +4493,305 @@ export interface components {
             /** @description Its south-west and north-east corners, each a latitude and a longitude. */
             bounds: number[][];
         };
+        AlertList: {
+            /** @description Open, resolved today, all. */
+            tabs: components["schemas"]["Tab"][];
+            alerts: components["schemas"]["Alert"][];
+            page: number;
+            per_page: number;
+            total: number;
+            /** @description What the type filter offers. */
+            types: components["schemas"]["CodeLabel"][];
+            /** @description What the severity filter offers. */
+            severities: components["schemas"]["CodeLabel"][];
+        };
+        AlertResolve: {
+            /** @description What was done, in up to 300 characters. */
+            note?: string;
+        };
+        AlertRules: {
+            /** @description A driver reports a problem or a delay. */
+            problems_on: boolean;
+            late_on: boolean;
+            /** @description Past its due time. */
+            late_minutes: number;
+            offline_on: boolean;
+            /** @description Since a driver's phone was last heard from. */
+            offline_minutes: number;
+            stop_on: boolean;
+            /** @description Standing still outside a town. */
+            stop_minutes: number;
+            route_on: boolean;
+            /** @description Off the way between its ends. */
+            route_km: number;
+            limits: components["schemas"]["AlertRuleLimit"][];
+            /** @description edit. */
+            actions: string[];
+        };
+        /** @description What a rule takes. */
+        AlertRuleLimit: {
+            field: string;
+            min: number;
+            max: number;
+        };
+        AlertRulesChange: {
+            /** @description A driver reports a problem or a delay. */
+            problems_on: boolean;
+            late_on: boolean;
+            /** @description Past its due time. */
+            late_minutes: number;
+            offline_on: boolean;
+            /** @description Since a driver's phone was last heard from. */
+            offline_minutes: number;
+            stop_on: boolean;
+            /** @description Standing still outside a town. */
+            stop_minutes: number;
+            route_on: boolean;
+            /** @description Off the way between its ends. */
+            route_km: number;
+        };
+        AlertRecipients: {
+            people: components["schemas"]["AlertRecipient"][];
+            /** @description What each may be set to. */
+            choices: components["schemas"]["CodeLabel"][];
+        };
+        /** @description Alerts by email and by SMS: all, problems, none, or own, the types they chose for themselves. */
+        AlertRecipient: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            role: components["schemas"]["CodeLabel"];
+            emails: components["schemas"]["CodeLabel"];
+            texts: components["schemas"]["CodeLabel"];
+            /** @description Without it, no alert is emailed to them. */
+            email_confirmed: boolean;
+            /** @description Without it, they can't be texted. */
+            has_phone: boolean;
+        };
+        AlertRecipientsChange: {
+            people: components["schemas"]["AlertRecipientChange"][];
+        };
+        AlertRecipientChange: {
+            /** Format: uuid */
+            id: string;
+            /** @description One of the choices' codes, or own. */
+            emails?: string;
+            /** @description One of the choices' codes, or own. */
+            texts?: string;
+        };
+        CompanySettings: {
+            name: string;
+            /** @description Printed on invoices. */
+            tin: string | null;
+            /** @description Shown to customers. */
+            contact_phone: string | null;
+            contact_email: string | null;
+            /** @description Where new shipments start. */
+            region_city: string;
+            sms_on_created: boolean;
+            sms_on_dispatched: boolean;
+            sms_on_delayed: boolean;
+            sms_on_arrived: boolean;
+            sms_on_delivered: boolean;
+            sms_on_cancelled: boolean;
+            /** @description Of the customers' texts and pages. */
+            customer_language: string;
+            /** @description Drivers are texted the work they are given. */
+            sms_driver_on_assign: boolean;
+            /** @description From 1 to 50. */
+            max_active_per_driver: number;
+            /** @description An alert for every delivery. */
+            alert_on_delivery: boolean;
+            languages: components["schemas"]["LanguageOption"][];
+            /** @description Every text to customers in every language, for a sample load. */
+            previews: components["schemas"]["TextPreview"][];
+            towns: components["schemas"]["TownOption"][];
+            plan: components["schemas"]["CodeLabel"];
+            driver_app_url: string;
+            /** @description How long customers' details are kept after a shipment finishes. */
+            kept_days: number;
+        };
+        CompanySettingsChange: {
+            name?: string;
+            tin?: string;
+            contact_phone?: string;
+            contact_email?: string;
+            region_city?: string;
+            sms_on_created?: boolean;
+            sms_on_dispatched?: boolean;
+            sms_on_delayed?: boolean;
+            sms_on_arrived?: boolean;
+            sms_on_delivered?: boolean;
+            sms_on_cancelled?: boolean;
+            customer_language?: string;
+            /** @description Drivers are texted the work they are given. */
+            sms_driver_on_assign?: boolean;
+            /** @description From 1 to 50. */
+            max_active_per_driver?: number;
+            /** @description An alert for every delivery. */
+            alert_on_delivery?: boolean;
+        };
+        LanguageOption: {
+            code: string;
+            /** @description In the language itself. */
+            name: string;
+        };
+        TextPreview: {
+            text: components["schemas"]["CodeLabel"];
+            language: string;
+            body: string;
+            characters: number;
+            /** @description How many SMS it costs. */
+            parts: number;
+        };
+        ApiKeys: {
+            keys: components["schemas"]["ApiKey"][];
+            /** @description How many working keys a company can hold. */
+            most: number;
+            base_url: string;
+            specification_url: string;
+        };
+        ApiKey: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** @description How the key begins. */
+            prefix: string;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            last_used_at: string | null;
+            /** Format: date-time */
+            revoked_at: string | null;
+            /** @description revoke. */
+            actions: string[];
+        };
+        NewApiKey: {
+            /** @description What will use it, in up to 60 characters. */
+            name: string;
+        };
+        ApiKeyMade: {
+            api_key: components["schemas"]["ApiKey"];
+            /** @description The key itself, shown this once: null in a replay. */
+            secret: string | null;
+        };
+        Webhooks: {
+            webhooks: components["schemas"]["Webhook"][];
+            /** @description What a webhook can be told of. */
+            events: components["schemas"]["CodeLabel"][];
+            /** @description How many a company can have. */
+            most: number;
+        };
+        Webhook: {
+            /** Format: uuid */
+            id: string;
+            url: string;
+            events: components["schemas"]["CodeLabel"][];
+            /** @description False while it is paused. */
+            active: boolean;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            last_delivered_at: string | null;
+            /** @description Messages that failed every attempt. */
+            failed_this_week: number;
+            /** @description edit, test, pause, resume, delete. */
+            actions: string[];
+        };
+        NewWebhook: {
+            url: string;
+            /** @description The events' codes. */
+            events: string[];
+        };
+        WebhookChange: {
+            url?: string;
+            /** @description The events' codes. */
+            events?: string[];
+        };
+        WebhookSecret: {
+            secret: string;
+        };
+        WebhookDeliveries: {
+            deliveries: components["schemas"]["WebhookDelivery"][];
+            page: number;
+            per_page: number;
+            /** @description There are older ones. */
+            more: boolean;
+        };
+        /** @description Its status is delivered, failed, sending, retrying, waiting or paused. */
+        WebhookDelivery: {
+            /** Format: uuid */
+            id: string;
+            /**
+             * Format: uuid
+             * @description Its webhook-id header.
+             */
+            message_id: string;
+            event: components["schemas"]["CodeLabel"];
+            /** @description Null for a test. */
+            shipment: components["schemas"]["ShipmentRef"] | null;
+            /** Format: date-time */
+            at: string;
+            status: components["schemas"]["CodeLabel"];
+            attempts: number;
+            /**
+             * Format: date-time
+             * @description When it is tried again.
+             */
+            next_attempt_at: string | null;
+            response_status: number | null;
+            /** @description How the answer began. */
+            response_body: string | null;
+            error: string | null;
+            took_ms: number | null;
+            /** @description What was sent. */
+            payload: {
+                [key: string]: unknown;
+            };
+            /** @description resend. */
+            actions: string[];
+        };
+        SmsLog: {
+            messages: components["schemas"]["SmsMessage"][];
+            page: number;
+            per_page: number;
+            total: number;
+            /** @description Where drivers text their reports; null when there is none. */
+            number: string | null;
+            /** @description What a driver without data can text. */
+            report_codes: components["schemas"]["CodeLabel"][];
+            can_simulate: boolean;
+        };
+        SmsMessage: {
+            /** Format: uuid */
+            id: string;
+            incoming: boolean;
+            /** @description Partly hidden. */
+            phone: string;
+            /** @description Null when it held a code or a password. */
+            body: string | null;
+            /** @description The shipment it is about. */
+            shipment: components["schemas"]["ShipmentRef"] | null;
+            status: components["schemas"]["CodeLabel"];
+            error: string | null;
+            attempts: number;
+            parts: number;
+            /** Format: date-time */
+            at: string;
+            /** Format: date-time */
+            delivered_at: string | null;
+        };
+        SmsSimulation: {
+            from: string;
+            body: string;
+        };
+        SmsSimulated: {
+            /** @description recorded, unchanged, refused, replied, opted_out, opted_in, unknown_sender, bad_number or duplicate. */
+            outcome: string;
+            detail: string;
+            /** @description The text sent back. */
+            reply: string | null;
+        };
     };
     responses: {
         /** @description An error. 400: the request is wrong (validation_error). 401: no working key (unauthorized). 402: a plan limit (plan_limit), or no more codes by SMS for now, to this number (too_many_codes) or to any (codes_paused). 403: the company is suspended or read-only until an invoice is paid (forbidden). 404: no such shipment for this company (not_found). 409: the shipment is in a status that doesn't allow it (conflict). 403 tenant_suspended: the company is paused (a driver's app keeps everything and tries later). 413 too_large: the request is larger than the server takes (send less at a time). 429: too many requests (rate_limited). 409 also: the first request with this Idempotency-Key is still running (idempotency_key_in_flight). 412: the shipment changed since the If-Match (version_mismatch). 422: an Idempotency-Key sent again with another request (idempotency_key_reused). */
@@ -4127,6 +4836,42 @@ export interface components {
             content: {
                 "application/json": components["schemas"]["Error"] & {
                     current: components["schemas"]["TeamMember"];
+                };
+            };
+        };
+        /** @description The rules changed since the version in If-Match (version_mismatch). `current` is how it is now, and the ETag its version. */
+        AlertRulesVersionMismatch: {
+            headers: {
+                ETag: components["headers"]["ETag"];
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"] & {
+                    current: components["schemas"]["AlertRules"];
+                };
+            };
+        };
+        /** @description The settings changed since the version in If-Match (version_mismatch). `current` is how it is now, and the ETag its version. */
+        SettingsVersionMismatch: {
+            headers: {
+                ETag: components["headers"]["ETag"];
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"] & {
+                    current: components["schemas"]["CompanySettings"];
+                };
+            };
+        };
+        /** @description The webhook changed since the version in If-Match (version_mismatch). `current` is how it is now, and the ETag its version. */
+        WebhookVersionMismatch: {
+            headers: {
+                ETag: components["headers"]["ETag"];
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"] & {
+                    current: components["schemas"]["Webhook"];
                 };
             };
         };
@@ -7545,6 +8290,696 @@ export interface operations {
             };
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
+    listAlerts: {
+        parameters: {
+            query?: {
+                /** @description One of the tabs' codes. Without it, open. */
+                tab?: string;
+                /** @description One of the types' codes. */
+                type?: string;
+                /** @description One of the severities' codes. */
+                severity?: string;
+                /** @description From 1. */
+                page?: components["parameters"]["Page"];
+                per_page?: components["parameters"]["PerPage"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The alerts, newest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlertList"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
+    markAlertsRead: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["OK"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
+    resolveAlert: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AlertResolve"];
+            };
+        };
+        responses: {
+            200: components["responses"]["OK"];
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
+    getAlertRules: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The rules */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlertRules"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
+    setAlertRules: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The ETag of the copy the change was made from. When the record has changed since, the change is refused 412 with the record as it is now. */
+                "If-Match"?: components["parameters"]["IfMatch"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AlertRulesChange"];
+            };
+        };
+        responses: {
+            /** @description The rules as changed */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlertRules"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            412: components["responses"]["AlertRulesVersionMismatch"];
+            429: components["responses"]["Error"];
+        };
+    };
+    getAlertRecipients: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The office staff */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlertRecipients"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
+    setAlertRecipients: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AlertRecipientsChange"];
+            };
+        };
+        responses: {
+            /** @description The office staff as changed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlertRecipients"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
+    getSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The settings */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompanySettings"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
+    updateSettings: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The ETag of the copy the change was made from. When the record has changed since, the change is refused 412 with the record as it is now. */
+                "If-Match"?: components["parameters"]["IfMatch"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CompanySettingsChange"];
+            };
+        };
+        responses: {
+            /** @description The settings as changed */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompanySettings"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            412: components["responses"]["SettingsVersionMismatch"];
+            429: components["responses"]["Error"];
+        };
+    };
+    exportData: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The file, sent as it is written */
+            200: {
+                headers: {
+                    /** @description The file's name. */
+                    "Content-Disposition"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/zip": string;
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
+    listApiKeys: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The keys, the working ones first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiKeys"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
+    createApiKey: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description A key of the caller's choosing, one per booking. Sent again within 24 hours with the same request, it gets the first answer without booking again, marked Idempotent-Replayed: true; with another request, 422 idempotency_key_reused; while the first still runs, 409 idempotency_key_in_flight. Only a success is kept. */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewApiKey"];
+            };
+        };
+        responses: {
+            /** @description Made, with the key itself */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiKeyMade"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            402: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
+    revokeApiKey: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["OK"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
+    listWebhooks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The addresses told of its shipments */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Webhooks"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
+    createWebhook: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description A key of the caller's choosing, one per booking. Sent again within 24 hours with the same request, it gets the first answer without booking again, marked Idempotent-Replayed: true; with another request, 422 idempotency_key_reused; while the first still runs, 409 idempotency_key_in_flight. Only a success is kept. */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewWebhook"];
+            };
+        };
+        responses: {
+            /** @description Added */
+            201: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Webhook"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            402: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
+    getWebhook: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The webhook */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Webhook"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
+    deleteWebhook: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["OK"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
+    updateWebhook: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The ETag of the copy the change was made from. When the record has changed since, the change is refused 412 with the record as it is now. */
+                "If-Match"?: components["parameters"]["IfMatch"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WebhookChange"];
+            };
+        };
+        responses: {
+            /** @description The webhook as changed */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Webhook"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            412: components["responses"]["WebhookVersionMismatch"];
+            429: components["responses"]["Error"];
+        };
+    };
+    getWebhookSecret: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The secret */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebhookSecret"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
+    rollWebhookSecret: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The new secret */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebhookSecret"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
+    testWebhook: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["OK"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
+    pauseWebhook: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["OK"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
+    resumeWebhook: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["OK"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
+    listWebhookDeliveries: {
+        parameters: {
+            query?: {
+                /** @description From 1. */
+                page?: components["parameters"]["Page"];
+                per_page?: components["parameters"]["PerPage"];
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Its messages of the last 30 days, newest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebhookDeliveries"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
+    resendWebhookDelivery: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                delivery: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["OK"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
+    listSms: {
+        parameters: {
+            query?: {
+                /** @description From 1. */
+                page?: components["parameters"]["Page"];
+                per_page?: components["parameters"]["PerPage"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The texts, newest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SmsLog"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
+    simulateSms: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SmsSimulation"];
+            };
+        };
+        responses: {
+            /** @description What came of it */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SmsSimulated"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
             429: components["responses"]["Error"];
         };
     };

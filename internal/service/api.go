@@ -23,8 +23,8 @@ type APIService struct{ *core }
 // be recognised for what it is.
 const APIKeyPrefix = "kf_"
 
-// maxAPIKeys is how many working keys a company may hold.
-const maxAPIKeys = 10
+// MaxAPIKeys is how many working keys a company may hold.
+const MaxAPIKeys = 10
 
 var errBadAPIKey = &Error{Kind: KindUnauthorized, Message: "That API key isn't valid. Send a working key as: Authorization: Bearer kf_…"}
 
@@ -65,7 +65,7 @@ func (s *APIService) CreateKey(ctx context.Context, p *Principal, name string, c
 		if err != nil {
 			return err
 		}
-		if n >= maxAPIKeys {
+		if n >= MaxAPIKeys {
 			return limitReached("A company can hold 10 working keys. Revoke one that is no longer used.")
 		}
 		out, err = q.CreateAPIKey(ctx, db.CreateAPIKeyParams{

@@ -48,6 +48,9 @@ const (
 	SeverityCritical = "critical"
 )
 
+// AlertSeverities are the severities, the worst first.
+var AlertSeverities = []string{SeverityCritical, SeverityWarning, SeverityInfo}
+
 // resolvedByCompletion are the alerts a shipment's completion makes moot.
 var resolvedByCompletion = []string{AlertETAExceeded, AlertDelayReported, AlertIssueReported, AlertDriverOffline, AlertPickupOverdue, AlertLongStop, AlertRecordingStopped}
 
@@ -318,6 +321,15 @@ type AlertFilter struct {
 	PerPage       int
 }
 
+// Count is how many alerts a filter finds.
+func (s *AlertService) Count(ctx context.Context, tenantID pgtype.UUID, f AlertFilter) (int64, error) {
+	p := db.CountAlertsParams{TenantID: tenantID, OpenOnly: f.OpenOnly, Severities: append([]string{}, f.Severities...), AlertType: toText(f.Type)}
+	if !f.ResolvedSince.IsZero() {
+		p.ResolvedSince = toTimestamp(f.ResolvedSince)
+	}
+	return s.q.CountAlerts(ctx, p)
+}
+
 // List returns a page of alerts and the total matching.
 func (s *AlertService) List(ctx context.Context, tenantID pgtype.UUID, f AlertFilter) ([]db.ListAlertsRow, int64, error) {
 	limit, offset := pageBounds(f.Page, f.PerPage)
@@ -336,8 +348,7 @@ func (s *AlertService) List(ctx context.Context, tenantID pgtype.UUID, f AlertFi
 	if err != nil {
 		return nil, 0, err
 	}
-	total, err := s.q.CountAlerts(ctx, db.CountAlertsParams{TenantID: tenantID, OpenOnly: f.OpenOnly, Severities: sev,
-		AlertType: toText(f.Type), ResolvedSince: since})
+	total, err := s.Count(ctx, tenantID, f)
 	return rows, total, err
 }
 
@@ -353,7 +364,11 @@ func (s *AlertService) Acknowledge(ctx context.Context, p *Principal, id pgtype.
 	if utf8.RuneCountInString(note) > 300 {
 		return invalid("note", "Keep the note to 300 characters.")
 	}
-	return s.q.AcknowledgeAlert(ctx, db.AcknowledgeAlertParams{ID: id, TenantID: p.TenantID, AcknowledgedBy: p.UserID, ResolutionNote: toText(note)})
+	n, err := s.q.AcknowledgeAlert(ctx, db.AcknowledgeAlertParams{ID: id, TenantID: p.TenantID, AcknowledgedBy: p.UserID, ResolutionNote: toText(note)})
+	if err == nil && n == 0 {
+		return notFound("That alert doesn't exist.")
+	}
+	return err
 }
 
 // TodayStart is when the company's day began, for "resolved today".

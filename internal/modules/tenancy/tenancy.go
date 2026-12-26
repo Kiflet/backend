@@ -23,6 +23,22 @@ type Tenant = store.Tenant
 // Settings is the company settings form (domain.Settings).
 type Settings = domain.Settings
 
+// SettingsOf is the settings form as a company's settings fill it.
+func SettingsOf(t Tenant) Settings {
+	s := Settings{
+		Name: t.Name, RegionCity: t.RegionCity, MaxActivePerDriver: int(t.MaxActivePerDriver),
+		SMSOnCreated: t.SmsOnCreated, SMSOnDispatched: t.SmsOnDispatched, SMSOnArrived: t.SmsOnArrived,
+		SMSOnDelivered: t.SmsOnDelivered, SMSOnCancelled: t.SmsOnCancelled, SMSOnDelayed: t.SmsOnDelayed,
+		SMSDriverOnAssign: t.SmsDriverOnAssign, AlertOnDelivery: t.AlertOnDelivery, CustomerLanguage: t.CustomerLanguage,
+	}
+	for to, v := range map[*string]*string{&s.TIN: t.Tin, &s.ContactPhone: t.ContactPhone, &s.ContactEmail: t.ContactEmail} {
+		if v != nil {
+			*to = *v
+		}
+	}
+	return s
+}
+
 // NewCompany is a company signing up, on the plan given.
 type NewCompany struct {
 	Name         string
@@ -38,6 +54,8 @@ type NewCompany struct {
 type Companies interface {
 	// Get loads a company; one that isn't there is an apperror NotFound.
 	Get(ctx context.Context, conn database.Conn, id pgtype.UUID) (Tenant, error)
+	// ForUpdate is Get, and holds the company until the transaction ends.
+	ForUpdate(ctx context.Context, conn database.Conn, id pgtype.UUID) (Tenant, error)
 	// Create makes a company, with an address (its slug) of its own.
 	Create(ctx context.Context, conn database.Conn, c NewCompany) (Tenant, error)
 	// UpdateSettings checks and saves a company's settings, and returns

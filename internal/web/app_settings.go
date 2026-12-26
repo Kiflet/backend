@@ -3,6 +3,7 @@ package web
 import (
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 
 	"github.com/kiflet/backend/internal/db"
@@ -21,11 +22,13 @@ func (s *Server) settingsData(r *http.Request) (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
+	// The page shows the text a load's departure sends.
+	previews := slices.DeleteFunc(s.svc.Tenants.SMSPreviews(tenant), func(p service.SMSPreview) bool { return p.Text != service.TextDispatched })
 	return map[string]any{
 		"Tenant": tenant, "Usage": usage, "Towns": geo.Places(),
 		"RetainDays": int(s.svc.Data.RetainShipments().Hours() / 24),
 		"Languages":  text.Languages,
-		"Previews":   s.svc.Tenants.SMSPreviews(tenant),
+		"Previews":   previews,
 	}, nil
 }
 
@@ -62,15 +65,17 @@ func (s *Server) settingsPage(w http.ResponseWriter, r *http.Request) {
 func (s *Server) settingsUpdate(w http.ResponseWriter, r *http.Request) {
 	maxActive, _ := strconv.Atoi(r.PostFormValue("max_active_per_driver"))
 	on := func(name string) bool { return r.PostFormValue(name) != "" }
-	_, err := s.svc.Tenants.UpdateSettings(r.Context(), principal(r), service.SettingsInput{
-		Name: r.PostFormValue("name"), TIN: r.PostFormValue("tin"), ContactPhone: r.PostFormValue("contact_phone"),
-		ContactEmail: r.PostFormValue("contact_email"), RegionCity: r.PostFormValue("region_city"),
-		MaxActivePerDriver: maxActive,
-		SMSOnCreated:       on("sms_on_created"), SMSOnDispatched: on("sms_on_dispatched"),
-		SMSOnArrived: on("sms_on_arrived"), SMSOnDelivered: on("sms_on_delivered"),
-		SMSOnCancelled: on("sms_on_cancelled"), SMSOnDelayed: on("sms_on_delayed"),
-		SMSDriverOnAssign: on("sms_driver_on_assign"), AlertOnDelivery: on("alert_on_delivery"),
-		CustomerLanguage: r.PostFormValue("customer_language"),
+	_, err := s.svc.Tenants.UpdateSettings(r.Context(), principal(r), func(in *service.SettingsInput) {
+		*in = service.SettingsInput{
+			Name: r.PostFormValue("name"), TIN: r.PostFormValue("tin"), ContactPhone: r.PostFormValue("contact_phone"),
+			ContactEmail: r.PostFormValue("contact_email"), RegionCity: r.PostFormValue("region_city"),
+			MaxActivePerDriver: maxActive,
+			SMSOnCreated:       on("sms_on_created"), SMSOnDispatched: on("sms_on_dispatched"),
+			SMSOnArrived: on("sms_on_arrived"), SMSOnDelivered: on("sms_on_delivered"),
+			SMSOnCancelled: on("sms_on_cancelled"), SMSOnDelayed: on("sms_on_delayed"),
+			SMSDriverOnAssign: on("sms_driver_on_assign"), AlertOnDelivery: on("alert_on_delivery"),
+			CustomerLanguage: r.PostFormValue("customer_language"),
+		}
 	}, clientInfo(r))
 	if err != nil {
 		data, derr := s.settingsData(r)

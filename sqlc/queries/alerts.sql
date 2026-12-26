@@ -43,7 +43,7 @@ WHERE a.tenant_id = sqlc.arg(tenant_id) AND a.read_at IS NULL
 UPDATE users SET alerts_seen_at = NOW()
 WHERE id = sqlc.arg(user_id) AND tenant_id = sqlc.arg(tenant_id);
 
--- name: AcknowledgeAlert :exec
+-- name: AcknowledgeAlert :execrows
 UPDATE alerts
 SET acknowledged_at = COALESCE(acknowledged_at, NOW()),
     acknowledged_by = COALESCE(acknowledged_by, $3),

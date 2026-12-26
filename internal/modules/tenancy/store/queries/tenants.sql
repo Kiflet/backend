@@ -6,6 +6,10 @@
 -- tenant: none, the company itself, by its ID; the caller holds it from the principal or the payment.
 SELECT * FROM tenants WHERE id = $1;
 
+-- name: GetTenantForUpdate :one
+-- tenant: none, the company itself, by its ID; the caller holds it from the principal or the payment.
+SELECT * FROM tenants WHERE id = $1 FOR UPDATE;
+
 -- name: CreateTenant :one
 -- tenant: none, a new company, which has no ID before this.
 -- A slug already taken returns no row, so the caller can try another
