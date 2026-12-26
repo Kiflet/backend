@@ -19,6 +19,12 @@ type User = store.User
 // ErrNoUser is a person who isn't there, or isn't in that company.
 var ErrNoUser = apperror.NotFound("Person not found.")
 
+// Person is who someone is in their company.
+type Person struct {
+	Name string
+	Role string
+}
+
 // NewUser is an account to create. Errors from a phone or email already in
 // use are the database's unique violations (users_phone_key,
 // users_email_key), for the caller to word.
@@ -65,6 +71,9 @@ type Users interface {
 	// Names are people's names by ID, from every company: for the
 	// platform's operator only, which the caller checks.
 	Names(ctx context.Context, ids []pgtype.UUID) (map[pgtype.UUID]string, error)
+	// People are a company's own people by ID, with their roles. One of
+	// another company, or deleted since, is missing.
+	People(ctx context.Context, tenantID pgtype.UUID, ids []pgtype.UUID) (map[pgtype.UUID]Person, error)
 
 	Create(ctx context.Context, conn database.Conn, u NewUser) (User, error)
 	UpdateProfile(ctx context.Context, conn database.Conn, p Profile) (User, error)

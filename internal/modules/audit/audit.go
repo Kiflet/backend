@@ -25,6 +25,9 @@ type Log interface {
 	Write(ctx context.Context, conn database.Conn, e Entry)
 	// List is a page of a company's log, newest first.
 	List(ctx context.Context, tenantID pgtype.UUID, page, perPage int) ([]Record, error)
+	// After is up to limit actions of a company's log from after a place in
+	// it, newest first; the zero Place is the newest.
+	After(ctx context.Context, tenantID pgtype.UUID, p Place, limit int) ([]Record, error)
 	// Search is a page of every company's log, newest first, for the
 	// platform admin's investigations (AC-042.7). The caller checks that
 	// it is the platform admin asking.
@@ -61,6 +64,13 @@ type Record struct {
 	IP         string
 	UserAgent  string
 	At         time.Time
+}
+
+// Place is a place in a log: just after, so older than, the action recorded
+// at At with this ID.
+type Place struct {
+	At time.Time
+	ID pgtype.UUID
 }
 
 // Filter narrows Search. Zero fields match all.

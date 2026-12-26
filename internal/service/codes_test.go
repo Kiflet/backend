@@ -44,6 +44,7 @@ func TestEveryCodeHasWords(t *testing.T) {
 		{text.Driver, text.KindHeld, HeldCodes},
 		{text.Office, text.KindInvoice, InvoiceStates},
 		{text.Office, text.KindPayment, PaymentStates},
+		{text.Office, text.KindTicket, TicketStates},
 		{text.Driver, text.KindMove, moves},
 		{text.Driver, text.KindRefusal, driversync.Refusals},
 		{text.Driver, text.KindRemoval, []string{driversync.Reassigned, driversync.Unassigned, driversync.Cancelled}},

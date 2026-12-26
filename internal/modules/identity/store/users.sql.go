@@ -11,6 +11,41 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const companyPeopleByIDs = `-- name: CompanyPeopleByIDs :many
+SELECT id, full_name, role FROM users WHERE tenant_id = $1 AND id = ANY($2::uuid[])
+`
+
+type CompanyPeopleByIDsParams struct {
+	TenantID pgtype.UUID   `db:"tenant_id" json:"tenant_id"`
+	Ids      []pgtype.UUID `db:"ids" json:"ids"`
+}
+
+type CompanyPeopleByIDsRow struct {
+	ID       pgtype.UUID `db:"id" json:"id"`
+	FullName string      `db:"full_name" json:"full_name"`
+	Role     string      `db:"role" json:"role"`
+}
+
+func (q *Queries) CompanyPeopleByIDs(ctx context.Context, arg CompanyPeopleByIDsParams) ([]CompanyPeopleByIDsRow, error) {
+	rows, err := q.db.Query(ctx, companyPeopleByIDs, arg.TenantID, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []CompanyPeopleByIDsRow{}
+	for rows.Next() {
+		var i CompanyPeopleByIDsRow
+		if err := rows.Scan(&i.ID, &i.FullName, &i.Role); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const countActiveDriversByTenant = `-- name: CountActiveDriversByTenant :one
 SELECT COUNT(*) FROM users WHERE tenant_id = $1 AND role = 'driver' AND is_active
 `

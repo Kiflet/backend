@@ -85,8 +85,9 @@ What changed in each release, newest first.
   any failure to read a session for its end and cleared its cookie, so a
   few seconds without the database sent everyone at work to the sign-in
   page. It now shows an error, and the next request goes on.
-- **A form names every field at fault.** Signing up, and adding or editing
-  a person, stopped at the first; now each has its message at once.
+- **A form names every field at fault.** Signing up, adding or editing a
+  person, and asking Kiflet a question stopped at the first; now each has
+  its message at once.
 - **A customer's answer is recorded once.** A confirmation link opened on
   two phones, or a button tapped twice, could put two confirmations in the
   shipment's history, and the same problem sent again was recorded, and sent
@@ -177,6 +178,16 @@ What changed in each release, newest first.
   diagrams of how every part of the system communicates, today and at
   20,000 drivers, and a report: the app measured with 12,000 trucks on the
   road, what will not hold and why, and the order to continue in.
+- **A person's account, questions to Kiflet and the audit log in the API**
+  (`docs/migration.md`, phase 4, the first part of wave 3), for
+  Kiflet/web: `PATCH /api/v1/me`, `POST /api/v1/me/password` and
+  `/me/verify-email`, `GET` and `PUT /api/v1/me/alert-emails`,
+  `GET /api/v1/me/sessions` with signing one or every other out;
+  `GET` and `POST /api/v1/tickets`, a ticket, its replies and closing it;
+  `GET /api/v1/audit`, an endless feed read from a place in it, so that
+  what is recorded meanwhile moves nothing between its pages. A new index
+  (`20261225000600_audit_feed`) reads each page without sorting the
+  company's whole log.
 - **Signing in, signing up and the dashboard's frame in the API**
   (`docs/migration.md`, phase 4, W3 and wave 2), for Kiflet/web:
   `POST` and `DELETE /api/v1/session`; `GET /api/v1/signup/options`,

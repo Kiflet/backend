@@ -241,6 +241,7 @@ func (s *Server) Handler() http.Handler {
 			// The pages customers see, and signing in, for Kiflet/web.
 			s.mountCustomerAPI(r, lookup, strict)
 			s.mountSessionAPI(r, signIn, lookup, strict)
+			s.mountAccountAPI(r, signIn)
 			// The public API, for a company's own systems.
 			s.mountPublicAPI(r)
 		})

@@ -58,6 +58,60 @@ func (q *Queries) DeleteTenantAuditLogs(ctx context.Context, tenantID pgtype.UUI
 	return err
 }
 
+const listAuditLogsAfter = `-- name: ListAuditLogsAfter :many
+SELECT id, tenant_id, user_id, action, entity_type, entity_id, old_value, new_value, ip_address, user_agent, created_at FROM audit_logs
+WHERE tenant_id = $1
+  AND ($2::timestamptz IS NULL OR (created_at, id) < ($2::timestamptz, $3::uuid))
+ORDER BY created_at DESC, id DESC
+LIMIT $4
+`
+
+type ListAuditLogsAfterParams struct {
+	TenantID pgtype.UUID        `db:"tenant_id" json:"tenant_id"`
+	At       pgtype.Timestamptz `db:"at" json:"at"`
+	ID       pgtype.UUID        `db:"id" json:"id"`
+	MaxRows  int32              `db:"max_rows" json:"max_rows"`
+}
+
+// From after a place in the log, so that rows written meanwhile don't move
+// the next page.
+func (q *Queries) ListAuditLogsAfter(ctx context.Context, arg ListAuditLogsAfterParams) ([]AuditLog, error) {
+	rows, err := q.db.Query(ctx, listAuditLogsAfter,
+		arg.TenantID,
+		arg.At,
+		arg.ID,
+		arg.MaxRows,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []AuditLog{}
+	for rows.Next() {
+		var i AuditLog
+		if err := rows.Scan(
+			&i.ID,
+			&i.TenantID,
+			&i.UserID,
+			&i.Action,
+			&i.EntityType,
+			&i.EntityID,
+			&i.OldValue,
+			&i.NewValue,
+			&i.IpAddress,
+			&i.UserAgent,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listAuditLogsByTenant = `-- name: ListAuditLogsByTenant :many
 SELECT id, tenant_id, user_id, action, entity_type, entity_id, old_value, new_value, ip_address, user_agent, created_at FROM audit_logs
 WHERE tenant_id = $1

@@ -7,6 +7,7 @@ import (
 
 	"github.com/kiflet/backend/internal/db"
 	"github.com/kiflet/backend/internal/modules/audit"
+	"github.com/kiflet/backend/internal/modules/identity"
 	"github.com/kiflet/backend/internal/platform/database"
 )
 
@@ -28,6 +29,29 @@ func (c *core) audit(ctx context.Context, q *db.Queries, a Actor, action, entity
 // List returns a page of a tenant's audit log, newest first.
 func (s *AuditService) List(ctx context.Context, tenantID pgtype.UUID, page, perPage int) ([]audit.Record, error) {
 	return s.auditLog.List(ctx, tenantID, page, perPage)
+}
+
+// Feed is up to limit actions of the caller's company from after a place in
+// its log, newest first, with the people they name.
+func (s *AuditService) Feed(ctx context.Context, p *Principal, after audit.Place, limit int) ([]audit.Record, map[pgtype.UUID]identity.Person, error) {
+	if !p.CanManageCompany() {
+		return nil, nil, ErrUnauthorized
+	}
+	logs, err := s.auditLog.After(ctx, p.TenantID, after, limit)
+	if err != nil {
+		return nil, nil, err
+	}
+	var ids []pgtype.UUID
+	for _, l := range logs {
+		if l.UserID.Valid {
+			ids = append(ids, l.UserID)
+		}
+		if l.EntityType == "user" && l.EntityID.Valid {
+			ids = append(ids, l.EntityID)
+		}
+	}
+	people, err := s.users.People(ctx, p.TenantID, ids)
+	return logs, people, err
 }
 
 // Platform returns a page of every company's audit log for the platform
