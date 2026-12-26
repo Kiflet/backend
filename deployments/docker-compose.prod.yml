@@ -104,6 +104,10 @@ services:
       POSTGRES_USER: logistics
       POSTGRES_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD}
       POSTGRES_DB: logistics
+    # Its memory and connections are for a machine it shares with the app
+    # (docs/deploy.md, "Database connections"); the image's own settings are
+    # for a laptop.
+    #
     # With WAL_ARCHIVE=on, every change is kept as it is made, in the
     # wal-archive volume, compressed: scripts/ship-wal.sh takes it off the
     # machine, and with a base backup it restores the database to any
@@ -111,6 +115,16 @@ services:
     # least every WAL_ARCHIVE_TIMEOUT seconds when there are changes.
     command:
       - postgres
+      - -c
+      - max_connections=${POSTGRES_MAX_CONNECTIONS:-200}
+      - -c
+      - shared_buffers=${POSTGRES_SHARED_BUFFERS:-512MB}
+      - -c
+      - effective_cache_size=${POSTGRES_CACHE_SIZE:-1536MB}
+      - -c
+      - max_wal_size=4GB
+      - -c
+      - random_page_cost=1.1
       - -c
       - archive_mode=${WAL_ARCHIVE:-off}
       - -c

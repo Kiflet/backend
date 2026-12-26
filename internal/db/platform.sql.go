@@ -183,6 +183,18 @@ func (q *Queries) GetTicketForPlatform(ctx context.Context, id pgtype.UUID) (Get
 	return i, err
 }
 
+const lastBackup = `-- name: LastBackup :one
+SELECT last_ok_at FROM job_runs WHERE name = 'backup'
+`
+
+// tenant: none, the whole database's backups, which scripts/backup.sh records.
+func (q *Queries) LastBackup(ctx context.Context) (pgtype.Timestamptz, error) {
+	row := q.db.QueryRow(ctx, lastBackup)
+	var last_ok_at pgtype.Timestamptz
+	err := row.Scan(&last_ok_at)
+	return last_ok_at, err
+}
+
 const leaseJob = `-- name: LeaseJob :one
 INSERT INTO job_leases (name, until) VALUES ($1, NOW() + $2::interval)
 ON CONFLICT (name) DO UPDATE SET until = EXCLUDED.until WHERE job_leases.until < NOW()

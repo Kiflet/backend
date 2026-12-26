@@ -121,7 +121,7 @@ func (j *Jobs) jobs() map[string]func(context.Context) error {
 			if err := errors.Join(j.q.RequeueStuckSMS(ctx), j.q.RequeueStuckEmails(ctx), j.q.RequeueStuckWebhooks(ctx)); err != nil {
 				return err
 			}
-			return j.observeOutbox(ctx)
+			return errors.Join(j.observeOutbox(ctx), j.observeDatabase(ctx))
 		},
 		"billing":             j.billing.Run,
 		"plan_limits":         j.billing.CheckUsage,
@@ -146,6 +146,28 @@ func (j *Jobs) observeOutbox(ctx context.Context) error {
 		}
 		metrics.OutboxOldest.WithLabelValues(r.Channel).Set(age)
 	}
+	return nil
+}
+
+// observeDatabase publishes how close Postgres is to the connections it
+// allows, and when the last backup finished, for /metrics.
+func (j *Jobs) observeDatabase(ctx context.Context) error {
+	var used float64
+	if err := j.pool.QueryRow(ctx, `
+		SELECT count(*)::float8 / (current_setting('max_connections')::int - current_setting('superuser_reserved_connections')::int)
+		FROM pg_stat_activity WHERE backend_type = 'client backend'`).Scan(&used); err != nil {
+		return err
+	}
+	metrics.DatabaseConnections.Set(used)
+	last, err := j.q.LastBackup(ctx)
+	if err != nil && !isNoRows(err) {
+		return err
+	}
+	var at float64
+	if last.Valid {
+		at = float64(last.Time.Unix())
+	}
+	metrics.BackupLastSuccess.Set(at)
 	return nil
 }
 

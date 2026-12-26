@@ -78,6 +78,22 @@ func TestProductionRequiresPublicURL(t *testing.T) {
 	}
 }
 
+func TestDatabaseConns(t *testing.T) {
+	t.Setenv("APP_SECRET_FILE", filepath.Join(t.TempDir(), "secret"))
+	for value, want := range map[string]int{"": 20, "40": 40, "4": 0, "2000": 0, "many": 0} {
+		t.Setenv("DB_MAX_CONNS", value)
+		c, err := Load()
+		switch {
+		case want == 0 && (err == nil || !strings.Contains(err.Error(), "DB_MAX_CONNS")):
+			t.Errorf("DB_MAX_CONNS=%q: error %v, want it refused", value, err)
+		case want != 0 && err != nil:
+			t.Errorf("DB_MAX_CONNS=%q: %v", value, err)
+		case want != 0 && c.DatabaseConns != want:
+			t.Errorf("DB_MAX_CONNS=%q: %d connections, want %d", value, c.DatabaseConns, want)
+		}
+	}
+}
+
 // TestProductionStorageIsReachable: uploads are signed for an address phones
 // can reach, never for the store's name on the server's own network.
 func TestProductionStorageIsReachable(t *testing.T) {

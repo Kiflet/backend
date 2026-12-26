@@ -25,6 +25,10 @@ import (
 type Config struct {
 	Port        string
 	DatabaseURL string
+	// DatabaseConns is the most connections this process opens to the
+	// database. All processes' together stay under Postgres's
+	// max_connections (docs/deploy.md, "Database connections").
+	DatabaseConns int
 	// PublicURL is the origin people reach the app at, used in links sent by
 	// SMS and to decide whether cookies are Secure.
 	PublicURL   string
@@ -297,6 +301,14 @@ func Load() (*Config, error) {
 		return nil, errors.New("RETAIN_SHIPMENT_DAYS must be a number of days, at least 30")
 	}
 	c.RetainShipmentDays = days
+
+	// Below five, the connections a process keeps to itself (the jobs' and
+	// the relay's locks, listening for updates) leave requests none.
+	conns, err := strconv.Atoi(getEnv("DB_MAX_CONNS", "20"))
+	if err != nil || conns < 5 || conns > 1000 {
+		return nil, errors.New("DB_MAX_CONNS must be a number of connections, 5 to 1000")
+	}
+	c.DatabaseConns = conns
 
 	codes, err := strconv.Atoi(getEnv("OTP_DAILY_BUDGET", "2000"))
 	if err != nil || codes < 0 {

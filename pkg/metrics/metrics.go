@@ -117,6 +117,33 @@ var VerificationBudgetUsed = promauto.NewGauge(prometheus.GaugeOpts{
 	Help: "Share of the daily budget of verification codes texted in the last 24 hours.",
 })
 
+// The database, as the jobs last saw it, and the backups.
+var (
+	DatabaseConnections = promauto.NewGauge(prometheus.GaugeOpts{
+		Name: "kiflet_database_connections_ratio",
+		Help: "Share of the connections Postgres allows (max_connections) that are open, by every process.",
+	})
+
+	BackupLastSuccess = promauto.NewGauge(prometheus.GaugeOpts{
+		Name: "kiflet_backup_last_success_timestamp_seconds",
+		Help: "When scripts/backup.sh last finished, the copy off the machine included; 0 if it never has.",
+	})
+)
+
+var poolOnce sync.Once
+
+// WatchPool exports kiflet_database_pool_used_ratio, read from used() at
+// each scrape: the share of this process's own connections (DB_MAX_CONNS)
+// in use. Only the first call counts.
+func WatchPool(used func() float64) {
+	poolOnce.Do(func() {
+		prometheus.MustRegister(prometheus.NewGaugeFunc(prometheus.GaugeOpts{
+			Name: "kiflet_database_pool_used_ratio",
+			Help: "Share of the database connections this process may open (DB_MAX_CONNS) that are in use.",
+		}, used))
+	})
+}
+
 var diskOnce sync.Once
 
 // WatchDisk exports kiflet_disk_free_ratio, read from free() at each

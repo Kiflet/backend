@@ -368,6 +368,23 @@ What changed in each release, newest first.
   (a username) and `SUPPORT_HOURS` add those ways to reach support to the
   Help page, beside the email address. Each is left off when not set.
 
+- **Alerts on what the audit found unwatched.** Grafana now emails when
+  messages are parked in a RabbitMQ queue, when a queue hasn't emptied for 15
+  minutes, when events aren't published or RabbitMQ takes no positions, when
+  Postgres or a process runs out of connections, when the last backup is more
+  than 28 hours old, and when Prometheus can't reach a part of the system.
+  The alert on stopped jobs had missed the long-stop check. A test checks
+  that every rule names metrics the app has, and staging's that Grafana can
+  evaluate them all.
+- **`kiflet parked`** counts the messages each RabbitMQ queue has given up
+  on, and `kiflet parked retry <queue>` puts a queue's back once the cause
+  is fixed (`docs/deploy.md`, "Parked messages").
+- **Database settings** (`docs/deploy.md`, "Database connections"):
+  `DB_MAX_CONNS`, how many connections a process opens, was fixed at 20, and
+  production's Postgres ran with its image's settings for a laptop. It now
+  has 512 MB of shared buffers and takes 200 connections, each a setting.
+  The first deploy of this restarts Postgres.
+
 ### Changed
 
 - **The dashboard, the operator's pages and the public pages have

@@ -7,6 +7,8 @@
 //	server migrate              apply database migrations and exit
 //	server seed                 load demo data into an empty database
 //	server sms-in <phone> <text>  text the running server, as a phone would
+//	server parked               count the messages RabbitMQ has parked, or
+//	                            put a queue's back: parked retry <queue>
 //	server setup-storage        make Garage ready for the app, and exit
 package main
 
@@ -86,13 +88,15 @@ func main() {
 			}
 			return seedLoad(ctx, cfg, pool, log, os.Args[2:])
 		})
+	case "parked":
+		err = parked(ctx, cfg, log, os.Args[2:], os.Stdout)
 	case "sms-in":
 		err = smsIn(ctx, cfg, os.Args[2:])
 	case "help", "-h", "--help":
-		fmt.Println("usage: server [serve [--roles=web,worker,scheduler,relay] | migrate | seed [--if-empty] | seed-load --on=<host> [--companies=60 --drivers=200 --out=-] | sms-in <phone> <text> | setup-storage]")
+		fmt.Println("usage: server [serve [--roles=web,worker,scheduler,relay] | migrate | seed [--if-empty] | seed-load --on=<host> [--companies=60 --drivers=200 --out=-] | sms-in <phone> <text> | parked [retry <queue>] | setup-storage]")
 		return
 	default:
-		err = fmt.Errorf("unknown command %q (want serve, migrate, seed, seed-load, sms-in or setup-storage)", cmd)
+		err = fmt.Errorf("unknown command %q (want serve, migrate, seed, seed-load, sms-in, parked or setup-storage)", cmd)
 	}
 	if err != nil {
 		log.Error().Err(err).Msg("exiting")
@@ -121,7 +125,7 @@ func connect(ctx context.Context, cfg *config.Config, log zerolog.Logger) (*pgxp
 	if err != nil {
 		return nil, fmt.Errorf("DATABASE_URL: %w", err)
 	}
-	pc.MaxConns = 20
+	pc.MaxConns = int32(cfg.DatabaseConns) //nolint:gosec // G115: 5 to 1000 (config)
 	pc.MaxConnIdleTime = 5 * time.Minute
 	deadline := time.Now().Add(60 * time.Second)
 	for {

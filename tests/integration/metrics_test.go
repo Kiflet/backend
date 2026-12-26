@@ -3,8 +3,11 @@
 package integration
 
 import (
+	"context"
 	"io"
 	"net/http"
+	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -62,5 +65,27 @@ func TestMetrics(t *testing.T) {
 	}
 	if strings.Contains(body, id) {
 		t.Error("a shipment ID made its way into the metrics")
+	}
+
+	// What the alerts on the database and the backups read. The backup is
+	// recorded as scripts/backup.sh records it.
+	exec(t, `INSERT INTO job_runs (name, started_at, duration_ms, last_ok_at) VALUES ('backup', now(), 1, to_timestamp(1798000000))
+		ON CONFLICT (name) DO UPDATE SET last_ok_at = EXCLUDED.last_ok_at`)
+	if err := e.svc.Jobs.RunJob(context.Background(), "outbox_requeue"); err != nil {
+		t.Fatal(err)
+	}
+	_, body = scrape("Bearer " + metricsToken)
+	if !strings.Contains(body, "kiflet_backup_last_success_timestamp_seconds 1.798e+09\n") {
+		t.Error("/metrics doesn't say when the last backup finished")
+	}
+	for _, name := range []string{"kiflet_database_connections_ratio", "kiflet_database_pool_used_ratio"} {
+		m := regexp.MustCompile(`(?m)^` + name + ` (\S+)$`).FindStringSubmatch(body)
+		if m == nil {
+			t.Errorf("/metrics is missing %s", name)
+			continue
+		}
+		if v, err := strconv.ParseFloat(m[1], 64); err != nil || v < 0 || v > 1 || (v == 0 && name == "kiflet_database_connections_ratio") {
+			t.Errorf("%s is %s, want a share", name, m[1])
+		}
 	}
 }

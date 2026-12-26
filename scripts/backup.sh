@@ -93,6 +93,7 @@ store() {
 app_env() { compose exec -T app printenv "$1" 2>/dev/null || true; }
 
 stamp="$(date +%Y%m%d_%H%M%S)"
+started=$SECONDS
 db="$BACKUP_DIR/kiflet_${stamp}.dump$ext"
 files="$BACKUP_DIR/kiflet_${stamp}_files.tar.gz$ext"
 settings="$BACKUP_DIR/kiflet_${stamp}_settings.tar.gz$ext"
@@ -147,6 +148,16 @@ if [ -n "$bucket" ]; then
   fi
 fi
 find "$BACKUP_DIR" -name 'kiflet_*' -mtime "+${KEEP_DAYS}" -delete
+
+# Said to the app, which alerts when the last backup is too old
+# (kiflet_backup_last_success_timestamp_seconds): only once it is all done,
+# the copy off the machine included.
+compose exec -T postgres psql -U logistics -d logistics -qv ON_ERROR_STOP=1 -v "ms=$(((SECONDS - started) * 1000))" <<'SQL'
+INSERT INTO job_runs (name, started_at, duration_ms, last_ok_at) VALUES ('backup', now(), :ms, now())
+ON CONFLICT (name) DO UPDATE
+SET started_at = EXCLUDED.started_at, duration_ms = EXCLUDED.duration_ms, error = NULL,
+    last_ok_at = EXCLUDED.last_ok_at, runs = job_runs.runs + 1;
+SQL
 
 echo "Database: $db"
 echo "Files:    $files"

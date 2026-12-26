@@ -496,6 +496,60 @@ func (b *Broker) Waiting(ctx context.Context, queue string) (int, error) {
 	return q.Messages, ctx.Err()
 }
 
+// Parked is how many of a queue's messages are parked after their last
+// attempt. They are only counted: reading one and handing it back counts
+// as a delivery, and RabbitMQ drops a message delivered too often.
+func (b *Broker) Parked(ctx context.Context, queue string) (int, error) {
+	if _, ok := lookup(queue); !ok {
+		return 0, fmt.Errorf("rabbitmq: no queue named %q", queue)
+	}
+	return b.Waiting(ctx, queue+".dead")
+}
+
+// RetryParked puts a queue's parked messages back on it, each with all its
+// attempts again, and says how many. Each is confirmed on its queue before
+// it leaves the parked ones: stopped halfway, one may be on both, and
+// handlers ignore repeats. Only what is parked at the start is put back, so
+// messages that fail again at once don't go round for ever.
+func (b *Broker) RetryParked(ctx context.Context, queue string) (int, error) {
+	waiting, err := b.Parked(ctx, queue)
+	if err != nil {
+		return 0, err
+	}
+	b.mu.Lock()
+	conn := b.conn
+	b.mu.Unlock()
+	ch, err := conn.Channel()
+	if err != nil {
+		return 0, err
+	}
+	defer ch.Close() //nolint:errcheck // closing
+	if err := ch.Confirm(false); err != nil {
+		return 0, err
+	}
+	for n := range waiting {
+		d, ok, err := ch.Get(queue+".dead", false)
+		if err != nil || !ok {
+			return n, err
+		}
+		// Without its headers, which count its attempts.
+		dc, err := ch.PublishWithDeferredConfirmWithContext(ctx, "", queue, false, false, amqp.Publishing{
+			ContentType: d.ContentType, DeliveryMode: amqp.Persistent, MessageId: d.MessageId, Type: d.Type,
+			Timestamp: d.Timestamp, Body: d.Body,
+		})
+		if err != nil {
+			return n, fmt.Errorf("rabbitmq: publish: %w", err)
+		}
+		if ok, err := dc.WaitContext(ctx); err != nil || !ok {
+			return n, errors.Join(errors.New("rabbitmq: a message wasn't confirmed; it is still parked"), err)
+		}
+		if err := d.Ack(false); err != nil {
+			return n, err
+		}
+	}
+	return waiting, nil
+}
+
 // Ready says whether the publishing connection is open, for /readyz.
 func (b *Broker) Ready() bool {
 	b.mu.Lock()
