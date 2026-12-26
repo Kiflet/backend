@@ -215,9 +215,7 @@ func (s *Server) apiShipmentOptions(w http.ResponseWriter, r *http.Request) {
 		Drivers: make([]api.DriverChoice, len(drivers)), Vehicles: make([]api.VehicleChoice, len(vehicles)),
 		Priorities: officeCodes(text.KindPriority, model.Priorities), OfficeTown: tenant.RegionCity, TextsCustomer: tenant.SmsOnCreated,
 	}
-	for _, p := range geo.Places() {
-		out.Towns = append(out.Towns, api.TownOption{Name: p.Name, OtherNames: geo.OtherNames(p.Name), Region: p.Region, Lat: p.Lat, Lng: p.Lng})
-	}
+	out.Towns = townOptions()
 	if n := int(tenant.MaxActivePerDriver); n > 0 {
 		out.MostLoads = &n
 	}

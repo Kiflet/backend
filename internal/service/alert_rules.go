@@ -54,6 +54,22 @@ var ProblemAlertTypes = []string{
 	AlertIssueReported, AlertDeliveryHeld, AlertCustomerIssue, AlertDeliveryOnCanceled, AlertDelayReported,
 }
 
+// AlertRuleLimit is what a rule's threshold takes.
+type AlertRuleLimit struct {
+	Field    string
+	Min, Max int
+	message  string
+}
+
+// AlertRuleLimits keep each alert useful: a minute late is noise, a day
+// late is news.
+var AlertRuleLimits = []AlertRuleLimit{
+	{"late_minutes", 0, 1440, "Running late takes 0 to 1,440 minutes."},
+	{"offline_minutes", 15, 1440, "Phone offline takes 15 to 1,440 minutes."},
+	{"stop_minutes", 10, 720, "A long stop takes 10 to 720 minutes."},
+	{"route_km", 2, 200, "Off the route takes 2 to 200 km."},
+}
+
 func rulesFrom(r db.AlertRule) AlertRules {
 	return AlertRules{
 		ProblemsOn: r.ProblemsOn, LateOn: r.LateOn, LateMinutes: int(r.LateMinutes),
@@ -62,45 +78,46 @@ func rulesFrom(r db.AlertRule) AlertRules {
 	}
 }
 
-func (c *core) alertRules(ctx context.Context, q *db.Queries, tenantID pgtype.UUID) (AlertRules, error) {
+// alertRules are a company's rules and their version, 0 while they are
+// the ones every company starts with.
+func (c *core) alertRules(ctx context.Context, q *db.Queries, tenantID pgtype.UUID) (AlertRules, int32, error) {
 	r, err := q.GetAlertRules(ctx, tenantID)
 	if isNoRows(err) {
-		return DefaultAlertRules, nil
+		return DefaultAlertRules, 0, nil
 	}
 	if err != nil {
-		return DefaultAlertRules, err
+		return DefaultAlertRules, 0, err
 	}
-	return rulesFrom(r), nil
+	return rulesFrom(r), r.Version, nil
 }
 
-// Rules are the company's alert rules.
-func (s *AlertService) Rules(ctx context.Context, tenantID pgtype.UUID) (AlertRules, error) {
+// Rules are the company's alert rules, and their version.
+func (s *AlertService) Rules(ctx context.Context, tenantID pgtype.UUID) (AlertRules, int32, error) {
 	return s.alertRules(ctx, s.q, tenantID)
 }
 
-// SetRules changes the company's alert rules. Each threshold has bounds
-// that keep the alert useful: a minute late is noise, a day late is news.
+// SetRules changes the company's alert rules, within AlertRuleLimits.
 func (s *AlertService) SetRules(ctx context.Context, p *Principal, in AlertRules, ci ClientInfo) error {
 	if !p.CanManageCompany() {
 		return ErrUnauthorized
 	}
-	for _, c := range []struct {
-		field     string
-		v, lo, hi int
-		what      string
-	}{
-		{"late_minutes", in.LateMinutes, 0, 1440, "Running late takes 0 to 1,440 minutes."},
-		{"offline_minutes", in.OfflineMinutes, 15, 1440, "Phone offline takes 15 to 1,440 minutes."},
-		{"stop_minutes", in.StopMinutes, 10, 720, "A long stop takes 10 to 720 minutes."},
-		{"route_km", in.RouteKm, 2, 200, "Off the route takes 2 to 200 km."},
-	} {
-		if c.v < c.lo || c.v > c.hi {
-			return invalid(c.field, c.what)
+	given := map[string]int{"late_minutes": in.LateMinutes, "offline_minutes": in.OfflineMinutes, "stop_minutes": in.StopMinutes, "route_km": in.RouteKm}
+	for _, l := range AlertRuleLimits {
+		if v := given[l.Field]; v < l.Min || v > l.Max {
+			return invalid(l.Field, l.message)
 		}
 	}
 	return s.tx(ctx, func(q *db.Queries, after *afterCommit) error {
-		before, err := s.alertRules(ctx, q, p.TenantID)
+		// The company is held, since one that never changed its rules has
+		// none of its own to hold.
+		if _, err := q.GetTenantForUpdate(ctx, p.TenantID); err != nil {
+			return err
+		}
+		before, version, err := s.alertRules(ctx, q, p.TenantID)
 		if err != nil {
+			return err
+		}
+		if err := CheckVersion(ctx, version); err != nil {
 			return err
 		}
 		err = q.UpsertAlertRules(ctx, db.UpsertAlertRulesParams{
@@ -123,7 +140,7 @@ func (c *core) ruleAllows(ctx context.Context, q *db.Queries, tenantID pgtype.UU
 	if !slices.Contains(problemAlerts, alertType) {
 		return true
 	}
-	r, err := c.alertRules(ctx, q, tenantID)
+	r, _, err := c.alertRules(ctx, q, tenantID)
 	if err != nil {
 		c.log.Error().Err(err).Msg("alert rules")
 		return true

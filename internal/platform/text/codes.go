@@ -38,6 +38,13 @@ const (
 	KindDocument     = "document"    // kinds of a shipment's documents
 	KindBoard        = "board"       // the tabs of the overview's shipments
 	KindSeverity     = "severity"    // how bad an alert is
+	KindAlertTab     = "alert_tab"
+	KindAlertChannel = "alert_channel" // how many of the alerts someone gets a copy of
+	KindCustomerText = "customer_text" // when a customer is texted
+	KindWebhookEvent = "webhook_event"
+	KindWebhookState = "webhook_state" // what became of a message to a webhook
+	KindSMSState     = "sms_state"     // and of a text
+	KindSMSCode      = "sms_code"      // what a driver texts without data
 )
 
 // Label is a code's words for an audience, in lang: the audience's own

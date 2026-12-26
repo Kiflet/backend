@@ -81,6 +81,10 @@ What changed in each release, newest first.
 
 ### Fixed
 
+- **The audit log names two more changes**, to when a company is alerted
+  and to who gets alerts, which it showed by their codes.
+- **Resolving an alert that isn't the company's** answers that there is no
+  such alert, where it said it was resolved (and changed nothing).
 - **The overview's activity is in order**: a shipment booked with its
   driver could read as assigned before it was booked.
 - **A shipment's page says when the database fails.** Its driver, truck or
@@ -197,6 +201,13 @@ What changed in each release, newest first.
 - **The architecture audit's fix record** (`architecture/README.md`): what
   was done about each finding, and where it differs from what was proposed.
   Its diagrams of the system show it as it is now.
+- **Alerts, settings and integrations in the API** (`docs/migration.md`,
+  phase 4, wave 7, all but billing), for Kiflet/web: the alerts with their
+  tabs and filters, the rules and who gets a copy; the company's settings,
+  with a preview of all six texts a customer gets in both languages, where
+  the page shows one; the data export; API keys; webhooks, their secret and
+  what they were sent; and the text messages. The settings, the alert rules
+  and a webhook have versions: a change made from an old one is refused.
 - **The overview and the fleet map in the API** (`docs/migration.md`,
   phase 4, wave 6), for Kiflet/web: `GET /api/v1/overview`, with the
   figures, what a new company has still to set up, the newest open alerts,

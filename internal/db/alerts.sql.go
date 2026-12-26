@@ -11,7 +11,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-const acknowledgeAlert = `-- name: AcknowledgeAlert :exec
+const acknowledgeAlert = `-- name: AcknowledgeAlert :execrows
 UPDATE alerts
 SET acknowledged_at = COALESCE(acknowledged_at, NOW()),
     acknowledged_by = COALESCE(acknowledged_by, $3),
@@ -27,14 +27,17 @@ type AcknowledgeAlertParams struct {
 	ResolutionNote *string     `db:"resolution_note" json:"resolution_note"`
 }
 
-func (q *Queries) AcknowledgeAlert(ctx context.Context, arg AcknowledgeAlertParams) error {
-	_, err := q.db.Exec(ctx, acknowledgeAlert,
+func (q *Queries) AcknowledgeAlert(ctx context.Context, arg AcknowledgeAlertParams) (int64, error) {
+	result, err := q.db.Exec(ctx, acknowledgeAlert,
 		arg.ID,
 		arg.TenantID,
 		arg.AcknowledgedBy,
 		arg.ResolutionNote,
 	)
-	return err
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const acknowledgeDriverAlerts = `-- name: AcknowledgeDriverAlerts :exec

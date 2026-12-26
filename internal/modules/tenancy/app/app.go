@@ -35,6 +35,14 @@ func (Service) Get(ctx context.Context, conn database.Conn, id pgtype.UUID) (ten
 	return t, err
 }
 
+func (Service) ForUpdate(ctx context.Context, conn database.Conn, id pgtype.UUID) (tenancy.Tenant, error) {
+	t, err := store.New(conn).GetTenantForUpdate(ctx, id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return t, apperror.NotFound("Company not found.")
+	}
+	return t, err
+}
+
 func (Service) Create(ctx context.Context, conn database.Conn, c tenancy.NewCompany) (tenancy.Tenant, error) {
 	q := store.New(conn)
 	base := slugify(c.Name)

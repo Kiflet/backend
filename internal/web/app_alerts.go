@@ -77,7 +77,7 @@ func (s *Server) alertList(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	counts[alertsResolved] = nResolved
-	rules, err := s.svc.Alerts.Rules(r.Context(), p.TenantID)
+	rules, _, err := s.svc.Alerts.Rules(r.Context(), p.TenantID)
 	if err != nil {
 		s.fail(w, r, err)
 		return

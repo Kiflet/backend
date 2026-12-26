@@ -56,7 +56,8 @@ const (
 var WebhookEvents = []string{WebhookShipmentCreated, WebhookStatusChanged, WebhookDelivered, WebhookIssueReported}
 
 const (
-	maxWebhookEndpoints = 5
+	// MaxWebhookEndpoints is how many a company can have.
+	MaxWebhookEndpoints = 5
 	// webhookTimeout is how long a receiver has to answer.
 	webhookTimeout = 10 * time.Second
 	// retainWebhooks is how long sent messages are kept for the endpoint's
@@ -223,10 +224,15 @@ func (s *WebhookService) Endpoint(ctx context.Context, tenantID, id pgtype.UUID)
 	return e, err
 }
 
-// Deliveries is a page of the messages sent to an endpoint, newest first.
-func (s *WebhookService) Deliveries(ctx context.Context, tenantID, endpointID pgtype.UUID, page, perPage int) ([]db.ListWebhookDeliveriesRow, error) {
+// Deliveries is a page of the messages sent to an endpoint, newest first,
+// and whether there are older ones.
+func (s *WebhookService) Deliveries(ctx context.Context, tenantID, endpointID pgtype.UUID, page, perPage int) (rows []db.ListWebhookDeliveriesRow, more bool, err error) {
 	limit, offset := pageBounds(page, perPage)
-	return s.q.ListWebhookDeliveries(ctx, db.ListWebhookDeliveriesParams{EndpointID: endpointID, TenantID: tenantID, Limit: limit, Offset: offset})
+	rows, err = s.q.ListWebhookDeliveries(ctx, db.ListWebhookDeliveriesParams{EndpointID: endpointID, TenantID: tenantID, Limit: limit + 1, Offset: offset})
+	if len(rows) > int(limit) {
+		return rows[:limit], true, err
+	}
+	return rows, false, err
 }
 
 // CreateEndpoint adds an endpoint (AC-047.2).
@@ -251,8 +257,8 @@ func (s *WebhookService) CreateEndpoint(ctx context.Context, p *Principal, rawUR
 		if err != nil {
 			return err
 		}
-		if n >= maxWebhookEndpoints {
-			return limitReached(fmt.Sprintf("A company can have %d webhooks. Remove one that is no longer used.", maxWebhookEndpoints))
+		if n >= MaxWebhookEndpoints {
+			return limitReached(fmt.Sprintf("A company can have %d webhooks. Remove one that is no longer used.", MaxWebhookEndpoints))
 		}
 		out, err = q.CreateWebhookEndpoint(ctx, db.CreateWebhookEndpointParams{
 			TenantID: p.TenantID, Url: u, Events: ev, Secret: newWebhookSecret(), CreatedBy: p.UserID,
@@ -268,29 +274,41 @@ func (s *WebhookService) CreateEndpoint(ctx context.Context, p *Principal, rawUR
 
 // UpdateEndpoint changes an endpoint's address or events. Messages still
 // waiting go to the new address.
-func (s *WebhookService) UpdateEndpoint(ctx context.Context, p *Principal, id pgtype.UUID, rawURL string, events []string, ci ClientInfo) (db.WebhookEndpoint, error) {
+func (s *WebhookService) UpdateEndpoint(ctx context.Context, p *Principal, id pgtype.UUID, change func(rawURL *string, events *[]string), ci ClientInfo) (db.WebhookEndpoint, error) {
 	if !p.CanManageCompany() {
 		return db.WebhookEndpoint{}, ErrUnauthorized
 	}
-	cur, err := s.Endpoint(ctx, p.TenantID, id)
-	if err != nil {
-		return cur, err
-	}
-	u, err := s.checkWebhookURL(rawURL)
-	if err != nil {
-		return cur, err
-	}
-	ev, err := checkWebhookEvents(events)
-	if err != nil {
-		return cur, err
-	}
-	out, err := s.q.UpdateWebhookEndpoint(ctx, db.UpdateWebhookEndpointParams{ID: id, TenantID: p.TenantID, Url: u, Events: ev})
-	if err != nil {
-		return cur, err
-	}
-	s.audit(ctx, s.q, p.Actor(SourceDashboard, ci.IP, ci.UserAgent), "webhook_updated", "webhook", id,
-		map[string]any{"url": cur.Url, "events": cur.Events}, map[string]any{"url": out.Url, "events": out.Events})
-	return out, nil
+	var out db.WebhookEndpoint
+	err := s.tx(ctx, func(q *db.Queries, _ *afterCommit) error {
+		cur, err := q.GetWebhookEndpointForUpdate(ctx, db.GetWebhookEndpointForUpdateParams{ID: id, TenantID: p.TenantID})
+		if isNoRows(err) {
+			return notFound("That webhook doesn't exist.")
+		}
+		if err != nil {
+			return err
+		}
+		if err := CheckVersion(ctx, cur.Version); err != nil {
+			return err
+		}
+		rawURL, events := cur.Url, cur.Events
+		change(&rawURL, &events)
+		u, err := s.checkWebhookURL(rawURL)
+		if err != nil {
+			return err
+		}
+		ev, err := checkWebhookEvents(events)
+		if err != nil {
+			return err
+		}
+		out, err = q.UpdateWebhookEndpoint(ctx, db.UpdateWebhookEndpointParams{ID: id, TenantID: p.TenantID, Url: u, Events: ev})
+		if err != nil {
+			return err
+		}
+		s.audit(ctx, q, p.Actor(SourceDashboard, ci.IP, ci.UserAgent), "webhook_updated", "webhook", id,
+			map[string]any{"url": cur.Url, "events": cur.Events}, map[string]any{"url": out.Url, "events": out.Events})
+		return nil
+	})
+	return out, err
 }
 
 // SetActive pauses an endpoint or sends to it again. A paused endpoint's
@@ -373,11 +391,11 @@ func (s *WebhookService) SendTest(ctx context.Context, p *Principal, id pgtype.U
 
 // Resend sends a delivered or failed message again, from the start of its
 // retries (AC-047.4).
-func (s *WebhookService) Resend(ctx context.Context, p *Principal, deliveryID pgtype.UUID) error {
+func (s *WebhookService) Resend(ctx context.Context, p *Principal, endpointID, deliveryID pgtype.UUID) error {
 	if !p.CanManageCompany() {
 		return ErrUnauthorized
 	}
-	row, err := s.q.ResendWebhook(ctx, db.ResendWebhookParams{ID: deliveryID, TenantID: p.TenantID})
+	row, err := s.q.ResendWebhook(ctx, db.ResendWebhookParams{ID: deliveryID, TenantID: p.TenantID, EndpointID: endpointID})
 	if isNoRows(err) {
 		return notFound("That message doesn't exist or is still being sent.")
 	}
@@ -640,6 +658,33 @@ func webhookError(err error) string {
 		return "The receiver refused the connection."
 	}
 	return truncate(err.Error(), 300)
+}
+
+// The states of a message to a webhook.
+const (
+	WebhookSent     = "delivered"
+	WebhookFailed   = "failed"
+	WebhookSending  = "sending"
+	WebhookRetrying = "retrying"
+	WebhookWaiting  = "waiting"
+	WebhookPaused   = "paused"
+)
+
+// WebhookStates are those states.
+var WebhookStates = []string{WebhookSent, WebhookFailed, WebhookSending, WebhookRetrying, WebhookWaiting, WebhookPaused}
+
+// WebhookState is how a message to a webhook is doing; active is whether
+// the webhook is, since a paused one's messages wait.
+func WebhookState(status string, attempts int32, active bool) string {
+	switch {
+	case status != "queued":
+		return status
+	case !active:
+		return WebhookPaused
+	case attempts > 0:
+		return WebhookRetrying
+	}
+	return WebhookWaiting
 }
 
 // WebhookPayload pretty-prints a message's body for its page.

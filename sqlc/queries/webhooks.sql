@@ -21,6 +21,9 @@ SELECT COUNT(*) FROM webhook_endpoints WHERE tenant_id = $1;
 -- name: GetWebhookEndpoint :one
 SELECT * FROM webhook_endpoints WHERE id = $1 AND tenant_id = $2;
 
+-- name: GetWebhookEndpointForUpdate :one
+SELECT * FROM webhook_endpoints WHERE id = $1 AND tenant_id = $2 FOR UPDATE;
+
 -- name: UpdateWebhookEndpoint :one
 UPDATE webhook_endpoints SET url = $3, events = $4
 WHERE id = $1 AND tenant_id = $2
@@ -112,7 +115,7 @@ WHERE status = 'sending' AND next_attempt_at < NOW();
 -- Sends a message again, from the start of its retries.
 UPDATE webhook_deliveries
 SET status = 'queued', attempts = 0, next_attempt_at = NOW()
-WHERE id = $1 AND tenant_id = $2 AND status IN ('delivered', 'failed')
+WHERE id = $1 AND tenant_id = $2 AND endpoint_id = $3 AND status IN ('delivered', 'failed')
 RETURNING *;
 
 -- name: ListWebhookDeliveries :many

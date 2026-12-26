@@ -3961,6 +3961,819 @@ paths:
           $ref: '#/components/responses/Error'
         '429':
           $ref: '#/components/responses/Error'
+  /alerts:
+    get:
+      operationId: listAlerts
+      tags:
+      - app
+      summary: The alerts page
+      description: >-
+        Read again when an `alert` message comes on the live socket. The tabs count what the filters find.
+      security:
+      - sessionCookie: []
+      parameters:
+      - name: tab
+        in: query
+        description: One of the tabs' codes. Without it, open.
+        schema:
+          type: string
+      - name: type
+        in: query
+        description: One of the types' codes.
+        schema:
+          type: string
+      - name: severity
+        in: query
+        description: One of the severities' codes.
+        schema:
+          type: string
+      - $ref: '#/components/parameters/Page'
+      - $ref: '#/components/parameters/PerPage'
+      responses:
+        '200':
+          description: The alerts, newest first
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AlertList'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+  /alerts/read:
+    post:
+      operationId: markAlertsRead
+      tags:
+      - app
+      summary: Clear your own count of new alerts
+      description: >-
+        For the person signed in; everyone has their own count.
+      security:
+      - sessionCookie: []
+      responses:
+        '200':
+          $ref: '#/components/responses/OK'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+  /alerts/{id}/resolve:
+    parameters:
+    - name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    post:
+      operationId: resolveAlert
+      tags:
+      - app
+      summary: Resolve an alert
+      description: >-
+        One resolved already stays as it was.
+      security:
+      - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AlertResolve'
+      responses:
+        '200':
+          $ref: '#/components/responses/OK'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+  /alert-rules:
+    get:
+      operationId: getAlertRules
+      tags:
+      - app
+      summary: When the company is alerted
+      security:
+      - sessionCookie: []
+      responses:
+        '200':
+          description: The rules
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AlertRules'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+    put:
+      operationId: setAlertRules
+      tags:
+      - app
+      summary: Change when the company is alerted
+      description: >-
+        Admins only. A rule turned off keeps its limit.
+      security:
+      - sessionCookie: []
+      parameters:
+      - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AlertRulesChange'
+      responses:
+        '200':
+          description: The rules as changed
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AlertRules'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '412':
+          $ref: '#/components/responses/AlertRulesVersionMismatch'
+        '429':
+          $ref: '#/components/responses/Error'
+  /alert-recipients:
+    get:
+      operationId: getAlertRecipients
+      tags:
+      - app
+      summary: Who gets alerts by email and SMS
+      description: >-
+        Admins only. Everyone sees every alert on the alerts page; this is who gets a copy.
+      security:
+      - sessionCookie: []
+      responses:
+        '200':
+          description: The office staff
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AlertRecipients'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+    put:
+      operationId: setAlertRecipients
+      tags:
+      - app
+      summary: Choose who gets alerts by email and SMS
+      description: >-
+        Admins only. Someone left out stays as they are. Alerts by SMS count among the company's texts.
+      security:
+      - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AlertRecipientsChange'
+      responses:
+        '200':
+          description: The office staff as changed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AlertRecipients'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+  /settings:
+    get:
+      operationId: getSettings
+      tags:
+      - app
+      summary: The company's settings
+      description: >-
+        Admins only, as all of the settings, the keys, the webhooks and the texts are.
+      security:
+      - sessionCookie: []
+      responses:
+        '200':
+          description: The settings
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CompanySettings'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+    patch:
+      operationId: updateSettings
+      tags:
+      - app
+      summary: Change the company's settings
+      description: >-
+        A field left out stays as it is; an empty `tin`, `contact_phone` or `contact_email` removes it.
+      security:
+      - sessionCookie: []
+      parameters:
+      - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CompanySettingsChange'
+      responses:
+        '200':
+          description: The settings as changed
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CompanySettings'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '412':
+          $ref: '#/components/responses/SettingsVersionMismatch'
+        '429':
+          $ref: '#/components/responses/Error'
+  /export:
+    post:
+      operationId: exportData
+      tags:
+      - app
+      summary: Download everything Kiflet holds for the company
+      description: >-
+        One ZIP: a CSV for each kind of record, and the deliveries' signatures, photos and documents. Recorded in the audit log.
+      security:
+      - sessionCookie: []
+      responses:
+        '200':
+          description: The file, sent as it is written
+          headers:
+            Content-Disposition:
+              description: The file's name.
+              schema:
+                type: string
+          content:
+            application/zip:
+              schema:
+                type: string
+                format: binary
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+  /api-keys:
+    get:
+      operationId: listApiKeys
+      tags:
+      - app
+      summary: The company's API keys
+      security:
+      - sessionCookie: []
+      responses:
+        '200':
+          description: The keys, the working ones first
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiKeys'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+    post:
+      operationId: createApiKey
+      tags:
+      - app
+      summary: Make an API key
+      description: >-
+        The key is shown this once: a replay (`Idempotency-Key`) leaves it out. 402 when the company holds as many as it can.
+      security:
+      - sessionCookie: []
+      parameters:
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NewApiKey'
+      responses:
+        '201':
+          description: Made, with the key itself
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiKeyMade'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '402':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+  /api-keys/{id}/revoke:
+    parameters:
+    - name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    post:
+      operationId: revokeApiKey
+      tags:
+      - app
+      summary: Revoke an API key
+      description: >-
+        Requests that send it are refused from then on.
+      security:
+      - sessionCookie: []
+      responses:
+        '200':
+          $ref: '#/components/responses/OK'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+  /webhooks:
+    get:
+      operationId: listWebhooks
+      tags:
+      - app
+      summary: The company's webhooks
+      security:
+      - sessionCookie: []
+      responses:
+        '200':
+          description: The addresses told of its shipments
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Webhooks'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+    post:
+      operationId: createWebhook
+      tags:
+      - app
+      summary: Add a webhook
+      description: >-
+        An https address on the internet. What it is sent is in the webhooks' own description. 402 when the company has as many as it can.
+      security:
+      - sessionCookie: []
+      parameters:
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NewWebhook'
+      responses:
+        '201':
+          description: Added
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Webhook'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '402':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+  /webhooks/{id}:
+    parameters:
+    - name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    get:
+      operationId: getWebhook
+      tags:
+      - app
+      summary: A webhook
+      security:
+      - sessionCookie: []
+      responses:
+        '200':
+          description: The webhook
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Webhook'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+    patch:
+      operationId: updateWebhook
+      tags:
+      - app
+      summary: Change its address or events
+      security:
+      - sessionCookie: []
+      parameters:
+      - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WebhookChange'
+      responses:
+        '200':
+          description: The webhook as changed
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Webhook'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '412':
+          $ref: '#/components/responses/WebhookVersionMismatch'
+        '429':
+          $ref: '#/components/responses/Error'
+    delete:
+      operationId: deleteWebhook
+      tags:
+      - app
+      summary: Remove a webhook
+      description: >-
+        Its messages go too, those waiting included.
+      security:
+      - sessionCookie: []
+      responses:
+        '200':
+          $ref: '#/components/responses/OK'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+  /webhooks/{id}/secret:
+    parameters:
+    - name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    get:
+      operationId: getWebhookSecret
+      tags:
+      - app
+      summary: The secret its messages are signed with
+      security:
+      - sessionCookie: []
+      responses:
+        '200':
+          description: The secret
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WebhookSecret'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+    post:
+      operationId: rollWebhookSecret
+      tags:
+      - app
+      summary: Give it a new secret
+      description: >-
+        Every message is signed with it from then on, retries included.
+      security:
+      - sessionCookie: []
+      responses:
+        '200':
+          description: The new secret
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WebhookSecret'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+  /webhooks/{id}/test:
+    parameters:
+    - name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    post:
+      operationId: testWebhook
+      tags:
+      - app
+      summary: Send it a test
+      description: >-
+        How it went is in its deliveries a moment later.
+      security:
+      - sessionCookie: []
+      responses:
+        '200':
+          $ref: '#/components/responses/OK'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+  /webhooks/{id}/pause:
+    parameters:
+    - name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    post:
+      operationId: pauseWebhook
+      tags:
+      - app
+      summary: Pause a webhook
+      description: >-
+        Its messages wait until it is resumed.
+      security:
+      - sessionCookie: []
+      responses:
+        '200':
+          $ref: '#/components/responses/OK'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+  /webhooks/{id}/resume:
+    parameters:
+    - name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    post:
+      operationId: resumeWebhook
+      tags:
+      - app
+      summary: Resume a webhook
+      description: >-
+        The messages that waited are sent.
+      security:
+      - sessionCookie: []
+      responses:
+        '200':
+          $ref: '#/components/responses/OK'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+  /webhooks/{id}/deliveries:
+    parameters:
+    - name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    get:
+      operationId: listWebhookDeliveries
+      tags:
+      - app
+      summary: What it was sent
+      security:
+      - sessionCookie: []
+      parameters:
+      - $ref: '#/components/parameters/Page'
+      - $ref: '#/components/parameters/PerPage'
+      responses:
+        '200':
+          description: Its messages of the last 30 days, newest first
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WebhookDeliveries'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+  /webhooks/{id}/deliveries/{delivery}/resend:
+    parameters:
+    - name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    - name: delivery
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    post:
+      operationId: resendWebhookDelivery
+      tags:
+      - app
+      summary: Send a message again
+      description: >-
+        One that was delivered or failed; 404 while it is still being sent.
+      security:
+      - sessionCookie: []
+      responses:
+        '200':
+          $ref: '#/components/responses/OK'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+  /sms:
+    get:
+      operationId: listSms
+      tags:
+      - app
+      summary: Every text sent and received
+      description: >-
+        Phone numbers are partly hidden, and so is a text with a code or a password in it.
+      security:
+      - sessionCookie: []
+      parameters:
+      - $ref: '#/components/parameters/Page'
+      - $ref: '#/components/parameters/PerPage'
+      responses:
+        '200':
+          description: The texts, newest first
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SmsLog'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+  /sms/simulate:
+    post:
+      operationId: simulateSms
+      tags:
+      - app
+      summary: Receive a text as if from a driver's phone
+      description: >-
+        Only where texts are simulated (`can_simulate`); 404 elsewhere.
+      security:
+      - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SmsSimulation'
+      responses:
+        '200':
+          description: What came of it
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SmsSimulated'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
 webhooks:
   shipment.created:
     post:
@@ -4298,6 +5111,54 @@ components:
               properties:
                 current:
                   $ref: '#/components/schemas/TeamMember'
+    AlertRulesVersionMismatch:
+      description: The rules changed since the version in If-Match (version_mismatch). `current` is how it is now, and the ETag its version.
+      headers:
+        ETag:
+          $ref: '#/components/headers/ETag'
+      content:
+        application/json:
+          schema:
+            allOf:
+            - $ref: '#/components/schemas/Error'
+            - type: object
+              required:
+              - current
+              properties:
+                current:
+                  $ref: '#/components/schemas/AlertRules'
+    SettingsVersionMismatch:
+      description: The settings changed since the version in If-Match (version_mismatch). `current` is how it is now, and the ETag its version.
+      headers:
+        ETag:
+          $ref: '#/components/headers/ETag'
+      content:
+        application/json:
+          schema:
+            allOf:
+            - $ref: '#/components/schemas/Error'
+            - type: object
+              required:
+              - current
+              properties:
+                current:
+                  $ref: '#/components/schemas/CompanySettings'
+    WebhookVersionMismatch:
+      description: The webhook changed since the version in If-Match (version_mismatch). `current` is how it is now, and the ETag its version.
+      headers:
+        ETag:
+          $ref: '#/components/headers/ETag'
+      content:
+        application/json:
+          schema:
+            allOf:
+            - $ref: '#/components/schemas/Error'
+            - type: object
+              required:
+              - current
+              properties:
+                current:
+                  $ref: '#/components/schemas/Webhook'
     ShipmentVersionMismatch:
       description: 'The shipment has changed since the version in If-Match (version_mismatch). `current` is the shipment as it is now, and the ETag its version.'
       headers:
@@ -9548,3 +10409,732 @@ components:
             maxItems: 2
             items:
               type: number
+    AlertList:
+      type: object
+      required:
+      - tabs
+      - alerts
+      - page
+      - per_page
+      - total
+      - types
+      - severities
+      properties:
+        tabs:
+          type: array
+          description: Open, resolved today, all.
+          items:
+            $ref: '#/components/schemas/Tab'
+        alerts:
+          type: array
+          items:
+            $ref: '#/components/schemas/Alert'
+        page:
+          type: integer
+        per_page:
+          type: integer
+        total:
+          type: integer
+        types:
+          type: array
+          description: What the type filter offers.
+          items:
+            $ref: '#/components/schemas/CodeLabel'
+        severities:
+          type: array
+          description: What the severity filter offers.
+          items:
+            $ref: '#/components/schemas/CodeLabel'
+    AlertResolve:
+      type: object
+      properties:
+        note:
+          type: string
+          description: What was done, in up to 300 characters.
+    AlertRules:
+      type: object
+      required:
+      - problems_on
+      - late_on
+      - late_minutes
+      - offline_on
+      - offline_minutes
+      - stop_on
+      - stop_minutes
+      - route_on
+      - route_km
+      - limits
+      - actions
+      properties:
+        problems_on:
+          type: boolean
+          description: A driver reports a problem or a delay.
+        late_on:
+          type: boolean
+        late_minutes:
+          type: integer
+          description: Past its due time.
+        offline_on:
+          type: boolean
+        offline_minutes:
+          type: integer
+          description: Since a driver's phone was last heard from.
+        stop_on:
+          type: boolean
+        stop_minutes:
+          type: integer
+          description: Standing still outside a town.
+        route_on:
+          type: boolean
+        route_km:
+          type: integer
+          description: Off the way between its ends.
+        limits:
+          type: array
+          items:
+            $ref: '#/components/schemas/AlertRuleLimit'
+        actions:
+          type: array
+          description: edit.
+          items:
+            type: string
+    AlertRuleLimit:
+      type: object
+      description: What a rule takes.
+      required:
+      - field
+      - min
+      - max
+      properties:
+        field:
+          type: string
+        min:
+          type: integer
+        max:
+          type: integer
+    AlertRulesChange:
+      type: object
+      required:
+      - problems_on
+      - late_on
+      - late_minutes
+      - offline_on
+      - offline_minutes
+      - stop_on
+      - stop_minutes
+      - route_on
+      - route_km
+      properties:
+        problems_on:
+          type: boolean
+          description: A driver reports a problem or a delay.
+        late_on:
+          type: boolean
+        late_minutes:
+          type: integer
+          description: Past its due time.
+        offline_on:
+          type: boolean
+        offline_minutes:
+          type: integer
+          description: Since a driver's phone was last heard from.
+        stop_on:
+          type: boolean
+        stop_minutes:
+          type: integer
+          description: Standing still outside a town.
+        route_on:
+          type: boolean
+        route_km:
+          type: integer
+          description: Off the way between its ends.
+    AlertRecipients:
+      type: object
+      required:
+      - people
+      - choices
+      properties:
+        people:
+          type: array
+          items:
+            $ref: '#/components/schemas/AlertRecipient'
+        choices:
+          type: array
+          description: What each may be set to.
+          items:
+            $ref: '#/components/schemas/CodeLabel'
+    AlertRecipient:
+      type: object
+      description: 'Alerts by email and by SMS: all, problems, none, or own, the types they chose for themselves.'
+      required:
+      - id
+      - name
+      - role
+      - emails
+      - texts
+      - email_confirmed
+      - has_phone
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        role:
+          $ref: '#/components/schemas/CodeLabel'
+        emails:
+          $ref: '#/components/schemas/CodeLabel'
+        texts:
+          $ref: '#/components/schemas/CodeLabel'
+        email_confirmed:
+          type: boolean
+          description: Without it, no alert is emailed to them.
+        has_phone:
+          type: boolean
+          description: Without it, they can't be texted.
+    AlertRecipientsChange:
+      type: object
+      required:
+      - people
+      properties:
+        people:
+          type: array
+          items:
+            $ref: '#/components/schemas/AlertRecipientChange'
+    AlertRecipientChange:
+      type: object
+      required:
+      - id
+      properties:
+        id:
+          type: string
+          format: uuid
+        emails:
+          type: string
+          description: One of the choices' codes, or own.
+        texts:
+          type: string
+          description: One of the choices' codes, or own.
+    CompanySettings:
+      type: object
+      required:
+      - name
+      - tin
+      - contact_phone
+      - contact_email
+      - region_city
+      - sms_on_created
+      - sms_on_dispatched
+      - sms_on_delayed
+      - sms_on_arrived
+      - sms_on_delivered
+      - sms_on_cancelled
+      - customer_language
+      - sms_driver_on_assign
+      - max_active_per_driver
+      - alert_on_delivery
+      - languages
+      - previews
+      - towns
+      - plan
+      - driver_app_url
+      - kept_days
+      properties:
+        name:
+          type: string
+        tin:
+          type:
+          - string
+          - 'null'
+          description: Printed on invoices.
+        contact_phone:
+          type:
+          - string
+          - 'null'
+          description: Shown to customers.
+        contact_email:
+          type:
+          - string
+          - 'null'
+        region_city:
+          type: string
+          description: Where new shipments start.
+        sms_on_created:
+          type: boolean
+        sms_on_dispatched:
+          type: boolean
+        sms_on_delayed:
+          type: boolean
+        sms_on_arrived:
+          type: boolean
+        sms_on_delivered:
+          type: boolean
+        sms_on_cancelled:
+          type: boolean
+        customer_language:
+          type: string
+          description: Of the customers' texts and pages.
+        sms_driver_on_assign:
+          type: boolean
+          description: Drivers are texted the work they are given.
+        max_active_per_driver:
+          type: integer
+          description: From 1 to 50.
+        alert_on_delivery:
+          type: boolean
+          description: An alert for every delivery.
+        languages:
+          type: array
+          items:
+            $ref: '#/components/schemas/LanguageOption'
+        previews:
+          type: array
+          description: Every text to customers in every language, for a sample load.
+          items:
+            $ref: '#/components/schemas/TextPreview'
+        towns:
+          type: array
+          items:
+            $ref: '#/components/schemas/TownOption'
+        plan:
+          $ref: '#/components/schemas/CodeLabel'
+        driver_app_url:
+          type: string
+        kept_days:
+          type: integer
+          description: How long customers' details are kept after a shipment finishes.
+    CompanySettingsChange:
+      type: object
+      properties:
+        name:
+          type: string
+        tin:
+          type: string
+        contact_phone:
+          type: string
+        contact_email:
+          type: string
+        region_city:
+          type: string
+        sms_on_created:
+          type: boolean
+        sms_on_dispatched:
+          type: boolean
+        sms_on_delayed:
+          type: boolean
+        sms_on_arrived:
+          type: boolean
+        sms_on_delivered:
+          type: boolean
+        sms_on_cancelled:
+          type: boolean
+        customer_language:
+          type: string
+        sms_driver_on_assign:
+          type: boolean
+          description: Drivers are texted the work they are given.
+        max_active_per_driver:
+          type: integer
+          description: From 1 to 50.
+        alert_on_delivery:
+          type: boolean
+          description: An alert for every delivery.
+    LanguageOption:
+      type: object
+      required:
+      - code
+      - name
+      properties:
+        code:
+          type: string
+        name:
+          type: string
+          description: In the language itself.
+    TextPreview:
+      type: object
+      required:
+      - text
+      - language
+      - body
+      - characters
+      - parts
+      properties:
+        text:
+          $ref: '#/components/schemas/CodeLabel'
+        language:
+          type: string
+        body:
+          type: string
+        characters:
+          type: integer
+        parts:
+          type: integer
+          description: How many SMS it costs.
+    ApiKeys:
+      type: object
+      required:
+      - keys
+      - most
+      - base_url
+      - specification_url
+      properties:
+        keys:
+          type: array
+          items:
+            $ref: '#/components/schemas/ApiKey'
+        most:
+          type: integer
+          description: How many working keys a company can hold.
+        base_url:
+          type: string
+        specification_url:
+          type: string
+    ApiKey:
+      type: object
+      required:
+      - id
+      - name
+      - prefix
+      - created_at
+      - last_used_at
+      - revoked_at
+      - actions
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        prefix:
+          type: string
+          description: How the key begins.
+        created_at:
+          type: string
+          format: date-time
+        last_used_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        revoked_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        actions:
+          type: array
+          description: revoke.
+          items:
+            type: string
+    NewApiKey:
+      type: object
+      required:
+      - name
+      properties:
+        name:
+          type: string
+          description: What will use it, in up to 60 characters.
+    ApiKeyMade:
+      type: object
+      required:
+      - api_key
+      - secret
+      properties:
+        api_key:
+          $ref: '#/components/schemas/ApiKey'
+        secret:
+          type:
+          - string
+          - 'null'
+          description: 'The key itself, shown this once: null in a replay.'
+    Webhooks:
+      type: object
+      required:
+      - webhooks
+      - events
+      - most
+      properties:
+        webhooks:
+          type: array
+          items:
+            $ref: '#/components/schemas/Webhook'
+        events:
+          type: array
+          description: What a webhook can be told of.
+          items:
+            $ref: '#/components/schemas/CodeLabel'
+        most:
+          type: integer
+          description: How many a company can have.
+    Webhook:
+      type: object
+      required:
+      - id
+      - url
+      - events
+      - active
+      - created_at
+      - last_delivered_at
+      - failed_this_week
+      - actions
+      properties:
+        id:
+          type: string
+          format: uuid
+        url:
+          type: string
+        events:
+          type: array
+          items:
+            $ref: '#/components/schemas/CodeLabel'
+        active:
+          type: boolean
+          description: False while it is paused.
+        created_at:
+          type: string
+          format: date-time
+        last_delivered_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        failed_this_week:
+          type: integer
+          description: Messages that failed every attempt.
+        actions:
+          type: array
+          description: edit, test, pause, resume, delete.
+          items:
+            type: string
+    NewWebhook:
+      type: object
+      required:
+      - url
+      - events
+      properties:
+        url:
+          type: string
+        events:
+          type: array
+          description: The events' codes.
+          items:
+            type: string
+    WebhookChange:
+      type: object
+      properties:
+        url:
+          type: string
+        events:
+          type: array
+          description: The events' codes.
+          items:
+            type: string
+    WebhookSecret:
+      type: object
+      required:
+      - secret
+      properties:
+        secret:
+          type: string
+    WebhookDeliveries:
+      type: object
+      required:
+      - deliveries
+      - page
+      - per_page
+      - more
+      properties:
+        deliveries:
+          type: array
+          items:
+            $ref: '#/components/schemas/WebhookDelivery'
+        page:
+          type: integer
+        per_page:
+          type: integer
+        more:
+          type: boolean
+          description: There are older ones.
+    WebhookDelivery:
+      type: object
+      description: Its status is delivered, failed, sending, retrying, waiting or paused.
+      required:
+      - id
+      - message_id
+      - event
+      - shipment
+      - at
+      - status
+      - attempts
+      - next_attempt_at
+      - response_status
+      - response_body
+      - error
+      - took_ms
+      - payload
+      - actions
+      properties:
+        id:
+          type: string
+          format: uuid
+        message_id:
+          type: string
+          format: uuid
+          description: Its webhook-id header.
+        event:
+          $ref: '#/components/schemas/CodeLabel'
+        shipment:
+          description: Null for a test.
+          oneOf:
+          - $ref: '#/components/schemas/ShipmentRef'
+          - type: 'null'
+        at:
+          type: string
+          format: date-time
+        status:
+          $ref: '#/components/schemas/CodeLabel'
+        attempts:
+          type: integer
+        next_attempt_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+          description: When it is tried again.
+        response_status:
+          type:
+          - integer
+          - 'null'
+        response_body:
+          type:
+          - string
+          - 'null'
+          description: How the answer began.
+        error:
+          type:
+          - string
+          - 'null'
+        took_ms:
+          type:
+          - integer
+          - 'null'
+        payload:
+          type: object
+          description: What was sent.
+          additionalProperties: true
+        actions:
+          type: array
+          description: resend.
+          items:
+            type: string
+    SmsLog:
+      type: object
+      required:
+      - messages
+      - page
+      - per_page
+      - total
+      - number
+      - report_codes
+      - can_simulate
+      properties:
+        messages:
+          type: array
+          items:
+            $ref: '#/components/schemas/SmsMessage'
+        page:
+          type: integer
+        per_page:
+          type: integer
+        total:
+          type: integer
+        number:
+          type:
+          - string
+          - 'null'
+          description: Where drivers text their reports; null when there is none.
+        report_codes:
+          type: array
+          description: What a driver without data can text.
+          items:
+            $ref: '#/components/schemas/CodeLabel'
+        can_simulate:
+          type: boolean
+    SmsMessage:
+      type: object
+      required:
+      - id
+      - incoming
+      - phone
+      - body
+      - shipment
+      - status
+      - error
+      - attempts
+      - parts
+      - at
+      - delivered_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        incoming:
+          type: boolean
+        phone:
+          type: string
+          description: Partly hidden.
+        body:
+          type:
+          - string
+          - 'null'
+          description: Null when it held a code or a password.
+        shipment:
+          description: The shipment it is about.
+          oneOf:
+          - $ref: '#/components/schemas/ShipmentRef'
+          - type: 'null'
+        status:
+          $ref: '#/components/schemas/CodeLabel'
+        error:
+          type:
+          - string
+          - 'null'
+        attempts:
+          type: integer
+        parts:
+          type: integer
+        at:
+          type: string
+          format: date-time
+        delivered_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+    SmsSimulation:
+      type: object
+      required:
+      - from
+      - body
+      properties:
+        from:
+          type: string
+        body:
+          type: string
+    SmsSimulated:
+      type: object
+      required:
+      - outcome
+      - detail
+      - reply
+      properties:
+        outcome:
+          type: string
+          description: recorded, unchanged, refused, replied, opted_out, opted_in, unknown_sender, bad_number or duplicate.
+        detail:
+          type: string
+        reply:
+          type:
+          - string
+          - 'null'
+          description: The text sent back.

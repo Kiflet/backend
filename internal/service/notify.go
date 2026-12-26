@@ -43,7 +43,7 @@ func place(city *string, address string) string {
 // its customers (tenants.customer_language), from the catalogue in
 // internal/platform/text.
 
-func (s *ShipmentService) customerCreatedText(t db.Tenant, sh shipments.Shipment) string {
+func (s *core) customerCreatedText(t db.Tenant, sh shipments.Shipment) string {
 	return text.T(t.CustomerLanguage, "sms.created",
 		t.Name, sh.TrackingNumber, place(sh.OriginCity, sh.OriginAddress),
 		place(sh.DestinationCity, sh.DestinationAddress), s.trackURL(sh))
@@ -54,7 +54,7 @@ func (s *ShipmentService) customerCreatedText(t db.Tenant, sh shipments.Shipment
 // told apart only when the shipment names a consignee: the receiver is the
 // one the driver hands over to, so the arrival and the link to confirm
 // receipt are theirs, and the customer is told the delivery was made.
-func (s *ShipmentService) customerStatusText(t db.Tenant, sh shipments.Shipment, status string, firstDeparture bool, reason, recipient string) (toReceiver, toCustomer string) {
+func (s *core) customerStatusText(t db.Tenant, sh shipments.Shipment, status string, firstDeparture bool, reason, recipient string) (toReceiver, toCustomer string) {
 	lang := t.CustomerLanguage
 	dest := place(sh.DestinationCity, sh.DestinationAddress)
 	switch status {
@@ -103,7 +103,7 @@ func (s *ShipmentService) customerStatusText(t db.Tenant, sh shipments.Shipment,
 	return "", ""
 }
 
-func (s *ShipmentService) customerCancelledText(t db.Tenant, sh shipments.Shipment) string {
+func (s *core) customerCancelledText(t db.Tenant, sh shipments.Shipment) string {
 	contact := ""
 	if t.ContactPhone != nil && *t.ContactPhone != "" {
 		contact = text.T(t.CustomerLanguage, "sms.questions", *t.ContactPhone)
@@ -263,26 +263,65 @@ func (s *ShipmentService) driverAssignedText(t db.Tenant, sh shipments.Shipment)
 		pickup, meet(sh), cargo, report)
 }
 
-// SMSPreview is the text a customer gets when their load sets off, in one
-// language, as the settings page shows it.
+// The texts a customer gets, by what sends them.
+const (
+	TextCreated    = "created"
+	TextDispatched = "dispatched"
+	TextDelayed    = "delayed"
+	TextArrived    = "arrived"
+	TextDelivered  = "delivered"
+	TextCancelled  = "cancelled"
+)
+
+// CustomerTexts are those texts in the order a load sends them.
+var CustomerTexts = []string{TextCreated, TextDispatched, TextDelayed, TextArrived, TextDelivered, TextCancelled}
+
+// SMSPreview is one of the texts a customer gets, in one language, as the
+// settings page shows it.
 type SMSPreview struct {
+	Text  string // one of CustomerTexts
 	Lang  string
 	Body  string
 	Chars int
 	Parts int32
 }
 
-// SMSPreviews is that text in each language, for a sample load on its way
-// to Dire Dawa, expected tomorrow afternoon.
+// SMSPreviews are the texts customers get in each language, for a sample
+// load from the company's town to Dire Dawa, due tomorrow afternoon. They
+// are the texts a real one sends, whether they are turned on or not.
 func (s *TenantService) SMSPreviews(t db.Tenant) []SMSPreview {
 	now := s.now().In(s.cfg.Location)
-	eta := time.Date(now.Year(), now.Month(), now.Day()+1, 14, 0, 0, 0, s.cfg.Location)
-	sh := shipments.Shipment{TrackingNumber: "ET-" + now.Format("20060102") + "-7KQ2MZ4RXA"}
+	at := func(day, hour int) time.Time {
+		return time.Date(now.Year(), now.Month(), now.Day()+day, hour, 0, 0, 0, s.cfg.Location)
+	}
+	from, to := t.RegionCity, "Dire Dawa"
+	link := strings.Repeat("7kq2mz", 4) // as long as a real load's
+	sh := shipments.Shipment{
+		TrackingNumber: "ET-" + now.Format("20060102") + "-7KQ2MZ4RXA", OriginCity: &from, DestinationCity: &to,
+		EstimatedDelivery: toTimestamp(at(1, 14)), ActualDelivery: toTimestamp(at(1, 13)), ConfirmToken: &link,
+	}
+	t.SmsOnDispatched, t.SmsOnDelayed, t.SmsOnArrived, t.SmsOnDelivered = true, true, true, true
 	var out []SMSPreview
-	for _, l := range text.Languages {
-		body := text.T(l.Code, "sms.on_way", t.Name, sh.TrackingNumber, "Dire Dawa", // the town as the load names it, in either language
-			text.T(l.Code, "sms.eta", text.ShortWhen(l.Code, eta)), s.trackURL(sh))
-		out = append(out, SMSPreview{Lang: l.Code, Body: body, Chars: utf8.RuneCountInString(body), Parts: smsParts(body)})
+	for _, code := range CustomerTexts {
+		for _, l := range text.Languages {
+			t.CustomerLanguage = l.Code
+			body := ""
+			switch code {
+			case TextCreated:
+				body = s.customerCreatedText(t, sh)
+			case TextDispatched:
+				body, _ = s.customerStatusText(t, sh, model.StatusInTransit, true, "", "")
+			case TextDelayed:
+				body, _ = s.customerStatusText(t, sh, model.StatusDelayed, false, "traffic", "")
+			case TextArrived:
+				body, _ = s.customerStatusText(t, sh, model.StatusArrived, false, "", "")
+			case TextDelivered:
+				body, _ = s.customerStatusText(t, sh, model.StatusDelivered, false, "", "Abebe")
+			case TextCancelled:
+				body = s.customerCancelledText(t, sh)
+			}
+			out = append(out, SMSPreview{Text: code, Lang: l.Code, Body: body, Chars: utf8.RuneCountInString(body), Parts: smsParts(body)})
+		}
 	}
 	return out
 }

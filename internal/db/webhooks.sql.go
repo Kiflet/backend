@@ -349,6 +349,32 @@ func (q *Queries) GetWebhookEndpoint(ctx context.Context, arg GetWebhookEndpoint
 	return i, err
 }
 
+const getWebhookEndpointForUpdate = `-- name: GetWebhookEndpointForUpdate :one
+SELECT id, tenant_id, url, events, secret, active, created_by, created_at, version FROM webhook_endpoints WHERE id = $1 AND tenant_id = $2 FOR UPDATE
+`
+
+type GetWebhookEndpointForUpdateParams struct {
+	ID       pgtype.UUID `db:"id" json:"id"`
+	TenantID pgtype.UUID `db:"tenant_id" json:"tenant_id"`
+}
+
+func (q *Queries) GetWebhookEndpointForUpdate(ctx context.Context, arg GetWebhookEndpointForUpdateParams) (WebhookEndpoint, error) {
+	row := q.db.QueryRow(ctx, getWebhookEndpointForUpdate, arg.ID, arg.TenantID)
+	var i WebhookEndpoint
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.Url,
+		&i.Events,
+		&i.Secret,
+		&i.Active,
+		&i.CreatedBy,
+		&i.CreatedAt,
+		&i.Version,
+	)
+	return i, err
+}
+
 const getWebhookTarget = `-- name: GetWebhookTarget :one
 SELECT url, secret, active FROM webhook_endpoints WHERE id = $1
 `
@@ -610,18 +636,19 @@ func (q *Queries) RequeueStuckWebhooks(ctx context.Context) error {
 const resendWebhook = `-- name: ResendWebhook :one
 UPDATE webhook_deliveries
 SET status = 'queued', attempts = 0, next_attempt_at = NOW()
-WHERE id = $1 AND tenant_id = $2 AND status IN ('delivered', 'failed')
+WHERE id = $1 AND tenant_id = $2 AND endpoint_id = $3 AND status IN ('delivered', 'failed')
 RETURNING id, tenant_id, endpoint_id, event_id, event_type, shipment_id, payload, status, attempts, next_attempt_at, response_status, response_body, last_error, duration_ms, created_at, delivered_at
 `
 
 type ResendWebhookParams struct {
-	ID       pgtype.UUID `db:"id" json:"id"`
-	TenantID pgtype.UUID `db:"tenant_id" json:"tenant_id"`
+	ID         pgtype.UUID `db:"id" json:"id"`
+	TenantID   pgtype.UUID `db:"tenant_id" json:"tenant_id"`
+	EndpointID pgtype.UUID `db:"endpoint_id" json:"endpoint_id"`
 }
 
 // Sends a message again, from the start of its retries.
 func (q *Queries) ResendWebhook(ctx context.Context, arg ResendWebhookParams) (WebhookDelivery, error) {
-	row := q.db.QueryRow(ctx, resendWebhook, arg.ID, arg.TenantID)
+	row := q.db.QueryRow(ctx, resendWebhook, arg.ID, arg.TenantID, arg.EndpointID)
 	var i WebhookDelivery
 	err := row.Scan(
 		&i.ID,

@@ -8,6 +8,8 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"github.com/kiflet/backend/internal/db"
+	"github.com/kiflet/backend/internal/platform/api"
+	"github.com/kiflet/backend/internal/platform/text"
 	"github.com/kiflet/backend/internal/service"
 )
 
@@ -15,21 +17,8 @@ import (
 // company's endpoints, and a page for each with its secret and every
 // message sent to it.
 
-var webhookEventLabels = map[string]string{
-	service.WebhookShipmentCreated: "A shipment is booked",
-	service.WebhookStatusChanged:   "A shipment's status changes",
-	service.WebhookDelivered:       "A shipment is delivered",
-	service.WebhookIssueReported:   "A problem is reported, by the driver or the receiver",
-}
-
-type webhookEventOption struct{ Code, Label string }
-
-func webhookEventOptions() []webhookEventOption {
-	out := make([]webhookEventOption, 0, len(service.WebhookEvents))
-	for _, e := range service.WebhookEvents {
-		out = append(out, webhookEventOption{e, webhookEventLabels[e]})
-	}
-	return out
+func webhookEventOptions() []api.CodeLabel {
+	return officeCodes(text.KindWebhookEvent, service.WebhookEvents)
 }
 
 func (s *Server) webhooksView(w http.ResponseWriter, r *http.Request) (*View, error) {
@@ -80,14 +69,9 @@ func (s *Server) webhookView(w http.ResponseWriter, r *http.Request) (*View, db.
 	}
 	page, _ := strconv.Atoi(r.URL.Query().Get("page"))
 	page = max(page, 1)
-	const per = 25
-	rows, err := s.svc.Webhooks.Deliveries(r.Context(), p.TenantID, id, page, per+1)
+	rows, more, err := s.svc.Webhooks.Deliveries(r.Context(), p.TenantID, id, page, 25)
 	if err != nil {
 		return nil, e, err
-	}
-	more := len(rows) > per
-	if more {
-		rows = rows[:per]
 	}
 	deliveries := make([]webhookDelivery, len(rows))
 	for i, d := range rows {
@@ -122,7 +106,9 @@ func (s *Server) webhookUpdate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	_ = r.ParseForm()
-	_, err = s.svc.Webhooks.UpdateEndpoint(r.Context(), principal(r), id, r.PostFormValue("url"), r.PostForm["events"], clientInfo(r))
+	_, err = s.svc.Webhooks.UpdateEndpoint(r.Context(), principal(r), id, func(rawURL *string, events *[]string) {
+		*rawURL, *events = r.PostFormValue("url"), r.PostForm["events"]
+	}, clientInfo(r))
 	if err != nil {
 		v, _, verr := s.webhookView(w, r)
 		if verr != nil {
@@ -183,6 +169,6 @@ func (s *Server) webhookResend(w http.ResponseWriter, r *http.Request) {
 		s.notFound(w, r)
 		return
 	}
-	err = s.svc.Webhooks.Resend(r.Context(), principal(r), d)
+	err = s.svc.Webhooks.Resend(r.Context(), principal(r), id, d)
 	s.actionResult(w, r, "/app/settings/webhooks/"+id.String(), err, "Sent again. Reload in a moment to see how it went.")
 }

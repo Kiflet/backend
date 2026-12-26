@@ -142,6 +142,57 @@ func (q *Queries) GetTenantByID(ctx context.Context, id pgtype.UUID) (Tenant, er
 	return i, err
 }
 
+const getTenantForUpdate = `-- name: GetTenantForUpdate :one
+SELECT id, name, slug, plan, max_drivers, is_active, created_at, updated_at, contact_phone, contact_email, region_city, max_active_per_driver, sms_on_created, sms_on_dispatched, sms_on_arrived, sms_on_delivered, sms_on_cancelled, sms_on_delayed, sms_driver_on_assign, trial_ends_at, billing_cycle, period_start, period_end, pending_plan, pending_cycle, enterprise_price_santim, enterprise_max_drivers, enterprise_sms_quota, subscribed_at, sms_quota, sms_month_quota, sms_billed_month, tin, alert_on_delivery, billing_anchor_day, renewal_cancelled_at, customer_language, version FROM tenants WHERE id = $1 FOR UPDATE
+`
+
+// tenant: none, the company itself, by its ID; the caller holds it from the principal or the payment.
+func (q *Queries) GetTenantForUpdate(ctx context.Context, id pgtype.UUID) (Tenant, error) {
+	row := q.db.QueryRow(ctx, getTenantForUpdate, id)
+	var i Tenant
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.Slug,
+		&i.Plan,
+		&i.MaxDrivers,
+		&i.IsActive,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.ContactPhone,
+		&i.ContactEmail,
+		&i.RegionCity,
+		&i.MaxActivePerDriver,
+		&i.SmsOnCreated,
+		&i.SmsOnDispatched,
+		&i.SmsOnArrived,
+		&i.SmsOnDelivered,
+		&i.SmsOnCancelled,
+		&i.SmsOnDelayed,
+		&i.SmsDriverOnAssign,
+		&i.TrialEndsAt,
+		&i.BillingCycle,
+		&i.PeriodStart,
+		&i.PeriodEnd,
+		&i.PendingPlan,
+		&i.PendingCycle,
+		&i.EnterprisePriceSantim,
+		&i.EnterpriseMaxDrivers,
+		&i.EnterpriseSmsQuota,
+		&i.SubscribedAt,
+		&i.SmsQuota,
+		&i.SmsMonthQuota,
+		&i.SmsBilledMonth,
+		&i.Tin,
+		&i.AlertOnDelivery,
+		&i.BillingAnchorDay,
+		&i.RenewalCancelledAt,
+		&i.CustomerLanguage,
+		&i.Version,
+	)
+	return i, err
+}
+
 const setTenantActive = `-- name: SetTenantActive :exec
 UPDATE tenants SET is_active = $2 WHERE id = $1
 `
