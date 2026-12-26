@@ -80,4 +80,6 @@ type Filter struct {
 	TenantID     pgtype.UUID
 	Action, IP   string
 	Since, Until time.Time
+	// After starts from after a place in the log, as Log.After does.
+	After Place
 }

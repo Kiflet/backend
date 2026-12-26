@@ -365,6 +365,23 @@ var am = map[string]string{
 	"office.cycle.monthly": "በየወሩ",
 	"office.cycle.annual":  "በየዓመቱ",
 
+	"office.ticket_tab.open":     "መልስ የሚጠብቁ",
+	"office.ticket_tab.answered": "የተመለሱ",
+	"office.ticket_tab.closed":   "የተዘጉ",
+	"office.ticket_tab.all":      "ሁሉም",
+
+	"office.job_state.ok":          "ይሠራል",
+	"office.job_state.failing":     "እየከሸፈ ነው",
+	"office.job_state.not_running": "አይሠራም",
+
+	"office.service.sms":      "የጽሑፍ መልእክቶች",
+	"office.service.email":    "ኢሜይል",
+	"office.service.payments": "ክፍያዎች",
+
+	"office.service_state.live":      "በሥራ ላይ",
+	"office.service_state.simulated": "የማስመሰያ",
+	"office.service_state.sandbox":   "የሙከራ",
+
 	"office.shipment_tab.all":       "ሁሉም",
 	"office.shipment_tab.pending":   "ሹፌር ያልተመደበላቸው",
 	"office.shipment_tab.active":    "በሥራ ላይ",

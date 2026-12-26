@@ -19,8 +19,12 @@ SELECT t.id, t.name, t.slug, t.plan, t.max_drivers, t.is_active, t.created_at, t
        (SELECT COUNT(*) FROM shipments s WHERE s.tenant_id = t.id AND s.created_at > NOW() - INTERVAL '30 days')::bigint AS shipments_30d,
        (SELECT MAX(s.created_at) FROM shipments s WHERE s.tenant_id = t.id)::timestamptz AS last_shipment_at,
        (SELECT MIN(i.due_at) FROM invoices i
-        WHERE i.tenant_id = t.id AND i.status = 'open' AND i.kind IN ('renewal', 'usage'))::timestamptz AS debt_due_at
+        WHERE i.tenant_id = t.id AND i.status = 'open' AND i.kind IN ('renewal', 'usage'))::timestamptz AS debt_due_at,
+       COALESCE((SELECT i.number FROM invoices i
+        WHERE i.tenant_id = t.id AND i.status = 'open' AND i.kind IN ('renewal', 'usage')
+        ORDER BY i.due_at LIMIT 1), '')::text AS debt_number
 FROM tenants t
+WHERE ($1::uuid IS NULL OR t.id = $1)
 ORDER BY t.created_at DESC
 `
 
@@ -68,14 +72,16 @@ type ListTenantsWithStatsRow struct {
 	Shipments30d          int64              `db:"shipments_30d" json:"shipments_30d"`
 	LastShipmentAt        pgtype.Timestamptz `db:"last_shipment_at" json:"last_shipment_at"`
 	DebtDueAt             pgtype.Timestamptz `db:"debt_due_at" json:"debt_due_at"`
+	DebtNumber            string             `db:"debt_number" json:"debt_number"`
 }
 
 // Every company with activity figures from other modules' tables (users,
 // shipments, invoices), for the platform's companies page: a read model,
 // which moves to reports with that module. The tenants table itself is the
 // tenancy module's (internal/modules/tenancy).
-func (q *Queries) ListTenantsWithStats(ctx context.Context) ([]ListTenantsWithStatsRow, error) {
-	rows, err := q.db.Query(ctx, listTenantsWithStats)
+// One company when id is given.
+func (q *Queries) ListTenantsWithStats(ctx context.Context, id pgtype.UUID) ([]ListTenantsWithStatsRow, error) {
+	rows, err := q.db.Query(ctx, listTenantsWithStats, id)
 	if err != nil {
 		return nil, err
 	}
@@ -127,6 +133,7 @@ func (q *Queries) ListTenantsWithStats(ctx context.Context) ([]ListTenantsWithSt
 			&i.Shipments30d,
 			&i.LastShipmentAt,
 			&i.DebtDueAt,
+			&i.DebtNumber,
 		); err != nil {
 			return nil, err
 		}

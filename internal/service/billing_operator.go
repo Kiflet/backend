@@ -274,7 +274,7 @@ func (s *BillingService) Platform(ctx context.Context, p *Principal) (*PlatformB
 	if !p.IsPlatformAdmin() {
 		return nil, ErrUnauthorized
 	}
-	tenants, err := s.q.ListTenantsWithStats(ctx)
+	tenants, err := s.q.ListTenantsWithStats(ctx, pgtype.UUID{})
 	if err != nil {
 		return nil, err
 	}

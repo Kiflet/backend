@@ -24,6 +24,11 @@ const (
 	KindPriority = "priority"
 	KindTicket   = "ticket" // a question to Kiflet's support
 
+	KindTicketTab    = "ticket_tab"    // the operator's inbox's tabs
+	KindJobState     = "job_state"     // how a background job is doing
+	KindService      = "service"       // what Kiflet uses to reach people and be paid
+	KindServiceState = "service_state" // and whether it is real
+
 	KindConnection   = "connection"    // how lately a phone was heard from
 	KindDriverGroup  = "driver_group"  // what a driver is doing now, and the list's tabs
 	KindVehicleGroup = "vehicle_group" // a vehicle's, likewise

@@ -2467,6 +2467,347 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/platform/companies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Every company
+         * @description Kiflet's operator only, as everything under `/platform` is. The operator's own account isn't one.
+         */
+        get: operations["listCompanies"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/platform/companies/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * A company
+         * @description Its figures, plan, latest 24 invoices and latest questions.
+         */
+        get: operations["getCompany"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/platform/companies/{id}/trial": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Give a free trial more days
+         * @description From when it ends, or from now if it has ended. The company is told by email. 409 when it isn't on a trial.
+         */
+        post: operations["extendTrial"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/platform/companies/{id}/offer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Offer a company Enterprise, or change its terms
+         * @description The company is emailed the terms, and chooses Enterprise on its billing page. One already on Enterprise has the new limits at once and the new price from its next period.
+         */
+        put: operations["setEnterpriseOffer"];
+        post?: never;
+        /**
+         * Withdraw the offer
+         * @description 409 when the company is on Enterprise.
+         */
+        delete: operations["withdrawEnterpriseOffer"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/platform/companies/{id}/suspend": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Suspend a company
+         * @description Everyone in it is signed out, and can't sign in until it is restored. Nothing is deleted.
+         */
+        post: operations["suspendCompany"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/platform/companies/{id}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Restore a suspended company */
+        post: operations["restoreCompany"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/platform/companies/{id}/delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Delete a company for good
+         * @description Its people, vehicles, shipments, deliveries and files go. Its invoices stay for the accounts, the open ones cancelled.
+         */
+        post: operations["deleteCompany"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/platform/billing": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The money
+         * @description Kiflet's operator only, as everything under `/platform` is.
+         */
+        get: operations["getPlatformBilling"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/platform/invoices/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * Any company's invoice
+         * @description The invoice's own `pay` is null: paying it is the company's.
+         */
+        get: operations["getPlatformInvoice"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/platform/invoices/{id}/paid": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Record a bank transfer that paid it
+         * @description What it paid for starts, and the company is sent its receipt. 409 when there is nothing to pay.
+         */
+        post: operations["markInvoicePaid"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/platform/invoices/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel an unpaid invoice
+         * @description For a mistake, or a period given for free. The company is told by email.
+         */
+        post: operations["cancelInvoice"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/platform/payments/{id}/refunded": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Record a refund that was sent
+         * @description For a payment waiting for one (`refund_due`). The company is told by email.
+         */
+        post: operations["markPaymentRefunded"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/platform/tickets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Every company's questions
+         * @description Kiflet's operator only, as everything under `/platform` is. Reading, answering and closing one are `getTicket`, `replyToTicket` and `closeTicket`.
+         */
+        get: operations["listPlatformTickets"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/platform/audit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Every company's audit log
+         * @description Kiflet's operator only, as everything under `/platform` is. It has what the operator did to companies too.
+         */
+        get: operations["listPlatformAudit"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/platform/health": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * How the system is running
+         * @description Kiflet's operator only, as everything under `/platform` is. The version, connections and disk are those of the server that answers.
+         */
+        get: operations["getPlatformHealth"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/plans": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The plans and their prices
+         * @description For the landing page; no session is needed.
+         */
+        get: operations["listPlans"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export interface webhooks {
     "shipment.created": {
@@ -5163,6 +5504,271 @@ export interface components {
             /** Format: uuid */
             id: string;
             number: string;
+        };
+        CompanyRef: {
+            /**
+             * Format: uuid
+             * @description Null once it has been deleted.
+             */
+            id: string | null;
+            name: string;
+        };
+        /** @description The Enterprise terms agreed with a company. */
+        CompanyOffer: {
+            /** @description Whole birr, in santim, before VAT. */
+            monthly_santim: number;
+            drivers: number;
+            /** @description A month. */
+            texts: number;
+        };
+        CompanyRow: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            city: string;
+            phone: string | null;
+            /** Format: date-time */
+            since: string;
+            /** @description Not suspended. */
+            active: boolean;
+            plan: components["schemas"]["CodeLabel"];
+            /** @description Null on a trial. */
+            cycle: components["schemas"]["CodeLabel"] | null;
+            standing: components["schemas"]["Standing"];
+            /** Format: date-time */
+            period_end: string | null;
+            /** @description The plan it changes to when the period ends. */
+            next_plan: components["schemas"]["CodeLabel"] | null;
+            /** @description Null when it has none. */
+            offer: components["schemas"]["CompanyOffer"] | null;
+            drivers: components["schemas"]["Allowance"];
+            staff: number;
+            shipments_30_days: number;
+            /** Format: date-time */
+            last_shipment_at: string | null;
+        };
+        PlatformCompanies: {
+            companies: components["schemas"]["CompanyRow"][];
+            page: number;
+            per_page: number;
+            total: number;
+            figures: components["schemas"]["PlatformFigures"];
+        };
+        /** @description Of every company, whatever is searched for. */
+        PlatformFigures: {
+            companies: number;
+            drivers: number;
+            shipments_30_days: number;
+        };
+        PlatformCompany: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            city: string;
+            phone: string | null;
+            /** Format: date-time */
+            since: string;
+            /** @description Not suspended. */
+            active: boolean;
+            plan: components["schemas"]["CodeLabel"];
+            /** @description Null on a trial. */
+            cycle: components["schemas"]["CodeLabel"] | null;
+            standing: components["schemas"]["Standing"];
+            /** Format: date-time */
+            period_end: string | null;
+            /** @description The plan it changes to when the period ends. */
+            next_plan: components["schemas"]["CodeLabel"] | null;
+            /** @description Null when it has none. */
+            offer: components["schemas"]["CompanyOffer"] | null;
+            drivers: components["schemas"]["Allowance"];
+            staff: number;
+            shipments_30_days: number;
+            /** Format: date-time */
+            last_shipment_at: string | null;
+            email: string | null;
+            tin: string | null;
+            texts: components["schemas"]["Allowance"];
+            invoices: components["schemas"]["InvoiceSummary"][];
+            tickets: components["schemas"]["TicketSummary"][];
+            /** @description extend_trial, offer, withdraw_offer, suspend, restore, delete. */
+            actions: string[];
+        };
+        TrialExtension: {
+            /** @description From 1 to 90. */
+            days: number;
+        };
+        CompanyDeletion: {
+            /** @description The company's name, exactly. */
+            confirm: string;
+        };
+        PlatformBilling: {
+            /** @description A month, before VAT; a year paid at once counts as twelve months. */
+            recurring_santim: number;
+            /** @description Companies. */
+            paying: number;
+            /** @description This month, with VAT. */
+            collected_santim: number;
+            unpaid_santim: number;
+            /** @description Invoices. */
+            overdue: number;
+            /** @description Payments to send back, the oldest first. */
+            refunds: components["schemas"]["PlatformPayment"][];
+            /** @description The open invoices, the newest first. */
+            unpaid: components["schemas"]["PlatformInvoiceRow"][];
+            /** @description The latest 50. */
+            payments: components["schemas"]["PlatformPayment"][];
+        };
+        PlatformPayment: {
+            /** Format: uuid */
+            id: string;
+            company: components["schemas"]["CompanyRef"];
+            invoice: components["schemas"]["PaymentInvoice"];
+            provider: components["schemas"]["CodeLabel"];
+            status: components["schemas"]["CodeLabel"];
+            amount_santim: number;
+            /** Format: date-time */
+            at: string;
+            reference: string;
+            /** @description In full, since a refund goes to it. */
+            payer_phone: string | null;
+            note: string | null;
+            refund_due: boolean;
+        };
+        PlatformInvoiceRow: {
+            company: components["schemas"]["CompanyRef"];
+            plan: components["schemas"]["CodeLabel"];
+            invoice: components["schemas"]["InvoiceSummary"];
+        };
+        PlatformInvoice: {
+            company: components["schemas"]["CompanyRef"];
+            invoice: components["schemas"]["Invoice"];
+            /** @description mark_paid, cancel. */
+            actions: string[];
+        };
+        TransferReceived: {
+            /** @description The bank's. */
+            reference: string;
+            note?: string;
+        };
+        InvoiceCancellation: {
+            /** @description Told to the company. */
+            reason?: string;
+        };
+        RefundSent: {
+            /** @description Of the transfer that sent it back. */
+            reference: string;
+        };
+        PlatformTickets: {
+            tabs: components["schemas"]["Tab"][];
+            tickets: components["schemas"]["PlatformTicket"][];
+            page: number;
+            per_page: number;
+            total: number;
+        };
+        PlatformTicket: {
+            company: components["schemas"]["CompanyRef"];
+            ticket: components["schemas"]["TicketSummary"];
+        };
+        PlatformAuditPage: {
+            entries: components["schemas"]["PlatformAuditEntry"][];
+            /** @description Send it back as `after` for older ones; null at the end. */
+            next: string | null;
+            /** @description What the action filter offers. */
+            actions: components["schemas"]["CodeLabel"][];
+        };
+        PlatformAuditEntry: {
+            /** @description Whose person did it; the operator's own account for what the operator did. */
+            company: components["schemas"]["CompanyRef"] | null;
+            entry: components["schemas"]["AuditEntry"];
+        };
+        PlatformHealth: {
+            version: string;
+            /** Format: date-time */
+            started_at: string;
+            /** @description Dashboards open now. */
+            live_connections: number;
+            database: components["schemas"]["HealthDatabase"];
+            jobs: components["schemas"]["HealthJob"][];
+            events: components["schemas"]["HealthEvents"];
+            /** @description Waiting now, and everything of the last 24 hours. */
+            messages: components["schemas"]["HealthMessages"][];
+            services: components["schemas"]["HealthService"][];
+            storage: components["schemas"]["HealthStorage"];
+            /** Format: date-time */
+            last_backup_at: string | null;
+            tickets_waiting: number;
+        };
+        HealthDatabase: {
+            reply_ms: number;
+            size_bytes: number;
+            connections_open: number;
+            connections_used: number;
+            schema_version: number;
+            /** @description This server's. A lower `schema_version` is behind it; a higher one, a newer server's. */
+            schema_needed: number;
+        };
+        HealthJob: {
+            job: components["schemas"]["CodeLabel"];
+            state: components["schemas"]["CodeLabel"];
+            every_seconds: number;
+            /** Format: date-time */
+            last_run_at: string | null;
+            took_ms: number | null;
+            runs: number;
+            failures: number;
+            /** @description Of the last run. */
+            error: string | null;
+            /** Format: date-time */
+            last_ok_at: string | null;
+        };
+        /** @description Changes still to be published to RabbitMQ. */
+        HealthEvents: {
+            waiting: number;
+            /** @description How long the oldest has waited. */
+            oldest_seconds: number;
+        };
+        HealthMessages: {
+            channel: components["schemas"]["CodeLabel"];
+            status: components["schemas"]["CodeLabel"];
+            count: number;
+            /** Format: date-time */
+            oldest_at: string;
+        };
+        /** @description The state is live, simulated or sandbox. */
+        HealthService: {
+            service: components["schemas"]["CodeLabel"];
+            provider: string;
+            state: components["schemas"]["CodeLabel"];
+        };
+        /** @description Where photos and signatures are kept. The room is known only for a server's own disk. */
+        HealthStorage: {
+            /** @description local or s3. */
+            place: string;
+            bucket: string | null;
+            free_bytes: number | null;
+            total_bytes: number | null;
+            /** @description Little room is left. */
+            low: boolean;
+        };
+        Plans: {
+            trial_days: number;
+            /** @description Added to the prices. */
+            vat_percent: number;
+            /** @description A text beyond a plan's allowance, before VAT. */
+            extra_text_santim: number;
+            plans: components["schemas"]["PublicPlan"][];
+        };
+        PublicPlan: {
+            code: string;
+            label: string;
+            /** @description It can be chosen at sign-up; another is agreed with Kiflet. */
+            self_serve: boolean;
+            /** @description Before VAT; null when it is agreed with each company. */
+            monthly_santim: number | null;
+            annual_santim: number | null;
+            drivers: number;
+            /** @description A month. */
+            texts: number;
         };
     };
     responses: {
@@ -9541,6 +10147,488 @@ export interface operations {
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
+    listCompanies: {
+        parameters: {
+            query?: {
+                /** @description Searches names, towns, phones, email addresses and TINs. */
+                q?: string;
+                /** @description From 1. */
+                page?: components["parameters"]["Page"];
+                per_page?: components["parameters"]["PerPage"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The companies, the newest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformCompanies"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
+    getCompany: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The company */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformCompany"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
+    extendTrial: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description A key of the caller's choosing, one per booking. Sent again within 24 hours with the same request, it gets the first answer without booking again, marked Idempotent-Replayed: true; with another request, 422 idempotency_key_reused; while the first still runs, 409 idempotency_key_in_flight. Only a success is kept. */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TrialExtension"];
+            };
+        };
+        responses: {
+            /** @description The company as changed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformCompany"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
+    setEnterpriseOffer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CompanyOffer"];
+            };
+        };
+        responses: {
+            /** @description The company as changed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformCompany"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
+    withdrawEnterpriseOffer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The company as changed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformCompany"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
+    suspendCompany: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The company as changed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformCompany"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
+    restoreCompany: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The company as changed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformCompany"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
+    deleteCompany: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CompanyDeletion"];
+            };
+        };
+        responses: {
+            200: components["responses"]["OK"];
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
+    getPlatformBilling: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Revenue, what is unpaid and the latest payments */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformBilling"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
+    getPlatformInvoice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The invoice */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformInvoice"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
+    markInvoicePaid: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description A key of the caller's choosing, one per booking. Sent again within 24 hours with the same request, it gets the first answer without booking again, marked Idempotent-Replayed: true; with another request, 422 idempotency_key_reused; while the first still runs, 409 idempotency_key_in_flight. Only a success is kept. */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TransferReceived"];
+            };
+        };
+        responses: {
+            /** @description The invoice, paid */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformInvoice"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
+    cancelInvoice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InvoiceCancellation"];
+            };
+        };
+        responses: {
+            /** @description The invoice, cancelled */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformInvoice"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
+    markPaymentRefunded: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description A key of the caller's choosing, one per booking. Sent again within 24 hours with the same request, it gets the first answer without booking again, marked Idempotent-Replayed: true; with another request, 422 idempotency_key_reused; while the first still runs, 409 idempotency_key_in_flight. Only a success is kept. */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RefundSent"];
+            };
+        };
+        responses: {
+            200: components["responses"]["OK"];
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
+    listPlatformTickets: {
+        parameters: {
+            query?: {
+                /** @description One of the tabs' codes. Without it, those waiting for an answer. */
+                tab?: string;
+                /** @description From 1. */
+                page?: components["parameters"]["Page"];
+                per_page?: components["parameters"]["PerPage"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The questions, those waiting for an answer first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformTickets"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
+    listPlatformAudit: {
+        parameters: {
+            query?: {
+                /** @description A company's ID: its own actions, and the operator's on it. */
+                company?: string;
+                /** @description One of the actions' codes. */
+                action?: string;
+                /** @description The address it came from. */
+                ip?: string;
+                /** @description The first day, such as 2026-11-20. */
+                from?: string;
+                /** @description The last day. */
+                to?: string;
+                /** @description `next` of the page before. */
+                after?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What was done, the newest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformAuditPage"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
+    getPlatformHealth: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A snapshot */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformHealth"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
+    listPlans: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The plans */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Plans"];
+                };
+            };
+            403: components["responses"]["Error"];
             429: components["responses"]["Error"];
         };
     };

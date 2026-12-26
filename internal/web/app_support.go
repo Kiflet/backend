@@ -103,7 +103,7 @@ func (s *Server) supportInbox(w http.ResponseWriter, r *http.Request) {
 	if status == "" {
 		status = service.TicketOpen
 	}
-	tickets, err := s.svc.Support.Inbox(r.Context(), principal(r), status)
+	tickets, err := s.svc.Support.Inbox(r.Context(), principal(r), status, 1, 200)
 	if err != nil {
 		s.fail(w, r, err)
 		return

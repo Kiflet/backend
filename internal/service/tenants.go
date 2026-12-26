@@ -391,7 +391,22 @@ func (s *TenantService) All(ctx context.Context, p *Principal) ([]db.ListTenants
 	if !p.IsPlatformAdmin() {
 		return nil, ErrUnauthorized
 	}
-	return s.q.ListTenantsWithStats(ctx)
+	return s.q.ListTenantsWithStats(ctx, pgtype.UUID{})
+}
+
+// Company is one of them; the platform's own account isn't.
+func (s *TenantService) Company(ctx context.Context, p *Principal, id pgtype.UUID) (db.ListTenantsWithStatsRow, error) {
+	if !p.IsPlatformAdmin() {
+		return db.ListTenantsWithStatsRow{}, ErrUnauthorized
+	}
+	rows, err := s.q.ListTenantsWithStats(ctx, id)
+	if err != nil {
+		return db.ListTenantsWithStatsRow{}, err
+	}
+	if len(rows) == 0 || !id.Valid || id == p.TenantID {
+		return db.ListTenantsWithStatsRow{}, notFound("Company not found.")
+	}
+	return rows[0], nil
 }
 
 // SetActive suspends or restores a company. Suspension signs everyone in it
@@ -402,6 +417,9 @@ func (s *TenantService) SetActive(ctx context.Context, p *Principal, id pgtype.U
 	}
 	if id == p.TenantID {
 		return invalid("", "You can't suspend the platform's own account.")
+	}
+	if _, err := s.tenancy.Get(ctx, s.q.Conn(), id); err != nil {
+		return err
 	}
 	if err := s.tenancy.SetActive(ctx, s.q.Conn(), id, active); err != nil {
 		return err

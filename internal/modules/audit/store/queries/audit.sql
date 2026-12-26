@@ -30,7 +30,8 @@ WHERE (sqlc.narg(tenant_id)::uuid IS NULL OR a.tenant_id = sqlc.narg(tenant_id) 
   AND (sqlc.narg(ip)::text IS NULL OR a.ip_address = sqlc.narg(ip))
   AND (sqlc.narg(since)::timestamptz IS NULL OR a.created_at >= sqlc.narg(since))
   AND (sqlc.narg(until)::timestamptz IS NULL OR a.created_at < sqlc.narg(until))
-ORDER BY a.created_at DESC
+  AND (sqlc.narg(after_at)::timestamptz IS NULL OR (a.created_at, a.id) < (sqlc.narg(after_at)::timestamptz, sqlc.narg(after_id)::uuid))
+ORDER BY a.created_at DESC, a.id DESC
 LIMIT sqlc.arg(max_rows) OFFSET sqlc.arg(skip);
 
 -- name: DeleteTenantAuditLogs :exec

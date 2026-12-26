@@ -47,8 +47,12 @@ FROM support_tickets t
 JOIN tenants tn ON tn.id = t.tenant_id
 LEFT JOIN users u ON u.id = t.opened_by
 WHERE (sqlc.narg(status)::text IS NULL OR t.status = sqlc.narg(status))
-ORDER BY CASE t.status WHEN 'open' THEN 0 WHEN 'answered' THEN 1 ELSE 2 END, t.updated_at DESC
-LIMIT 200;
+ORDER BY CASE t.status WHEN 'open' THEN 0 WHEN 'answered' THEN 1 ELSE 2 END, t.updated_at DESC, t.id
+LIMIT sqlc.arg(max_rows) OFFSET sqlc.arg(skip);
+
+-- name: CountTicketsByStatus :many
+-- tenant: none, the platform's own page, for operators.
+SELECT status, COUNT(*)::bigint AS tickets FROM support_tickets GROUP BY status;
 
 -- name: GetTicketForPlatform :one
 -- Only for the platform admin, who answers every company.

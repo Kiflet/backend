@@ -157,8 +157,8 @@ driversync, proof, tracking, messaging, notify and the rest of identity.
 - [x] Wave 6: the overview and the fleet map.
 - [x] Wave 7: alerts, settings, data export, API keys, webhooks, SMS log,
       billing.
-- [ ] Wave 8: the operator's pages.
-- [ ] Wave 9: landing and plans.
+- [x] Wave 8: the operator's pages.
+- [x] Wave 9: landing and plans.
 
 A Go page goes a week after Kiflet/web serves it, and its tests with it
 only once its flows are tested through the API (T1).

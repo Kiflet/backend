@@ -28,6 +28,7 @@ func (s *Server) mountSessionAPI(r chi.Router, signIn, lookup, strict func(http.
 		r.With(signIn).Post("/session", s.apiSignIn)
 		r.Delete("/session", s.apiSignOut)
 
+		r.Get("/plans", s.apiPlans)
 		r.Get("/signup/options", s.apiSignupOptions)
 		r.Get("/signup", s.apiPendingSignup)
 		r.With(strict).Post("/signup", s.apiSignup)
@@ -150,6 +151,24 @@ func (s *Server) apiSignupOptions(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"towns": towns, "trial_days": model.TrialDays, "plans": options})
+}
+
+// apiPlans is what the landing page says of the plans.
+func (s *Server) apiPlans(w http.ResponseWriter, _ *http.Request) {
+	out := api.Plans{TrialDays: model.TrialDays, VatPercent: model.VATPercent, ExtraTextSantim: model.SMSOverageSantim, Plans: []api.PublicPlan{}}
+	for _, p := range model.Plans {
+		if p.Code == model.PlanTrial {
+			continue
+		}
+		plan := api.PublicPlan{Code: p.Code, Label: p.Name, SelfServe: p.SelfServe, Drivers: int(p.MaxDrivers), Texts: int(p.SMSIncluded)}
+		if p.MonthlyETB > 0 {
+			monthly := int(p.MonthlyETB * 100)
+			annual := int(model.PeriodPrice(p.MonthlyETB*100, model.CycleAnnual))
+			plan.MonthlySantim, plan.AnnualSantim = &monthly, &annual
+		}
+		out.Plans = append(out.Plans, plan)
+	}
+	writeJSON(w, http.StatusOK, out)
 }
 
 func pendingSignup(ps identity.PendingSignup) api.PendingSignup {
