@@ -84,8 +84,10 @@ type Querier interface {
 	// SKIP LOCKED lets several API replicas drain the queue without sending the
 	// same message twice.
 	// The claim is a five-minute lease: next_attempt_at moves to when the row may
-	// be reclaimed if this process dies before recording the outcome.
-	ClaimQueuedSMS(ctx context.Context, limit int32) ([]SmsMessage, error)
+	// be reclaimed if this process dies before recording the outcome. Codes
+	// and passwords, which someone is waiting for, are claimed apart from the
+	// other texts (codes), by a sender of their own.
+	ClaimQueuedSMS(ctx context.Context, arg ClaimQueuedSMSParams) ([]SmsMessage, error)
 	// tenant: none, the webhook queue, which delivers every company's events.
 	// The five-minute lease of ClaimQueuedEmails. A paused endpoint's messages
 	// wait for it.
@@ -193,8 +195,9 @@ type Querier interface {
 	DueEmailIDs(ctx context.Context, maxMessages int32) ([]pgtype.UUID, error)
 	// tenant: none, the outbound queue, which sends every company's texts.
 	// Messages due to be sent, for the sweeper to hand to RabbitMQ: retries
-	// whose time has come, and any whose message was lost.
-	DueSMSIDs(ctx context.Context, maxMessages int32) ([]pgtype.UUID, error)
+	// whose time has come, and any whose message was lost. codes as in
+	// ClaimQueuedSMS.
+	DueSMSIDs(ctx context.Context, arg DueSMSIDsParams) ([]pgtype.UUID, error)
 	// tenant: none, the webhook queue, which delivers every company's events.
 	// Not a paused endpoint's: they would go round until it is resumed.
 	DueWebhookIDs(ctx context.Context, maxMessages int32) ([]pgtype.UUID, error)

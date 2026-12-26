@@ -52,20 +52,28 @@ SET status = 'sending', attempts = attempts + 1, next_attempt_at = NOW() + INTER
 WHERE id IN (
     SELECT id FROM sms_messages
     WHERE status = 'queued' AND next_attempt_at <= NOW()
+      AND (purpose IN ('otp', 'credential')) = $1::bool
     ORDER BY next_attempt_at
-    LIMIT $1
+    LIMIT $2
     FOR UPDATE SKIP LOCKED
 )
 RETURNING id, tenant_id, shipment_id, direction, phone, body, purpose, sensitive, status, attempts, last_error, provider, next_attempt_at, sent_at, created_at, provider_message_id, delivery, delivery_at, segments
 `
 
+type ClaimQueuedSMSParams struct {
+	Codes       bool  `db:"codes" json:"codes"`
+	MaxMessages int32 `db:"max_messages" json:"max_messages"`
+}
+
 // tenant: none, the outbound queue, which sends every company's texts.
 // SKIP LOCKED lets several API replicas drain the queue without sending the
 // same message twice.
 // The claim is a five-minute lease: next_attempt_at moves to when the row may
-// be reclaimed if this process dies before recording the outcome.
-func (q *Queries) ClaimQueuedSMS(ctx context.Context, limit int32) ([]SmsMessage, error) {
-	rows, err := q.db.Query(ctx, claimQueuedSMS, limit)
+// be reclaimed if this process dies before recording the outcome. Codes
+// and passwords, which someone is waiting for, are claimed apart from the
+// other texts (codes), by a sender of their own.
+func (q *Queries) ClaimQueuedSMS(ctx context.Context, arg ClaimQueuedSMSParams) ([]SmsMessage, error) {
+	rows, err := q.db.Query(ctx, claimQueuedSMS, arg.Codes, arg.MaxMessages)
 	if err != nil {
 		return nil, err
 	}
@@ -264,15 +272,22 @@ func (q *Queries) DeleteOldSMS(ctx context.Context, createdAt pgtype.Timestamptz
 const dueSMSIDs = `-- name: DueSMSIDs :many
 SELECT id FROM sms_messages
 WHERE status = 'queued' AND next_attempt_at <= NOW()
+  AND (purpose IN ('otp', 'credential')) = $1::bool
 ORDER BY next_attempt_at
-LIMIT $1
+LIMIT $2
 `
+
+type DueSMSIDsParams struct {
+	Codes       bool  `db:"codes" json:"codes"`
+	MaxMessages int32 `db:"max_messages" json:"max_messages"`
+}
 
 // tenant: none, the outbound queue, which sends every company's texts.
 // Messages due to be sent, for the sweeper to hand to RabbitMQ: retries
-// whose time has come, and any whose message was lost.
-func (q *Queries) DueSMSIDs(ctx context.Context, maxMessages int32) ([]pgtype.UUID, error) {
-	rows, err := q.db.Query(ctx, dueSMSIDs, maxMessages)
+// whose time has come, and any whose message was lost. codes as in
+// ClaimQueuedSMS.
+func (q *Queries) DueSMSIDs(ctx context.Context, arg DueSMSIDsParams) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, dueSMSIDs, arg.Codes, arg.MaxMessages)
 	if err != nil {
 		return nil, err
 	}

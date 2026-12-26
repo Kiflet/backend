@@ -235,7 +235,7 @@ type core struct {
 }
 
 // WorkChannel is the Postgres channel that wakes the senders in worker
-// processes; the payload names which: sms, mail or webhooks.
+// processes; the payload names which: sms, codes, mail or webhooks.
 const WorkChannel = "kiflet_work"
 
 // wakeWorkers tells the worker processes there is work for a sender, when
@@ -252,12 +252,12 @@ func (c *core) wakeWorkers(kind string) {
 	}
 }
 
-// Wake wakes this process's sender of a kind (sms, mail or webhooks), as
+// Wake wakes this process's sender of a kind (sms, codes, mail or webhooks), as
 // a worker does when told through WorkChannel.
 func (s *Services) Wake(kind string) {
 	switch kind {
-	case "sms":
-		s.SMS.poke()
+	case WorkSMS, WorkCodes:
+		s.SMS.poke(kind)
 	case "mail":
 		s.Mail.poke()
 	case "webhooks":

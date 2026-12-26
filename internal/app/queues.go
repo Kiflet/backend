@@ -91,14 +91,13 @@ func (l *brokerLive) Run(ctx context.Context) {
 // RabbitMQ (service.WorkQueue), by sender.
 var senderQueues = map[string]string{
 	service.WorkSMS:      "notify.sms",
+	service.WorkCodes:    "notify.code",
 	service.WorkMail:     "notify.email",
 	service.WorkWebhooks: "webhook.deliver",
 }
 
 // senderPrefetch is how many messages (of up to workChunk rows) a
-// sender's consumer holds at a time: with one consumer per worker, it caps
-// what a worker has claimed, and so how hard it presses on the SMS
-// gateway.
+// sender's consumer holds at a time, one of them being sent.
 const senderPrefetch = 5
 
 // workChunk is the most rows one message names: a worker claims a
@@ -111,7 +110,8 @@ type brokerWork struct {
 	kinds map[string]bool
 }
 
-// workMessage is what notify.sms, notify.email and webhook.deliver carry.
+// workMessage is what notify.code, notify.sms, notify.email and
+// webhook.deliver carry.
 type workMessage struct {
 	IDs []pgtype.UUID `json:"ids"`
 }

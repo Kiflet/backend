@@ -14,7 +14,7 @@ end-to-end test names one; unit tests may.
 
 | Requirement | Integration | End to end | Unit |
 |:--|:--|:--|:--|
-| FR-001 User Registration | TestChangedEmailNeedsConfirming, TestFailedSignupKeepsItsCode, TestSignupConfirmsPhoneAndEmail |  |  |
+| FR-001 User Registration | TestChangedEmailNeedsConfirming, TestCodesDontWait, TestFailedSignupKeepsItsCode, TestSignupConfirmsPhoneAndEmail |  |  |
 | FR-002 User Authentication | TestCodeBudget, TestDriverPINReset, TestDriversBehindOneAddress, TestExpiredCodesAreNotSent, TestLockoutStartsAgainAfterExpiry, TestPasswordReset, TestRateLimits, TestStaffResetByPhone, TestUnconfirmedStaffEmailGetsNoReset, TestWrongAppNeedsTheRightCredential | TestDriverAppInABrowser |  |
 | FR-003 Session Management | TestDeactivatedDriverIsSignedOut, TestLiveFeedSessionCheck, TestPasswordReset |  |  |
 | FR-004 Role-Based Access Control | TestAPIKeysAreTheAdminsAlone, TestLiveUpdatesByRole, TestStaffRoles, TestTeamPage |  |  |
@@ -37,7 +37,7 @@ end-to-end test names one; unit tests may.
 | FR-021 Proof of Delivery - Photo | TestDeliveriesStoredInS3, TestDeliveryByPresignedFiles, TestDeliveryByUploadedFiles, TestDeliveryMediaRecorded, TestHugePhotoRefused, TestPresignedURLs, TestPresignedUploads, TestRefusedPODLeavesNoFiles, TestUploadsThroughTheAPI | TestDelivery |  |
 | FR-022 Delivery Location Verification | TestDeliveryAwayFromTheDestination |  |  |
 | FR-023 Delivery Notes | TestDeliveryNotes |  |  |
-| FR-024 SMS Fallback for Status Updates | TestDriverSMSCommands, TestEveryMoveTexted, TestInboundSMSOnceAndRepliesLimited, TestTextOvertakesAnUnsentMove, TestTextedMovesAreNotConflicts, TestTextedStartKeepsTheArrival, TestTextsThroughTheGateway |  |  |
+| FR-024 SMS Fallback for Status Updates | TestCodesDontWait, TestDriverSMSCommands, TestEveryMoveTexted, TestInboundSMSOnceAndRepliesLimited, TestTextOvertakesAnUnsentMove, TestTextedMovesAreNotConflicts, TestTextedStartKeepsTheArrival, TestTextsThroughTheGateway |  |  |
 | FR-025 Offline Map Support (in part not built: Appendix D) | TestPositionsInBatches |  |  |
 | FR-026 App Settings | TestDriverSettingsFollowTheDriver, TestLivePositions, TestPositionsInBatches |  |  |
 | FR-027 Dashboard Overview | TestLivePositions, TestLiveUpdatesByRole, TestTwoInstances |  |  |

@@ -42,14 +42,17 @@ WHERE phone = $1 AND purpose = $2 AND direction = 'outbound' AND created_at >= $
 -- SKIP LOCKED lets several API replicas drain the queue without sending the
 -- same message twice.
 -- The claim is a five-minute lease: next_attempt_at moves to when the row may
--- be reclaimed if this process dies before recording the outcome.
+-- be reclaimed if this process dies before recording the outcome. Codes
+-- and passwords, which someone is waiting for, are claimed apart from the
+-- other texts (codes), by a sender of their own.
 UPDATE sms_messages
 SET status = 'sending', attempts = attempts + 1, next_attempt_at = NOW() + INTERVAL '5 minutes'
 WHERE id IN (
     SELECT id FROM sms_messages
     WHERE status = 'queued' AND next_attempt_at <= NOW()
+      AND (purpose IN ('otp', 'credential')) = sqlc.arg(codes)::bool
     ORDER BY next_attempt_at
-    LIMIT $1
+    LIMIT sqlc.arg(max_messages)
     FOR UPDATE SKIP LOCKED
 )
 RETURNING *;
@@ -200,8 +203,10 @@ RETURNING *;
 -- name: DueSMSIDs :many
 -- tenant: none, the outbound queue, which sends every company's texts.
 -- Messages due to be sent, for the sweeper to hand to RabbitMQ: retries
--- whose time has come, and any whose message was lost.
+-- whose time has come, and any whose message was lost. codes as in
+-- ClaimQueuedSMS.
 SELECT id FROM sms_messages
 WHERE status = 'queued' AND next_attempt_at <= NOW()
+  AND (purpose IN ('otp', 'credential')) = sqlc.arg(codes)::bool
 ORDER BY next_attempt_at
 LIMIT sqlc.arg(max_messages);

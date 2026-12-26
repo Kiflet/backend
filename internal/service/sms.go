@@ -4,9 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/kiflet/backend/internal/modules/identity"
-	"github.com/kiflet/backend/internal/modules/shipments"
+	"slices"
 	"strings"
+	"sync"
 	"time"
 	"unicode"
 	"unicode/utf8"
@@ -15,6 +15,8 @@ import (
 
 	"github.com/kiflet/backend/internal/db"
 	"github.com/kiflet/backend/internal/model"
+	"github.com/kiflet/backend/internal/modules/identity"
+	"github.com/kiflet/backend/internal/modules/shipments"
 	"github.com/kiflet/backend/internal/platform/phone"
 	"github.com/kiflet/backend/pkg/metrics"
 )
@@ -55,12 +57,28 @@ var smsBackoff = []time.Duration{time.Minute, 5 * time.Minute, 15 * time.Minute}
 type SMSService struct {
 	*core
 	sender    SMSSender
-	wake      chan struct{}
+	wake      map[string]chan struct{} // by kind: WorkSMS and WorkCodes
 	shipments *ShipmentService
 }
 
+// smsKind is the sender a text goes to. Someone is waiting for a code or a
+// password with the page open, so those don't queue behind the texts to
+// customers.
+func smsKind(purpose string) string {
+	if purpose == PurposeOTP || purpose == PurposeCredential {
+		return WorkCodes
+	}
+	return WorkSMS
+}
+
+// smsSenders is how many texts each sender has on their way to the gateway
+// at a time.
+const smsSenders = 4
+
 func newSMSService(c *core, sender SMSSender) *SMSService {
-	return &SMSService{core: c, sender: sender, wake: make(chan struct{}, 1)}
+	return &SMSService{core: c, sender: sender, wake: map[string]chan struct{}{
+		WorkSMS: make(chan struct{}, 1), WorkCodes: make(chan struct{}, 1),
+	}}
 }
 
 // ProviderName is the configured provider, for the settings page.
@@ -117,7 +135,8 @@ func (c *core) enqueueSMS(ctx context.Context, q *db.Queries, after *afterCommit
 		c.log.Error().Err(err).Str("purpose", m.Purpose).Msg("enqueue sms")
 		return
 	}
-	c.handOff(after.fn(), WorkSMS, []pgtype.UUID{row.ID}, c.sms.kick)
+	kind := smsKind(m.Purpose)
+	c.handOff(after.fn(), kind, []pgtype.UUID{row.ID}, func() { c.sms.kick(kind) })
 }
 
 // smsRefusal says why a company's text must not be sent, or "" if it may.
@@ -193,46 +212,57 @@ func redactIf(sensitive bool, body string) string {
 	return body
 }
 
-// kick wakes the sender, here or in the worker processes.
-func (s *SMSService) kick() {
-	s.poke()
-	s.wakeWorkers("sms")
+// kick wakes a sender, here or in the worker processes.
+func (s *SMSService) kick(kind string) {
+	s.poke(kind)
+	s.wakeWorkers(kind)
 }
 
-// poke wakes this process's sender.
-func (s *SMSService) poke() {
+// poke wakes this process's sender of a kind.
+func (s *SMSService) poke(kind string) {
 	select {
-	case s.wake <- struct{}{}:
+	case s.wake[kind] <- struct{}{}:
 	default:
 	}
 }
 
-// Run delivers queued messages until ctx ends.
+// Run delivers queued messages until ctx ends: codes and passwords with a
+// sender of their own, and the rest.
 func (s *SMSService) Run(ctx context.Context) {
-	if s.queued(WorkSMS) {
-		s.sweep(ctx, WorkSMS, s.wake, 5*time.Second, s.q.DueSMSIDs)
+	var wg sync.WaitGroup
+	for kind := range s.wake {
+		wg.Go(func() { s.run(ctx, kind) })
+	}
+	wg.Wait()
+}
+
+func (s *SMSService) run(ctx context.Context, kind string) {
+	if s.queued(kind) {
+		s.sweep(ctx, kind, s.wake[kind], 5*time.Second, func(ctx context.Context, n int32) ([]pgtype.UUID, error) {
+			return s.q.DueSMSIDs(ctx, db.DueSMSIDsParams{Codes: kind == WorkCodes, MaxMessages: n})
+		})
 		return
 	}
 	tick := time.NewTicker(5 * time.Second)
 	defer tick.Stop()
 	for {
-		s.drain(ctx)
+		s.drain(ctx, kind)
 		select {
 		case <-ctx.Done():
 			return
 		case <-tick.C:
-		case <-s.wake:
+		case <-s.wake[kind]:
 		}
 	}
 }
 
-// drain sends what is due. Told to stop, it finishes the message in hand and
-// hands back the rest of its batch.
-func (s *SMSService) drain(ctx context.Context) {
+// drain sends what is due of a kind. Told to stop, it finishes the messages in
+// hand and hands back the rest of its batch.
+func (s *SMSService) drain(ctx context.Context, kind string) {
 	for ctx.Err() == nil {
 		// A claim isn't cut short: one cancelled after the database made
 		// it would leave its messages waiting out the lease.
-		batch, err := s.q.ClaimQueuedSMS(context.WithoutCancel(ctx), 20)
+		batch, err := s.q.ClaimQueuedSMS(context.WithoutCancel(ctx), db.ClaimQueuedSMSParams{Codes: kind == WorkCodes, MaxMessages: 20})
 		if err != nil {
 			s.log.Error().Err(err).Msg("claim queued sms")
 			return
@@ -240,14 +270,42 @@ func (s *SMSService) drain(ctx context.Context) {
 		if len(batch) == 0 {
 			return
 		}
-		for i, m := range batch {
-			if ctx.Err() != nil {
-				s.release(batch[i:])
-				return
-			}
-			s.deliver(ctx, m)
+		if s.sendAll(ctx, batch) != nil {
+			return
 		}
 	}
+}
+
+// sendAll sends the texts claimed, smsSenders at a time, and those to one
+// phone in the order they were written. Told to stop, it finishes the ones
+// on their way, hands back the rest and returns ctx's error.
+func (s *SMSService) sendAll(ctx context.Context, batch []db.SmsMessage) error {
+	slices.SortStableFunc(batch, func(a, b db.SmsMessage) int { return a.CreatedAt.Time.Compare(b.CreatedAt.Time) })
+	var phones []string
+	to := map[string][]db.SmsMessage{}
+	for _, m := range batch {
+		if to[m.Phone] == nil {
+			phones = append(phones, m.Phone)
+		}
+		to[m.Phone] = append(to[m.Phone], m)
+	}
+	var wg sync.WaitGroup
+	slots := make(chan struct{}, smsSenders)
+	for _, phone := range phones {
+		slots <- struct{}{}
+		wg.Go(func() {
+			defer func() { <-slots }()
+			for i, m := range to[phone] {
+				if ctx.Err() != nil {
+					s.release(to[phone][i:])
+					return
+				}
+				s.deliver(ctx, m)
+			}
+		})
+	}
+	wg.Wait()
+	return ctx.Err()
 }
 
 // release hands back messages claimed but not attempted.

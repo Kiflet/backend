@@ -384,6 +384,10 @@ What changed in each release, newest first.
   kept as positions are stored, so the minute's checks no longer read hours
   of every truck's positions. A stop is measured from where the truck came
   to stand. The public tracking page finds a load's place from the same row.
+- **Codes don't wait behind other texts.** Sign-in codes and passwords have
+  a queue and a sender of their own (`notify.code`), and each sender has four
+  texts on their way at a time instead of one. Texts to one phone still go in
+  the order they were written.
 - **The driver app's versions** (phase 3, for Kiflet/mobile's M6):
   `DRIVER_APP_MINIMUM` and `DRIVER_APP_RECOMMENDED`. An app older than the
   minimum is answered `426 app_too_old` wherever it signs in or sends, and
