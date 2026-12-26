@@ -20,12 +20,12 @@ end-to-end test names one; unit tests may.
 | FR-004 Role-Based Access Control | TestAPIKeysAreTheAdminsAlone, TestLiveUpdatesByRole, TestStaffRoles, TestTeamPage |  |  |
 | FR-005 Multi-Tenant Isolation | TestAnotherCompanysRowsAreRefused, TestCompaniesAreIsolated, TestReferencesCarryTheTenant, TestTwoInstances |  |  |
 | FR-006 Shipment Creation | TestAmharicNamesFit, TestBookingEstimate, TestCargoPieces, TestCargoValueInSantim, TestConsignee, TestDeliveryLifecycle, TestPlannedPickup, TestShipmentCharges | TestDelivery |  |
-| FR-007 Shipment Assignment | TestBulkAssign, TestDeliveryLifecycle, TestLoadLimitUnderALock, TestVehicleOnOneTripWithinCapacity | TestDelivery |  |
+| FR-007 Shipment Assignment | TestBulkAssign, TestDeliveryLifecycle, TestLoadLimitUnderALock, TestPushes, TestVehicleOnOneTripWithinCapacity | TestDelivery |  |
 | FR-008 Shipment Status Updates | TestDeliveryLifecycle |  |  |
 | FR-009 Shipment Search & Filtering | TestPhoneHealth, TestSavedViews, TestSearchByPhoneInAnyForm, TestSyncNamesTheTruck |  |  |
 | FR-010 Shipment Details View | TestShipmentDocuments |  |  |
-| FR-011 Shipment Editing | TestNewDestinationTextsTheDriver |  |  |
-| FR-012 Shipment Cancellation | TestCancelReasonsFollowTheRoad, TestReopenFollowsTheRules |  |  |
+| FR-011 Shipment Editing | TestNewDestinationTextsTheDriver, TestPushes |  |  |
+| FR-012 Shipment Cancellation | TestCancelReasonsFollowTheRoad, TestPushes, TestReopenFollowsTheRules |  |  |
 | FR-013 Bulk Shipment Operations (in part not built: Appendix D) | TestBulkAssign, TestImportShipments |  |  |
 | FR-014 Offline Data Storage |  | TestDriverApp, TestDriverAppInABrowser |  |
 | FR-015 Connectivity Detection & Handling |  | TestDriverAppInABrowser |  |
@@ -48,7 +48,7 @@ end-to-end test names one; unit tests may.
 | FR-032 Vehicle Management | TestVehicleOnOneTripWithinCapacity, TestVehiclePapers |  |  |
 | FR-033 Notifications & Alerts | TestAlertBadgeIsPerPerson, TestAlertEmails, TestAlertRules, TestAlertsFromTheRoad, TestDeliveredAlertCanBeTurnedOff, TestDismissedAlertsStayDismissed, TestHeadingAwayFromTheDestination, TestLongStop, TestPhoneHealth, TestPlannedPickup, TestRepeatDelayIsRecorded, TestResolveAndRecipients |  |  |
 | FR-034 Reports & Analytics | TestCancelReasonsFollowTheRoad, TestReportFilters |  |  |
-| FR-035 Dispatcher Messaging | TestAlertsFromTheRoad, TestDriverMessagesAreTheOffice, TestFeedBroadcasts, TestManyMessagesArriveInPages, TestMessageEveryDriverOnTheRoad, TestOfficeMessageFallsBackToSMS |  |  |
+| FR-035 Dispatcher Messaging | TestAlertsFromTheRoad, TestDriverMessagesAreTheOffice, TestFeedBroadcasts, TestManyMessagesArriveInPages, TestMessageEveryDriverOnTheRoad, TestOfficeMessageFallsBackToSMS, TestPushes |  |  |
 | FR-036 Shipment Tracking (Customer) | TestCodeLimitsLookTheSame, TestCodeTriesCannotRace, TestCustomersInAmharic, TestDeliveryLifecycle, TestPublicTrackingIsMinimal, TestTrackingPageDetails | TestDelivery |  |
 | FR-037 SMS Notifications (Customer) | TestConsignee, TestCustomersInAmharic, TestCustomersInEnglishByDefault, TestDeliveryReportBeforeTheTextIsSaved, TestGatewayFaults, TestSMSTexts, TestTextsThroughTheGateway | TestDelivery |  |
 | FR-038 Delivery Confirmation (Customer) | TestDeliveryLifecycle | TestDelivery |  |
@@ -87,6 +87,8 @@ None.
 | TestParkedMessages | integration |
 | TestPointInTimeRestore | end to end |
 | TestProvidersWithOtherSettings | integration |
+| TestPushTokens | integration |
+| TestPushesThroughExpo | integration |
 | TestRabbitMQ | integration |
 | TestS3Storage | integration |
 | TestScheduledJobs | integration |

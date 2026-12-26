@@ -24,6 +24,7 @@ var jobSchedule = []struct {
 	{"stop_check", "Long stops outside a town", time.Minute},
 	{"recording_check", "Trips no phone is recording", time.Minute},
 	{"outbox_requeue", "Stuck texts and emails", time.Minute},
+	{"push_receipts", "Phones that no longer have the app", time.Minute},
 	{"billing", "Renewals, reminders and read-only", time.Minute},
 	{"plan_limits", "Plan limits", usageEvery},
 	{"papers_check", "Licences, insurance and inspections running out", usageEvery},

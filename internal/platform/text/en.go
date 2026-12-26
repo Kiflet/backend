@@ -147,7 +147,23 @@ var en = map[string]string{
 	"sms.delivered_booker": "%[1]s: shipment %[2]s was delivered%[3]s on %[4]s. Details: %[5]s",
 	"sms.cancelled":        "%[1]s: shipment %[2]s has been cancelled.%[3]s",
 	"sms.questions":        " Questions: %s",
-	"sms.lookup_code":      "%[1]s: your code to see your shipments is %[2]s. It expires in 10 minutes.",
+	// Notifications on a driver's phone, which may show while it is locked:
+	// no customer's name or number.
+	"push.assigned":             "New load %s",
+	"push.assigned.to":          "To %s",
+	"push.assigned.due":         "To %[1]s, due %[2]s",
+	"push.changed":              "Load %s changed",
+	"push.changed.open":         "The office changed it. Open Kiflet to see it.",
+	"push.changed.to":           "The office changed where it goes: now %s.",
+	"push.cancelled":            "Load %s is no longer yours",
+	"push.cancelled.cancelled":  "The office cancelled it.",
+	"push.cancelled.reassigned": "The office gave it to another driver.",
+	"push.cancelled.unassigned": "The office took it off your list.",
+	"push.message":              "Message from the office",
+	"push.message.about":        "About load %s. Open Kiflet to read it.",
+	"push.message.all":          "Open Kiflet to read it.",
+
+	"sms.lookup_code": "%[1]s: your code to see your shipments is %[2]s. It expires in 10 minutes.",
 
 	// The words for codes (docs/migration.md, phase 1, step 9): each
 	// audience's, office. and driver., read by Label. The customer's are

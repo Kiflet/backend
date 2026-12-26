@@ -170,8 +170,8 @@ func TestProvidersDefaultToMocksInDevelopment(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := c.MockedProviders(); len(got) != 3 {
-		t.Errorf("MockedProviders = %v, want SMS, email and payments", got)
+	if got := c.MockedProviders(); len(got) != 4 {
+		t.Errorf("MockedProviders = %v, want SMS, email, payments and push notifications", got)
 	}
 	if c.MailFrom != "Kiflet <no-reply@localhost>" {
 		t.Errorf("MailFrom = %q", c.MailFrom)

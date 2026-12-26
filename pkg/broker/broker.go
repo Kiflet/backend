@@ -116,6 +116,13 @@ var Topology = []Queue{
 		RetryAfter: 30 * time.Second, MaxAttempts: 5,
 	},
 	{
+		// The events drivers are notified of (internal/modules/notify): the
+		// first consumer of kiflet.events. It gives up by itself, so none
+		// is parked: a push that is late is no longer news.
+		Name: "notify.push", Bindings: []Binding{{Events, "shipment.*"}, {Events, "broadcast.sent"}},
+		RetryAfter: 30 * time.Second, MaxAttempts: 4,
+	},
+	{
 		Name: "webhook.deliver", Bindings: []Binding{{Commands, "webhook.deliver"}},
 		RetryAfter: 30 * time.Second, MaxAttempts: 5,
 	},

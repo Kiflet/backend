@@ -1,0 +1,127 @@
+package app
+
+import (
+	"context"
+	"encoding/json"
+	"time"
+
+	"github.com/rs/zerolog"
+
+	"github.com/kiflet/backend/internal/modules/notify"
+	"github.com/kiflet/backend/internal/platform/config"
+	"github.com/kiflet/backend/internal/platform/events"
+	"github.com/kiflet/backend/pkg/broker"
+	"github.com/kiflet/backend/pkg/console"
+	"github.com/kiflet/backend/pkg/push"
+)
+
+// pushSender is who carries notifications to drivers' phones; nil when no
+// one does.
+func pushSender(cfg *config.Config, out *console.Console) push.Sender {
+	switch cfg.PushProvider {
+	case "expo":
+		return push.NewExpo(cfg.ExpoPushURL, cfg.ExpoAccessToken)
+	case "mock":
+		return push.NewMock(out)
+	}
+	return nil
+}
+
+const (
+	// pushPrefetch is how many events the consumer of notify.push takes at
+	// a time: their pushes go to Expo together.
+	pushPrefetch = 100
+	// pushTries is how often a push is tried. It is one fewer than the
+	// queue would allow, so that none is parked for a person: by then the
+	// phone has synced, or its driver has had a text.
+	pushTries = 3
+)
+
+// tellDrivers is the consumer of notify.push, which RabbitMQ gives every
+// shipment event and broadcast: most mean nothing to a driver.
+func tellDrivers(p notify.Pushes, log zerolog.Logger) broker.Handler {
+	return func(ctx context.Context, batch []broker.Delivery) error {
+		evs := make([]notify.Event, len(batch))
+		for i, d := range batch {
+			evs[i] = notify.Event{Type: d.Envelope.Type, TenantID: d.Envelope.TenantID, OccurredAt: d.Envelope.OccurredAt, Payload: d.Envelope.Payload}
+		}
+		errs := broker.Errors(p.Tell(ctx, evs))
+		for i, err := range errs {
+			if err != nil && batch[i].Attempt >= pushTries && ctx.Err() == nil {
+				log.Warn().Err(err).Str("type", evs[i].Type).Msg("gave up on a push")
+				errs[i] = nil
+			}
+		}
+		return errs.Err()
+	}
+}
+
+// localPushes tells drivers without RabbitMQ: the process a change was made
+// in sends its pushes, once the change is committed. Those waiting when it
+// stops are lost, and the phones sync as they would have.
+type localPushes struct {
+	pushes  notify.Pushes
+	log     zerolog.Logger
+	waiting chan notify.Event
+	retry   time.Duration
+}
+
+func newLocalPushes(p notify.Pushes, log zerolog.Logger) *localPushes {
+	return &localPushes{pushes: p, log: log, waiting: make(chan notify.Event, 1000), retry: 5 * time.Second}
+}
+
+// add takes an event from the bus, without making its request wait.
+func (l *localPushes) add(_ context.Context, e events.Event) {
+	raw, err := json.Marshal(e.Payload)
+	if err != nil {
+		l.log.Error().Err(err).Str("type", e.Type).Msg("an event for the pushes")
+		return
+	}
+	select {
+	case l.waiting <- notify.Event{Type: e.Type, TenantID: e.TenantID.String(), OccurredAt: time.Now(), Payload: raw}:
+	default:
+		l.log.Warn().Str("type", e.Type).Msg("too many pushes waiting; one is left out")
+	}
+}
+
+// Run sends what is added until ctx ends.
+func (l *localPushes) Run(ctx context.Context) {
+	for {
+		var batch []notify.Event
+		select {
+		case <-ctx.Done():
+			return
+		case e := <-l.waiting:
+			batch = append(batch, e)
+		}
+		for more := true; more && len(batch) < pushPrefetch; {
+			select {
+			case e := <-l.waiting:
+				batch = append(batch, e)
+			default:
+				more = false
+			}
+		}
+		for try := 1; len(batch) > 0; try++ {
+			var failed []notify.Event
+			for i, err := range l.pushes.Tell(ctx, batch) {
+				if err == nil {
+					continue
+				}
+				if try >= pushTries {
+					l.log.Warn().Err(err).Str("type", batch[i].Type).Msg("gave up on a push")
+					continue
+				}
+				failed = append(failed, batch[i])
+			}
+			if batch = failed; len(batch) == 0 {
+				break
+			}
+			select {
+			case <-ctx.Done():
+				return
+			case <-time.After(l.retry):
+			}
+		}
+	}
+}

@@ -58,6 +58,7 @@ func (s Service) Record(ctx context.Context, tx events.Tx, a identity.Actor, sh 
 	if s.bus == nil {
 		return true, nil
 	}
+	fields, _ := c.Details["fields"].([]string)
 	return true, s.bus.Publish(ctx, tx, events.Event{
 		Type: "shipment." + c.Type, TenantID: sh.TenantID,
 		Payload: shipments.Changed{
@@ -65,6 +66,8 @@ func (s Service) Record(ctx context.Context, tx events.Tx, a identity.Actor, sh 
 			Type: c.Type, FromStatus: c.From, ToStatus: c.To, Reason: c.Reason,
 			DriverID: uuid(c.DriverID), ActorID: uuid(a.UserID), Source: a.Source,
 			Lat: c.Lat, Lng: c.Lng, OccurredAt: c.OccurredAt,
+			LoadDriverID: uuid(sh.DriverID), PreviousDriverID: uuid(c.PreviousDriverID),
+			NewDriver: c.NewDriver, VisibleToDriver: c.VisibleToDriver, Fields: fields,
 			EventID: ev.ID, Shipment: sh, Actor: a, Change: c,
 		},
 	})

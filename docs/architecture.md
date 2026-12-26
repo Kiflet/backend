@@ -301,7 +301,7 @@ flowchart TD
 | proof | `proof_of_deliveries`, `pod_media` (each file, with when and where it was taken), `uploads` (presigned uploads not yet used) | `proof.recorded`, `proof.reviewed` | |
 | tracking | `tracking_events` (partitioned; `mocked` marks a position from a mock location), `driver_positions` | `tracking.position_stored`, `.stop_started`, `.off_route`, `.arrived_near`, `.driver_seen` | `tracking.positions` (commands) |
 | alerts | `alerts`, `alert_rules` | `alert.raised`, `alert.resolved` | shipment, tracking and fleet events; `jobs.alerts.*` |
-| notify | `sms_messages`, `sms_opt_outs`, `emails`, `push_tokens` | `sms.status_reported`, `sms.inbound` | `notify.code`, `notify.sms`, `notify.email`, `notify.push` |
+| notify | `sms_messages`, `sms_opt_outs`, `emails`, `push_tokens` | `sms.status_reported`, `sms.inbound` | `notify.code`, `notify.sms`, `notify.email`; shipment events and `broadcast.sent`, through `notify.push` |
 | messaging | `broadcasts`, `broadcast_recipients`; messages between a driver and the office are shipment events (`shipment_events`), written through shipments | `message.sent` | |
 | driversync | `driver_feed`, `driver_feed_heads`, `driver_devices`, `driver_diagnostics`, `sync_metadata` | | shipment events and `message.sent`, within their transactions (section 11, "The driver sync") |
 | customer | confirmation links | `customer.confirmed` | |
@@ -526,7 +526,7 @@ flowchart LR
 
   API -- "tracking.positions" --> CMD
   REL -- "shipment.*, tracking.*, alert.*,<br/>fleet.*, billing.*, audit.*" --> EVT
-  REL -- "notify.sms / .email / .push,<br/>webhook.deliver" --> CMD
+  REL -- "notify.sms / .email,<br/>webhook.deliver" --> CMD
   SCH -- "jobs.*" --> JOB
   REL -- "live.tenant.&lt;id&gt;" --> LIVE
 
@@ -535,9 +535,9 @@ flowchart LR
   EVT --> Q3[["alerts.evaluate"]] --> W4[jobs worker]
   EVT --> Q4[["webhooks.fanout"]] --> W3[integrations worker]
   EVT --> Q5[["audit.write"]] --> W4
+  EVT --> Q8[["notify.push"]] --> W2
   CMD --> Q6[["notify.sms"]] --> W2[notify worker]
   CMD --> Q7[["notify.email"]] --> W2
-  CMD --> Q8[["notify.push"]] --> W2
   CMD --> Q9[["webhook.deliver"]] --> W3
   JOB --> Q10[["jobs.scheduled"]] --> W4
   LIVE --> Q11[["live.&lt;instance&gt;<br/>exclusive, per realtime replica"]] --> RT[realtime]
@@ -554,7 +554,7 @@ flowchart LR
 | `notify.code` | quorum | notify worker, its own consumer | 5 messages, 4 texts at a time | codes and passwords, which someone is waiting for: a retry after a minute, then marked failed when the code has expired |
 | `notify.sms` | quorum | notify worker | 5 messages of up to 20 texts, 4 texts at a time | delayed retries over 24 h, then marked failed in `sms_messages` |
 | `notify.email` | quorum | notify worker | 20 | delayed retries over 24 h |
-| `notify.push` | quorum | notify worker | 100 | 3 retries; an invalid token is deleted |
+| `notify.push` | quorum | notify worker | 100, bound to `shipment.*` and `broadcast.sent` | 3 tries, half a minute apart, then given up: the phone syncs anyway. A token Expo says is gone, at once or in its receipt 15 minutes later, is deleted, and so is one whose sign-in has ended |
 | `webhook.deliver` | quorum, one per delivery | integrations worker | 20 | Standard Webhooks schedule over 24 h, as today |
 | `webhooks.fanout` | quorum | integrations worker | 50 | retry; creates `webhook_deliveries` rows |
 | `audit.write` | quorum | jobs worker | 200 | retry; never dropped |

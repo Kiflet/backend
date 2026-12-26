@@ -124,6 +124,7 @@ func (j *Jobs) jobs() map[string]func(context.Context) error {
 			}
 			return errors.Join(j.observeOutbox(ctx), j.observeDatabase(ctx))
 		},
+		"push_receipts":       j.pushes.CheckReceipts,
 		"billing":             j.billing.Run,
 		"plan_limits":         j.billing.CheckUsage,
 		"papers_check":        j.CheckPapers,

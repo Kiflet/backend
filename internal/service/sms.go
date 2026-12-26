@@ -8,7 +8,6 @@ import (
 	"strings"
 	"sync"
 	"time"
-	"unicode"
 	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5/pgtype"
@@ -515,11 +514,11 @@ func ParseSMSCommand(body string) (SMSCommand, error) {
 
 	var cmd SMSCommand
 	if first == "ET" && len(fields) >= 3 {
-		cmd.Ref = normaliseRef(fields[1])
+		cmd.Ref = shipments.NormaliseRef(fields[1])
 		fields = fields[2:]
 	} else if strings.HasPrefix(first, "ET-") && len(fields) >= 2 {
 		// The full tracking number pasted in.
-		cmd.Ref = normaliseRef(first)
+		cmd.Ref = shipments.NormaliseRef(first)
 		fields = fields[1:]
 	}
 	status, ok := smsCodes[fields[0]]
@@ -529,15 +528,6 @@ func ParseSMSCommand(body string) (SMSCommand, error) {
 	cmd.Status = status
 	cmd.Note = strings.TrimSpace(strings.Join(fields[1:], " "))
 	return cmd, nil
-}
-
-func normaliseRef(s string) string {
-	return strings.Map(func(r rune) rune {
-		if unicode.IsLetter(r) || unicode.IsDigit(r) {
-			return unicode.ToUpper(r)
-		}
-		return -1
-	}, s)
 }
 
 // smsHelp is the reply to HELP and to anything unrecognised.
@@ -692,7 +682,7 @@ func matchShipment(active []shipments.Shipment, ref string) (*shipments.Shipment
 	}
 	var found *shipments.Shipment
 	for i := range active {
-		if strings.HasSuffix(normaliseRef(active[i].TrackingNumber), ref) {
+		if strings.HasSuffix(shipments.NormaliseRef(active[i].TrackingNumber), ref) {
 			if found != nil {
 				return nil, "More than one shipment ends in " + ref + ". Send more characters."
 			}
@@ -715,15 +705,8 @@ func (s *SMSService) logInbound(ctx context.Context, from string, in InboundSMS)
 	})
 }
 
-// ShortRef is the part of a tracking number a driver texts: its last four
-// characters, unique among one driver's active shipments in practice.
-func ShortRef(tracking string) string {
-	n := normaliseRef(tracking)
-	if len(n) <= 4 {
-		return n
-	}
-	return n[len(n)-4:]
-}
+// ShortRef is the part of a tracking number a driver texts.
+func ShortRef(tracking string) string { return shipments.ShortRef(tracking) }
 
 func truncate(s string, n int) string {
 	if len(s) <= n {
