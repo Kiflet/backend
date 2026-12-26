@@ -1,0 +1,101 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 1010" width="1280" height="1010" role="img" aria-labelledby="t d" font-family="Barlow, 'Segoe UI', 'Helvetica Neue', Arial, 'Noto Sans', sans-serif">
+<title id="t">Texts and payments: the outside providers</title>
+<desc id="d">How Kiflet exchanges messages with Ethio telecom, telebirr, CBE Birr and companies&#x27; webhook receivers.</desc>
+<defs><marker id="e-sync" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#121a15"/></marker><marker id="s-sync" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M10 0 L0 5 L10 10 z" fill="#121a15"/></marker><marker id="e-async" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#1f5a99"/></marker><marker id="s-async" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M10 0 L0 5 L10 10 z" fill="#1f5a99"/></marker><marker id="e-plan" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#7b897f"/></marker><marker id="s-plan" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M10 0 L0 5 L10 10 z" fill="#7b897f"/></marker><marker id="e-bad" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#c3231a"/></marker><marker id="s-bad" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M10 0 L0 5 L10 10 z" fill="#c3231a"/></marker><marker id="e-green" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#00663a"/></marker><marker id="s-green" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M10 0 L0 5 L10 10 z" fill="#00663a"/></marker></defs>
+<rect width="1280" height="1010" fill="#edf1ed"/>
+<text x="40" y="50" font-size="26" fill="#121a15" font-weight="700" text-anchor="start">Texts and payments: the outside providers</text>
+<text x="40" y="76" font-size="15" fill="#526058" font-weight="400" text-anchor="start">Every inbound call carries a secret or a signature. The provider sandbox plays all three providers in staging and in tests.</text>
+<rect x="30" y="96" width="1220" height="196" rx="12" fill="none" stroke="#cfd8d1" stroke-width="1.5"/>
+<text x="44" y="118" font-size="13" fill="#526058" font-weight="700" text-anchor="start">TEXTS OUT, AND THEIR DELIVERY REPORTS</text>
+<rect x="60" y="140" width="200" height="80" rx="8" fill="#e2ecf7" stroke="#1f5a99" stroke-width="1.5"/>
+<text x="74" y="164.8" font-size="15" fill="#121a15" font-weight="700" text-anchor="start" data-in="60,140,200,80">sms_messages</text>
+<text x="74" y="184.3" font-size="12.5" fill="#526058" font-weight="400" text-anchor="start" data-in="60,140,200,80">a row for each text, written</text>
+<text x="74" y="201.8" font-size="12.5" fill="#526058" font-weight="400" text-anchor="start" data-in="60,140,200,80">with the change it tells of</text>
+<rect x="380" y="140" width="200" height="80" rx="8" fill="#00663a" stroke="#00482a" stroke-width="1.5"/>
+<text x="394" y="164.8" font-size="15" fill="#ffffff" font-weight="700" text-anchor="start" data-in="380,140,200,80">worker</text>
+<text x="394" y="184.3" font-size="12.5" fill="#ffffff" font-weight="400" text-anchor="start" data-in="380,140,200,80">one text at a time; up to</text>
+<text x="394" y="201.8" font-size="12.5" fill="#ffffff" font-weight="400" text-anchor="start" data-in="380,140,200,80">30 s for each answer</text>
+<rect x="720" y="140" width="200" height="80" rx="8" fill="#ffffff" stroke="#7b897f" stroke-width="1.5"/>
+<text x="734" y="164.8" font-size="15" fill="#121a15" font-weight="700" text-anchor="start" data-in="720,140,200,80">Ethio telecom</text>
+<text x="734" y="184.3" font-size="12.5" fill="#526058" font-weight="400" text-anchor="start" data-in="720,140,200,80">gateway</text>
+<rect x="1030" y="140" width="190" height="80" rx="8" fill="#ffffff" stroke="#7b897f" stroke-width="1.5"/>
+<text x="1044" y="164.8" font-size="15" fill="#121a15" font-weight="700" text-anchor="start" data-in="1030,140,190,80">Phone</text>
+<text x="1044" y="184.3" font-size="12.5" fill="#526058" font-weight="400" text-anchor="start" data-in="1030,140,190,80">customer or driver</text>
+<path d="M262 180 L378 180" fill="none" stroke="#1f5a99" stroke-width="1.8" stroke-dasharray="7 4" marker-end="url(#e-async)"/>
+<path d="M582 180 L718 180" fill="none" stroke="#121a15" stroke-width="1.8" marker-end="url(#e-sync)"/>
+<path d="M922 180 L1028 180" fill="none" stroke="#121a15" stroke-width="1.8" marker-end="url(#e-sync)"/>
+<path d="M820 222 L820 262 L160 262 L160 222" fill="none" stroke="#121a15" stroke-width="1.8" marker-end="url(#e-sync)"/>
+<rect x="30" y="312" width="1220" height="170" rx="12" fill="none" stroke="#cfd8d1" stroke-width="1.5"/>
+<text x="44" y="334" font-size="13" fill="#526058" font-weight="700" text-anchor="start">TEXTS IN, FROM A DRIVER WITH A FEATURE PHONE</text>
+<rect x="1030" y="356" width="190" height="80" rx="8" fill="#ffffff" stroke="#7b897f" stroke-width="1.5"/>
+<text x="1044" y="380.8" font-size="15" fill="#121a15" font-weight="700" text-anchor="start" data-in="1030,356,190,80">Feature phone</text>
+<text x="1044" y="400.3" font-size="12.5" fill="#526058" font-weight="400" text-anchor="start" data-in="1030,356,190,80">“ET 7K3M 3”</text>
+<rect x="720" y="356" width="200" height="80" rx="8" fill="#ffffff" stroke="#7b897f" stroke-width="1.5"/>
+<text x="734" y="380.8" font-size="15" fill="#121a15" font-weight="700" text-anchor="start" data-in="720,356,200,80">Ethio telecom</text>
+<text x="734" y="400.3" font-size="12.5" fill="#526058" font-weight="400" text-anchor="start" data-in="720,356,200,80">gateway</text>
+<rect x="380" y="356" width="200" height="80" rx="8" fill="#00663a" stroke="#00482a" stroke-width="1.5"/>
+<text x="394" y="380.8" font-size="15" fill="#ffffff" font-weight="700" text-anchor="start" data-in="380,356,200,80">app</text>
+<text x="394" y="400.3" font-size="12.5" fill="#ffffff" font-weight="400" text-anchor="start" data-in="380,356,200,80">finds the driver by phone,</text>
+<text x="394" y="417.8" font-size="12.5" fill="#ffffff" font-weight="400" text-anchor="start" data-in="380,356,200,80">the load by its short code</text>
+<rect x="60" y="356" width="200" height="80" rx="8" fill="#e2ecf7" stroke="#1f5a99" stroke-width="1.5"/>
+<text x="74" y="380.8" font-size="15" fill="#121a15" font-weight="700" text-anchor="start" data-in="60,356,200,80">The load changes</text>
+<text x="74" y="400.3" font-size="12.5" fill="#526058" font-weight="400" text-anchor="start" data-in="60,356,200,80">the same transaction as</text>
+<text x="74" y="417.8" font-size="12.5" fill="#526058" font-weight="400" text-anchor="start" data-in="60,356,200,80">from the driver app</text>
+<path d="M1028 396 L922 396" fill="none" stroke="#121a15" stroke-width="1.8" marker-end="url(#e-sync)"/>
+<path d="M718 396 L582 396" fill="none" stroke="#121a15" stroke-width="1.8" marker-end="url(#e-sync)"/>
+<path d="M378 396 L262 396" fill="none" stroke="#121a15" stroke-width="1.8" marker-end="url(#e-sync)"/>
+<rect x="30" y="502" width="1220" height="226" rx="12" fill="none" stroke="#cfd8d1" stroke-width="1.5"/>
+<text x="44" y="524" font-size="13" fill="#526058" font-weight="700" text-anchor="start">TELEBIRR: THE PAYER GOES TO ITS CHECKOUT</text>
+<rect x="60" y="550" width="200" height="80" rx="8" fill="#ffffff" stroke="#7b897f" stroke-width="1.5"/>
+<text x="74" y="574.8" font-size="15" fill="#121a15" font-weight="700" text-anchor="start" data-in="60,550,200,80">Owner&#x27;s browser</text>
+<text x="74" y="594.3" font-size="12.5" fill="#526058" font-weight="400" text-anchor="start" data-in="60,550,200,80">pays an invoice</text>
+<rect x="450" y="550" width="260" height="80" rx="8" fill="#00663a" stroke="#00482a" stroke-width="1.5"/>
+<text x="464" y="574.8" font-size="15" fill="#ffffff" font-weight="700" text-anchor="start" data-in="450,550,260,80">app</text>
+<text x="464" y="594.3" font-size="12.5" fill="#ffffff" font-weight="400" text-anchor="start" data-in="450,550,260,80">a payment row, then an order;</text>
+<text x="464" y="611.8" font-size="12.5" fill="#ffffff" font-weight="400" text-anchor="start" data-in="450,550,260,80">settled once, whoever reports it</text>
+<rect x="1000" y="550" width="220" height="80" rx="8" fill="#ffffff" stroke="#7b897f" stroke-width="1.5"/>
+<text x="1014" y="574.8" font-size="15" fill="#121a15" font-weight="700" text-anchor="start" data-in="1000,550,220,80">telebirr</text>
+<text x="1014" y="594.3" font-size="12.5" fill="#526058" font-weight="400" text-anchor="start" data-in="1000,550,220,80">order, checkout, PIN</text>
+<path d="M262 575 L448 575" fill="none" stroke="#121a15" stroke-width="1.8" marker-end="url(#e-sync)"/>
+<path d="M712 575 L998 575" fill="none" stroke="#121a15" stroke-width="1.8" marker-end="url(#e-sync)"/>
+<path d="M998 608 L712 608" fill="none" stroke="#121a15" stroke-width="1.8" marker-end="url(#e-sync)"/>
+<path d="M160 632 L160 660 L1110 660 L1110 632" fill="none" stroke="#121a15" stroke-width="1.8" marker-end="url(#e-sync)"/>
+<path d="M580 632 L580 700 L1180 700 L1180 632" fill="none" stroke="#121a15" stroke-width="1.8" marker-end="url(#e-sync)"/>
+<rect x="30" y="748" width="1220" height="200" rx="12" fill="none" stroke="#cfd8d1" stroke-width="1.5"/>
+<text x="44" y="770" font-size="13" fill="#526058" font-weight="700" text-anchor="start">CBE BIRR: THE PAYER QUOTES A REFERENCE, AND CBE BIRR CALLS KIFLET</text>
+<rect x="60" y="792" width="200" height="80" rx="8" fill="#ffffff" stroke="#7b897f" stroke-width="1.5"/>
+<text x="74" y="816.8" font-size="15" fill="#121a15" font-weight="700" text-anchor="start" data-in="60,792,200,80">Payer&#x27;s phone</text>
+<text x="74" y="836.3" font-size="12.5" fill="#526058" font-weight="400" text-anchor="start" data-in="60,792,200,80">CBE Birr app: merchant ID</text>
+<text x="74" y="853.8" font-size="12.5" fill="#526058" font-weight="400" text-anchor="start" data-in="60,792,200,80">and the invoice&#x27;s reference</text>
+<rect x="450" y="792" width="260" height="80" rx="8" fill="#ffffff" stroke="#7b897f" stroke-width="1.5"/>
+<text x="464" y="816.8" font-size="15" fill="#121a15" font-weight="700" text-anchor="start" data-in="450,792,260,80">CBE Birr</text>
+<text x="464" y="836.3" font-size="12.5" fill="#526058" font-weight="400" text-anchor="start" data-in="450,792,260,80">calls with a user name</text>
+<text x="464" y="853.8" font-size="12.5" fill="#526058" font-weight="400" text-anchor="start" data-in="450,792,260,80">and password</text>
+<rect x="1000" y="792" width="220" height="80" rx="8" fill="#00663a" stroke="#00482a" stroke-width="1.5"/>
+<text x="1014" y="816.8" font-size="15" fill="#ffffff" font-weight="700" text-anchor="start" data-in="1000,792,220,80">app</text>
+<text x="1014" y="836.3" font-size="12.5" fill="#ffffff" font-weight="400" text-anchor="start" data-in="1000,792,220,80">Kiflet never calls CBE Birr</text>
+<path d="M262 832 L448 832" fill="none" stroke="#121a15" stroke-width="1.8" marker-end="url(#e-sync)"/>
+<path d="M712 806 L998 806" fill="none" stroke="#121a15" stroke-width="1.8" marker-end="url(#e-sync)"/>
+<path d="M712 832 L998 832" fill="none" stroke="#121a15" stroke-width="1.8" marker-end="url(#e-sync)"/>
+<path d="M712 858 L998 858" fill="none" stroke="#121a15" stroke-width="1.8" marker-end="url(#e-sync)"/>
+<text x="60" y="916" font-size="13" fill="#526058" font-weight="400" text-anchor="start">Field names and result codes on Kiflet&#x27;s side are its own until CBE gives its documents; the same is true of two details of telebirr&#x27;s.</text>
+<path d="M40 980 L78 980" stroke="#121a15" stroke-width="1.8" marker-end="url(#e-sync)"/>
+<text x="90" y="984" font-size="13" fill="#526058" font-weight="400" text-anchor="start">asked and answered at once</text>
+<path d="M297.4 980 L335.4 980" stroke="#1f5a99" stroke-width="1.8" stroke-dasharray="7 4" marker-end="url(#e-async)"/>
+<text x="347.4" y="984" font-size="13" fill="#526058" font-weight="400" text-anchor="start">through RabbitMQ</text>
+<text x="320" y="172.0" font-size="12.5" fill="#1f5a99" text-anchor="middle" stroke="#edf1ed" stroke-width="6" stroke-linejoin="round" paint-order="stroke">notify.sms</text>
+<text x="650" y="172.0" font-size="12.5" fill="#121a15" text-anchor="middle" stroke="#edf1ed" stroke-width="6" stroke-linejoin="round" paint-order="stroke">HTTPS</text>
+<text x="975" y="172.0" font-size="12.5" fill="#121a15" text-anchor="middle" stroke="#edf1ed" stroke-width="6" stroke-linejoin="round" paint-order="stroke">SMS</text>
+<text x="490" y="266.0" font-size="12.5" fill="#121a15" text-anchor="middle" stroke="#edf1ed" stroke-width="6" stroke-linejoin="round" paint-order="stroke">POST /api/callbacks/sms/status: delivered or not</text>
+<text x="975" y="388.0" font-size="12.5" fill="#121a15" text-anchor="middle" stroke="#edf1ed" stroke-width="6" stroke-linejoin="round" paint-order="stroke">SMS</text>
+<text x="650" y="388.0" font-size="12.5" fill="#121a15" text-anchor="middle" stroke="#edf1ed" stroke-width="6" stroke-linejoin="round" paint-order="stroke">/sms/inbound</text>
+<text x="355" y="567.0" font-size="12.5" fill="#121a15" text-anchor="middle" stroke="#edf1ed" stroke-width="6" stroke-linejoin="round" paint-order="stroke">pay</text>
+<text x="855" y="567.0" font-size="12.5" fill="#121a15" text-anchor="middle" stroke="#edf1ed" stroke-width="6" stroke-linejoin="round" paint-order="stroke">create the order (signed)</text>
+<text x="855" y="604.0" font-size="12.5" fill="#121a15" text-anchor="middle" stroke="#edf1ed" stroke-width="6" stroke-linejoin="round" paint-order="stroke">callback: paid (signature checked)</text>
+<text x="400" y="664.0" font-size="12.5" fill="#121a15" text-anchor="middle" stroke="#edf1ed" stroke-width="6" stroke-linejoin="round" paint-order="stroke">sent to telebirr&#x27;s page to pay</text>
+<text x="850" y="704.0" font-size="12.5" fill="#121a15" text-anchor="middle" stroke="#edf1ed" stroke-width="6" stroke-linejoin="round" paint-order="stroke">billing job, each minute: asks about orders not reported</text>
+<text x="355" y="824.0" font-size="12.5" fill="#121a15" text-anchor="middle" stroke="#edf1ed" stroke-width="6" stroke-linejoin="round" paint-order="stroke">pays</text>
+<text x="855" y="803.0" font-size="12.5" fill="#121a15" text-anchor="middle" stroke="#edf1ed" stroke-width="6" stroke-linejoin="round" paint-order="stroke">1  what is owed?</text>
+<text x="855" y="829.0" font-size="12.5" fill="#121a15" text-anchor="middle" stroke="#edf1ed" stroke-width="6" stroke-linejoin="round" paint-order="stroke">2  may this be paid?</text>
+<text x="855" y="855.0" font-size="12.5" fill="#121a15" text-anchor="middle" stroke="#edf1ed" stroke-width="6" stroke-linejoin="round" paint-order="stroke">3  it was paid</text>
+</svg>
