@@ -818,6 +818,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/support": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** How to reach Kiflet, and what the help pages name */
+        get: operations["getSupport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/tickets": {
         parameters: {
             query?: never;
@@ -3731,6 +3748,19 @@ export interface components {
             started_at: string;
             /** Format: date-time */
             last_active_at: string | null;
+        };
+        /** @description Each is empty when there is none. */
+        Support: {
+            phone: string;
+            /** @description A username, without the @. */
+            telegram: string;
+            email: string;
+            /** @description When someone answers, such as Mon to Sat, 08:00 to 18:00. */
+            hours: string;
+            /** @description What drivers open to get the app. */
+            driver_app_url: string;
+            /** @description Where drivers without data text what happened. */
+            sms_number: string;
         };
         Tickets: {
             tickets: components["schemas"]["TicketSummary"][];
@@ -7354,6 +7384,29 @@ export interface operations {
         requestBody?: never;
         responses: {
             200: components["responses"]["OK"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
+    getSupport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description How to reach Kiflet */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Support"];
+                };
+            };
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             429: components["responses"]["Error"];

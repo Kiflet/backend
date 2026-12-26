@@ -117,10 +117,17 @@ func TestAccountAPI(t *testing.T) {
 }
 
 // TestTicketsAPI (FR-049): a company asks Kiflet a question, once however
-// often it is sent, the operator answers, and no other company sees it.
+// often it is sent, the operator answers, and no other company sees it. Whoever
+// asks can also see how to reach Kiflet otherwise.
 func TestTicketsAPI(t *testing.T) {
 	e := newEnv(t)
 	office, other, operator := e.company("Asking Freight"), e.company("Quiet Freight"), e.operator()
+	var support api.Support
+	office.call(http.StatusOK, "GET", "/api/v1/support", nil, &support)
+	if support.Phone != "+251 11 000 0000" || support.Telegram != "kiflet_support" || !strings.HasSuffix(support.DriverAppUrl, "/driver") {
+		t.Errorf("how to reach support: %+v", support)
+	}
+
 	const tickets = "/api/v1/tickets"
 
 	f := office.refused("an empty question", http.StatusBadRequest, "validation_error", "POST", tickets, nil, map[string]any{"subject": "", "body": ""})

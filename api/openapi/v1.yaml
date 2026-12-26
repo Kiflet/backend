@@ -1804,6 +1804,27 @@ paths:
           $ref: '#/components/responses/Error'
         '429':
           $ref: '#/components/responses/Error'
+  /support:
+    get:
+      operationId: getSupport
+      tags:
+      - app
+      summary: How to reach Kiflet, and what the help pages name
+      security:
+      - sessionCookie: []
+      responses:
+        '200':
+          description: How to reach Kiflet
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Support'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
   /tickets:
     get:
       operationId: listTickets
@@ -8027,6 +8048,33 @@ components:
           - string
           - 'null'
           format: date-time
+    Support:
+      type: object
+      description: Each is empty when there is none.
+      required:
+      - phone
+      - telegram
+      - email
+      - hours
+      - driver_app_url
+      - sms_number
+      properties:
+        phone:
+          type: string
+        telegram:
+          type: string
+          description: A username, without the @.
+        email:
+          type: string
+        hours:
+          type: string
+          description: When someone answers, such as Mon to Sat, 08:00 to 18:00.
+        driver_app_url:
+          type: string
+          description: What drivers open to get the app.
+        sms_number:
+          type: string
+          description: Where drivers without data text what happened.
     Tickets:
       type: object
       required:

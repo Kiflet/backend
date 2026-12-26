@@ -50,6 +50,7 @@ func (s *Server) mountAccountAPI(r chi.Router, signIn func(http.Handler) http.Ha
 				r.Use(s.requireCompany)
 				r.Get("/me/alert-emails", s.apiAlertEmails)
 				r.Put("/me/alert-emails", s.apiSetAlertEmails)
+				r.Get("/support", s.apiSupport)
 				r.Get("/tickets", s.apiTickets)
 				r.Post("/tickets", asStaff(s.idempotent(s.apiOpenTicket)))
 				r.Get("/audit", s.apiAudit)
@@ -195,6 +196,14 @@ func ticketSummary(t db.ListCompanyTicketsRow) api.TicketSummary {
 		Id: t.ID.Bytes, Number: t.Number, Subject: t.Subject, Status: ticketStatus(t.Status), OpenedBy: t.OpenedByName,
 		Messages: int(t.Messages), CreatedAt: t.CreatedAt.Time.UTC(), UpdatedAt: t.UpdatedAt.Time.UTC(),
 	}
+}
+
+// apiSupport says how to reach Kiflet, and what the help pages name.
+func (s *Server) apiSupport(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, http.StatusOK, api.Support{
+		Phone: s.cfg.SupportPhone, Telegram: s.cfg.SupportTelegram, Email: s.cfg.SupportEmail, Hours: s.cfg.SupportHours,
+		DriverAppUrl: s.cfg.PublicURL + "/driver", SmsNumber: s.cfg.SMSNumber,
+	})
 }
 
 func (s *Server) apiTickets(w http.ResponseWriter, r *http.Request) {
