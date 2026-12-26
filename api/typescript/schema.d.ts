@@ -2321,6 +2321,152 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/billing": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The billing page
+         * @description Admins only, as all of the billing, the invoices and the payments are. Money is in santim, a hundredth of a birr.
+         */
+        get: operations["getBilling"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/billing/plan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Choose a plan, or how often it is billed
+         * @description A first plan and an upgrade begin once their invoice is paid; a smaller plan or another cycle, with the next period. Choosing the plan the company has, with its cycle, takes a waiting change back. 402 when the company has more active drivers than the plan allows; 409 while a change must wait.
+         */
+        post: operations["choosePlan"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/billing/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Stop renewing the plan
+         * @description The plan runs to the end of the period paid for; then the account is read-only until a plan is chosen. An unpaid renewal invoice is cancelled, and the plan ends at once.
+         */
+        post: operations["stopRenewal"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/billing/resume": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Renew the plan after all
+         * @description While the period paid for is still running.
+         */
+        post: operations["resumeRenewal"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/invoices/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * An invoice
+         * @description Read again when a `payment` or `invoice` message comes on the live socket.
+         */
+        get: operations["getInvoice"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/invoices/{id}/pay": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start paying at a provider's checkout
+         * @description Send the payer to `checkout_url`; the provider sends them back to the payment's page. 403 until their email address is confirmed, since receipts go there; 409 when there is nothing to pay or the provider can't be reached.
+         */
+        post: operations["payInvoice"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/payments/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * A payment
+         * @description Where a provider's checkout sends the payer back. While it is `pending`, ask again every few seconds: each time, the provider may be asked.
+         */
+        get: operations["getPayment"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export interface webhooks {
     "shipment.created": {
@@ -4791,6 +4937,232 @@ export interface components {
             detail: string;
             /** @description The text sent back. */
             reply: string | null;
+        };
+        Billing: {
+            standing: components["schemas"]["Standing"];
+            plan: components["schemas"]["BillingPlan"];
+            /** @description The plan is paid for and renews when its period ends. */
+            renews: boolean;
+            /** @description What changes when the period ends; null when nothing does. */
+            next_period: components["schemas"]["BillingNext"] | null;
+            this_month: components["schemas"]["BillingMonth"];
+            drivers: components["schemas"]["Allowance"];
+            texts: components["schemas"]["Allowance"];
+            /** @description The open ones, the oldest first. */
+            to_pay: components["schemas"]["InvoiceSummary"][];
+            /** @description The newest 50. */
+            invoices: components["schemas"]["InvoiceSummary"][];
+            plans: components["schemas"]["PlanOffer"][];
+            billed_to: components["schemas"]["BilledTo"];
+            ways_to_pay: components["schemas"]["CodeLabel"][];
+            /** @description Where a bank transfer goes; null when there is none. */
+            bank_details: string | null;
+            vat_percent: number;
+            /** @description A text beyond a plan's allowance, before VAT. A trial's texts stop at it. */
+            extra_text_santim: number;
+            /** @description stop_renewal, resume_renewal. */
+            actions: string[];
+        };
+        BillingPlan: {
+            code: string;
+            label: string;
+            /** @description How often it is billed; null on a trial. */
+            cycle: components["schemas"]["CodeLabel"] | null;
+            /** @description For a cycle, before VAT; null on a trial. */
+            price_santim: number | null;
+            drivers: number;
+            /** @description A month. */
+            texts: number;
+            /**
+             * Format: date-time
+             * @description After today when the plan was paid for during the trial.
+             */
+            period_start: string | null;
+            /** Format: date-time */
+            period_end: string | null;
+        };
+        BillingNext: {
+            /** Format: date-time */
+            from: string;
+            /** @description Null when it stays. */
+            plan: components["schemas"]["CodeLabel"] | null;
+            /** @description Null when it stays. */
+            cycle: components["schemas"]["CodeLabel"] | null;
+        };
+        /** @description Shipments since the month began; vehicles and staff now. */
+        BillingMonth: {
+            booked: number;
+            delivered: number;
+            vehicles: number;
+            staff: number;
+        };
+        Allowance: {
+            used: number;
+            allowed: number;
+        };
+        /** @description Its status is open, overdue, paid or void. */
+        InvoiceSummary: {
+            /** Format: uuid */
+            id: string;
+            number: string;
+            kind: components["schemas"]["CodeLabel"];
+            status: components["schemas"]["CodeLabel"];
+            /** Format: date-time */
+            issued_at: string;
+            /** Format: date-time */
+            due_at: string;
+            /** Format: date-time */
+            paid_at: string | null;
+            /** @description With VAT. */
+            total_santim: number;
+            /** @description Unpaid by its due date, it lapses and nothing is owed. */
+            lapses: boolean;
+        };
+        PlanOffer: {
+            code: string;
+            label: string;
+            /** @description Before VAT; null when it is priced for each company and there is no offer yet. */
+            monthly_santim: number | null;
+            annual_santim: number | null;
+            drivers: number;
+            /** @description A month. */
+            texts: number;
+            current: boolean;
+            /** @description It starts with the next period. */
+            next: boolean;
+            /** @description What choosing it does: subscribe, upgrade, downgrade or switch. */
+            change: string | null;
+            /** @description Why it can't be chosen now. */
+            blocked: string | null;
+        };
+        BilledTo: {
+            name: string;
+            tin: string | null;
+            city: string | null;
+            email: string | null;
+        };
+        PlanChoice: {
+            plan: string;
+            /** @description monthly or annual. */
+            cycle: string;
+        };
+        BillingChange: {
+            /** @description What happens, in words; null when there is an invoice to pay. */
+            message: string | null;
+            /** @description The invoice that starts it, once paid. */
+            invoice: components["schemas"]["InvoiceSummary"] | null;
+        };
+        Invoice: {
+            /** Format: uuid */
+            id: string;
+            number: string;
+            kind: components["schemas"]["CodeLabel"];
+            status: components["schemas"]["CodeLabel"];
+            /** Format: date-time */
+            issued_at: string;
+            /** Format: date-time */
+            due_at: string;
+            /** Format: date-time */
+            paid_at: string | null;
+            /** @description With VAT. */
+            total_santim: number;
+            /** @description Unpaid by its due date, it lapses and nothing is owed. */
+            lapses: boolean;
+            /** Format: date-time */
+            cancelled_at: string | null;
+            /** Format: date-time */
+            period_start: string | null;
+            /** Format: date-time */
+            period_end: string | null;
+            plan: components["schemas"]["CodeLabel"];
+            cycle: components["schemas"]["CodeLabel"];
+            billed_to: components["schemas"]["BilledTo"];
+            lines: components["schemas"]["InvoiceLine"][];
+            subtotal_santim: number;
+            vat_percent: number;
+            vat_santim: number;
+            /** @description The texts it charges for, when it is for texts. */
+            texts: components["schemas"]["InvoiceTexts"] | null;
+            payments: components["schemas"]["InvoicePayment"][];
+            /** @description How to pay it; null once there is nothing to pay. */
+            pay: components["schemas"]["InvoiceWays"] | null;
+        };
+        InvoiceLine: {
+            description: string;
+            quantity: number;
+            unit_santim: number;
+            amount_santim: number;
+        };
+        InvoiceTexts: {
+            /** @description Such as 2026-10. */
+            month: string;
+            sent: number;
+            included: number;
+            charged: number;
+        };
+        InvoicePayment: {
+            /** Format: uuid */
+            id: string;
+            provider: components["schemas"]["CodeLabel"];
+            status: components["schemas"]["CodeLabel"];
+            amount_santim: number;
+            /** Format: date-time */
+            at: string;
+            reference: string;
+            /** @description Partly hidden. */
+            payer_phone: string | null;
+            note: string | null;
+            /** @description It will be sent back. */
+            refund_due: boolean;
+        };
+        InvoiceWays: {
+            /** @description The person's email address must be confirmed first. */
+            confirm_email: boolean;
+            /** @description Providers with a page of their own, for `payInvoice`. */
+            checkouts: components["schemas"]["CodeLabel"][];
+            by_phone: components["schemas"]["PayByPhone"][];
+            /** @description Where a bank transfer goes, quoting the invoice's number. */
+            bank_details: string | null;
+            /** @description No money moves on this server. */
+            simulated: boolean;
+        };
+        /** @description Paid to a merchant from the payer's own phone. */
+        PayByPhone: {
+            provider: components["schemas"]["CodeLabel"];
+            merchant_id: string;
+            /** @description What the payer quotes. */
+            reference: string;
+            /** @description The page that plays the payer's phone, where payments are simulated. */
+            simulator_url: string | null;
+        };
+        InvoicePay: {
+            /** @description One of the invoice's checkouts. */
+            provider: string;
+        };
+        PaymentStarted: {
+            /** Format: uuid */
+            payment_id: string;
+            checkout_url: string;
+        };
+        PaymentDetail: {
+            /** Format: uuid */
+            id: string;
+            invoice: components["schemas"]["PaymentInvoice"];
+            provider: components["schemas"]["CodeLabel"];
+            status: components["schemas"]["CodeLabel"];
+            amount_santim: number;
+            /** Format: date-time */
+            at: string;
+            note: string | null;
+            /** @description It will be sent back. */
+            refund_due: boolean;
+            /** @description No money moves on this server. */
+            simulated: boolean;
+        };
+        PaymentInvoice: {
+            /** Format: uuid */
+            id: string;
+            number: string;
         };
     };
     responses: {
@@ -8977,6 +9349,195 @@ export interface operations {
                 };
             };
             400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
+    getBilling: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The company's plan, what it has used and its invoices */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Billing"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
+    choosePlan: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlanChoice"];
+            };
+        };
+        responses: {
+            /** @description An invoice to pay, or when the change comes */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BillingChange"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            402: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
+    stopRenewal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What happens now */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BillingChange"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
+    resumeRenewal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description When it renews */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BillingChange"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
+    getInvoice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The invoice, with how to pay it */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Invoice"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
+    payInvoice: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description A key of the caller's choosing, one per booking. Sent again within 24 hours with the same request, it gets the first answer without booking again, marked Idempotent-Replayed: true; with another request, 422 idempotency_key_reused; while the first still runs, 409 idempotency_key_in_flight. Only a success is kept. */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InvoicePay"];
+            };
+        };
+        responses: {
+            /** @description Started */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaymentStarted"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
+    getPayment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description How it stands */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaymentDetail"];
+                };
+            };
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];

@@ -155,7 +155,7 @@ driversync, proof, tracking, messaging, notify and the rest of identity.
 - [x] Wave 4: drivers, vehicles, team, broadcasts.
 - [x] Wave 5: shipments.
 - [x] Wave 6: the overview and the fleet map.
-- [ ] Wave 7: alerts, settings, data export, API keys, webhooks, SMS log,
+- [x] Wave 7: alerts, settings, data export, API keys, webhooks, SMS log,
       billing.
 - [ ] Wave 8: the operator's pages.
 - [ ] Wave 9: landing and plans.

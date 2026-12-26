@@ -128,9 +128,9 @@ func (s *Server) renderInvoice(w http.ResponseWriter, r *http.Request, d *servic
 	if platform {
 		nav = "platform-billing"
 	}
-	labels := map[string]string{"bank": "Bank transfer"}
-	for _, p := range s.svc.Billing.Providers() {
-		labels[p.Code()] = p.Label()
+	labels := map[string]string{}
+	for _, pay := range d.Payments {
+		labels[pay.Provider] = s.svc.Billing.ProviderLabel(pay.Provider)
 	}
 	v := s.view(w, r, "Invoice "+d.Invoice.Number, nav, map[string]any{
 		"D": d, "Platform": platform, "Options": s.payOptions(r, d), "Labels": labels,
@@ -170,11 +170,7 @@ func (s *Server) paymentPage(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	label := pay.Provider
-	if prov, ok := s.svc.Billing.Provider(pay.Provider); ok {
-		label = prov.Label()
-	}
-	v := s.view(w, r, "Payment", "billing", map[string]any{"Pay": pay, "Label": label})
+	v := s.view(w, r, "Payment", "billing", map[string]any{"Pay": pay, "Label": s.svc.Billing.ProviderLabel(pay.Provider)})
 	s.render(w, r, http.StatusOK, "app/payment", v)
 }
 
