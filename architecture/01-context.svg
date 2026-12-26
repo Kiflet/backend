@@ -1,0 +1,104 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 860" width="1280" height="860" role="img" aria-labelledby="t d" font-family="Barlow, 'Segoe UI', 'Helvetica Neue', Arial, 'Noto Sans', sans-serif">
+<title id="t">Who talks to Kiflet</title>
+<desc id="d">The people and outside systems that exchange data with the Kiflet backend, and over what.</desc>
+<defs><marker id="e-sync" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#121a15"/></marker><marker id="s-sync" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M10 0 L0 5 L10 10 z" fill="#121a15"/></marker><marker id="e-async" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#1f5a99"/></marker><marker id="s-async" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M10 0 L0 5 L10 10 z" fill="#1f5a99"/></marker><marker id="e-plan" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#7b897f"/></marker><marker id="s-plan" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M10 0 L0 5 L10 10 z" fill="#7b897f"/></marker><marker id="e-bad" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#c3231a"/></marker><marker id="s-bad" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M10 0 L0 5 L10 10 z" fill="#c3231a"/></marker><marker id="e-green" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#00663a"/></marker><marker id="s-green" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M10 0 L0 5 L10 10 z" fill="#00663a"/></marker></defs>
+<rect width="1280" height="860" fill="#edf1ed"/>
+<text x="40" y="50" font-size="26" fill="#121a15" font-weight="700" text-anchor="start">Who talks to Kiflet</text>
+<text x="40" y="76" font-size="15" fill="#526058" font-weight="400" text-anchor="start">Everything that crosses the platform&#x27;s edge. Dotted grey: planned, not built.</text>
+<rect x="500" y="110" width="280" height="604" rx="8" fill="#00663a" stroke="#00482a" stroke-width="1.5"/>
+<text x="514" y="138.4" font-size="20" fill="#ffffff" font-weight="700" text-anchor="start" data-in="500,110,280,604">Kiflet backend</text>
+<text x="514" y="159.4" font-size="14" fill="#ffffff" font-weight="400" text-anchor="start" data-in="500,110,280,604">One Go application,</text>
+<text x="514" y="178.4" font-size="14" fill="#ffffff" font-weight="400" text-anchor="start" data-in="500,110,280,604">run as several processes</text>
+<rect x="518" y="200" width="244" height="76" rx="6" fill="#00482a"/>
+<text x="532" y="232" font-size="16" fill="#ffffff" font-weight="700" text-anchor="start">Company dashboard</text>
+<text x="532" y="254" font-size="13" fill="#dcece2" font-weight="400" text-anchor="start">HTML pages, live updates</text>
+<rect x="518" y="300" width="244" height="76" rx="6" fill="#00482a"/>
+<text x="532" y="332" font-size="16" fill="#ffffff" font-weight="700" text-anchor="start">Public pages</text>
+<text x="532" y="354" font-size="13" fill="#dcece2" font-weight="400" text-anchor="start">tracking, confirming, sign-up</text>
+<rect x="518" y="400" width="244" height="76" rx="6" fill="#00482a"/>
+<text x="532" y="432" font-size="16" fill="#ffffff" font-weight="700" text-anchor="start">API  /api/v1</text>
+<text x="532" y="454" font-size="13" fill="#dcece2" font-weight="400" text-anchor="start">driver app, companies&#x27; systems</text>
+<rect x="518" y="500" width="244" height="76" rx="6" fill="#00482a"/>
+<text x="532" y="532" font-size="16" fill="#ffffff" font-weight="700" text-anchor="start">Callbacks</text>
+<text x="532" y="554" font-size="13" fill="#dcece2" font-weight="400" text-anchor="start">SMS and payments</text>
+<rect x="518" y="600" width="244" height="76" rx="6" fill="#00482a"/>
+<text x="532" y="632" font-size="16" fill="#ffffff" font-weight="700" text-anchor="start">Background work</text>
+<text x="532" y="654" font-size="13" fill="#dcece2" font-weight="400" text-anchor="start">texts, email, webhooks, checks</text>
+<rect x="40" y="110" width="250" height="84" rx="8" fill="#ffffff" stroke="#7b897f" stroke-width="1.5"/>
+<text x="54" y="135.5" font-size="16" fill="#121a15" font-weight="700" text-anchor="start" data-in="40,110,250,84">Office staff</text>
+<text x="54" y="155.5" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="40,110,250,84">owner, dispatcher, viewer,</text>
+<text x="54" y="173.5" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="40,110,250,84">in a browser</text>
+<path d="M292 152 L498 152" fill="none" stroke="#121a15" stroke-width="1.8" marker-end="url(#e-sync)" marker-start="url(#s-sync)"/>
+<rect x="40" y="236" width="250" height="84" rx="8" fill="#ffffff" stroke="#7b897f" stroke-width="1.5"/>
+<text x="54" y="261.5" font-size="16" fill="#121a15" font-weight="700" text-anchor="start" data-in="40,236,250,84">Customer</text>
+<text x="54" y="281.5" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="40,236,250,84">who sent or receives a load;</text>
+<text x="54" y="299.5" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="40,236,250,84">a browser, no account</text>
+<path d="M292 278 L498 278" fill="none" stroke="#121a15" stroke-width="1.8" marker-end="url(#e-sync)" marker-start="url(#s-sync)"/>
+<rect x="40" y="362" width="250" height="84" rx="8" fill="#ffffff" stroke="#7b897f" stroke-width="1.5"/>
+<text x="54" y="387.5" font-size="16" fill="#121a15" font-weight="700" text-anchor="start" data-in="40,362,250,84">Driver with a smartphone</text>
+<text x="54" y="407.5" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="40,362,250,84">Kiflet/mobile (being built)</text>
+<text x="54" y="425.5" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="40,362,250,84">or today&#x27;s PWA</text>
+<path d="M292 404 L498 404" fill="none" stroke="#121a15" stroke-width="1.8" marker-end="url(#e-sync)" marker-start="url(#s-sync)"/>
+<rect x="40" y="488" width="250" height="84" rx="8" fill="none" stroke="#7b897f" stroke-width="1.5" stroke-dasharray="6 5"/>
+<text x="54" y="513.5" font-size="16" fill="#526058" font-weight="700" text-anchor="start" data-in="40,488,250,84">Kiflet/web</text>
+<text x="54" y="533.5" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="40,488,250,84">Next.js dashboard that takes</text>
+<text x="54" y="551.5" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="40,488,250,84">over the pages; not connected</text>
+<path d="M292 530 L498 530" fill="none" stroke="#7b897f" stroke-width="1.8" stroke-dasharray="3 5" marker-end="url(#e-plan)" marker-start="url(#s-plan)"/>
+<rect x="40" y="614" width="250" height="84" rx="8" fill="#ffffff" stroke="#7b897f" stroke-width="1.5"/>
+<text x="54" y="639.5" font-size="16" fill="#121a15" font-weight="700" text-anchor="start" data-in="40,614,250,84">Kiflet&#x27;s operator</text>
+<text x="54" y="659.5" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="40,614,250,84">companies, billing, health</text>
+<path d="M292 656 L498 656" fill="none" stroke="#121a15" stroke-width="1.8" marker-end="url(#e-sync)" marker-start="url(#s-sync)"/>
+<rect x="990" y="110" width="250" height="72" rx="8" fill="#ffffff" stroke="#7b897f" stroke-width="1.5"/>
+<text x="1004" y="135.5" font-size="16" fill="#121a15" font-weight="700" text-anchor="start" data-in="990,110,250,72">Driver with a feature phone</text>
+<text x="1004" y="155.5" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="990,110,250,72">reports a load by SMS</text>
+<rect x="990" y="212" width="250" height="72" rx="8" fill="#ffffff" stroke="#7b897f" stroke-width="1.5"/>
+<text x="1004" y="237.5" font-size="16" fill="#121a15" font-weight="700" text-anchor="start" data-in="990,212,250,72">Ethio telecom SMS</text>
+<text x="1004" y="257.5" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="990,212,250,72">texts out; replies and</text>
+<text x="1004" y="275.5" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="990,212,250,72">delivery reports in</text>
+<path d="M782 248 L988 248" fill="none" stroke="#1f5a99" stroke-width="1.8" stroke-dasharray="7 4" marker-end="url(#e-async)" marker-start="url(#s-async)"/>
+<rect x="990" y="300" width="250" height="72" rx="8" fill="#ffffff" stroke="#7b897f" stroke-width="1.5"/>
+<text x="1004" y="325.5" font-size="16" fill="#121a15" font-weight="700" text-anchor="start" data-in="990,300,250,72">telebirr</text>
+<text x="1004" y="345.5" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="990,300,250,72">mobile money checkout</text>
+<path d="M782 336 L988 336" fill="none" stroke="#121a15" stroke-width="1.8" marker-end="url(#e-sync)" marker-start="url(#s-sync)"/>
+<rect x="990" y="388" width="250" height="72" rx="8" fill="#ffffff" stroke="#7b897f" stroke-width="1.5"/>
+<text x="1004" y="413.5" font-size="16" fill="#121a15" font-weight="700" text-anchor="start" data-in="990,388,250,72">CBE Birr</text>
+<text x="1004" y="433.5" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="990,388,250,72">calls Kiflet to look up, check</text>
+<text x="1004" y="451.5" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="990,388,250,72">and confirm a payment</text>
+<path d="M988 424 L782 424" fill="none" stroke="#121a15" stroke-width="1.8" marker-end="url(#e-sync)"/>
+<rect x="990" y="476" width="250" height="72" rx="8" fill="#ffffff" stroke="#7b897f" stroke-width="1.5"/>
+<text x="1004" y="501.5" font-size="16" fill="#121a15" font-weight="700" text-anchor="start" data-in="990,476,250,72">Email</text>
+<text x="1004" y="521.5" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="990,476,250,72">links, alerts, invoices</text>
+<path d="M782 512 L988 512" fill="none" stroke="#1f5a99" stroke-width="1.8" stroke-dasharray="7 4" marker-end="url(#e-async)"/>
+<rect x="990" y="564" width="250" height="72" rx="8" fill="#ffffff" stroke="#7b897f" stroke-width="1.5"/>
+<text x="1004" y="589.5" font-size="16" fill="#121a15" font-weight="700" text-anchor="start" data-in="990,564,250,72">Companies&#x27; own systems</text>
+<text x="1004" y="609.5" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="990,564,250,72">API keys and webhooks</text>
+<path d="M782 600 L988 600" fill="none" stroke="#1f5a99" stroke-width="1.8" stroke-dasharray="7 4" marker-end="url(#e-async)" marker-start="url(#s-async)"/>
+<rect x="990" y="652" width="250" height="72" rx="8" fill="none" stroke="#7b897f" stroke-width="1.5" stroke-dasharray="6 5"/>
+<text x="1004" y="677.5" font-size="16" fill="#526058" font-weight="700" text-anchor="start" data-in="990,652,250,72">Expo push</text>
+<text x="1004" y="697.5" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="990,652,250,72">wakes the driver app</text>
+<path d="M782 688 L988 688" fill="none" stroke="#7b897f" stroke-width="1.8" stroke-dasharray="3 5" marker-end="url(#e-plan)"/>
+<path d="M1115 183 L1115 211" fill="none" stroke="#121a15" stroke-width="1.8" marker-end="url(#e-sync)" marker-start="url(#s-sync)"/>
+<text x="1128" y="202" font-size="12.5" fill="#121a15" font-weight="400" text-anchor="start">SMS</text>
+<rect x="515" y="756" width="250" height="72" rx="8" fill="none" stroke="#7b897f" stroke-width="1.5" stroke-dasharray="6 5"/>
+<text x="529" y="781.5" font-size="16" fill="#526058" font-weight="700" text-anchor="start" data-in="515,756,250,72">Off-site backup bucket</text>
+<text x="529" y="801.5" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="515,756,250,72">script ready, no provider chosen</text>
+<path d="M640 716 L640 754" fill="none" stroke="#7b897f" stroke-width="1.8" stroke-dasharray="3 5" marker-end="url(#e-plan)"/>
+<path d="M40 802 L78 802" stroke="#121a15" stroke-width="1.8" marker-end="url(#e-sync)"/>
+<text x="90" y="806" font-size="13" fill="#526058" font-weight="400" text-anchor="start">asked and answered at once</text>
+<path d="M40 828 L78 828" stroke="#1f5a99" stroke-width="1.8" stroke-dasharray="7 4" marker-end="url(#e-async)"/>
+<text x="90" y="832" font-size="13" fill="#526058" font-weight="400" text-anchor="start">sent from a queue</text>
+<path d="M235.3 828 L273.3 828" stroke="#7b897f" stroke-width="1.8" stroke-dasharray="3 5" marker-end="url(#e-plan)"/>
+<text x="285.3" y="832" font-size="13" fill="#526058" font-weight="400" text-anchor="start">planned</text>
+<text x="395" y="156.0" font-size="12.5" fill="#121a15" text-anchor="middle" stroke="#edf1ed" stroke-width="6" stroke-linejoin="round" paint-order="stroke">HTTPS, WebSocket</text>
+<text x="395" y="282.0" font-size="12.5" fill="#121a15" text-anchor="middle" stroke="#edf1ed" stroke-width="6" stroke-linejoin="round" paint-order="stroke">HTTPS</text>
+<text x="395" y="408.0" font-size="12.5" fill="#121a15" text-anchor="middle" stroke="#edf1ed" stroke-width="6" stroke-linejoin="round" paint-order="stroke">HTTPS, each minute</text>
+<text x="395" y="534.0" font-size="12.5" fill="#7b897f" text-anchor="middle" stroke="#edf1ed" stroke-width="6" stroke-linejoin="round" paint-order="stroke">HTTPS, /api/v1</text>
+<text x="395" y="660.0" font-size="12.5" fill="#121a15" text-anchor="middle" stroke="#edf1ed" stroke-width="6" stroke-linejoin="round" paint-order="stroke">HTTPS</text>
+<text x="885" y="252.0" font-size="12.5" fill="#1f5a99" text-anchor="middle" stroke="#edf1ed" stroke-width="6" stroke-linejoin="round" paint-order="stroke">HTTPS both ways</text>
+<text x="885" y="340.0" font-size="12.5" fill="#121a15" text-anchor="middle" stroke="#edf1ed" stroke-width="6" stroke-linejoin="round" paint-order="stroke">HTTPS both ways</text>
+<text x="885" y="428.0" font-size="12.5" fill="#121a15" text-anchor="middle" stroke="#edf1ed" stroke-width="6" stroke-linejoin="round" paint-order="stroke">HTTPS, inbound</text>
+<text x="885" y="516.0" font-size="12.5" fill="#1f5a99" text-anchor="middle" stroke="#edf1ed" stroke-width="6" stroke-linejoin="round" paint-order="stroke">SMTP</text>
+<text x="885" y="604.0" font-size="12.5" fill="#1f5a99" text-anchor="middle" stroke="#edf1ed" stroke-width="6" stroke-linejoin="round" paint-order="stroke">HTTPS both ways</text>
+<text x="885" y="692.0" font-size="12.5" fill="#7b897f" text-anchor="middle" stroke="#edf1ed" stroke-width="6" stroke-linejoin="round" paint-order="stroke">HTTPS</text>
+<text x="640" y="740.0" font-size="12.5" fill="#7b897f" text-anchor="middle" stroke="#edf1ed" stroke-width="6" stroke-linejoin="round" paint-order="stroke">encrypted copies</text>
+</svg>

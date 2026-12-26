@@ -1,0 +1,127 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 900" width="1280" height="900" role="img" aria-labelledby="t d" font-family="Barlow, 'Segoe UI', 'Helvetica Neue', Arial, 'Noto Sans', sans-serif">
+<title id="t">The order to continue in</title>
+<desc id="d">Five steps, what each contains, and what must be true before the next one matters.</desc>
+<defs><marker id="e-sync" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#121a15"/></marker><marker id="s-sync" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M10 0 L0 5 L10 10 z" fill="#121a15"/></marker><marker id="e-async" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#1f5a99"/></marker><marker id="s-async" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M10 0 L0 5 L10 10 z" fill="#1f5a99"/></marker><marker id="e-plan" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#7b897f"/></marker><marker id="s-plan" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M10 0 L0 5 L10 10 z" fill="#7b897f"/></marker><marker id="e-bad" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#c3231a"/></marker><marker id="s-bad" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M10 0 L0 5 L10 10 z" fill="#c3231a"/></marker><marker id="e-green" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#00663a"/></marker><marker id="s-green" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M10 0 L0 5 L10 10 z" fill="#00663a"/></marker></defs>
+<rect width="1280" height="900" fill="#edf1ed"/>
+<text x="40" y="50" font-size="26" fill="#121a15" font-weight="700" text-anchor="start">The order to continue in</text>
+<text x="40" y="76" font-size="15" fill="#526058" font-weight="400" text-anchor="start">Each step ends with something that can be checked. The phases are those of docs/migration.md, with parts of phase 5 brought forward.</text>
+<path d="M40 104 h210 l18 34 l-18 34 h-210  z" fill="#00663a" stroke="#00663a" stroke-width="1.5"/>
+<text x="54" y="134" font-size="16" fill="#ffffff" font-weight="700" text-anchor="start">1  Before the pilot</text>
+<text x="54" y="154" font-size="12.5" fill="#dcece2" font-weight="400" text-anchor="start">now</text>
+<rect x="40" y="190" width="228" height="290" rx="8" fill="#ffffff" stroke="#cfd8d1" stroke-width="1.5"/>
+<rect x="54" y="209" width="7" height="7" rx="2" fill="#00663a"/>
+<text x="70" y="218" font-size="13" fill="#121a15" font-weight="400" text-anchor="start" data-in="40,190,228,290">Photos reach Garage at</text>
+<text x="70" y="236" font-size="13" fill="#121a15" font-weight="400" text-anchor="start" data-in="40,190,228,290">files.kiflet.et</text>
+<rect x="54" y="254" width="7" height="7" rx="2" fill="#00663a"/>
+<text x="70" y="263" font-size="13" fill="#121a15" font-weight="400" text-anchor="start" data-in="40,190,228,290">Backups leave the machine;</text>
+<text x="70" y="281" font-size="13" fill="#121a15" font-weight="400" text-anchor="start" data-in="40,190,228,290">WAL archive on</text>
+<rect x="54" y="299" width="7" height="7" rx="2" fill="#00663a"/>
+<text x="70" y="308" font-size="13" fill="#121a15" font-weight="400" text-anchor="start" data-in="40,190,228,290">Alerts: queues, parked</text>
+<text x="70" y="326" font-size="13" fill="#121a15" font-weight="400" text-anchor="start" data-in="40,190,228,290">messages, outbox, backups</text>
+<rect x="54" y="344" width="7" height="7" rx="2" fill="#00663a"/>
+<text x="70" y="353" font-size="13" fill="#121a15" font-weight="400" text-anchor="start" data-in="40,190,228,290">Postgres and pool size are</text>
+<text x="70" y="371" font-size="13" fill="#121a15" font-weight="400" text-anchor="start" data-in="40,190,228,290">settings</text>
+<rect x="54" y="389" width="7" height="7" rx="2" fill="#00663a"/>
+<text x="70" y="398" font-size="13" fill="#121a15" font-weight="400" text-anchor="start" data-in="40,190,228,290">Rest of phase 3: push,</text>
+<text x="70" y="416" font-size="13" fill="#121a15" font-weight="400" text-anchor="start" data-in="40,190,228,290">version check, phone health</text>
+<rect x="40" y="500" width="228" height="84" rx="8" fill="#dcece2" stroke="#00663a" stroke-width="1.5"/>
+<text x="54" y="524.1" font-size="14" fill="#121a15" font-weight="700" text-anchor="start" data-in="40,500,228,84">Done when</text>
+<text x="54" y="544.1" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="40,500,228,84">One company delivers a</text>
+<text x="54" y="562.1" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="40,500,228,84">week of loads with photos</text>
+<path d="M283 104 h210 l18 34 l-18 34 h-210 l18 -34 z" fill="#00663a" stroke="#00663a" stroke-width="1.5"/>
+<text x="309" y="134" font-size="16" fill="#ffffff" font-weight="700" text-anchor="start">2  Make the core fit</text>
+<text x="309" y="154" font-size="12.5" fill="#dcece2" font-weight="400" text-anchor="start">before many companies</text>
+<rect x="283" y="190" width="228" height="290" rx="8" fill="#ffffff" stroke="#cfd8d1" stroke-width="1.5"/>
+<rect x="297" y="209" width="7" height="7" rx="2" fill="#00663a"/>
+<text x="313" y="218" font-size="13" fill="#121a15" font-weight="400" text-anchor="start" data-in="283,190,228,290">Stops and routes worked out</text>
+<text x="313" y="236" font-size="13" fill="#121a15" font-weight="400" text-anchor="start" data-in="283,190,228,290">as positions arrive</text>
+<rect x="297" y="254" width="7" height="7" rx="2" fill="#00663a"/>
+<text x="313" y="263" font-size="13" fill="#121a15" font-weight="400" text-anchor="start" data-in="283,190,228,290">Positions stored in batches,</text>
+<text x="313" y="281" font-size="13" fill="#121a15" font-weight="400" text-anchor="start" data-in="283,190,228,290">in smaller rows</text>
+<rect x="297" y="299" width="7" height="7" rx="2" fill="#00663a"/>
+<text x="313" y="308" font-size="13" fill="#121a15" font-weight="400" text-anchor="start" data-in="283,190,228,290">Lighter syncs: sessions in</text>
+<text x="313" y="326" font-size="13" fill="#121a15" font-weight="400" text-anchor="start" data-in="283,190,228,290">Redis, fewer reads</text>
+<rect x="297" y="344" width="7" height="7" rx="2" fill="#00663a"/>
+<text x="313" y="353" font-size="13" fill="#121a15" font-weight="400" text-anchor="start" data-in="283,190,228,290">One live update a company</text>
+<text x="313" y="371" font-size="13" fill="#121a15" font-weight="400" text-anchor="start" data-in="283,190,228,290">every 5 seconds</text>
+<rect x="297" y="389" width="7" height="7" rx="2" fill="#00663a"/>
+<text x="313" y="398" font-size="13" fill="#121a15" font-weight="400" text-anchor="start" data-in="283,190,228,290">One-time codes go before</text>
+<text x="313" y="416" font-size="13" fill="#121a15" font-weight="400" text-anchor="start" data-in="283,190,228,290">other texts</text>
+<rect x="283" y="500" width="228" height="84" rx="8" fill="#dcece2" stroke="#00663a" stroke-width="1.5"/>
+<text x="297" y="524.1" font-size="14" fill="#121a15" font-weight="700" text-anchor="start" data-in="283,500,228,84">Done when</text>
+<text x="297" y="544.1" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="283,500,228,84">The load test passes at</text>
+<text x="297" y="562.1" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="283,500,228,84">2,000, then 12,000 phones</text>
+<path d="M526 104 h210 l18 34 l-18 34 h-210 l18 -34 z" fill="#dcece2" stroke="#00663a" stroke-width="1.5"/>
+<text x="552" y="134" font-size="16" fill="#121a15" font-weight="700" text-anchor="start">3  The web&#x27;s API</text>
+<text x="552" y="154" font-size="12.5" fill="#526058" font-weight="400" text-anchor="start">phase 4, nine waves</text>
+<rect x="526" y="190" width="228" height="290" rx="8" fill="#ffffff" stroke="#cfd8d1" stroke-width="1.5"/>
+<rect x="540" y="209" width="7" height="7" rx="2" fill="#00663a"/>
+<text x="556" y="218" font-size="13" fill="#121a15" font-weight="400" text-anchor="start" data-in="526,190,228,290">Each wave: a module moves,</text>
+<text x="556" y="236" font-size="13" fill="#121a15" font-weight="400" text-anchor="start" data-in="526,190,228,290">with its operations, then its</text>
+<text x="556" y="254" font-size="13" fill="#121a15" font-weight="400" text-anchor="start" data-in="526,190,228,290">pages in Kiflet/web</text>
+<rect x="540" y="272" width="7" height="7" rx="2" fill="#00663a"/>
+<text x="556" y="281" font-size="13" fill="#121a15" font-weight="400" text-anchor="start" data-in="526,190,228,290">Alerts, webhooks and audit</text>
+<text x="556" y="299" font-size="13" fill="#121a15" font-weight="400" text-anchor="start" data-in="526,190,228,290">become consumers of events</text>
+<rect x="540" y="317" width="7" height="7" rx="2" fill="#00663a"/>
+<text x="556" y="326" font-size="13" fill="#121a15" font-weight="400" text-anchor="start" data-in="526,190,228,290">The Go pages go as each</text>
+<text x="556" y="344" font-size="13" fill="#121a15" font-weight="400" text-anchor="start" data-in="526,190,228,290">wave lands</text>
+<rect x="526" y="500" width="228" height="84" rx="8" fill="#dcece2" stroke="#00663a" stroke-width="1.5"/>
+<text x="540" y="524.1" font-size="14" fill="#121a15" font-weight="700" text-anchor="start" data-in="526,500,228,84">Done when</text>
+<text x="540" y="544.1" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="526,500,228,84">internal/service is empty;</text>
+<text x="540" y="562.1" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="526,500,228,84">the Go pages are gone</text>
+<path d="M769 104 h210 l18 34 l-18 34 h-210 l18 -34 z" fill="#dcece2" stroke="#00663a" stroke-width="1.5"/>
+<text x="795" y="134" font-size="16" fill="#121a15" font-weight="700" text-anchor="start">4  Nothing only once</text>
+<text x="795" y="154" font-size="12.5" fill="#526058" font-weight="400" text-anchor="start">when an outage costs customers</text>
+<rect x="769" y="190" width="228" height="290" rx="8" fill="#ffffff" stroke="#cfd8d1" stroke-width="1.5"/>
+<rect x="783" y="209" width="7" height="7" rx="2" fill="#00663a"/>
+<text x="799" y="218" font-size="13" fill="#121a15" font-weight="400" text-anchor="start" data-in="769,190,228,290">Three machines, then more</text>
+<rect x="783" y="236" width="7" height="7" rx="2" fill="#00663a"/>
+<text x="799" y="245" font-size="13" fill="#121a15" font-weight="400" text-anchor="start" data-in="769,190,228,290">PgBouncer, and a direct</text>
+<text x="799" y="263" font-size="13" fill="#121a15" font-weight="400" text-anchor="start" data-in="769,190,228,290">address for locks</text>
+<rect x="783" y="281" width="7" height="7" rx="2" fill="#00663a"/>
+<text x="799" y="290" font-size="13" fill="#121a15" font-weight="400" text-anchor="start" data-in="769,190,228,290">A Postgres copy to fail</text>
+<text x="799" y="308" font-size="13" fill="#121a15" font-weight="400" text-anchor="start" data-in="769,190,228,290">over to</text>
+<rect x="783" y="326" width="7" height="7" rx="2" fill="#00663a"/>
+<text x="799" y="335" font-size="13" fill="#121a15" font-weight="400" text-anchor="start" data-in="769,190,228,290">RabbitMQ, Garage on three</text>
+<rect x="783" y="353" width="7" height="7" rx="2" fill="#00663a"/>
+<text x="799" y="362" font-size="13" fill="#121a15" font-weight="400" text-anchor="start" data-in="769,190,228,290">Deploys a machine at a time</text>
+<rect x="783" y="380" width="7" height="7" rx="2" fill="#00663a"/>
+<text x="799" y="389" font-size="13" fill="#121a15" font-weight="400" text-anchor="start" data-in="769,190,228,290">Row-level security</text>
+<rect x="783" y="407" width="7" height="7" rx="2" fill="#00663a"/>
+<text x="799" y="416" font-size="13" fill="#121a15" font-weight="400" text-anchor="start" data-in="769,190,228,290">Failure drills</text>
+<rect x="769" y="500" width="228" height="84" rx="8" fill="#dcece2" stroke="#00663a" stroke-width="1.5"/>
+<text x="783" y="524.1" font-size="14" fill="#121a15" font-weight="700" text-anchor="start" data-in="769,500,228,84">Done when</text>
+<text x="783" y="544.1" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="769,500,228,84">Any one machine can stop;</text>
+<text x="783" y="562.1" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="769,500,228,84">nothing is lost</text>
+<path d="M1012 104 h210 l18 34 l-18 34 h-210 l18 -34 z" fill="#dcece2" stroke="#00663a" stroke-width="1.5"/>
+<text x="1038" y="134" font-size="16" fill="#121a15" font-weight="700" text-anchor="start">5  Remove the old</text>
+<text x="1038" y="154" font-size="12.5" fill="#526058" font-weight="400" text-anchor="start">phase 6</text>
+<rect x="1012" y="190" width="228" height="290" rx="8" fill="#ffffff" stroke="#cfd8d1" stroke-width="1.5"/>
+<rect x="1026" y="209" width="7" height="7" rx="2" fill="#00663a"/>
+<text x="1042" y="218" font-size="13" fill="#121a15" font-weight="400" text-anchor="start" data-in="1012,190,228,290">The PWA, 30 days after its</text>
+<text x="1042" y="236" font-size="13" fill="#121a15" font-weight="400" text-anchor="start" data-in="1012,190,228,290">last driver</text>
+<rect x="1026" y="254" width="7" height="7" rx="2" fill="#00663a"/>
+<text x="1042" y="263" font-size="13" fill="#121a15" font-weight="400" text-anchor="start" data-in="1012,190,228,290">Old cursors and columns</text>
+<rect x="1026" y="281" width="7" height="7" rx="2" fill="#00663a"/>
+<text x="1042" y="290" font-size="13" fill="#121a15" font-weight="400" text-anchor="start" data-in="1012,190,228,290">internal/web becomes</text>
+<text x="1042" y="308" font-size="13" fill="#121a15" font-weight="400" text-anchor="start" data-in="1012,190,228,290">internal/http</text>
+<rect x="1012" y="500" width="228" height="84" rx="8" fill="#dcece2" stroke="#00663a" stroke-width="1.5"/>
+<text x="1026" y="524.1" font-size="14" fill="#121a15" font-weight="700" text-anchor="start" data-in="1012,500,228,84">Done when</text>
+<text x="1026" y="544.1" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="1012,500,228,84">One way to do</text>
+<text x="1026" y="562.1" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="1012,500,228,84">each thing</text>
+<rect x="40" y="616" width="590" height="128" rx="8" fill="#fff2c7" stroke="#c79a1c" stroke-width="1.5"/>
+<text x="54" y="641.5" font-size="16" fill="#121a15" font-weight="700" text-anchor="start" data-in="40,616,590,128">Needs a person, and waits on others: start now</text>
+<text x="54" y="662.5" font-size="14" fill="#526058" font-weight="400" text-anchor="start" data-in="40,616,590,128">Contracts with Ethio telecom, telebirr and CBE Birr</text>
+<text x="54" y="681.5" font-size="14" fill="#526058" font-weight="400" text-anchor="start" data-in="40,616,590,128">The off-site bucket&#x27;s provider, and two people to hold its keys</text>
+<text x="54" y="700.5" font-size="14" fill="#526058" font-weight="400" text-anchor="start" data-in="40,616,590,128">A native speaker to read the Amharic</text>
+<text x="54" y="719.5" font-size="14" fill="#526058" font-weight="400" text-anchor="start" data-in="40,616,590,128">Trials on the cheap phones drivers use</text>
+<rect x="650" y="616" width="590" height="128" rx="8" fill="#ffffff" stroke="#cfd8d1" stroke-width="1.5"/>
+<text x="664" y="641.5" font-size="16" fill="#121a15" font-weight="700" text-anchor="start" data-in="650,616,590,128">Not now</text>
+<text x="664" y="662.5" font-size="14" fill="#526058" font-weight="400" text-anchor="start" data-in="650,616,590,128">Splitting the application into separate services</text>
+<text x="664" y="681.5" font-size="14" fill="#526058" font-weight="400" text-anchor="start" data-in="650,616,590,128">Kubernetes, Kafka, a second database for positions</text>
+<text x="664" y="700.5" font-size="14" fill="#526058" font-weight="400" text-anchor="start" data-in="650,616,590,128">Three of everything, before there is a paying customer</text>
+<text x="664" y="719.5" font-size="14" fill="#526058" font-weight="400" text-anchor="start" data-in="650,616,590,128">New features on the Go pages or the PWA</text>
+<text x="40" y="786" font-size="15" fill="#121a15" font-weight="700" text-anchor="start">Why step 2 comes before the web&#x27;s nine waves</text>
+<text x="40" y="810" font-size="13.5" fill="#526058" font-weight="400" text-anchor="start">The minute&#x27;s checks, the position store and the sync are the parts every truck uses, all day. They are small changes now, in code that must move into the</text>
+<text x="40" y="830" font-size="13.5" fill="#526058" font-weight="400" text-anchor="start">tracking module anyway; after the web is built on them they are harder to change, and the first few hundred trucks would find the limit instead of a test.</text>
+</svg>
