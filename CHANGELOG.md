@@ -174,6 +174,10 @@ What changed in each release, newest first.
 
 ### Added
 
+- **An architecture audit, with diagrams.** `architecture/` holds eleven SVG
+  diagrams of how every part of the system communicates, today and at
+  20,000 drivers, and a report: the app measured with 12,000 trucks on the
+  road, what will not hold and why, and the order to continue in.
 - **A person's account, questions to Kiflet and the audit log in the API**
   (`docs/migration.md`, phase 4, the first part of wave 3), for
   Kiflet/web: `PATCH /api/v1/me`, `POST /api/v1/me/password` and
