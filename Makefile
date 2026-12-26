@@ -179,7 +179,8 @@ staging-logs:
 clients-up: docker-build
 	$(CLIENTS) up -d --wait --wait-timeout 300
 	@echo "The backend is up: http://localhost:$${KIFLET_PORT:-8080} (demo logins in README),"
-	@echo "the provider sandbox, with the texts the phones get, at http://localhost:$${SANDBOX_PORT:-8091}."
+	@echo "the provider sandbox, with the texts the phones get, at http://localhost:$${SANDBOX_PORT:-8091},"
+	@echo "and the email it sends at http://localhost:$${MAIL_PORT:-8025}."
 
 clients-down:
 	$(CLIENTS) down --volumes

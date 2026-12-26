@@ -194,6 +194,11 @@ What changed in each release, newest first.
 
 ### Added
 
+- **The clients' test backend gets email** (`deployments/clients/compose.yml`):
+  a mailbox on :8025, so that Kiflet/web can test its links to choose a new
+  password and to confirm an address, and it believes a proxy's
+  `X-Forwarded-For`, so that the limits on signing in are tested for each
+  person's address.
 - **An architecture audit, with diagrams.** `architecture/` holds eleven SVG
   diagrams of how every part of the system communicates, today and at
   20,000 drivers, and a report: the app measured with 12,000 trucks on the
