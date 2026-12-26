@@ -6,13 +6,17 @@
 // Normalize, so the same phone always compares equal.
 package phone
 
-import (
-	"errors"
-	"strings"
-)
+import "strings"
 
 // ErrInvalid is returned for anything that is not an Ethiopian mobile number.
-var ErrInvalid = errors.New("enter an Ethiopian mobile number, for example 0911234567")
+// Its words are shown as they are, beside the field.
+var ErrInvalid error = invalid{}
+
+type invalid struct{}
+
+func (invalid) Error() string {
+	return "Enter an Ethiopian mobile number, for example 0911234567."
+}
 
 // Normalize returns the local ten-digit form of an Ethiopian mobile number. It
 // accepts the forms people actually type: 0911234567, 911234567,
