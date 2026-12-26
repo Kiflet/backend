@@ -141,18 +141,6 @@ WHERE s.status IN ('pending', 'assigned')
 ORDER BY s.planned_pickup_at
 LIMIT 1000;
 
--- name: ListShipmentsByCustomerPhone :many
--- A person's shipments: the ones they booked and the ones they receive.
-SELECT s.tracking_number, s.status, s.origin_city, s.destination_city,
-       s.estimated_delivery, s.actual_delivery, s.created_at, s.updated_at,
-       t.name AS company_name
-FROM shipments s
-JOIN tenants t ON t.id = s.tenant_id
-WHERE (s.customer_phone = sqlc.arg(phone) OR s.consignee_phone = sqlc.arg(phone))
-  AND s.created_at > NOW() - INTERVAL '90 days'
-ORDER BY s.created_at DESC
-LIMIT 50;
-
 -- name: ListRecentShipmentsByVehicle :many
 SELECT s.*, d.full_name AS driver_name
 FROM shipments s

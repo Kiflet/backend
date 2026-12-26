@@ -8,8 +8,8 @@
     <li class="card">
       <a href="/track/{{.TrackingNumber}}" class="ship-card">
         <span class="mono">{{.TrackingNumber}}</span>
-        <span>{{str .OriginCity}} → {{str .DestinationCity}}</span>
-        <span class="muted small">{{.CompanyName}} · {{$.T "mine.booked" ($.Date .CreatedAt)}}</span>
+        <span>{{.Origin}} → {{.Destination}}</span>
+        <span class="muted small">{{.CompanyName}} · {{$.T "mine.booked" ($.Date .BookedAt)}}</span>
         <span><span class="badge s-{{if eq .Status "issue"}}delayed{{else}}{{.Status}}{{end}}">{{$.Status .Status}}</span></span>
       </a>
     </li>

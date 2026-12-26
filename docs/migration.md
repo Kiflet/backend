@@ -187,7 +187,7 @@ This repository stops serving HTML. Its only HTTP surfaces are `/api/v1/*`
 | `sms.go`, `mail.go`, `notify.go`; push, which is new | notify | phase 3 (push), phase 4 (wave 7) |
 | `shipment.go`, `shipment_status.go`, `shipment_files.go`, `shipment_import.go`, `dispatch.go`, `convert.go` | shipments | phase 3 (moves from the driver), phase 4 (wave 5) |
 | `auth.go`, `accounts.go`, `users.go`, `verification.go` | identity (the rest), fleet (driver profile fields) | phase 3 (the driver's sign-in, devices), phase 4 (waves 2 to 4) |
-| `shipment_public.go` | customer | phase 4, wave 1 |
+| `shipment_public.go` | customer | phase 4, wave 1 (done) |
 | `reports.go`, and the read models in `sqlc/queries` | reports | phase 4, waves 3 and 6 |
 | `support.go` | support | phase 4, wave 3 |
 | `alerts.go`, `alert_rules.go`, the checks in `jobs.go` | alerts | phase 4, wave 7 |
@@ -514,7 +514,7 @@ the pages do.
 
 | Kiflet/web's wave | Operations | Modules moved |
 |---|---|---|
-| 1: tracking, confirmation | tracking by number, by phone and the customer's own shipments; confirmation and its media; the customer's words | customer |
+| 1: tracking, confirmation (done) | tracking by number (`GET /api/v1/track/{number}`), by phone and the customer's own shipments (`POST /api/v1/track/phone` and `…/verify`, `GET /api/v1/track/mine`); confirmation and its media (`GET` and `POST /api/v1/confirm/{token}`, `GET …/media/{n}`); the customer's words | customer |
 | W3 and 2: the shell, signing in | `POST` and `DELETE /api/v1/session` (setting and clearing the cookie the Go pages read too); sign-up and its code; password resets; e-mail confirmation; `GET /api/v1/me` (the person, company, role, navigation, standing, counts, time zone); the live socket at `/ws` as well as `/app/live`, its messages in `api/asyncapi/live.yaml` | identity (the rest) |
 | 3: account, help, audit log, reports | `me` and its sessions; questions to support; the audit log; reports and their CSVs | support, reports |
 | 4: drivers, vehicles, team, messages | drivers, vehicles and team, with their actions; broadcasts | fleet, messaging (broadcasts) |

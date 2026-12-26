@@ -67,10 +67,11 @@ func TestDelivery(t *testing.T) {
 		t.Fatalf("adding the driver: status %d %s", p.Status, errorText(p.Body))
 	}
 	driverID := optionFor(t, office.get("/app/shipments/new").Body, "Almaz Bekele")
+	customerPhone := phoneNumber()
 	p = office.mustPost("/app/shipments", url.Values{
 		"priority": {"normal"}, "origin_city": {"Addis Ababa"}, "origin_address": {"Main depot"},
 		"destination_city": {"Adama"}, "destination_address": {"Customer warehouse"},
-		"customer_name": {"Abyssinia Traders"}, "customer_phone": {phoneNumber()},
+		"customer_name": {"Abyssinia Traders"}, "customer_phone": {customerPhone},
 		"cargo_description": {"Cement, 200 bags"}, "cargo_weight": {"10000"}, "driver_id": {driverID},
 	})
 	shipmentID := strings.TrimPrefix(p.Location, "/app/shipments/")
@@ -131,6 +132,29 @@ func TestDelivery(t *testing.T) {
 	if p := newBrowser(t).get("/track/" + tracking); p.Status != http.StatusOK || !strings.Contains(p.Body, "Delivered") {
 		t.Errorf("the tracking page: status %d, not delivered", p.Status)
 	}
+
+	// So does Kiflet/web, through the API; and with the link texted to the
+	// customer it shows the photo and takes their answer.
+	var tracked struct {
+		Status struct{ Code string }
+	}
+	if p := newBrowser(t).get("/api/v1/track/" + tracking); p.Status != http.StatusOK || json.Unmarshal([]byte(p.Body), &tracked) != nil || tracked.Status.Code != "delivered" {
+		t.Errorf("tracking through the API: status %d, %q", p.Status, p.Body)
+	}
+	link := linkRe.FindStringSubmatch(waitForText(t, customerPhone, "/c/"))
+	if link == nil {
+		t.Fatal("the customer's text has no confirmation link")
+	}
+	confirm := "/api/v1/confirm/" + link[1]
+	if p := newBrowser(t).get(confirm + "/media/1"); p.Status != http.StatusOK || p.Header.Get("Content-Type") != "image/jpeg" || !strings.HasPrefix(p.Body, "\xff\xd8") {
+		t.Errorf("the photo for the customer: status %d, %s", p.Status, p.Header.Get("Content-Type"))
+	}
+	var confirmed struct {
+		ConfirmedAt *time.Time `json:"confirmed_at"`
+	}
+	if code := postAPI(t, confirm, "", map[string]string{"answer": "received"}, &confirmed); code != http.StatusOK || confirmed.ConfirmedAt == nil {
+		t.Errorf("confirming the delivery: status %d, %+v", code, confirmed)
+	}
 }
 
 // TestDriverApp (FR-014): the driver app is an installable app with a
@@ -165,6 +189,7 @@ func TestDriverApp(t *testing.T) {
 var (
 	secretRe   = regexp.MustCompile(`data-secret>([^<]+)<`)
 	trackingRe = regexp.MustCompile(`ET-\d{8}-[0-9A-Z]{10}`)
+	linkRe     = regexp.MustCompile(`/c/([A-Za-z0-9_-]+)`)
 	reportRe   = regexp.MustCompile(`text ET (\w+) 1 to \d+`)
 	auditIPRe  = regexp.MustCompile(`<td class="small muted mono">([^<]*)</td>`)
 )
@@ -267,14 +292,15 @@ func (l *liveUpdates) waitFor(t *testing.T, kind, id, status string) {
 }
 
 // ---------------------------------------------------------------------------
-// The driver app's API
+// The API, and the driver app on it
 // ---------------------------------------------------------------------------
 
 type driverApp struct {
 	token, device string
 }
 
-func driverAPI(t *testing.T, path, token string, body, out any) int {
+// postAPI calls an operation of the API, with a token when there is one.
+func postAPI(t *testing.T, path, token string, body, out any) int {
 	t.Helper()
 	buf, _ := json.Marshal(body)
 	req, _ := http.NewRequest(http.MethodPost, appURL+path, bytes.NewReader(buf))
@@ -302,14 +328,14 @@ func driverSignIn(t *testing.T, phone, firstPIN string) *driverApp {
 		Token         string `json:"token"`
 		MustChangePIN bool   `json:"must_change_pin"`
 	}
-	if code := driverAPI(t, "/api/v1/driver/login", "", map[string]string{"phone": phone, "pin": firstPIN, "device_id": d.device}, &login); code != http.StatusOK || login.Token == "" {
+	if code := postAPI(t, "/api/v1/driver/login", "", map[string]string{"phone": phone, "pin": firstPIN, "device_id": d.device}, &login); code != http.StatusOK || login.Token == "" {
 		t.Fatalf("the driver signing in: status %d", code)
 	}
 	if !login.MustChangePIN {
 		t.Error("a new driver isn't asked to choose their own PIN")
 	}
 	d.token = login.Token
-	if code := driverAPI(t, "/api/v1/driver/pin", d.token, map[string]string{"current_pin": firstPIN, "new_pin": "4826"}, nil); code != http.StatusOK {
+	if code := postAPI(t, "/api/v1/driver/pin", d.token, map[string]string{"current_pin": firstPIN, "new_pin": "4826"}, nil); code != http.StatusOK {
 		t.Fatalf("choosing a PIN: status %d", code)
 	}
 	return d
@@ -326,7 +352,7 @@ func (d *driverApp) sync(t *testing.T, req map[string]any) {
 			Message string `json:"message"`
 		} `json:"results"`
 	}
-	if code := driverAPI(t, "/api/v1/driver/sync", d.token, req, &res); code != http.StatusOK || len(res.Results) == 0 {
+	if code := postAPI(t, "/api/v1/driver/sync", d.token, req, &res); code != http.StatusOK || len(res.Results) == 0 {
 		t.Fatalf("sync: status %d, results %+v", code, res.Results)
 	}
 	for _, r := range res.Results {
@@ -360,7 +386,7 @@ func (d *driverApp) upload(t *testing.T, files ...phoneFile) []string {
 			Headers map[string]string `json:"headers"`
 		} `json:"uploads"`
 	}
-	if code := driverAPI(t, "/api/v1/driver/uploads", d.token, map[string]any{"files": described}, &res); code != http.StatusOK || len(res.Uploads) != len(files) {
+	if code := postAPI(t, "/api/v1/driver/uploads", d.token, map[string]any{"files": described}, &res); code != http.StatusOK || len(res.Uploads) != len(files) {
 		t.Fatalf("preparing the uploads: status %d, %+v", code, res)
 	}
 	put := func(address, method string, headers map[string]string, body []byte) (int, string) {

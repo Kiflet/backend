@@ -25,6 +25,60 @@ import (
 	openapi_types "github.com/oapi-codegen/runtime/types"
 )
 
+// Defines values for DeliveryAnswerAnswer.
+const (
+	Problem  DeliveryAnswerAnswer = "problem"
+	Received DeliveryAnswerAnswer = "received"
+)
+
+// Valid indicates whether the value is a known member of the DeliveryAnswerAnswer enum.
+func (e DeliveryAnswerAnswer) Valid() bool {
+	switch e {
+	case Problem:
+		return true
+	case Received:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for DeliveryConfirmationActions.
+const (
+	Confirm       DeliveryConfirmationActions = "confirm"
+	ReportProblem DeliveryConfirmationActions = "report_problem"
+)
+
+// Valid indicates whether the value is a known member of the DeliveryConfirmationActions enum.
+func (e DeliveryConfirmationActions) Valid() bool {
+	switch e {
+	case Confirm:
+		return true
+	case ReportProblem:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for DeliveryMediaKind.
+const (
+	Photo     DeliveryMediaKind = "photo"
+	Signature DeliveryMediaKind = "signature"
+)
+
+// Valid indicates whether the value is a known member of the DeliveryMediaKind enum.
+func (e DeliveryMediaKind) Valid() bool {
+	switch e {
+	case Photo:
+		return true
+	case Signature:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for DriverSettingsLanguage.
 const (
 	DriverSettingsLanguageAm    DriverSettingsLanguage = "am"
@@ -139,6 +193,27 @@ func (e SettingsChangeLanguage) Valid() bool {
 	}
 }
 
+// Defines values for TrackingStepState.
+const (
+	Done TrackingStepState = "done"
+	Next TrackingStepState = "next"
+	Now  TrackingStepState = "now"
+)
+
+// Valid indicates whether the value is a known member of the TrackingStepState enum.
+func (e TrackingStepState) Valid() bool {
+	switch e {
+	case Done:
+		return true
+	case Next:
+		return true
+	case Now:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for WebhookMessageType.
 const (
 	ShipmentCreated       WebhookMessageType = "shipment.created"
@@ -160,6 +235,24 @@ func (e WebhookMessageType) Valid() bool {
 	case ShipmentStatusChanged:
 		return true
 	case Test:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for Lang.
+const (
+	LangAm Lang = "am"
+	LangEn Lang = "en"
+)
+
+// Valid indicates whether the value is a known member of the Lang enum.
+func (e Lang) Valid() bool {
+	switch e {
+	case LangAm:
+		return true
+	case LangEn:
 		return true
 	default:
 		return false
@@ -244,6 +337,78 @@ func (e CancelShipmentJSONBodyReason) Valid() bool {
 	}
 }
 
+// Defines values for ListMyShipmentsParamsLang.
+const (
+	ListMyShipmentsParamsLangAm ListMyShipmentsParamsLang = "am"
+	ListMyShipmentsParamsLangEn ListMyShipmentsParamsLang = "en"
+)
+
+// Valid indicates whether the value is a known member of the ListMyShipmentsParamsLang enum.
+func (e ListMyShipmentsParamsLang) Valid() bool {
+	switch e {
+	case ListMyShipmentsParamsLangAm:
+		return true
+	case ListMyShipmentsParamsLangEn:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for RequestTrackingCodeParamsLang.
+const (
+	RequestTrackingCodeParamsLangAm RequestTrackingCodeParamsLang = "am"
+	RequestTrackingCodeParamsLangEn RequestTrackingCodeParamsLang = "en"
+)
+
+// Valid indicates whether the value is a known member of the RequestTrackingCodeParamsLang enum.
+func (e RequestTrackingCodeParamsLang) Valid() bool {
+	switch e {
+	case RequestTrackingCodeParamsLangAm:
+		return true
+	case RequestTrackingCodeParamsLangEn:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for VerifyTrackingCodeParamsLang.
+const (
+	VerifyTrackingCodeParamsLangAm VerifyTrackingCodeParamsLang = "am"
+	VerifyTrackingCodeParamsLangEn VerifyTrackingCodeParamsLang = "en"
+)
+
+// Valid indicates whether the value is a known member of the VerifyTrackingCodeParamsLang enum.
+func (e VerifyTrackingCodeParamsLang) Valid() bool {
+	switch e {
+	case VerifyTrackingCodeParamsLangAm:
+		return true
+	case VerifyTrackingCodeParamsLangEn:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for TrackShipmentParamsLang.
+const (
+	TrackShipmentParamsLangAm TrackShipmentParamsLang = "am"
+	TrackShipmentParamsLangEn TrackShipmentParamsLang = "en"
+)
+
+// Valid indicates whether the value is a known member of the TrackShipmentParamsLang enum.
+func (e TrackShipmentParamsLang) Valid() bool {
+	switch e {
+	case TrackShipmentParamsLangAm:
+		return true
+	case TrackShipmentParamsLangEn:
+		return true
+	default:
+		return false
+	}
+}
+
 // AppVersions A version of the driver app for each platform that has one.
 type AppVersions struct {
 	Android *string `json:"android,omitempty"`
@@ -265,6 +430,14 @@ type Cargo struct {
 	WeightKg    *float64 `json:"weight_kg,omitempty"`
 }
 
+// Carrier The company that carries a load, as its customers see it.
+type Carrier struct {
+	Name string `json:"name"`
+
+	// Phone The company's number for its customers; empty when it gave none.
+	Phone string `json:"phone"`
+}
+
 // Code A code with its words for the office, in the language of Accept-Language (English or Amharic; English without it). Act on the code and show the label; show a code you don't know by its label.
 type Code struct {
 	Code  string `json:"code"`
@@ -276,6 +449,67 @@ type CodeLabel struct {
 	Code  string `json:"code"`
 	Label string `json:"label"`
 }
+
+// DeliveryAnswer defines model for DeliveryAnswer.
+type DeliveryAnswer struct {
+	Answer DeliveryAnswerAnswer `json:"answer"`
+
+	// Note What is wrong, required with a problem. 1,000 characters are kept.
+	Note *string `json:"note,omitempty"`
+}
+
+// DeliveryAnswerAnswer defines model for DeliveryAnswer.Answer.
+type DeliveryAnswerAnswer string
+
+// DeliveryConfirmation A delivery as whoever holds its confirmation link sees it.
+type DeliveryConfirmation struct {
+	// Actions The answers it takes now, confirm (received) and report_problem (problem). Once confirmed, a problem can still be reported.
+	Actions []DeliveryConfirmationActions `json:"actions"`
+
+	// Cargo What was carried; may be empty.
+	Cargo string `json:"cargo"`
+
+	// Carrier The company that carries a load, as its customers see it.
+	Carrier Carrier `json:"carrier"`
+
+	// ConfirmedAt When the receiver confirmed it arrived in good order.
+	ConfirmedAt *time.Time `json:"confirmed_at"`
+	DeliveredAt *time.Time `json:"delivered_at"`
+
+	// Destination The town.
+	Destination string `json:"destination"`
+
+	// Language The language of the words, en or am.
+	Language string `json:"language"`
+
+	// Media The proof's pictures, each at getDeliveryConfirmationMedia.
+	Media []DeliveryMedia `json:"media"`
+
+	// Origin The town.
+	Origin string `json:"origin"`
+
+	// Problem The problem the receiver reported, in their words; empty when they reported none.
+	Problem string `json:"problem"`
+
+	// ReceivedBy Who took delivery; empty when no proof was recorded.
+	ReceivedBy string `json:"received_by"`
+
+	// Status A code and its words.
+	Status         CodeLabel `json:"status"`
+	TrackingNumber string    `json:"tracking_number"`
+}
+
+// DeliveryConfirmationActions defines model for DeliveryConfirmation.Actions.
+type DeliveryConfirmationActions string
+
+// DeliveryMedia defines model for DeliveryMedia.
+type DeliveryMedia struct {
+	Kind DeliveryMediaKind `json:"kind"`
+	N    int               `json:"n"`
+}
+
+// DeliveryMediaKind defines model for DeliveryMedia.Kind.
+type DeliveryMediaKind string
 
 // DeviceHealth What the app says of the phone, shown on the driver's page so the office can see why a trail has gaps. A field the app doesn't know is null or left out. The app and its version are in the request's headers.
 type DeviceHealth struct {
@@ -606,6 +840,18 @@ type RemovedShipment struct {
 	Reason string `json:"reason"`
 }
 
+// RoughPosition defines model for RoughPosition.
+type RoughPosition struct {
+	At time.Time `json:"at"`
+
+	// Lat Rounded to about 5 km.
+	Lat float64 `json:"lat"`
+	Lng float64 `json:"lng"`
+
+	// Place In words, such as "near Adama" or "45 km from Adama".
+	Place string `json:"place"`
+}
+
 // SettingsChange The settings changed on this phone since the last sync; those left out stay as they are.
 type SettingsChange struct {
 	BatterySaver *bool                   `json:"battery_saver,omitempty"`
@@ -827,6 +1073,103 @@ type SyncStatus struct {
 	Status     string     `json:"status"`
 }
 
+// TrackedPlace Where a load starts or goes, by its town.
+type TrackedPlace struct {
+	// Lat The town's centre, never the customer's gate. Null when the town isn't one the service knows.
+	Lat  *float64 `json:"lat"`
+	Lng  *float64 `json:"lng"`
+	Town string   `json:"town"`
+}
+
+// TrackedShipment A load as anyone with its tracking number sees it.
+type TrackedShipment struct {
+	// Carrier The company that carries a load, as its customers see it.
+	Carrier Carrier `json:"carrier"`
+
+	// ConfirmByText On delivery the receiver is texted a link to confirm it.
+	ConfirmByText bool `json:"confirm_by_text"`
+
+	// Confirmed The receiver has confirmed the delivery.
+	Confirmed   bool       `json:"confirmed"`
+	DeliveredAt *time.Time `json:"delivered_at"`
+
+	// Destination Where a load starts or goes, by its town.
+	Destination TrackedPlace `json:"destination"`
+	ExpectedAt  *time.Time   `json:"expected_at"`
+
+	// KmLeft Roughly how far the truck has still to drive, by road. Null when that isn't known, or the load isn't on the road.
+	KmLeft *int `json:"km_left"`
+
+	// Language The language of the words, en or am.
+	Language string `json:"language"`
+
+	// LastSeen Where the truck was last seen, while the load is on the road.
+	LastSeen *RoughPosition `json:"last_seen"`
+
+	// Late It is past the time it was expected, and not delivered.
+	Late bool `json:"late"`
+
+	// Origin Where a load starts or goes, by its town.
+	Origin TrackedPlace `json:"origin"`
+
+	// Status A code and its words.
+	Status CodeLabel `json:"status"`
+
+	// Steps The stages of the journey, in order. A cancelled load has reached none.
+	Steps          []TrackingStep `json:"steps"`
+	TrackingNumber string         `json:"tracking_number"`
+
+	// Updates What has happened, oldest first.
+	Updates []TrackingUpdate `json:"updates"`
+}
+
+// TrackedShipmentSummary One of a phone's loads, in a list.
+type TrackedShipmentSummary struct {
+	BookedAt time.Time `json:"booked_at"`
+
+	// Carrier The company's name.
+	Carrier     string     `json:"carrier"`
+	DeliveredAt *time.Time `json:"delivered_at"`
+
+	// Destination The town.
+	Destination string     `json:"destination"`
+	ExpectedAt  *time.Time `json:"expected_at"`
+
+	// Origin The town.
+	Origin string `json:"origin"`
+
+	// Status A code and its words.
+	Status         CodeLabel `json:"status"`
+	TrackingNumber string    `json:"tracking_number"`
+}
+
+// TrackingStep defines model for TrackingStep.
+type TrackingStep struct {
+	// At When the step was reached, if it was.
+	At *time.Time `json:"at"`
+
+	// Code booked, preparing, on_the_way, arrived or delivered.
+	Code  string `json:"code"`
+	Label string `json:"label"`
+
+	// State Behind the load, where it is, or still to come. A delivered load is at its last step.
+	State TrackingStepState `json:"state"`
+}
+
+// TrackingStepState Behind the load, where it is, or still to come. A delivered load is at its last step.
+type TrackingStepState string
+
+// TrackingUpdate defines model for TrackingUpdate.
+type TrackingUpdate struct {
+	At time.Time `json:"at"`
+
+	// Detail More about it, such as why it is delayed; often empty.
+	Detail string `json:"detail"`
+
+	// Event booked, assigned or confirmed, or the status the load moved to.
+	Event CodeLabel `json:"event"`
+}
+
 // UploadFile defines model for UploadFile.
 type UploadFile struct {
 	// Kind photo (JPEG) or signature (PNG)
@@ -887,6 +1230,9 @@ type WebhookMessage struct {
 // WebhookMessageType defines model for WebhookMessage.Type.
 type WebhookMessageType string
 
+// ConfirmToken defines model for ConfirmToken.
+type ConfirmToken = string
+
 // IdempotencyKey defines model for IdempotencyKey.
 type IdempotencyKey = string
 
@@ -895,6 +1241,9 @@ type IfMatch = string
 
 // IfNoneMatch defines model for IfNoneMatch.
 type IfNoneMatch = string
+
+// Lang defines model for Lang.
+type Lang string
 
 // Ref defines model for Ref.
 type Ref = string
@@ -937,6 +1286,18 @@ type ShipmentVersionMismatch struct {
 		// RequestId The request's ID, as in the answer's X-Request-Id, to quote when asking for help.
 		RequestId *string `json:"request_id,omitempty"`
 	} `json:"error"`
+}
+
+// GetDeliveryConfirmationParams defines parameters for GetDeliveryConfirmation.
+type GetDeliveryConfirmationParams struct {
+	// Lang The language of the words in the answer, chosen by the reader.
+	Lang *Lang `form:"lang,omitempty" json:"lang,omitempty"`
+}
+
+// AnswerDeliveryConfirmationParams defines parameters for AnswerDeliveryConfirmation.
+type AnswerDeliveryConfirmationParams struct {
+	// Lang The language of the words in the answer, chosen by the reader.
+	Lang *Lang `form:"lang,omitempty" json:"lang,omitempty"`
 }
 
 // GetDriverConfigParams defines parameters for GetDriverConfig.
@@ -1053,6 +1414,57 @@ type CancelShipmentParams struct {
 // CancelShipmentJSONBodyReason defines parameters for CancelShipment.
 type CancelShipmentJSONBodyReason string
 
+// ListMyShipmentsParams defines parameters for ListMyShipments.
+type ListMyShipmentsParams struct {
+	// Lang The language of the words in the answer, chosen by the reader.
+	Lang *ListMyShipmentsParamsLang `form:"lang,omitempty" json:"lang,omitempty"`
+}
+
+// ListMyShipmentsParamsLang defines parameters for ListMyShipments.
+type ListMyShipmentsParamsLang string
+
+// RequestTrackingCodeJSONBody defines parameters for RequestTrackingCode.
+type RequestTrackingCodeJSONBody struct {
+	// Phone An Ethiopian mobile number, however it is written.
+	Phone string `json:"phone"`
+}
+
+// RequestTrackingCodeParams defines parameters for RequestTrackingCode.
+type RequestTrackingCodeParams struct {
+	// Lang The language of the words in the answer, chosen by the reader.
+	Lang *RequestTrackingCodeParamsLang `form:"lang,omitempty" json:"lang,omitempty"`
+}
+
+// RequestTrackingCodeParamsLang defines parameters for RequestTrackingCode.
+type RequestTrackingCodeParamsLang string
+
+// VerifyTrackingCodeJSONBody defines parameters for VerifyTrackingCode.
+type VerifyTrackingCodeJSONBody struct {
+	Code  string `json:"code"`
+	Phone string `json:"phone"`
+}
+
+// VerifyTrackingCodeParams defines parameters for VerifyTrackingCode.
+type VerifyTrackingCodeParams struct {
+	// Lang The language of the words in the answer, chosen by the reader.
+	Lang *VerifyTrackingCodeParamsLang `form:"lang,omitempty" json:"lang,omitempty"`
+}
+
+// VerifyTrackingCodeParamsLang defines parameters for VerifyTrackingCode.
+type VerifyTrackingCodeParamsLang string
+
+// TrackShipmentParams defines parameters for TrackShipment.
+type TrackShipmentParams struct {
+	// Lang The language of the words in the answer, chosen by the reader.
+	Lang *TrackShipmentParamsLang `form:"lang,omitempty" json:"lang,omitempty"`
+}
+
+// TrackShipmentParamsLang defines parameters for TrackShipment.
+type TrackShipmentParamsLang string
+
+// AnswerDeliveryConfirmationJSONRequestBody defines body for AnswerDeliveryConfirmation for application/json ContentType.
+type AnswerDeliveryConfirmationJSONRequestBody = DeliveryAnswer
+
 // SendDriverDiagnosticsJSONRequestBody defines body for SendDriverDiagnostics for application/json ContentType.
 type SendDriverDiagnosticsJSONRequestBody = DriverDiagnostics
 
@@ -1089,6 +1501,12 @@ type AssignShipmentJSONRequestBody AssignShipmentJSONBody
 // CancelShipmentJSONRequestBody defines body for CancelShipment for application/json ContentType.
 type CancelShipmentJSONRequestBody CancelShipmentJSONBody
 
+// RequestTrackingCodeJSONRequestBody defines body for RequestTrackingCode for application/json ContentType.
+type RequestTrackingCodeJSONRequestBody RequestTrackingCodeJSONBody
+
+// VerifyTrackingCodeJSONRequestBody defines body for VerifyTrackingCode for application/json ContentType.
+type VerifyTrackingCodeJSONRequestBody VerifyTrackingCodeJSONBody
+
 // ShipmentCreatedJSONRequestBody defines body for ShipmentCreated for application/json ContentType.
 type ShipmentCreatedJSONRequestBody = WebhookMessage
 
@@ -1103,6 +1521,15 @@ type ShipmentStatusChangedJSONRequestBody = WebhookMessage
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
+	// GetDeliveryConfirmation What a confirmation link shows
+	// (GET /confirm/{token})
+	GetDeliveryConfirmation(w http.ResponseWriter, r *http.Request, token ConfirmToken, params GetDeliveryConfirmationParams)
+	// AnswerDeliveryConfirmation Say how the load arrived
+	// (POST /confirm/{token})
+	AnswerDeliveryConfirmation(w http.ResponseWriter, r *http.Request, token ConfirmToken, params AnswerDeliveryConfirmationParams)
+	// GetDeliveryConfirmationMedia The signature or a photo of the delivery
+	// (GET /confirm/{token}/media/{n})
+	GetDeliveryConfirmationMedia(w http.ResponseWriter, r *http.Request, token ConfirmToken, n int)
 	// GetDriverConfig What the app needs to work offline
 	// (GET /driver/config)
 	GetDriverConfig(w http.ResponseWriter, r *http.Request, params GetDriverConfigParams)
@@ -1163,6 +1590,18 @@ type ServerInterface interface {
 	// ShipmentEvents A shipment's history, oldest first, and where its truck was last seen
 	// (GET /shipments/{ref}/events)
 	ShipmentEvents(w http.ResponseWriter, r *http.Request, ref Ref)
+	// ListMyShipments The loads of a verified phone
+	// (GET /track/mine)
+	ListMyShipments(w http.ResponseWriter, r *http.Request, params ListMyShipmentsParams)
+	// RequestTrackingCode Ask for a code to see a phone's loads
+	// (POST /track/phone)
+	RequestTrackingCode(w http.ResponseWriter, r *http.Request, params RequestTrackingCodeParams)
+	// VerifyTrackingCode Send the code from the text
+	// (POST /track/phone/verify)
+	VerifyTrackingCode(w http.ResponseWriter, r *http.Request, params VerifyTrackingCodeParams)
+	// TrackShipment Follow a load by its tracking number
+	// (GET /track/{number})
+	TrackShipment(w http.ResponseWriter, r *http.Request, number string, params TrackShipmentParams)
 }
 
 // ServerInterfaceWrapper converts contexts to parameters.
@@ -1173,6 +1612,125 @@ type ServerInterfaceWrapper struct {
 }
 
 type MiddlewareFunc func(http.Handler) http.Handler
+
+// GetDeliveryConfirmation operation middleware
+func (siw *ServerInterfaceWrapper) GetDeliveryConfirmation(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "token" -------------
+	var token ConfirmToken
+
+	err = runtime.BindStyledParameterWithOptions("simple", "token", r.PathValue("token"), &token, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "token", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetDeliveryConfirmationParams
+
+	// ------------- Optional query parameter "lang" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "lang", r.URL.Query(), &params.Lang, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "lang"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "lang", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetDeliveryConfirmation(w, r, token, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AnswerDeliveryConfirmation operation middleware
+func (siw *ServerInterfaceWrapper) AnswerDeliveryConfirmation(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "token" -------------
+	var token ConfirmToken
+
+	err = runtime.BindStyledParameterWithOptions("simple", "token", r.PathValue("token"), &token, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "token", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params AnswerDeliveryConfirmationParams
+
+	// ------------- Optional query parameter "lang" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "lang", r.URL.Query(), &params.Lang, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "lang"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "lang", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AnswerDeliveryConfirmation(w, r, token, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetDeliveryConfirmationMedia operation middleware
+func (siw *ServerInterfaceWrapper) GetDeliveryConfirmationMedia(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "token" -------------
+	var token ConfirmToken
+
+	err = runtime.BindStyledParameterWithOptions("simple", "token", r.PathValue("token"), &token, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "token", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "n" -------------
+	var n int
+
+	err = runtime.BindStyledParameterWithOptions("simple", "n", r.PathValue("n"), &n, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "n", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetDeliveryConfirmationMedia(w, r, token, n)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
 
 // GetDriverConfig operation middleware
 func (siw *ServerInterfaceWrapper) GetDriverConfig(w http.ResponseWriter, r *http.Request) {
@@ -1850,6 +2408,147 @@ func (siw *ServerInterfaceWrapper) ShipmentEvents(w http.ResponseWriter, r *http
 	handler.ServeHTTP(w, r)
 }
 
+// ListMyShipments operation middleware
+func (siw *ServerInterfaceWrapper) ListMyShipments(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListMyShipmentsParams
+
+	// ------------- Optional query parameter "lang" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "lang", r.URL.Query(), &params.Lang, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "lang"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "lang", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListMyShipments(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RequestTrackingCode operation middleware
+func (siw *ServerInterfaceWrapper) RequestTrackingCode(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params RequestTrackingCodeParams
+
+	// ------------- Optional query parameter "lang" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "lang", r.URL.Query(), &params.Lang, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "lang"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "lang", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RequestTrackingCode(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// VerifyTrackingCode operation middleware
+func (siw *ServerInterfaceWrapper) VerifyTrackingCode(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params VerifyTrackingCodeParams
+
+	// ------------- Optional query parameter "lang" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "lang", r.URL.Query(), &params.Lang, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "lang"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "lang", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.VerifyTrackingCode(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// TrackShipment operation middleware
+func (siw *ServerInterfaceWrapper) TrackShipment(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "number" -------------
+	var number string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "number", r.PathValue("number"), &number, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "number", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params TrackShipmentParams
+
+	// ------------- Optional query parameter "lang" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "lang", r.URL.Query(), &params.Lang, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "lang"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "lang", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.TrackShipment(w, r, number, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 type UnescapedCookieParamError struct {
 	ParamName string
 	Err       error
@@ -1990,6 +2689,13 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/driver/sync", wrapper.DriverSync)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/driver/push-token", wrapper.RegisterPushToken)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/driver/diagnostics", wrapper.SendDriverDiagnostics)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/track/{number}", wrapper.TrackShipment)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/track/phone", wrapper.RequestTrackingCode)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/track/phone/verify", wrapper.VerifyTrackingCode)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/track/mine", wrapper.ListMyShipments)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/confirm/{token}", wrapper.GetDeliveryConfirmation)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/confirm/{token}", wrapper.AnswerDeliveryConfirmation)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/confirm/{token}/media/{n}", wrapper.GetDeliveryConfirmationMedia)
 
 	return m
 }
@@ -2142,6 +2848,223 @@ type ShipmentVersionMismatchJSONResponse struct {
 	}
 
 	Headers ShipmentVersionMismatchResponseHeaders
+}
+
+type GetDeliveryConfirmationRequestObject struct {
+	Token  ConfirmToken `json:"token"`
+	Params GetDeliveryConfirmationParams
+}
+
+type GetDeliveryConfirmationResponseObject interface {
+	VisitGetDeliveryConfirmationResponse(w http.ResponseWriter) error
+}
+
+type GetDeliveryConfirmation200JSONResponse DeliveryConfirmation
+
+func (response GetDeliveryConfirmation200JSONResponse) VisitGetDeliveryConfirmationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetDeliveryConfirmation403JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetDeliveryConfirmation403JSONResponse) VisitGetDeliveryConfirmationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetDeliveryConfirmation404JSONResponse Error
+
+func (response GetDeliveryConfirmation404JSONResponse) VisitGetDeliveryConfirmationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetDeliveryConfirmation429JSONResponse Error
+
+func (response GetDeliveryConfirmation429JSONResponse) VisitGetDeliveryConfirmationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AnswerDeliveryConfirmationRequestObject struct {
+	Token  ConfirmToken `json:"token"`
+	Params AnswerDeliveryConfirmationParams
+	Body   *AnswerDeliveryConfirmationJSONRequestBody
+}
+
+type AnswerDeliveryConfirmationResponseObject interface {
+	VisitAnswerDeliveryConfirmationResponse(w http.ResponseWriter) error
+}
+
+type AnswerDeliveryConfirmation200JSONResponse DeliveryConfirmation
+
+func (response AnswerDeliveryConfirmation200JSONResponse) VisitAnswerDeliveryConfirmationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AnswerDeliveryConfirmation400JSONResponse struct{ ErrorJSONResponse }
+
+func (response AnswerDeliveryConfirmation400JSONResponse) VisitAnswerDeliveryConfirmationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AnswerDeliveryConfirmation403JSONResponse Error
+
+func (response AnswerDeliveryConfirmation403JSONResponse) VisitAnswerDeliveryConfirmationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AnswerDeliveryConfirmation404JSONResponse Error
+
+func (response AnswerDeliveryConfirmation404JSONResponse) VisitAnswerDeliveryConfirmationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AnswerDeliveryConfirmation429JSONResponse Error
+
+func (response AnswerDeliveryConfirmation429JSONResponse) VisitAnswerDeliveryConfirmationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetDeliveryConfirmationMediaRequestObject struct {
+	Token ConfirmToken `json:"token"`
+	N     int          `json:"n"`
+}
+
+type GetDeliveryConfirmationMediaResponseObject interface {
+	VisitGetDeliveryConfirmationMediaResponse(w http.ResponseWriter) error
+}
+
+type GetDeliveryConfirmationMedia200ImageResponse struct {
+	Body          io.Reader
+	ContentType   string
+	ContentLength int64
+}
+
+func (response GetDeliveryConfirmationMedia200ImageResponse) VisitGetDeliveryConfirmationMediaResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", response.ContentType)
+	if response.ContentLength != 0 {
+		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	}
+	w.WriteHeader(200)
+
+	if closer, ok := response.Body.(io.ReadCloser); ok {
+		defer closer.Close()
+	}
+	_, err := io.Copy(w, response.Body)
+	return err
+}
+
+type GetDeliveryConfirmationMedia403JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetDeliveryConfirmationMedia403JSONResponse) VisitGetDeliveryConfirmationMediaResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetDeliveryConfirmationMedia404JSONResponse Error
+
+func (response GetDeliveryConfirmationMedia404JSONResponse) VisitGetDeliveryConfirmationMediaResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetDeliveryConfirmationMedia429JSONResponse Error
+
+func (response GetDeliveryConfirmationMedia429JSONResponse) VisitGetDeliveryConfirmationMediaResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
 }
 
 type GetDriverConfigRequestObject struct {
@@ -4029,8 +4952,327 @@ func (response ShipmentEvents429JSONResponse) VisitShipmentEventsResponse(w http
 	return err
 }
 
+type ListMyShipmentsRequestObject struct {
+	Params ListMyShipmentsParams
+}
+
+type ListMyShipmentsResponseObject interface {
+	VisitListMyShipmentsResponse(w http.ResponseWriter) error
+}
+
+type ListMyShipments200JSONResponse struct {
+	Language string `json:"language"`
+
+	// Phone The phone, most of its digits hidden.
+	Phone     string                   `json:"phone"`
+	Shipments []TrackedShipmentSummary `json:"shipments"`
+}
+
+func (response ListMyShipments200JSONResponse) VisitListMyShipmentsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListMyShipments401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ListMyShipments401JSONResponse) VisitListMyShipmentsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListMyShipments403JSONResponse Error
+
+func (response ListMyShipments403JSONResponse) VisitListMyShipmentsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListMyShipments429JSONResponse Error
+
+func (response ListMyShipments429JSONResponse) VisitListMyShipmentsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RequestTrackingCodeRequestObject struct {
+	Params RequestTrackingCodeParams
+	Body   *RequestTrackingCodeJSONRequestBody
+}
+
+type RequestTrackingCodeResponseObject interface {
+	VisitRequestTrackingCodeResponse(w http.ResponseWriter) error
+}
+
+type RequestTrackingCode200JSONResponse struct {
+	// Phone The number as it is kept, to send back with the code.
+	Phone string `json:"phone"`
+}
+
+func (response RequestTrackingCode200JSONResponse) VisitRequestTrackingCodeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RequestTrackingCode400JSONResponse struct{ ErrorJSONResponse }
+
+func (response RequestTrackingCode400JSONResponse) VisitRequestTrackingCodeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RequestTrackingCode402JSONResponse Error
+
+func (response RequestTrackingCode402JSONResponse) VisitRequestTrackingCodeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(402)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RequestTrackingCode403JSONResponse Error
+
+func (response RequestTrackingCode403JSONResponse) VisitRequestTrackingCodeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RequestTrackingCode429JSONResponse Error
+
+func (response RequestTrackingCode429JSONResponse) VisitRequestTrackingCodeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type VerifyTrackingCodeRequestObject struct {
+	Params VerifyTrackingCodeParams
+	Body   *VerifyTrackingCodeJSONRequestBody
+}
+
+type VerifyTrackingCodeResponseObject interface {
+	VisitVerifyTrackingCodeResponse(w http.ResponseWriter) error
+}
+
+type VerifyTrackingCode200ResponseHeaders struct {
+	SetCookie *string
+}
+
+type VerifyTrackingCode200JSONResponse struct {
+	Body struct {
+		// ExpiresAt When the cookie stops working.
+		ExpiresAt time.Time `json:"expires_at"`
+		Ok        bool      `json:"ok"`
+	}
+	Headers VerifyTrackingCode200ResponseHeaders
+}
+
+func (response VerifyTrackingCode200JSONResponse) VisitVerifyTrackingCodeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.SetCookie != nil {
+		w.Header().Set("Set-Cookie", fmt.Sprint(*response.Headers.SetCookie))
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type VerifyTrackingCode400JSONResponse struct{ ErrorJSONResponse }
+
+func (response VerifyTrackingCode400JSONResponse) VisitVerifyTrackingCodeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type VerifyTrackingCode402JSONResponse Error
+
+func (response VerifyTrackingCode402JSONResponse) VisitVerifyTrackingCodeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(402)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type VerifyTrackingCode403JSONResponse Error
+
+func (response VerifyTrackingCode403JSONResponse) VisitVerifyTrackingCodeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type VerifyTrackingCode429JSONResponse Error
+
+func (response VerifyTrackingCode429JSONResponse) VisitVerifyTrackingCodeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type TrackShipmentRequestObject struct {
+	Number string `json:"number"`
+	Params TrackShipmentParams
+}
+
+type TrackShipmentResponseObject interface {
+	VisitTrackShipmentResponse(w http.ResponseWriter) error
+}
+
+type TrackShipment200JSONResponse TrackedShipment
+
+func (response TrackShipment200JSONResponse) VisitTrackShipmentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type TrackShipment403JSONResponse struct{ ErrorJSONResponse }
+
+func (response TrackShipment403JSONResponse) VisitTrackShipmentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type TrackShipment404JSONResponse Error
+
+func (response TrackShipment404JSONResponse) VisitTrackShipmentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type TrackShipment429JSONResponse Error
+
+func (response TrackShipment429JSONResponse) VisitTrackShipmentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
+	// GetDeliveryConfirmation What a confirmation link shows
+	// (GET /confirm/{token})
+	GetDeliveryConfirmation(ctx context.Context, request GetDeliveryConfirmationRequestObject) (GetDeliveryConfirmationResponseObject, error)
+	// AnswerDeliveryConfirmation Say how the load arrived
+	// (POST /confirm/{token})
+	AnswerDeliveryConfirmation(ctx context.Context, request AnswerDeliveryConfirmationRequestObject) (AnswerDeliveryConfirmationResponseObject, error)
+	// GetDeliveryConfirmationMedia The signature or a photo of the delivery
+	// (GET /confirm/{token}/media/{n})
+	GetDeliveryConfirmationMedia(ctx context.Context, request GetDeliveryConfirmationMediaRequestObject) (GetDeliveryConfirmationMediaResponseObject, error)
 	// GetDriverConfig What the app needs to work offline
 	// (GET /driver/config)
 	GetDriverConfig(ctx context.Context, request GetDriverConfigRequestObject) (GetDriverConfigResponseObject, error)
@@ -4091,6 +5333,18 @@ type StrictServerInterface interface {
 	// ShipmentEvents A shipment's history, oldest first, and where its truck was last seen
 	// (GET /shipments/{ref}/events)
 	ShipmentEvents(ctx context.Context, request ShipmentEventsRequestObject) (ShipmentEventsResponseObject, error)
+	// ListMyShipments The loads of a verified phone
+	// (GET /track/mine)
+	ListMyShipments(ctx context.Context, request ListMyShipmentsRequestObject) (ListMyShipmentsResponseObject, error)
+	// RequestTrackingCode Ask for a code to see a phone's loads
+	// (POST /track/phone)
+	RequestTrackingCode(ctx context.Context, request RequestTrackingCodeRequestObject) (RequestTrackingCodeResponseObject, error)
+	// VerifyTrackingCode Send the code from the text
+	// (POST /track/phone/verify)
+	VerifyTrackingCode(ctx context.Context, request VerifyTrackingCodeRequestObject) (VerifyTrackingCodeResponseObject, error)
+	// TrackShipment Follow a load by its tracking number
+	// (GET /track/{number})
+	TrackShipment(ctx context.Context, request TrackShipmentRequestObject) (TrackShipmentResponseObject, error)
 }
 
 type StrictHandlerFunc func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error)
@@ -4130,6 +5384,94 @@ type strictHandler struct {
 	ssi         StrictServerInterface
 	middlewares []StrictMiddlewareFunc
 	options     StrictHTTPServerOptions
+}
+
+// GetDeliveryConfirmation operation middleware
+func (sh *strictHandler) GetDeliveryConfirmation(w http.ResponseWriter, r *http.Request, token ConfirmToken, params GetDeliveryConfirmationParams) {
+	var request GetDeliveryConfirmationRequestObject
+
+	request.Token = token
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetDeliveryConfirmation(ctx, request.(GetDeliveryConfirmationRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetDeliveryConfirmation")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetDeliveryConfirmationResponseObject); ok {
+		if err := validResponse.VisitGetDeliveryConfirmationResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AnswerDeliveryConfirmation operation middleware
+func (sh *strictHandler) AnswerDeliveryConfirmation(w http.ResponseWriter, r *http.Request, token ConfirmToken, params AnswerDeliveryConfirmationParams) {
+	var request AnswerDeliveryConfirmationRequestObject
+
+	request.Token = token
+	request.Params = params
+
+	var body AnswerDeliveryConfirmationJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.AnswerDeliveryConfirmation(ctx, request.(AnswerDeliveryConfirmationRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AnswerDeliveryConfirmation")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AnswerDeliveryConfirmationResponseObject); ok {
+		if err := validResponse.VisitAnswerDeliveryConfirmationResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetDeliveryConfirmationMedia operation middleware
+func (sh *strictHandler) GetDeliveryConfirmationMedia(w http.ResponseWriter, r *http.Request, token ConfirmToken, n int) {
+	var request GetDeliveryConfirmationMediaRequestObject
+
+	request.Token = token
+	request.N = n
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetDeliveryConfirmationMedia(ctx, request.(GetDeliveryConfirmationMediaRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetDeliveryConfirmationMedia")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetDeliveryConfirmationMediaResponseObject); ok {
+		if err := validResponse.VisitGetDeliveryConfirmationMediaResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
 }
 
 // GetDriverConfig operation middleware
@@ -4725,206 +6067,362 @@ func (sh *strictHandler) ShipmentEvents(w http.ResponseWriter, r *http.Request, 
 	}
 }
 
+// ListMyShipments operation middleware
+func (sh *strictHandler) ListMyShipments(w http.ResponseWriter, r *http.Request, params ListMyShipmentsParams) {
+	var request ListMyShipmentsRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListMyShipments(ctx, request.(ListMyShipmentsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListMyShipments")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListMyShipmentsResponseObject); ok {
+		if err := validResponse.VisitListMyShipmentsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RequestTrackingCode operation middleware
+func (sh *strictHandler) RequestTrackingCode(w http.ResponseWriter, r *http.Request, params RequestTrackingCodeParams) {
+	var request RequestTrackingCodeRequestObject
+
+	request.Params = params
+
+	var body RequestTrackingCodeJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.RequestTrackingCode(ctx, request.(RequestTrackingCodeRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RequestTrackingCode")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RequestTrackingCodeResponseObject); ok {
+		if err := validResponse.VisitRequestTrackingCodeResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// VerifyTrackingCode operation middleware
+func (sh *strictHandler) VerifyTrackingCode(w http.ResponseWriter, r *http.Request, params VerifyTrackingCodeParams) {
+	var request VerifyTrackingCodeRequestObject
+
+	request.Params = params
+
+	var body VerifyTrackingCodeJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.VerifyTrackingCode(ctx, request.(VerifyTrackingCodeRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "VerifyTrackingCode")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(VerifyTrackingCodeResponseObject); ok {
+		if err := validResponse.VisitVerifyTrackingCodeResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// TrackShipment operation middleware
+func (sh *strictHandler) TrackShipment(w http.ResponseWriter, r *http.Request, number string, params TrackShipmentParams) {
+	var request TrackShipmentRequestObject
+
+	request.Number = number
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.TrackShipment(ctx, request.(TrackShipmentRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "TrackShipment")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(TrackShipmentResponseObject); ok {
+		if err := validResponse.VisitTrackShipmentResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // Base64 encoded, compressed with deflate, json marshaled OpenAPI spec.
 // Stored as a slice of fixed-width chunks rather than one concatenated
 // const string: with thousands of chunks the chained `+` fold is several
 // times slower for the Go compiler than parsing a slice literal.
 var swaggerSpec = []string{
-	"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",
-	"tP8L5vzh/w4A",
+	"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",
 }
 
 // decodeSpec returns the embedded OpenAPI spec as raw JSON bytes,

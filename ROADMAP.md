@@ -58,6 +58,13 @@ to roll back; the audit IDs are `docs/audit-2026-11-19.md`'s. Phases 0 to
 2 are this repository's alone. Phase 3 runs a step ahead of Kiflet/mobile's
 milestones, and phase 4 a wave ahead of Kiflet/web's.
 
+The order since 2026-12-25, after a second look at how it scales: what
+blocks the pilot and the rest of the driver app's API; then lighter
+position saving, phone syncs, live updates and search, before the web
+depends on them (done); then the web's API, wave by wave (phase 4); then a
+second machine for each part and failover (phase 5); then removing the old
+pages and the PWA (phase 6).
+
 ### Phase 0: groundwork
 
 - [x] The Kiflet organization and its three repositories (2026-11-19).
@@ -141,7 +148,7 @@ driversync, proof, tracking, messaging, notify and the rest of identity.
 
 ### Phase 4: the web's API, with Kiflet/web
 
-- [ ] Wave 1: tracking and confirmation.
+- [x] Wave 1: tracking and confirmation.
 - [ ] W3 and wave 2: sessions, sign-up, resets, `me`, the live socket at
       `/ws`.
 - [ ] Wave 3: account, help, audit log, reports.

@@ -12,6 +12,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"github.com/kiflet/backend/internal/model"
+	"github.com/kiflet/backend/internal/modules/customer"
 	"github.com/kiflet/backend/internal/platform/geo"
 	"github.com/kiflet/backend/internal/platform/text"
 	"github.com/kiflet/backend/internal/service"
@@ -420,7 +421,7 @@ func (s *Server) trackSubmit(w http.ResponseWriter, r *http.Request) {
 func (s *Server) trackPage(w http.ResponseWriter, r *http.Request) {
 	// The page is in the language the visitor chose, or else the one the
 	// shipment's company writes to its customers in.
-	t, err := s.svc.Shipments.Track(r.Context(), chi.URLParam(r, "number"), chosenLang(r))
+	t, err := s.svc.Customers.Track(r.Context(), chi.URLParam(r, "number"), chosenLang(r))
 	if service.IsNotFound(err) {
 		lang := s.lang(w, r, "")
 		v := s.customerView(w, r, lang, text.T(lang, "form.title"), nil)
@@ -437,7 +438,25 @@ func (s *Server) trackPage(w http.ResponseWriter, r *http.Request) {
 	s.render(w, r, http.StatusOK, "public/track", v)
 }
 
+// lookupCookie proves that the visitor holds a phone, on the tracking pages
+// only: this app's and, as they move, Kiflet/web's.
 const lookupCookie = "lookup"
+
+func (s *Server) setLookupCookie(w http.ResponseWriter, token string) {
+	http.SetCookie(w, &http.Cookie{
+		Name: lookupCookie, Value: token, Path: "/track", MaxAge: int(customer.LookupTTL / time.Second),
+		HttpOnly: true, Secure: s.cfg.SecureCookies(), SameSite: http.SameSiteLaxMode,
+	})
+}
+
+// lookupPhone is the phone the visitor has proved they hold, if any.
+func (s *Server) lookupPhone(r *http.Request) (string, bool) {
+	c, err := r.Cookie(lookupCookie)
+	if err != nil {
+		return "", false
+	}
+	return s.svc.Customers.Phone(c.Value)
+}
 
 func (s *Server) trackPhonePage(w http.ResponseWriter, r *http.Request) {
 	s.render(w, r, http.StatusOK, "public/track_phone", s.lookupView(w, r, map[string]any{"Step": "phone"}))
@@ -449,7 +468,7 @@ func (s *Server) lookupView(w http.ResponseWriter, r *http.Request, data any) *V
 }
 
 func (s *Server) trackPhoneRequest(w http.ResponseWriter, r *http.Request) {
-	p, err := s.svc.Shipments.RequestLookupCode(r.Context(), r.PostFormValue("phone"), s.lang(w, r, ""))
+	p, err := s.svc.Customers.RequestCode(r.Context(), r.PostFormValue("phone"), s.lang(w, r, ""))
 	if err != nil {
 		v := s.lookupView(w, r, map[string]any{"Step": "phone"})
 		if !s.formError(w, r, "public/track_phone", v, err) {
@@ -462,7 +481,7 @@ func (s *Server) trackPhoneRequest(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) trackPhoneVerify(w http.ResponseWriter, r *http.Request) {
-	token, err := s.svc.Shipments.VerifyLookupCode(r.Context(), r.PostFormValue("phone"), r.PostFormValue("code"))
+	token, err := s.svc.Customers.VerifyCode(r.Context(), r.PostFormValue("phone"), r.PostFormValue("code"))
 	if err != nil {
 		v := s.lookupView(w, r, map[string]any{"Step": "code", "Phone": r.PostFormValue("phone")})
 		if !s.formError(w, r, "public/track_phone", v, err) {
@@ -470,25 +489,17 @@ func (s *Server) trackPhoneVerify(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
-	http.SetCookie(w, &http.Cookie{
-		Name: lookupCookie, Value: token, Path: "/track", MaxAge: 1800,
-		HttpOnly: true, Secure: s.cfg.SecureCookies(), SameSite: http.SameSiteLaxMode,
-	})
+	s.setLookupCookie(w, token)
 	http.Redirect(w, r, "/track/mine", http.StatusSeeOther)
 }
 
 func (s *Server) trackMine(w http.ResponseWriter, r *http.Request) {
-	c, err := r.Cookie(lookupCookie)
-	if err != nil {
-		http.Redirect(w, r, "/track/phone", http.StatusSeeOther)
-		return
-	}
-	p, ok := s.svc.Shipments.LookupPhone(c.Value)
+	p, ok := s.lookupPhone(r)
 	if !ok {
 		http.Redirect(w, r, "/track/phone", http.StatusSeeOther)
 		return
 	}
-	rows, err := s.svc.Shipments.ShipmentsForPhone(r.Context(), p)
+	rows, err := s.svc.Customers.Loads(r.Context(), p)
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -503,13 +514,13 @@ func (s *Server) trackMine(w http.ResponseWriter, r *http.Request) {
 // ---------------------------------------------------------------------------
 
 func (s *Server) confirmPage(w http.ResponseWriter, r *http.Request) {
-	cv, err := s.svc.Shipments.ByConfirmToken(r.Context(), chi.URLParam(r, "token"))
+	d, err := s.svc.Customers.Delivery(r.Context(), chi.URLParam(r, "token"))
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	lang := s.lang(w, r, cv.Language)
-	v := s.customerView(w, r, lang, text.T(lang, "confirm.title"), map[string]any{"C": cv, "Token": chi.URLParam(r, "token")})
+	lang := s.lang(w, r, d.Lang)
+	v := s.customerView(w, r, lang, text.T(lang, "confirm.title"), map[string]any{"C": d, "Token": chi.URLParam(r, "token")})
 	s.render(w, r, http.StatusOK, "public/confirm", v)
 }
 
@@ -518,10 +529,10 @@ func (s *Server) confirmSubmit(w http.ResponseWriter, r *http.Request) {
 	ok := r.PostFormValue("answer") == "ok"
 	// The answer is in the language the page was in.
 	lang := chosenLang(r)
-	if cv, err := s.svc.Shipments.ByConfirmToken(r.Context(), token); err == nil {
-		lang = s.lang(w, r, cv.Language)
+	if d, err := s.svc.Customers.Delivery(r.Context(), token); err == nil {
+		lang = s.lang(w, r, d.Lang)
 	}
-	if err := s.svc.Shipments.CustomerRespond(r.Context(), token, ok, r.PostFormValue("feedback")); err != nil {
+	if err := s.svc.Customers.Answer(r.Context(), token, ok, r.PostFormValue("feedback")); err != nil {
 		if de, isDomain := service.AsError(err); isDomain && de.Kind == service.KindInvalid {
 			s.setFlash(w, "error", message(lang, de))
 			http.Redirect(w, r, "/c/"+token+"#problem", http.StatusSeeOther)
@@ -541,12 +552,7 @@ func (s *Server) confirmSubmit(w http.ResponseWriter, r *http.Request) {
 // confirmMedia serves the POD images to the holder of the confirmation link.
 // n is 0 for the signature and 1.. for photos.
 func (s *Server) confirmMedia(w http.ResponseWriter, r *http.Request) {
-	cv, err := s.svc.Shipments.ByConfirmToken(r.Context(), chi.URLParam(r, "token"))
-	if err != nil || cv.POD == nil {
-		s.notFound(w, r)
-		return
-	}
-	key, err := s.svc.Shipments.PODMedia(r.Context(), cv.POD.TenantID, cv.POD.ID, mediaNumber(r))
+	key, err := s.svc.Customers.ProofFile(r.Context(), chi.URLParam(r, "token"), mediaNumber(r))
 	if err != nil {
 		s.notFound(w, r)
 		return

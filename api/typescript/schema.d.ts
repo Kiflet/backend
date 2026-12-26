@@ -363,6 +363,133 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/track/{number}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Follow a load by its tracking number
+         * @description What anyone with the number may see. It names no person, and gives the truck's place only roughly. The words are in `lang` or, without it, in the language the company writes to its customers in; `language` says which.
+         */
+        get: operations["trackShipment"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/track/phone": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ask for a code to see a phone's loads
+         * @description Texts a 6-digit code to the number if loads were booked with it or are sent to it. The answer is the same either way.
+         */
+        post: operations["requestTrackingCode"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/track/phone/verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send the code from the text
+         * @description The right code sets the `lookup` cookie, which listMyShipments reads for the next half hour. Its path is /track, the web app's own pages, so the web app's server passes it on to the API.
+         */
+        post: operations["verifyTrackingCode"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/track/mine": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The loads of a verified phone
+         * @description The loads booked with the phone and the ones it receives, with any company, newest first; at most 50, of the last 90 days. Without the `lookup` cookie of verifyTrackingCode, or once it has expired, 401.
+         */
+        get: operations["listMyShipments"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/confirm/{token}": {
+        parameters: {
+            query?: {
+                /** @description The language of the words in the answer, chosen by the reader. */
+                lang?: components["parameters"]["Lang"];
+            };
+            header?: never;
+            path: {
+                /** @description The token in the link texted to the receiver, /c/{token}. */
+                token: components["parameters"]["ConfirmToken"];
+            };
+            cookie?: never;
+        };
+        /**
+         * What a confirmation link shows
+         * @description The delivery the receiver was texted a link about, with who received it and the proof. The link works for 30 days after the delivery. The words are in `lang` or, without it, in the language the company writes to its customers in.
+         */
+        get: operations["getDeliveryConfirmation"];
+        put?: never;
+        /**
+         * Say how the load arrived
+         * @description Received in good order, or with a problem, which alerts the company. The same answer sent again changes nothing.
+         */
+        post: operations["answerDeliveryConfirmation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/confirm/{token}/media/{n}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The signature or a photo of the delivery */
+        get: operations["getDeliveryConfirmationMedia"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export interface webhooks {
     "shipment.created": {
@@ -989,9 +1116,139 @@ export interface components {
             battery_saver: boolean;
             vibrate: boolean;
         };
+        /** @description The company that carries a load, as its customers see it. */
+        Carrier: {
+            name: string;
+            /** @description The company's number for its customers; empty when it gave none. */
+            phone: string;
+        };
+        /** @description Where a load starts or goes, by its town. */
+        TrackedPlace: {
+            town: string;
+            /** @description The town's centre, never the customer's gate. Null when the town isn't one the service knows. */
+            lat: number | null;
+            lng: number | null;
+        };
+        /** @description A load as anyone with its tracking number sees it. */
+        TrackedShipment: {
+            tracking_number: string;
+            /** @description The language of the words, en or am. */
+            language: string;
+            carrier: components["schemas"]["Carrier"];
+            status: components["schemas"]["CodeLabel"];
+            /** @description It is past the time it was expected, and not delivered. */
+            late: boolean;
+            origin: components["schemas"]["TrackedPlace"];
+            destination: components["schemas"]["TrackedPlace"];
+            /** Format: date-time */
+            expected_at: string | null;
+            /** Format: date-time */
+            delivered_at: string | null;
+            /** @description The receiver has confirmed the delivery. */
+            confirmed: boolean;
+            /** @description On delivery the receiver is texted a link to confirm it. */
+            confirm_by_text: boolean;
+            /** @description Roughly how far the truck has still to drive, by road. Null when that isn't known, or the load isn't on the road. */
+            km_left: number | null;
+            /** @description Where the truck was last seen, while the load is on the road. */
+            last_seen: components["schemas"]["RoughPosition"] | null;
+            /** @description The stages of the journey, in order. A cancelled load has reached none. */
+            steps: components["schemas"]["TrackingStep"][];
+            /** @description What has happened, oldest first. */
+            updates: components["schemas"]["TrackingUpdate"][];
+        };
+        RoughPosition: {
+            /** @description In words, such as "near Adama" or "45 km from Adama". */
+            place: string;
+            /** @description Rounded to about 5 km. */
+            lat: number;
+            lng: number;
+            /** Format: date-time */
+            at: string;
+        };
+        TrackingStep: {
+            /** @description booked, preparing, on_the_way, arrived or delivered. */
+            code: string;
+            label: string;
+            /**
+             * @description Behind the load, where it is, or still to come. A delivered load is at its last step.
+             * @enum {string}
+             */
+            state: "done" | "now" | "next";
+            /**
+             * Format: date-time
+             * @description When the step was reached, if it was.
+             */
+            at: string | null;
+        };
+        TrackingUpdate: {
+            /** Format: date-time */
+            at: string;
+            /** @description booked, assigned or confirmed, or the status the load moved to. */
+            event: components["schemas"]["CodeLabel"];
+            /** @description More about it, such as why it is delayed; often empty. */
+            detail: string;
+        };
+        /** @description One of a phone's loads, in a list. */
+        TrackedShipmentSummary: {
+            tracking_number: string;
+            /** @description The company's name. */
+            carrier: string;
+            status: components["schemas"]["CodeLabel"];
+            /** @description The town. */
+            origin: string;
+            /** @description The town. */
+            destination: string;
+            /** Format: date-time */
+            booked_at: string;
+            /** Format: date-time */
+            expected_at: string | null;
+            /** Format: date-time */
+            delivered_at: string | null;
+        };
+        /** @description A delivery as whoever holds its confirmation link sees it. */
+        DeliveryConfirmation: {
+            tracking_number: string;
+            /** @description The language of the words, en or am. */
+            language: string;
+            carrier: components["schemas"]["Carrier"];
+            status: components["schemas"]["CodeLabel"];
+            /** @description The town. */
+            origin: string;
+            /** @description The town. */
+            destination: string;
+            /** @description What was carried; may be empty. */
+            cargo: string;
+            /** Format: date-time */
+            delivered_at: string | null;
+            /** @description Who took delivery; empty when no proof was recorded. */
+            received_by: string;
+            /** @description The proof's pictures, each at getDeliveryConfirmationMedia. */
+            media: components["schemas"]["DeliveryMedia"][];
+            /**
+             * Format: date-time
+             * @description When the receiver confirmed it arrived in good order.
+             */
+            confirmed_at: string | null;
+            /** @description The problem the receiver reported, in their words; empty when they reported none. */
+            problem: string;
+            /** @description The answers it takes now, confirm (received) and report_problem (problem). Once confirmed, a problem can still be reported. */
+            actions: ("confirm" | "report_problem")[];
+        };
+        DeliveryMedia: {
+            n: number;
+            /** @enum {string} */
+            kind: "signature" | "photo";
+        };
+        DeliveryAnswer: {
+            /** @enum {string} */
+            answer: "received" | "problem";
+            /** @description What is wrong, required with a problem. 1,000 characters are kept. */
+            note?: string;
+        };
     };
     responses: {
-        /** @description An error. 400: the request is wrong (validation_error). 401: no working key (unauthorized). 402: a plan limit (plan_limit). 403: the company is suspended or read-only until an invoice is paid (forbidden). 404: no such shipment for this company (not_found). 409: the shipment is in a status that doesn't allow it (conflict). 403 tenant_suspended: the company is paused (a driver's app keeps everything and tries later). 413 too_large: the request is larger than the server takes (send less at a time). 429: too many requests (rate_limited). 409 also: the first request with this Idempotency-Key is still running (idempotency_key_in_flight). 412: the shipment changed since the If-Match (version_mismatch). 422: an Idempotency-Key sent again with another request (idempotency_key_reused). */
+        /** @description An error. 400: the request is wrong (validation_error). 401: no working key (unauthorized). 402: a plan limit (plan_limit), or no more codes by SMS for now, to this number (too_many_codes) or to any (codes_paused). 403: the company is suspended or read-only until an invoice is paid (forbidden). 404: no such shipment for this company (not_found). 409: the shipment is in a status that doesn't allow it (conflict). 403 tenant_suspended: the company is paused (a driver's app keeps everything and tries later). 413 too_large: the request is larger than the server takes (send less at a time). 429: too many requests (rate_limited). 409 also: the first request with this Idempotency-Key is still running (idempotency_key_in_flight). 412: the shipment changed since the If-Match (version_mismatch). 422: an Idempotency-Key sent again with another request (idempotency_key_reused). */
         Error: {
             headers: {
                 [name: string]: unknown;
@@ -1055,6 +1312,10 @@ export interface components {
         IdempotencyKey: string;
         /** @description The shipment's tracking number or its id. */
         Ref: string;
+        /** @description The language of the words in the answer, chosen by the reader. */
+        Lang: "en" | "am";
+        /** @description The token in the link texted to the receiver, /c/{token}. */
+        ConfirmToken: string;
     };
     requestBodies: never;
     headers: {
@@ -1685,6 +1946,237 @@ export interface operations {
             409: components["responses"]["Error"];
             413: components["responses"]["Error"];
             422: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
+    trackShipment: {
+        parameters: {
+            query?: {
+                /** @description The language of the words in the answer, chosen by the reader. */
+                lang?: components["parameters"]["Lang"];
+            };
+            header?: never;
+            path: {
+                /** @description The tracking number, in capitals or not. */
+                number: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The load */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrackedShipment"];
+                };
+            };
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
+    requestTrackingCode: {
+        parameters: {
+            query?: {
+                /** @description The language of the words in the answer, chosen by the reader. */
+                lang?: components["parameters"]["Lang"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description An Ethiopian mobile number, however it is written. */
+                    phone: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Asked; a code is on its way if the number has loads */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description The number as it is kept, to send back with the code. */
+                        phone: string;
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            402: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
+    verifyTrackingCode: {
+        parameters: {
+            query?: {
+                /** @description The language of the words in the answer, chosen by the reader. */
+                lang?: components["parameters"]["Lang"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    phone: string;
+                    code: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The phone is verified */
+            200: {
+                headers: {
+                    /** @description The `lookup` cookie, HttpOnly. */
+                    "Set-Cookie"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        ok: boolean;
+                        /**
+                         * Format: date-time
+                         * @description When the cookie stops working.
+                         */
+                        expires_at: string;
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            402: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
+    listMyShipments: {
+        parameters: {
+            query?: {
+                /** @description The language of the words in the answer, chosen by the reader. */
+                lang?: components["parameters"]["Lang"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The loads */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        language: string;
+                        /** @description The phone, most of its digits hidden. */
+                        phone: string;
+                        shipments: components["schemas"]["TrackedShipmentSummary"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
+    getDeliveryConfirmation: {
+        parameters: {
+            query?: {
+                /** @description The language of the words in the answer, chosen by the reader. */
+                lang?: components["parameters"]["Lang"];
+            };
+            header?: never;
+            path: {
+                /** @description The token in the link texted to the receiver, /c/{token}. */
+                token: components["parameters"]["ConfirmToken"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The delivery */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeliveryConfirmation"];
+                };
+            };
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
+    answerDeliveryConfirmation: {
+        parameters: {
+            query?: {
+                /** @description The language of the words in the answer, chosen by the reader. */
+                lang?: components["parameters"]["Lang"];
+            };
+            header?: never;
+            path: {
+                /** @description The token in the link texted to the receiver, /c/{token}. */
+                token: components["parameters"]["ConfirmToken"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeliveryAnswer"];
+            };
+        };
+        responses: {
+            /** @description Recorded; the delivery as it is now */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeliveryConfirmation"];
+                };
+            };
+            400: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
+    getDeliveryConfirmationMedia: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The token in the link texted to the receiver, /c/{token}. */
+                token: components["parameters"]["ConfirmToken"];
+                /** @description The file's `n` in the delivery's `media`. */
+                n: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The picture */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/*": string;
+                };
+            };
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
             429: components["responses"]["Error"];
         };
     };

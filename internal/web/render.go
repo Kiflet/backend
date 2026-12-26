@@ -267,8 +267,13 @@ func (s *Server) errorLang(r *http.Request) string {
 }
 
 // fail reports an error from a page handler: a domain error is shown to the
-// user; anything else is logged and shown as a generic failure.
+// user; anything else is logged and shown as a generic failure. What an
+// operation of the API shares with a page answers as the API does.
 func (s *Server) fail(w http.ResponseWriter, r *http.Request, err error) {
+	if strings.HasPrefix(r.URL.Path, "/api/") {
+		s.apiError(w, r, err)
+		return
+	}
 	lang := s.errorLang(r)
 	if de, ok := service.AsError(err); ok {
 		title := text.T(lang, "error.failed")
@@ -282,7 +287,7 @@ func (s *Server) fail(w http.ResponseWriter, r *http.Request, err error) {
 		s.notFound(w, r)
 		return
 	}
-	s.log.Error().Err(err).Str("path", r.URL.Path).Msg("request failed")
+	s.log.Error().Err(err).Str("path", logPath(r)).Msg("request failed")
 	detail := text.T(lang, "error.internal_detail")
 	if p := principal(r); p != nil && !p.IsPlatformAdmin() && strings.HasPrefix(r.URL.Path, "/app") {
 		detail += " If it keeps happening, tell us on the Help page."
@@ -355,14 +360,28 @@ func writeJSONError(w http.ResponseWriter, r *http.Request, status int, code, ms
 }
 
 func (s *Server) apiError(w http.ResponseWriter, r *http.Request, err error) {
+	s.apiErrorIn(w, r, text.English, err)
+}
+
+// apiErrorIn is apiError in the reader's language, for the errors that have
+// words in it.
+func (s *Server) apiErrorIn(w http.ResponseWriter, r *http.Request, lang string, err error) {
 	if de, ok := service.AsError(err); ok {
+		msg, fields := message(lang, de), de.FieldMessages()
+		if msg != de.Message && de.Field != "" {
+			fields = map[string]string{de.Field: msg}
+		}
 		writeJSON(w, de.Kind.HTTPStatus(), map[string]apiFailure{"error": {
-			Code: de.APICode(), Message: de.Message, Fields: de.FieldMessages(), RequestID: chimw.GetReqID(r.Context()),
+			Code: de.APICode(), Message: msg, Fields: fields, RequestID: chimw.GetReqID(r.Context()),
 		}})
 		return
 	}
-	s.log.Error().Err(err).Str("path", r.URL.Path).Msg("api request failed")
-	writeJSONError(w, r, http.StatusInternalServerError, "internal", "Something went wrong on our side. Please try again.")
+	s.log.Error().Err(err).Str("path", logPath(r)).Msg("api request failed")
+	msg := "Something went wrong on our side. Please try again."
+	if lang != text.English {
+		msg = text.T(lang, "error.internal_detail")
+	}
+	writeJSONError(w, r, http.StatusInternalServerError, "internal", msg)
 }
 
 func decodeJSON(r *http.Request, v any) error {

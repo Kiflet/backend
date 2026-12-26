@@ -50,6 +50,10 @@ func (Service) ByConfirmToken(ctx context.Context, conn database.Conn, confirmTo
 	return found(store.New(conn).GetShipmentByConfirmToken(ctx, confirmToken))
 }
 
+func (Service) ForPhone(ctx context.Context, conn database.Conn, phone string) ([]shipments.PhoneShipment, error) {
+	return store.New(conn).ListShipmentsByPhone(ctx, phone)
+}
+
 func (Service) Create(ctx context.Context, conn database.Conn, arg shipments.NewShipment) (shipments.Shipment, error) {
 	return store.New(conn).CreateShipment(ctx, arg)
 }

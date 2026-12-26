@@ -1,12 +1,15 @@
 package web
 
 import (
+	"bytes"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 
+	"github.com/go-chi/chi/v5"
 	chimw "github.com/go-chi/chi/v5/middleware"
+	"github.com/rs/zerolog"
 
 	"github.com/kiflet/backend/internal/service"
 
@@ -45,6 +48,35 @@ func TestClientIPBelievesOnlyTheProxy(t *testing.T) {
 				t.Errorf("client IP %q, want %q", got, c.want)
 			}
 		})
+	}
+}
+
+// A link that works for whoever holds it isn't in the log: with one from
+// the log, anyone who reads it could reset a password. Other paths are, as
+// they were asked for.
+func TestLinksStayOutOfTheLog(t *testing.T) {
+	var log bytes.Buffer
+	s := &Server{cfg: &config.Config{}, log: zerolog.New(&log)}
+	h := chi.NewRouter()
+	h.Use(s.logRequests, s.recoverer)
+	ok := func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) }
+	h.Group(func(r chi.Router) {
+		r.Get("/track/{number}", ok)
+		r.Get("/reset/{token}", ok)
+		r.Get("/c/{token}/media/{n}", func(http.ResponseWriter, *http.Request) { panic("no such file") })
+	})
+	for path, want := range map[string]string{
+		"/track/ET-20261225-7K3M9QX2PA":     "/track/ET-20261225-7K3M9QX2PA",
+		"/reset/s3cret-t0ken":               "/reset/{token}",
+		"/reset/s3cret%2Ft0ken":             "/reset/{token}",
+		"/c/s3cret-t0ken/media/1?lang=am":   "/c/{token}/media/{n}",
+		"/nowhere/ET-20261225-7K3M9QX2PA/2": "/nowhere/ET-20261225-7K3M9QX2PA/2",
+	} {
+		log.Reset()
+		h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, path, nil))
+		if got := log.String(); !strings.Contains(got, `"path":"`+want+`"`) || strings.Contains(got, "s3cret") {
+			t.Errorf("%s is logged as %s, want the path %s", path, got, want)
+		}
 	}
 }
 

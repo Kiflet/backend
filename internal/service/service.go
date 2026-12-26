@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/kiflet/backend/internal/modules/audit"
+	"github.com/kiflet/backend/internal/modules/customer"
 	"github.com/kiflet/backend/internal/modules/driversync"
 	"github.com/kiflet/backend/internal/modules/fleet"
 	"github.com/kiflet/backend/internal/modules/identity"
@@ -128,6 +129,8 @@ type Deps struct {
 type Services struct {
 	Auth      *AuthService
 	Shipments *ShipmentService
+	// Customers is the customer module: tracking, and confirming a delivery.
+	Customers customer.Customers
 	Users     *UserService
 	Vehicles  *VehicleService
 	Tenants   *TenantService
@@ -186,6 +189,7 @@ func New(d Deps) *Services {
 	s.Media = &MediaService{core: c, store: d.Storage, pod: podStorage(d.Storage)}
 	s.Shipments = &ShipmentService{core: c, media: s.Media}
 	c.bus.Within("shipment.*", s.Shipments.notifyFor)
+	s.Customers = newCustomers(s.Shipments)
 	s.SMS.shipments = s.Shipments
 	s.Auth = &AuthService{core: c}
 	s.Users = &UserService{core: c}

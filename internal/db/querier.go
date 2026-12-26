@@ -396,8 +396,6 @@ type Querier interface {
 	// constraint". Sorting goes through a whitelist of keys rather than
 	// interpolated SQL.
 	ListShipments(ctx context.Context, arg ListShipmentsParams) ([]ListShipmentsRow, error)
-	// A person's shipments: the ones they booked and the ones they receive.
-	ListShipmentsByCustomerPhone(ctx context.Context, phone string) ([]ListShipmentsByCustomerPhoneRow, error)
 	// tenant: none, anonymising, across every company, loads past retention.
 	// Shipments that finished before the keeping period ended and still hold
 	// customer and delivery details (AC-041.2, AC-041.3). Across companies: the

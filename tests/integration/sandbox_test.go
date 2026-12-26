@@ -471,8 +471,10 @@ func TestGatewayFaults(t *testing.T) {
 			refused++
 		}
 	}
-	if refused != 1 {
-		t.Errorf("%d sends refused for the ended token, want 1", refused)
+	// The booking texts the customer too, and texts go several at a time, so
+	// more than one may have carried the ended token.
+	if refused == 0 {
+		t.Error("no send was refused, so the token hadn't ended")
 	}
 }
 

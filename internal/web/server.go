@@ -238,6 +238,8 @@ func (s *Server) Handler() http.Handler {
 			r.With(s.requireAppVersion, signIn).Post("/driver/login", s.apiDriverLogin)
 			r.With(s.requireAppVersion, strict).Post("/driver/pin-reset/request", s.apiPINResetRequest)
 			r.With(s.requireAppVersion, strict).Post("/driver/pin-reset/confirm", s.apiPINResetConfirm)
+			// The pages customers see, for Kiflet/web.
+			s.mountCustomerAPI(r, lookup, strict)
 			// The public API, for a company's own systems.
 			s.mountPublicAPI(r)
 		})

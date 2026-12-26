@@ -115,6 +115,7 @@ var am = map[string]string{
 	"error.number_unknown":      "ይህን የክትትል ቁጥር ማግኘት አልቻልንም። አረጋግጠው እንደገና ይሞክሩ።",
 	"error.link_gone":           "ይህ ሊንክ ጊዜው አልፎበታል ወይም ትክክል አይደለም።",
 	"error.feedback_required":   "ችግሩ ምን እንደሆነ ይንገሩን።",
+	"error.lookup_expired":      "ጭነቶችዎን ለማየት አዲስ ኮድ ይጠይቁ።",
 	"error.phone":               "የኢትዮጵያ የሞባይል ቁጥር ያስገቡ፣ ለምሳሌ 0911234567።",
 	"error.code_invalid":        "ኮዱ ተሳስቷል ወይም ጊዜው አልፎበታል። አዲስ ኮድ ይጠይቁ።",
 	"error.code_too_many":       "ለዚህ ቁጥር ብዙ ኮዶች ተጠይቀዋል። ከአንድ ሰዓት በኋላ እንደገና ይሞክሩ።",
