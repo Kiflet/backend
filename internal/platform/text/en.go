@@ -360,6 +360,23 @@ var en = map[string]string{
 	"office.cycle.monthly": "Monthly",
 	"office.cycle.annual":  "Annual",
 
+	"office.ticket_tab.open":     "Waiting for an answer",
+	"office.ticket_tab.answered": "Answered",
+	"office.ticket_tab.closed":   "Closed",
+	"office.ticket_tab.all":      "All",
+
+	"office.job_state.ok":          "OK",
+	"office.job_state.failing":     "Failing",
+	"office.job_state.not_running": "Not running",
+
+	"office.service.sms":      "Text messages",
+	"office.service.email":    "Email",
+	"office.service.payments": "Payments",
+
+	"office.service_state.live":      "Live",
+	"office.service_state.simulated": "Simulated",
+	"office.service_state.sandbox":   "Sandbox",
+
 	"office.shipment_tab.all":       "All",
 	"office.shipment_tab.pending":   "Unassigned",
 	"office.shipment_tab.active":    "Active",

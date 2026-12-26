@@ -26,6 +26,9 @@ const (
 // TicketStates are a ticket's statuses.
 var TicketStates = []string{TicketOpen, TicketAnswered, TicketClosed}
 
+// TicketTabs are the tabs of the platform's inbox.
+var TicketTabs = []string{TicketOpen, TicketAnswered, TicketClosed, "all"}
+
 // Ticket is one conversation, as either side sees it.
 type Ticket struct {
 	ID, TenantID  pgtype.UUID
@@ -183,9 +186,10 @@ func (s *SupportService) ForCompany(ctx context.Context, p *Principal, tenantID 
 	return s.q.ListCompanyTickets(ctx, tenantID)
 }
 
-// Inbox is every company's tickets for the platform admin, those waiting
-// for an answer first. status narrows it to open, answered or closed.
-func (s *SupportService) Inbox(ctx context.Context, p *Principal, status string) ([]db.ListSupportInboxRow, error) {
+// Inbox is a page of every company's tickets for the platform admin, those
+// waiting for an answer first. status narrows it to open, answered or
+// closed.
+func (s *SupportService) Inbox(ctx context.Context, p *Principal, status string, page, perPage int) ([]db.ListSupportInboxRow, error) {
 	if !p.IsPlatformAdmin() {
 		return nil, ErrUnauthorized
 	}
@@ -193,7 +197,25 @@ func (s *SupportService) Inbox(ctx context.Context, p *Principal, status string)
 	if status == TicketOpen || status == TicketAnswered || status == TicketClosed {
 		st = &status
 	}
-	return s.q.ListSupportInbox(ctx, st)
+	limit, skip := pageBounds(page, perPage)
+	return s.q.ListSupportInbox(ctx, db.ListSupportInboxParams{Status: st, MaxRows: limit, Skip: skip})
+}
+
+// InboxCounts is how many tickets each of TicketTabs holds.
+func (s *SupportService) InboxCounts(ctx context.Context, p *Principal) (map[string]int, error) {
+	if !p.IsPlatformAdmin() {
+		return nil, ErrUnauthorized
+	}
+	rows, err := s.q.CountTicketsByStatus(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]int{}
+	for _, r := range rows {
+		out[r.Status] = int(r.Tickets)
+		out["all"] += int(r.Tickets)
+	}
+	return out, nil
 }
 
 // Waiting counts tickets waiting for the platform.

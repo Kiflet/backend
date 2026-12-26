@@ -521,8 +521,8 @@ the pages do.
 | 5: shipments (operations done) | the list with tabs, counts and filters; CSV; saved views; booking with its options and estimate; editing with versions; import; a shipment and its parts (events, trail, positions, documents, charges, proof); every move | shipments (the rest), tracking (trails) |
 | 6: the overview (operations done) | figures, set-up steps, what needs attention, the board, activity; the fleet map | reports (read models) |
 | 7: alerts, settings, billing (operations done) | alerts, rules and recipients; settings with the texts' previews; the data export; API keys; webhooks and their deliveries; the SMS log; billing, invoices and payments | alerts, tenancy (the rest), data, integrations, notify, billing |
-| 8: the operator's pages | companies, billing, invoices, support, audit, health | platform |
-| 9: landing | plans | |
+| 8: the operator's pages (operations done) | under `/api/v1/platform`: companies and what is done to one, billing, invoices and refunds, questions, the audit log, health | platform |
+| 9: landing (operations done) | `GET /api/v1/plans` | |
 
 What else this repository does in phase 4:
 

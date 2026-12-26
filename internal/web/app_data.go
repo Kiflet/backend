@@ -513,9 +513,8 @@ func (s *Server) platformHealth(w http.ResponseWriter, r *http.Request) {
 		data["Sockets"] = s.hub.ClientCount()
 	}
 	if s.cfg.StorageType == "local" {
-		if free, total, err := diskSpace(s.cfg.StoragePath); err == nil {
-			data["DiskFree"], data["DiskTotal"] = free, total
-			data["DiskLow"] = free < total/10 || free < 1<<30
+		if free, total, low, ok := s.diskRoom(); ok {
+			data["DiskFree"], data["DiskTotal"], data["DiskLow"] = free, total, low
 		}
 	} else {
 		data["Bucket"] = s.cfg.S3Bucket

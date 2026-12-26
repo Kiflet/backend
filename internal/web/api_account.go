@@ -13,6 +13,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/kiflet/backend/internal/db"
 	"github.com/kiflet/backend/internal/model"
 	"github.com/kiflet/backend/internal/modules/audit"
 	"github.com/kiflet/backend/internal/platform/api"
@@ -189,6 +190,13 @@ func ticketStatus(status string) api.CodeLabel {
 	return api.CodeLabel{Code: status, Label: text.Label(text.English, text.Office, text.KindTicket, status)}
 }
 
+func ticketSummary(t db.ListCompanyTicketsRow) api.TicketSummary {
+	return api.TicketSummary{
+		Id: t.ID.Bytes, Number: t.Number, Subject: t.Subject, Status: ticketStatus(t.Status), OpenedBy: t.OpenedByName,
+		Messages: int(t.Messages), CreatedAt: t.CreatedAt.Time.UTC(), UpdatedAt: t.UpdatedAt.Time.UTC(),
+	}
+}
+
 func (s *Server) apiTickets(w http.ResponseWriter, r *http.Request) {
 	list, err := s.svc.Support.List(r.Context(), principal(r))
 	if err != nil {
@@ -197,10 +205,7 @@ func (s *Server) apiTickets(w http.ResponseWriter, r *http.Request) {
 	}
 	out := api.Tickets{Tickets: make([]api.TicketSummary, len(list))}
 	for i, t := range list {
-		out.Tickets[i] = api.TicketSummary{
-			Id: t.ID.Bytes, Number: t.Number, Subject: t.Subject, Status: ticketStatus(t.Status), OpenedBy: t.OpenedByName,
-			Messages: int(t.Messages), CreatedAt: t.CreatedAt.Time.UTC(), UpdatedAt: t.UpdatedAt.Time.UTC(),
-		}
+		out.Tickets[i] = ticketSummary(t)
 	}
 	writeJSON(w, http.StatusOK, out)
 }
@@ -306,10 +311,7 @@ func (s *Server) apiAudit(w http.ResponseWriter, r *http.Request) {
 	}
 	out.Entries = make([]api.AuditEntry, len(logs))
 	for i, l := range logs {
-		e := api.AuditEntry{
-			Id: l.ID.Bytes, At: l.At.UTC(), Action: api.CodeLabel{Code: l.Action, Label: auditLabel(l.Action)}, Ip: l.IP,
-			Changes: []api.AuditChange{},
-		}
+		e := auditEntry(l)
 		if who, ok := people[l.UserID]; ok {
 			e.Who = &who.Name
 		}
@@ -325,16 +327,26 @@ func (s *Server) apiAudit(w http.ResponseWriter, r *http.Request) {
 				}
 			}
 		}
-		for _, c := range auditDiff(l.OldValue, l.NewValue) {
-			change := api.AuditChange{Field: c.Field, To: c.To}
-			if c.From != "" {
-				change.From = &c.From
-			}
-			e.Changes = append(e.Changes, change)
-		}
 		out.Entries[i] = e
 	}
 	writeJSON(w, http.StatusOK, out)
+}
+
+// auditEntry is an action recorded, but for the names of who did it and what
+// it was done to.
+func auditEntry(l audit.Record) api.AuditEntry {
+	e := api.AuditEntry{
+		Id: l.ID.Bytes, At: l.At.UTC(), Action: api.CodeLabel{Code: l.Action, Label: auditLabel(l.Action)}, Ip: l.IP,
+		Changes: []api.AuditChange{},
+	}
+	for _, c := range auditDiff(l.OldValue, l.NewValue) {
+		change := api.AuditChange{Field: c.Field, To: c.To}
+		if c.From != "" {
+			change.From = &c.From
+		}
+		e.Changes = append(e.Changes, change)
+	}
+	return e
 }
 
 // auditCursor is a place in the log as the API sends it: opaque to the

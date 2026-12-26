@@ -49,6 +49,36 @@ func (q *Queries) AddSupportMessage(ctx context.Context, arg AddSupportMessagePa
 	return i, err
 }
 
+const countTicketsByStatus = `-- name: CountTicketsByStatus :many
+SELECT status, COUNT(*)::bigint AS tickets FROM support_tickets GROUP BY status
+`
+
+type CountTicketsByStatusRow struct {
+	Status  string `db:"status" json:"status"`
+	Tickets int64  `db:"tickets" json:"tickets"`
+}
+
+// tenant: none, the platform's own page, for operators.
+func (q *Queries) CountTicketsByStatus(ctx context.Context) ([]CountTicketsByStatusRow, error) {
+	rows, err := q.db.Query(ctx, countTicketsByStatus)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []CountTicketsByStatusRow{}
+	for rows.Next() {
+		var i CountTicketsByStatusRow
+		if err := rows.Scan(&i.Status, &i.Tickets); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const countWaitingTickets = `-- name: CountWaitingTickets :one
 SELECT COUNT(*) FROM support_tickets WHERE status = 'open'
 `
@@ -342,9 +372,15 @@ FROM support_tickets t
 JOIN tenants tn ON tn.id = t.tenant_id
 LEFT JOIN users u ON u.id = t.opened_by
 WHERE ($1::text IS NULL OR t.status = $1)
-ORDER BY CASE t.status WHEN 'open' THEN 0 WHEN 'answered' THEN 1 ELSE 2 END, t.updated_at DESC
-LIMIT 200
+ORDER BY CASE t.status WHEN 'open' THEN 0 WHEN 'answered' THEN 1 ELSE 2 END, t.updated_at DESC, t.id
+LIMIT $3 OFFSET $2
 `
+
+type ListSupportInboxParams struct {
+	Status  *string `db:"status" json:"status"`
+	Skip    int32   `db:"skip" json:"skip"`
+	MaxRows int32   `db:"max_rows" json:"max_rows"`
+}
 
 type ListSupportInboxRow struct {
 	ID           pgtype.UUID        `db:"id" json:"id"`
@@ -360,8 +396,8 @@ type ListSupportInboxRow struct {
 }
 
 // Every company's tickets for the platform: waiting for an answer first.
-func (q *Queries) ListSupportInbox(ctx context.Context, status *string) ([]ListSupportInboxRow, error) {
-	rows, err := q.db.Query(ctx, listSupportInbox, status)
+func (q *Queries) ListSupportInbox(ctx context.Context, arg ListSupportInboxParams) ([]ListSupportInboxRow, error) {
+	rows, err := q.db.Query(ctx, listSupportInbox, arg.Status, arg.Skip, arg.MaxRows)
 	if err != nil {
 		return nil, err
 	}

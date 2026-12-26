@@ -4992,6 +4992,598 @@ paths:
           $ref: '#/components/responses/Error'
         '429':
           $ref: '#/components/responses/Error'
+  /platform/companies:
+    get:
+      operationId: listCompanies
+      tags:
+      - app
+      summary: Every company
+      description: >-
+        Kiflet's operator only, as everything under `/platform` is. The operator's own account isn't one.
+      security:
+      - sessionCookie: []
+      parameters:
+      - name: q
+        in: query
+        description: Searches names, towns, phones, email addresses and TINs.
+        schema:
+          type: string
+      - $ref: '#/components/parameters/Page'
+      - $ref: '#/components/parameters/PerPage'
+      responses:
+        '200':
+          description: The companies, the newest first
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlatformCompanies'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+  /platform/companies/{id}:
+    parameters:
+    - name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    get:
+      operationId: getCompany
+      tags:
+      - app
+      summary: A company
+      description: >-
+        Its figures, plan, latest 24 invoices and latest questions.
+      security:
+      - sessionCookie: []
+      responses:
+        '200':
+          description: The company
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlatformCompany'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+  /platform/companies/{id}/trial:
+    parameters:
+    - name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    post:
+      operationId: extendTrial
+      tags:
+      - app
+      summary: Give a free trial more days
+      description: >-
+        From when it ends, or from now if it has ended. The company is told by email. 409 when it isn't on a trial.
+      security:
+      - sessionCookie: []
+      parameters:
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TrialExtension'
+      responses:
+        '200':
+          description: The company as changed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlatformCompany'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+  /platform/companies/{id}/offer:
+    parameters:
+    - name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    put:
+      operationId: setEnterpriseOffer
+      tags:
+      - app
+      summary: Offer a company Enterprise, or change its terms
+      description: >-
+        The company is emailed the terms, and chooses Enterprise on its billing page. One already on Enterprise has the new limits at once and the new price from its next period.
+      security:
+      - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CompanyOffer'
+      responses:
+        '200':
+          description: The company as changed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlatformCompany'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+    delete:
+      operationId: withdrawEnterpriseOffer
+      tags:
+      - app
+      summary: Withdraw the offer
+      description: >-
+        409 when the company is on Enterprise.
+      security:
+      - sessionCookie: []
+      responses:
+        '200':
+          description: The company as changed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlatformCompany'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+  /platform/companies/{id}/suspend:
+    parameters:
+    - name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    post:
+      operationId: suspendCompany
+      tags:
+      - app
+      summary: Suspend a company
+      description: >-
+        Everyone in it is signed out, and can't sign in until it is restored. Nothing is deleted.
+      security:
+      - sessionCookie: []
+      responses:
+        '200':
+          description: The company as changed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlatformCompany'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+  /platform/companies/{id}/restore:
+    parameters:
+    - name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    post:
+      operationId: restoreCompany
+      tags:
+      - app
+      summary: Restore a suspended company
+      security:
+      - sessionCookie: []
+      responses:
+        '200':
+          description: The company as changed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlatformCompany'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+  /platform/companies/{id}/delete:
+    parameters:
+    - name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    post:
+      operationId: deleteCompany
+      tags:
+      - app
+      summary: Delete a company for good
+      description: >-
+        Its people, vehicles, shipments, deliveries and files go. Its invoices stay for the accounts, the open ones cancelled.
+      security:
+      - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CompanyDeletion'
+      responses:
+        '200':
+          $ref: '#/components/responses/OK'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+  /platform/billing:
+    get:
+      operationId: getPlatformBilling
+      tags:
+      - app
+      summary: The money
+      description: >-
+        Kiflet's operator only, as everything under `/platform` is.
+      security:
+      - sessionCookie: []
+      responses:
+        '200':
+          description: Revenue, what is unpaid and the latest payments
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlatformBilling'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+  /platform/invoices/{id}:
+    parameters:
+    - name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    get:
+      operationId: getPlatformInvoice
+      tags:
+      - app
+      summary: Any company's invoice
+      description: >-
+        The invoice's own `pay` is null: paying it is the company's.
+      security:
+      - sessionCookie: []
+      responses:
+        '200':
+          description: The invoice
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlatformInvoice'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+  /platform/invoices/{id}/paid:
+    parameters:
+    - name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    post:
+      operationId: markInvoicePaid
+      tags:
+      - app
+      summary: Record a bank transfer that paid it
+      description: >-
+        What it paid for starts, and the company is sent its receipt. 409 when there is nothing to pay.
+      security:
+      - sessionCookie: []
+      parameters:
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TransferReceived'
+      responses:
+        '200':
+          description: The invoice, paid
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlatformInvoice'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+  /platform/invoices/{id}/cancel:
+    parameters:
+    - name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    post:
+      operationId: cancelInvoice
+      tags:
+      - app
+      summary: Cancel an unpaid invoice
+      description: >-
+        For a mistake, or a period given for free. The company is told by email.
+      security:
+      - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InvoiceCancellation'
+      responses:
+        '200':
+          description: The invoice, cancelled
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlatformInvoice'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+  /platform/payments/{id}/refunded:
+    parameters:
+    - name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    post:
+      operationId: markPaymentRefunded
+      tags:
+      - app
+      summary: Record a refund that was sent
+      description: >-
+        For a payment waiting for one (`refund_due`). The company is told by email.
+      security:
+      - sessionCookie: []
+      parameters:
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RefundSent'
+      responses:
+        '200':
+          $ref: '#/components/responses/OK'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+  /platform/tickets:
+    get:
+      operationId: listPlatformTickets
+      tags:
+      - app
+      summary: Every company's questions
+      description: >-
+        Kiflet's operator only, as everything under `/platform` is. Reading, answering and closing one are `getTicket`, `replyToTicket` and `closeTicket`.
+      security:
+      - sessionCookie: []
+      parameters:
+      - name: tab
+        in: query
+        description: One of the tabs' codes. Without it, those waiting for an answer.
+        schema:
+          type: string
+      - $ref: '#/components/parameters/Page'
+      - $ref: '#/components/parameters/PerPage'
+      responses:
+        '200':
+          description: The questions, those waiting for an answer first
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlatformTickets'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+  /platform/audit:
+    get:
+      operationId: listPlatformAudit
+      tags:
+      - app
+      summary: Every company's audit log
+      description: >-
+        Kiflet's operator only, as everything under `/platform` is. It has what the operator did to companies too.
+      security:
+      - sessionCookie: []
+      parameters:
+      - name: company
+        in: query
+        description: 'A company''s ID: its own actions, and the operator''s on it.'
+        schema:
+          type: string
+      - name: action
+        in: query
+        description: One of the actions' codes.
+        schema:
+          type: string
+      - name: ip
+        in: query
+        description: The address it came from.
+        schema:
+          type: string
+      - name: from
+        in: query
+        description: The first day, such as 2026-11-20.
+        schema:
+          type: string
+      - name: to
+        in: query
+        description: The last day.
+        schema:
+          type: string
+      - name: after
+        in: query
+        description: '`next` of the page before.'
+        schema:
+          type: string
+      responses:
+        '200':
+          description: What was done, the newest first
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlatformAuditPage'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+  /platform/health:
+    get:
+      operationId: getPlatformHealth
+      tags:
+      - app
+      summary: How the system is running
+      description: >-
+        Kiflet's operator only, as everything under `/platform` is. The version, connections and disk are those of the server that answers.
+      security:
+      - sessionCookie: []
+      responses:
+        '200':
+          description: A snapshot
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlatformHealth'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+  /plans:
+    get:
+      operationId: listPlans
+      tags:
+      - app
+      summary: The plans and their prices
+      description: >-
+        For the landing page; no session is needed.
+      security: []
+      responses:
+        '200':
+          description: The plans
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Plans'
+        '403':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
 webhooks:
   shipment.created:
     post:
@@ -11940,3 +12532,699 @@ components:
           format: uuid
         number:
           type: string
+    CompanyRef:
+      type: object
+      required:
+      - id
+      - name
+      properties:
+        id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+          description: Null once it has been deleted.
+        name:
+          type: string
+    CompanyOffer:
+      type: object
+      description: The Enterprise terms agreed with a company.
+      required:
+      - monthly_santim
+      - drivers
+      - texts
+      properties:
+        monthly_santim:
+          type: integer
+          description: Whole birr, in santim, before VAT.
+        drivers:
+          type: integer
+        texts:
+          type: integer
+          description: A month.
+    CompanyRow:
+      type: object
+      required:
+      - id
+      - name
+      - city
+      - phone
+      - since
+      - active
+      - plan
+      - cycle
+      - standing
+      - period_end
+      - next_plan
+      - offer
+      - drivers
+      - staff
+      - shipments_30_days
+      - last_shipment_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        city:
+          type: string
+        phone:
+          type:
+          - string
+          - 'null'
+        since:
+          type: string
+          format: date-time
+        active:
+          type: boolean
+          description: Not suspended.
+        plan:
+          $ref: '#/components/schemas/CodeLabel'
+        cycle:
+          description: Null on a trial.
+          oneOf:
+          - $ref: '#/components/schemas/CodeLabel'
+          - type: 'null'
+        standing:
+          $ref: '#/components/schemas/Standing'
+        period_end:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        next_plan:
+          description: The plan it changes to when the period ends.
+          oneOf:
+          - $ref: '#/components/schemas/CodeLabel'
+          - type: 'null'
+        offer:
+          description: Null when it has none.
+          oneOf:
+          - $ref: '#/components/schemas/CompanyOffer'
+          - type: 'null'
+        drivers:
+          $ref: '#/components/schemas/Allowance'
+        staff:
+          type: integer
+        shipments_30_days:
+          type: integer
+        last_shipment_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+    PlatformCompanies:
+      type: object
+      required:
+      - companies
+      - page
+      - per_page
+      - total
+      - figures
+      properties:
+        companies:
+          type: array
+          items:
+            $ref: '#/components/schemas/CompanyRow'
+        page:
+          type: integer
+        per_page:
+          type: integer
+        total:
+          type: integer
+        figures:
+          $ref: '#/components/schemas/PlatformFigures'
+    PlatformFigures:
+      type: object
+      description: Of every company, whatever is searched for.
+      required:
+      - companies
+      - drivers
+      - shipments_30_days
+      properties:
+        companies:
+          type: integer
+        drivers:
+          type: integer
+        shipments_30_days:
+          type: integer
+    PlatformCompany:
+      type: object
+      required:
+      - id
+      - name
+      - city
+      - phone
+      - since
+      - active
+      - plan
+      - cycle
+      - standing
+      - period_end
+      - next_plan
+      - offer
+      - drivers
+      - staff
+      - shipments_30_days
+      - last_shipment_at
+      - email
+      - tin
+      - texts
+      - invoices
+      - tickets
+      - actions
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        city:
+          type: string
+        phone:
+          type:
+          - string
+          - 'null'
+        since:
+          type: string
+          format: date-time
+        active:
+          type: boolean
+          description: Not suspended.
+        plan:
+          $ref: '#/components/schemas/CodeLabel'
+        cycle:
+          description: Null on a trial.
+          oneOf:
+          - $ref: '#/components/schemas/CodeLabel'
+          - type: 'null'
+        standing:
+          $ref: '#/components/schemas/Standing'
+        period_end:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        next_plan:
+          description: The plan it changes to when the period ends.
+          oneOf:
+          - $ref: '#/components/schemas/CodeLabel'
+          - type: 'null'
+        offer:
+          description: Null when it has none.
+          oneOf:
+          - $ref: '#/components/schemas/CompanyOffer'
+          - type: 'null'
+        drivers:
+          $ref: '#/components/schemas/Allowance'
+        staff:
+          type: integer
+        shipments_30_days:
+          type: integer
+        last_shipment_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        email:
+          type:
+          - string
+          - 'null'
+        tin:
+          type:
+          - string
+          - 'null'
+        texts:
+          $ref: '#/components/schemas/Allowance'
+        invoices:
+          type: array
+          items:
+            $ref: '#/components/schemas/InvoiceSummary'
+        tickets:
+          type: array
+          items:
+            $ref: '#/components/schemas/TicketSummary'
+        actions:
+          type: array
+          description: extend_trial, offer, withdraw_offer, suspend, restore, delete.
+          items:
+            type: string
+    TrialExtension:
+      type: object
+      required:
+      - days
+      properties:
+        days:
+          type: integer
+          description: From 1 to 90.
+    CompanyDeletion:
+      type: object
+      required:
+      - confirm
+      properties:
+        confirm:
+          type: string
+          description: The company's name, exactly.
+    PlatformBilling:
+      type: object
+      required:
+      - recurring_santim
+      - paying
+      - collected_santim
+      - unpaid_santim
+      - overdue
+      - refunds
+      - unpaid
+      - payments
+      properties:
+        recurring_santim:
+          type: integer
+          description: A month, before VAT; a year paid at once counts as twelve months.
+        paying:
+          type: integer
+          description: Companies.
+        collected_santim:
+          type: integer
+          description: This month, with VAT.
+        unpaid_santim:
+          type: integer
+        overdue:
+          type: integer
+          description: Invoices.
+        refunds:
+          type: array
+          description: Payments to send back, the oldest first.
+          items:
+            $ref: '#/components/schemas/PlatformPayment'
+        unpaid:
+          type: array
+          description: The open invoices, the newest first.
+          items:
+            $ref: '#/components/schemas/PlatformInvoiceRow'
+        payments:
+          type: array
+          description: The latest 50.
+          items:
+            $ref: '#/components/schemas/PlatformPayment'
+    PlatformPayment:
+      type: object
+      required:
+      - id
+      - company
+      - invoice
+      - provider
+      - status
+      - amount_santim
+      - at
+      - reference
+      - payer_phone
+      - note
+      - refund_due
+      properties:
+        id:
+          type: string
+          format: uuid
+        company:
+          $ref: '#/components/schemas/CompanyRef'
+        invoice:
+          $ref: '#/components/schemas/PaymentInvoice'
+        provider:
+          $ref: '#/components/schemas/CodeLabel'
+        status:
+          $ref: '#/components/schemas/CodeLabel'
+        amount_santim:
+          type: integer
+        at:
+          type: string
+          format: date-time
+        reference:
+          type: string
+        payer_phone:
+          type:
+          - string
+          - 'null'
+          description: In full, since a refund goes to it.
+        note:
+          type:
+          - string
+          - 'null'
+        refund_due:
+          type: boolean
+    PlatformInvoiceRow:
+      type: object
+      required:
+      - company
+      - plan
+      - invoice
+      properties:
+        company:
+          $ref: '#/components/schemas/CompanyRef'
+        plan:
+          $ref: '#/components/schemas/CodeLabel'
+        invoice:
+          $ref: '#/components/schemas/InvoiceSummary'
+    PlatformInvoice:
+      type: object
+      required:
+      - company
+      - invoice
+      - actions
+      properties:
+        company:
+          $ref: '#/components/schemas/CompanyRef'
+        invoice:
+          $ref: '#/components/schemas/Invoice'
+        actions:
+          type: array
+          description: mark_paid, cancel.
+          items:
+            type: string
+    TransferReceived:
+      type: object
+      required:
+      - reference
+      properties:
+        reference:
+          type: string
+          description: The bank's.
+        note:
+          type: string
+    InvoiceCancellation:
+      type: object
+      properties:
+        reason:
+          type: string
+          description: Told to the company.
+    RefundSent:
+      type: object
+      required:
+      - reference
+      properties:
+        reference:
+          type: string
+          description: Of the transfer that sent it back.
+    PlatformTickets:
+      type: object
+      required:
+      - tabs
+      - tickets
+      - page
+      - per_page
+      - total
+      properties:
+        tabs:
+          type: array
+          items:
+            $ref: '#/components/schemas/Tab'
+        tickets:
+          type: array
+          items:
+            $ref: '#/components/schemas/PlatformTicket'
+        page:
+          type: integer
+        per_page:
+          type: integer
+        total:
+          type: integer
+    PlatformTicket:
+      type: object
+      required:
+      - company
+      - ticket
+      properties:
+        company:
+          $ref: '#/components/schemas/CompanyRef'
+        ticket:
+          $ref: '#/components/schemas/TicketSummary'
+    PlatformAuditPage:
+      type: object
+      required:
+      - entries
+      - next
+      - actions
+      properties:
+        entries:
+          type: array
+          items:
+            $ref: '#/components/schemas/PlatformAuditEntry'
+        next:
+          type:
+          - string
+          - 'null'
+          description: Send it back as `after` for older ones; null at the end.
+        actions:
+          type: array
+          description: What the action filter offers.
+          items:
+            $ref: '#/components/schemas/CodeLabel'
+    PlatformAuditEntry:
+      type: object
+      required:
+      - company
+      - entry
+      properties:
+        company:
+          description: Whose person did it; the operator's own account for what the operator did.
+          oneOf:
+          - $ref: '#/components/schemas/CompanyRef'
+          - type: 'null'
+        entry:
+          $ref: '#/components/schemas/AuditEntry'
+    PlatformHealth:
+      type: object
+      required:
+      - version
+      - started_at
+      - live_connections
+      - database
+      - jobs
+      - events
+      - messages
+      - services
+      - storage
+      - last_backup_at
+      - tickets_waiting
+      properties:
+        version:
+          type: string
+        started_at:
+          type: string
+          format: date-time
+        live_connections:
+          type: integer
+          description: Dashboards open now.
+        database:
+          $ref: '#/components/schemas/HealthDatabase'
+        jobs:
+          type: array
+          items:
+            $ref: '#/components/schemas/HealthJob'
+        events:
+          $ref: '#/components/schemas/HealthEvents'
+        messages:
+          type: array
+          description: Waiting now, and everything of the last 24 hours.
+          items:
+            $ref: '#/components/schemas/HealthMessages'
+        services:
+          type: array
+          items:
+            $ref: '#/components/schemas/HealthService'
+        storage:
+          $ref: '#/components/schemas/HealthStorage'
+        last_backup_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        tickets_waiting:
+          type: integer
+    HealthDatabase:
+      type: object
+      required:
+      - reply_ms
+      - size_bytes
+      - connections_open
+      - connections_used
+      - schema_version
+      - schema_needed
+      properties:
+        reply_ms:
+          type: number
+        size_bytes:
+          type: integer
+        connections_open:
+          type: integer
+        connections_used:
+          type: integer
+        schema_version:
+          type: integer
+        schema_needed:
+          type: integer
+          description: This server's. A lower `schema_version` is behind it; a higher one, a newer server's.
+    HealthJob:
+      type: object
+      required:
+      - job
+      - state
+      - every_seconds
+      - last_run_at
+      - took_ms
+      - runs
+      - failures
+      - error
+      - last_ok_at
+      properties:
+        job:
+          $ref: '#/components/schemas/CodeLabel'
+        state:
+          $ref: '#/components/schemas/CodeLabel'
+        every_seconds:
+          type: integer
+        last_run_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        took_ms:
+          type:
+          - integer
+          - 'null'
+        runs:
+          type: integer
+        failures:
+          type: integer
+        error:
+          type:
+          - string
+          - 'null'
+          description: Of the last run.
+        last_ok_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+    HealthEvents:
+      type: object
+      description: Changes still to be published to RabbitMQ.
+      required:
+      - waiting
+      - oldest_seconds
+      properties:
+        waiting:
+          type: integer
+        oldest_seconds:
+          type: integer
+          description: How long the oldest has waited.
+    HealthMessages:
+      type: object
+      required:
+      - channel
+      - status
+      - count
+      - oldest_at
+      properties:
+        channel:
+          $ref: '#/components/schemas/CodeLabel'
+        status:
+          $ref: '#/components/schemas/CodeLabel'
+        count:
+          type: integer
+        oldest_at:
+          type: string
+          format: date-time
+    HealthService:
+      type: object
+      description: The state is live, simulated or sandbox.
+      required:
+      - service
+      - provider
+      - state
+      properties:
+        service:
+          $ref: '#/components/schemas/CodeLabel'
+        provider:
+          type: string
+        state:
+          $ref: '#/components/schemas/CodeLabel'
+    HealthStorage:
+      type: object
+      description: Where photos and signatures are kept. The room is known only for a server's own disk.
+      required:
+      - place
+      - bucket
+      - free_bytes
+      - total_bytes
+      - low
+      properties:
+        place:
+          type: string
+          description: local or s3.
+        bucket:
+          type:
+          - string
+          - 'null'
+        free_bytes:
+          type:
+          - integer
+          - 'null'
+        total_bytes:
+          type:
+          - integer
+          - 'null'
+        low:
+          type: boolean
+          description: Little room is left.
+    Plans:
+      type: object
+      required:
+      - trial_days
+      - vat_percent
+      - extra_text_santim
+      - plans
+      properties:
+        trial_days:
+          type: integer
+        vat_percent:
+          type: integer
+          description: Added to the prices.
+        extra_text_santim:
+          type: integer
+          description: A text beyond a plan's allowance, before VAT.
+        plans:
+          type: array
+          items:
+            $ref: '#/components/schemas/PublicPlan'
+    PublicPlan:
+      type: object
+      required:
+      - code
+      - label
+      - self_serve
+      - monthly_santim
+      - annual_santim
+      - drivers
+      - texts
+      properties:
+        code:
+          type: string
+        label:
+          type: string
+        self_serve:
+          type: boolean
+          description: It can be chosen at sign-up; another is agreed with Kiflet.
+        monthly_santim:
+          type:
+          - integer
+          - 'null'
+          description: Before VAT; null when it is agreed with each company.
+        annual_santim:
+          type:
+          - integer
+          - 'null'
+        drivers:
+          type: integer
+        texts:
+          type: integer
+          description: A month.

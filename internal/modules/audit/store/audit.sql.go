@@ -164,8 +164,9 @@ WHERE ($1::uuid IS NULL OR a.tenant_id = $1 OR a.entity_id = $1)
   AND ($3::text IS NULL OR a.ip_address = $3)
   AND ($4::timestamptz IS NULL OR a.created_at >= $4)
   AND ($5::timestamptz IS NULL OR a.created_at < $5)
-ORDER BY a.created_at DESC
-LIMIT $7 OFFSET $6
+  AND ($6::timestamptz IS NULL OR (a.created_at, a.id) < ($6::timestamptz, $7::uuid))
+ORDER BY a.created_at DESC, a.id DESC
+LIMIT $9 OFFSET $8
 `
 
 type SearchAuditLogsParams struct {
@@ -174,6 +175,8 @@ type SearchAuditLogsParams struct {
 	Ip       *string            `db:"ip" json:"ip"`
 	Since    pgtype.Timestamptz `db:"since" json:"since"`
 	Until    pgtype.Timestamptz `db:"until" json:"until"`
+	AfterAt  pgtype.Timestamptz `db:"after_at" json:"after_at"`
+	AfterID  pgtype.UUID        `db:"after_id" json:"after_id"`
 	Skip     int32              `db:"skip" json:"skip"`
 	MaxRows  int32              `db:"max_rows" json:"max_rows"`
 }
@@ -187,6 +190,8 @@ func (q *Queries) SearchAuditLogs(ctx context.Context, arg SearchAuditLogsParams
 		arg.Ip,
 		arg.Since,
 		arg.Until,
+		arg.AfterAt,
+		arg.AfterID,
 		arg.Skip,
 		arg.MaxRows,
 	)

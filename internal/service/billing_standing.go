@@ -96,6 +96,16 @@ func StandingOf(p *Principal, now time.Time) Standing {
 	return standingOf(p.TenantPlan, p.TrialEnds, p.SubscriptionEnds, p.DebtNumber, p.DebtDue, now)
 }
 
+// CompanyStanding is where one of the companies on the operator's page is
+// with paying.
+func CompanyStanding(t db.ListTenantsWithStatsRow, now time.Time) Standing {
+	var ends *time.Time
+	if t.RenewalCancelledAt.Valid {
+		ends = timePtr(t.PeriodEnd)
+	}
+	return standingOf(t.Plan, timePtr(t.TrialEndsAt), ends, t.DebtNumber, timePtr(t.DebtDueAt), now)
+}
+
 // subscriptionEnds is when t's subscription ends, if its renewal was
 // turned off.
 func subscriptionEnds(t db.Tenant) *time.Time {

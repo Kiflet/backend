@@ -42,6 +42,38 @@ type Health struct {
 	Jobs                           []JobHealth
 	Outbox                         []db.OutboxHealthRow
 	WaitingTickets                 int64
+	// Events are the changes still to be published to RabbitMQ.
+	Events db.OutboxLagRow
+	// LastBackup is when the last backup finished, if one has.
+	LastBackup *time.Time
+}
+
+// The states of a background job, and of a service Kiflet uses.
+const (
+	JobOK         = "ok"
+	JobFailing    = "failing"
+	JobNotRunning = "not_running"
+
+	ServiceLive      = "live"
+	ServiceSimulated = "simulated"
+	ServiceSandbox   = "sandbox"
+)
+
+var (
+	JobStates      = []string{JobOK, JobFailing, JobNotRunning}
+	HealthServices = []string{"sms", "email", "payments"}
+	ServiceStates  = []string{ServiceLive, ServiceSimulated, ServiceSandbox}
+)
+
+// State is how the job is doing.
+func (j JobHealth) State() string {
+	switch {
+	case j.Late:
+		return JobNotRunning
+	case j.Run != nil && j.Run.Error != nil:
+		return JobFailing
+	}
+	return JobOK
 }
 
 // JobHealth is one background job's latest run.
@@ -92,6 +124,14 @@ func (s *HealthService) Check(ctx context.Context, p *Principal) (*Health, error
 	if h.Outbox, err = s.q.OutboxHealth(ctx); err != nil {
 		return nil, err
 	}
+	if h.Events, err = s.q.OutboxLag(ctx); err != nil {
+		return nil, err
+	}
+	last, err := s.q.LastBackup(ctx)
+	if err != nil && !isNoRows(err) {
+		return nil, err
+	}
+	h.LastBackup = timePtr(last)
 	h.WaitingTickets, err = s.q.CountWaitingTickets(ctx)
 	return h, err
 }

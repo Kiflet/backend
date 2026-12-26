@@ -120,6 +120,8 @@ type Querier interface {
 	// A company's texts queued or sent since a time, in SMS parts, for its
 	// limits.
 	CountTenantSMSSegmentsSince(ctx context.Context, arg CountTenantSMSSegmentsSinceParams) (int64, error)
+	// tenant: none, the platform's own page, for operators.
+	CountTicketsByStatus(ctx context.Context) ([]CountTicketsByStatusRow, error)
 	// One person's badge: open alerts raised since they last opened the list.
 	CountUnreadAlerts(ctx context.Context, arg CountUnreadAlertsParams) (int64, error)
 	// tenant: none, the platform's own page, for operators.
@@ -409,7 +411,7 @@ type Querier interface {
 	// company's rule (alert_rules.offline_minutes, four hours by default).
 	ListStaleActiveDrivers(ctx context.Context) ([]ListStaleActiveDriversRow, error)
 	// Every company's tickets for the platform: waiting for an answer first.
-	ListSupportInbox(ctx context.Context, status *string) ([]ListSupportInboxRow, error)
+	ListSupportInbox(ctx context.Context, arg ListSupportInboxParams) ([]ListSupportInboxRow, error)
 	ListTenantDocumentKeys(ctx context.Context, tenantID pgtype.UUID) ([]string, error)
 	ListTenantPODMedia(ctx context.Context, tenantID pgtype.UUID) ([]string, error)
 	// tenant: none, the usage billing job, across every company.
@@ -428,7 +430,8 @@ type Querier interface {
 	// shipments, invoices), for the platform's companies page: a read model,
 	// which moves to reports with that module. The tenants table itself is the
 	// tenancy module's (internal/modules/tenancy).
-	ListTenantsWithStats(ctx context.Context) ([]ListTenantsWithStatsRow, error)
+	// One company when id is given.
+	ListTenantsWithStats(ctx context.Context, id pgtype.UUID) ([]ListTenantsWithStatsRow, error)
 	ListTicketMessages(ctx context.Context, arg ListTicketMessagesParams) ([]SupportMessage, error)
 	// Trials ending before $1 whose end hasn't been announced yet. The episode
 	// is the end time, so an extended trial is announced again.

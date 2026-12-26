@@ -60,6 +60,9 @@ func (s *Service) Search(ctx context.Context, f audit.Filter, page, perPage int)
 	if !f.Until.IsZero() {
 		arg.Until = pgtype.Timestamptz{Time: f.Until, Valid: true}
 	}
+	if !f.After.At.IsZero() {
+		arg.AfterAt, arg.AfterID = pgtype.Timestamptz{Time: f.After.At, Valid: true}, f.After.ID
+	}
 	rows, err := s.q.SearchAuditLogs(ctx, arg)
 	return records(rows), err
 }

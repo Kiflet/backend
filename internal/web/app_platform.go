@@ -2,12 +2,10 @@ package web
 
 import (
 	"net/http"
-	"slices"
 	"strconv"
 
 	"github.com/jackc/pgx/v5/pgtype"
 
-	"github.com/kiflet/backend/internal/db"
 	"github.com/kiflet/backend/internal/model"
 )
 
@@ -37,14 +35,9 @@ func (s *Server) platformTenant(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p := principal(r)
-	tenants, err := s.svc.Tenants.All(r.Context(), p)
+	t, err := s.svc.Tenants.Company(r.Context(), p, id)
 	if err != nil {
 		s.fail(w, r, err)
-		return
-	}
-	i := slices.IndexFunc(tenants, func(t db.ListTenantsWithStatsRow) bool { return t.ID == id })
-	if i < 0 || id == p.TenantID {
-		s.notFound(w, r)
 		return
 	}
 	invoices, err := s.svc.Billing.CompanyInvoices(r.Context(), p, id)
@@ -62,8 +55,8 @@ func (s *Server) platformTenant(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	v := s.view(w, r, tenants[i].Name, "platform", map[string]any{
-		"T": tenants[i], "Invoices": invoices, "Tickets": tickets, "Usage": usage,
+	v := s.view(w, r, t.Name, "platform", map[string]any{
+		"T": t, "Invoices": invoices, "Tickets": tickets, "Usage": usage,
 	})
 	s.render(w, r, http.StatusOK, "app/platform_tenant", v)
 }

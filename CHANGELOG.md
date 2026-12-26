@@ -201,6 +201,16 @@ What changed in each release, newest first.
 - **The architecture audit's fix record** (`architecture/README.md`): what
   was done about each finding, and where it differs from what was proposed.
   Its diagrams of the system show it as it is now.
+- **The operator's pages in the API** (`docs/migration.md`, phase 4,
+  wave 8), under `/api/v1/platform`, for Kiflet/web: every company with its
+  plan and standing, searchable, and what the operator does to one (more
+  days of a trial, Enterprise terms, suspending, deleting); the money, with
+  transfers and refunds to record; the inbox of questions; every company's
+  audit log; and the system's health, now with the last backup and the
+  changes waiting for RabbitMQ. Suspending a company that isn't there is
+  refused rather than recorded.
+- **The plans in the API** (`GET /api/v1/plans`, wave 9), for the landing
+  page.
 - **Billing in the API** (`docs/migration.md`, phase 4, wave 7), for
   Kiflet/web: the plan, what it has used and what it allows, choosing and
   changing it, stopping its renewal, the invoices with the ways to pay
