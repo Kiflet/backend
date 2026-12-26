@@ -13,7 +13,7 @@
 <text x="74" y="201.8" font-size="12.5" fill="#526058" font-weight="400" text-anchor="start" data-in="60,140,200,80">with the change it tells of</text>
 <rect x="380" y="140" width="200" height="80" rx="8" fill="#00663a" stroke="#00482a" stroke-width="1.5"/>
 <text x="394" y="164.8" font-size="15" fill="#ffffff" font-weight="700" text-anchor="start" data-in="380,140,200,80">worker</text>
-<text x="394" y="184.3" font-size="12.5" fill="#ffffff" font-weight="400" text-anchor="start" data-in="380,140,200,80">one text at a time; up to</text>
+<text x="394" y="184.3" font-size="12.5" fill="#ffffff" font-weight="400" text-anchor="start" data-in="380,140,200,80">4 texts at a time; up to</text>
 <text x="394" y="201.8" font-size="12.5" fill="#ffffff" font-weight="400" text-anchor="start" data-in="380,140,200,80">30 s for each answer</text>
 <rect x="720" y="140" width="200" height="80" rx="8" fill="#ffffff" stroke="#7b897f" stroke-width="1.5"/>
 <text x="734" y="164.8" font-size="15" fill="#121a15" font-weight="700" text-anchor="start" data-in="720,140,200,80">Ethio telecom</text>

@@ -180,6 +180,9 @@ What changed in each release, newest first.
   diagrams of how every part of the system communicates, today and at
   20,000 drivers, and a report: the app measured with 12,000 trucks on the
   road, what will not hold and why, and the order to continue in.
+- **The architecture audit's fix record** (`architecture/README.md`): what
+  was done about each finding, and where it differs from what was proposed.
+  Its diagrams of the system show it as it is now.
 - **Drivers, vehicles, the team and messages in the API**
   (`docs/migration.md`, phase 4, wave 4), for Kiflet/web:
   `GET /api/v1/drivers/roster` with its tabs, search and pages, a driver

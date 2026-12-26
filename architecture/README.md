@@ -19,6 +19,10 @@ with either, it says so.
 8. [Decisions to make](#8-decisions-to-make)
 9. [How it was measured, and what was not](#9-how-it-was-measured-and-what-was-not)
 
+The findings stay as they were written, as a record. What was done about
+each is in the [fix record](#fix-record). The diagrams of section 2 show
+the system as it is now; those of sections 3 and 6 are the audit's.
+
 ## 1. The answer
 
 **The design scales. Today's build does not yet, and nothing in it needs
@@ -111,6 +115,27 @@ room.
 ## 4. What will not hold
 
 In the order it will be met.
+
+### Fix record
+
+| Finding | Pull request | What was done, where it differs from the change proposed |
+|---|---|---|
+| 1. Uploads point inside the server | [#69](https://github.com/Kiflet/backend/pull/69) | as proposed; needs a DNS record for `files.<domain>` |
+| 2. One copy of the backups | open | needs the off-site provider and its two key holders |
+| 3. Nobody told when work stops | [#70](https://github.com/Kiflet/backend/pull/70) | eight alert rules, and `kiflet parked` |
+| 4. Connections run out | [#70](https://github.com/Kiflet/backend/pull/70) | as proposed |
+| 5. Positions one phone at a time | [#72](https://github.com/Kiflet/backend/pull/72) | 500 syncs in a transaction, tried for five minutes before parking |
+| 6. A position's size | [#77](https://github.com/Kiflet/backend/pull/77) | 244 bytes, from 526; also stopped positions sent again being stored twice |
+| 7. Heavy syncs | [#76](https://github.com/Kiflet/backend/pull/76) | sessions stay in Postgres: a copy in Redis could leave someone signed in, for one indexed read |
+| 8. Live updates multiply | [#73](https://github.com/Kiflet/backend/pull/73) | roles stay in the message; pages fetch only a part once they are Kiflet/web's |
+| 9. Stops worked out from history | [#74](https://github.com/Kiflet/backend/pull/74) | 9 ms for 4,000 trucks, from 770 ms |
+| 10. Codes wait behind other texts | [#75](https://github.com/Kiflet/backend/pull/75) | as proposed |
+| 12. Events have no readers | begun in [#78](https://github.com/Kiflet/backend/pull/78) | pushes to drivers' phones read them; alerts, webhooks and audit don't yet |
+| 16. Smaller ones | [#74](https://github.com/Kiflet/backend/pull/74), [#79](https://github.com/Kiflet/backend/pull/79) | the customer's position query has a bound in time. Measured, the trigram index and deleting in batches weren't needed: search takes half the time without, and a retention run has an hour's rows |
+| 11, 13, 14, 15 | open | step 4 |
+
+The load test of step 2 has not been run again on a server of the planned
+size: the figures in this table are from a laptop.
 
 ### Before the pilot, at any size
 
