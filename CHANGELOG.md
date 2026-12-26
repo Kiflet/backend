@@ -81,6 +81,8 @@ What changed in each release, newest first.
 
 ### Fixed
 
+- **A wrong phone number is answered in a full sentence** beside its field,
+  on every form and in the API: it began with a small letter.
 - **The audit log names two more changes**, to when a company is alerted
   and to who gets alerts, which it showed by their codes.
 - **Resolving an alert that isn't the company's** answers that there is no

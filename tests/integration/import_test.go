@@ -71,7 +71,7 @@ func TestImportShipments(t *testing.T) {
 		"Addis Ababa,Adama,Abyssinia Traders," + customer + ",heavy,\n" +
 		"Addis Ababa,Adama,Abyssinia Traders," + customer + ",,next Tuesday\n"
 	p := office.upload(bad)
-	for _, want := range []string{"4 of 5 rows can't be booked", "Atlantis", "enter an Ethiopian mobile number", "The weight &#34;heavy&#34; is not a number.", "is not a date and time"} {
+	for _, want := range []string{"4 of 5 rows can't be booked", "Atlantis", "Enter an Ethiopian mobile number", "The weight &#34;heavy&#34; is not a number.", "is not a date and time"} {
 		if !strings.Contains(p.Body, want) {
 			t.Errorf("the check should say %q", want)
 		}
