@@ -13,8 +13,8 @@
 <text x="74" y="202.8" font-size="13" fill="#ffffff" font-weight="400" text-anchor="start" data-in="60,140,200,84">a payment</text>
 <rect x="60" y="330" width="200" height="84" rx="8" fill="#00663a" stroke="#00482a" stroke-width="1.5"/>
 <text x="74" y="354.8" font-size="15" fill="#ffffff" font-weight="700" text-anchor="start" data-in="60,330,200,84">Tracking worker</text>
-<text x="74" y="374.8" font-size="13" fill="#ffffff" font-weight="400" text-anchor="start" data-in="60,330,200,84">one message for every</text>
-<text x="74" y="392.8" font-size="13" fill="#ffffff" font-weight="400" text-anchor="start" data-in="60,330,200,84">phone that synced</text>
+<text x="74" y="374.8" font-size="13" fill="#ffffff" font-weight="400" text-anchor="start" data-in="60,330,200,84">one message for a company</text>
+<text x="74" y="392.8" font-size="13" fill="#ffffff" font-weight="400" text-anchor="start" data-in="60,330,200,84">every 5 seconds</text>
 <rect x="360" y="220" width="190" height="110" rx="8" fill="#ffffff" stroke="#1f5a99" stroke-width="1.5"/>
 <text x="374" y="244.8" font-size="15" fill="#121a15" font-weight="700" text-anchor="start" data-in="360,220,190,110">kiflet.live</text>
 <text x="374" y="264.8" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="360,220,190,110">live.tenant.&lt;company&gt;</text>
@@ -24,26 +24,26 @@
 <path d="M262 372 L310 372 L310 294 L358 294" fill="none" stroke="#1f5a99" stroke-width="1.8" stroke-dasharray="7 4" marker-end="url(#e-async)"/>
 <rect x="660" y="140" width="250" height="104" rx="8" fill="#00663a" stroke="#00482a" stroke-width="1.5"/>
 <text x="674" y="164.8" font-size="15" fill="#ffffff" font-weight="700" text-anchor="start" data-in="660,140,250,104">Web process 1</text>
-<text x="674" y="184.8" font-size="13" fill="#ffffff" font-weight="400" text-anchor="start" data-in="660,140,250,104">takes every company&#x27;s updates;</text>
-<text x="674" y="202.8" font-size="13" fill="#ffffff" font-weight="400" text-anchor="start" data-in="660,140,250,104">one goroutine reads each one,</text>
+<text x="674" y="184.8" font-size="13" fill="#ffffff" font-weight="400" text-anchor="start" data-in="660,140,250,104">is sent only the companies</text>
+<text x="674" y="202.8" font-size="13" fill="#ffffff" font-weight="400" text-anchor="start" data-in="660,140,250,104">with a dashboard open on it;</text>
 <text x="674" y="220.8" font-size="13" fill="#ffffff" font-weight="400" text-anchor="start" data-in="660,140,250,104">keeps what its sockets may see</text>
 <path d="M552 262 L606 262 L606 192 L658 192" fill="none" stroke="#1f5a99" stroke-width="1.8" stroke-dasharray="7 4" marker-end="url(#e-async)"/>
 <rect x="1010" y="140" width="210" height="104" rx="8" fill="#ffffff" stroke="#7b897f" stroke-width="1.5"/>
 <text x="1024" y="164.8" font-size="15" fill="#121a15" font-weight="700" text-anchor="start" data-in="1010,140,210,104">Its browsers</text>
-<text x="1024" y="184.8" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="1010,140,210,104">map: the truck moves</text>
+<text x="1024" y="184.8" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="1010,140,210,104">map: trucks move together</text>
 <text x="1024" y="202.8" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="1010,140,210,104">load changed: the whole</text>
 <text x="1024" y="220.8" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="1010,140,210,104">page is fetched again</text>
 <path d="M912 180 L1008 180" fill="none" stroke="#121a15" stroke-width="1.8" marker-end="url(#e-sync)"/>
 <path d="M1008 218 L912 218" fill="none" stroke="#c3231a" stroke-width="1.8" marker-end="url(#e-bad)"/>
 <rect x="660" y="310" width="250" height="104" rx="8" fill="#00663a" stroke="#00482a" stroke-width="1.5"/>
 <text x="674" y="334.8" font-size="15" fill="#ffffff" font-weight="700" text-anchor="start" data-in="660,310,250,104">Web process 2</text>
-<text x="674" y="354.8" font-size="13" fill="#ffffff" font-weight="400" text-anchor="start" data-in="660,310,250,104">takes every company&#x27;s updates;</text>
-<text x="674" y="372.8" font-size="13" fill="#ffffff" font-weight="400" text-anchor="start" data-in="660,310,250,104">one goroutine reads each one,</text>
+<text x="674" y="354.8" font-size="13" fill="#ffffff" font-weight="400" text-anchor="start" data-in="660,310,250,104">is sent only the companies</text>
+<text x="674" y="372.8" font-size="13" fill="#ffffff" font-weight="400" text-anchor="start" data-in="660,310,250,104">with a dashboard open on it;</text>
 <text x="674" y="390.8" font-size="13" fill="#ffffff" font-weight="400" text-anchor="start" data-in="660,310,250,104">keeps what its sockets may see</text>
 <path d="M552 290 L606 290 L606 362 L658 362" fill="none" stroke="#1f5a99" stroke-width="1.8" stroke-dasharray="7 4" marker-end="url(#e-async)"/>
 <rect x="1010" y="310" width="210" height="104" rx="8" fill="#ffffff" stroke="#7b897f" stroke-width="1.5"/>
 <text x="1024" y="334.8" font-size="15" fill="#121a15" font-weight="700" text-anchor="start" data-in="1010,310,210,104">Its browsers</text>
-<text x="1024" y="354.8" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="1010,310,210,104">map: the truck moves</text>
+<text x="1024" y="354.8" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="1010,310,210,104">map: trucks move together</text>
 <text x="1024" y="372.8" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="1010,310,210,104">load changed: the whole</text>
 <text x="1024" y="390.8" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="1010,310,210,104">page is fetched again</text>
 <path d="M912 350 L1008 350" fill="none" stroke="#121a15" stroke-width="1.8" marker-end="url(#e-sync)"/>

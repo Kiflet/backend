@@ -40,13 +40,13 @@
 <text x="584" y="216.0" font-size="14" fill="#ffffff" font-weight="400" text-anchor="start" data-in="570,130,260,220">pages, API, driver sync,</text>
 <text x="584" y="235.0" font-size="14" fill="#ffffff" font-weight="400" text-anchor="start" data-in="570,130,260,220">callbacks, WebSocket hub</text>
 <text x="584" y="254.0" font-size="14" fill="#ffffff" font-weight="400" text-anchor="start" data-in="570,130,260,220"></text>
-<text x="584" y="273.0" font-size="14" fill="#ffffff" font-weight="400" text-anchor="start" data-in="570,130,260,220">up to 20 database</text>
-<text x="584" y="292.0" font-size="14" fill="#ffffff" font-weight="400" text-anchor="start" data-in="570,130,260,220">connections each</text>
+<text x="584" y="273.0" font-size="14" fill="#ffffff" font-weight="400" text-anchor="start" data-in="570,130,260,220">DB_MAX_CONNS database</text>
+<text x="584" y="292.0" font-size="14" fill="#ffffff" font-weight="400" text-anchor="start" data-in="570,130,260,220">connections each (20)</text>
 <path d="M446 240 L568 240" fill="none" stroke="#121a15" stroke-width="1.8" marker-end="url(#e-sync)"/>
 <rect x="570" y="450" width="260" height="92" rx="8" fill="#ffffff" stroke="#1f5a99" stroke-width="1.5"/>
 <text x="584" y="475.5" font-size="16" fill="#121a15" font-weight="700" text-anchor="start" data-in="570,450,260,92">RabbitMQ 4</text>
-<text x="584" y="495.5" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="570,450,260,92">5 work queues; live updates;</text>
-<text x="584" y="513.5" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="570,450,260,92">events nobody consumes yet</text>
+<text x="584" y="495.5" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="570,450,260,92">7 work queues; live updates;</text>
+<text x="584" y="513.5" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="570,450,260,92">events, read for pushes so far</text>
 <path d="M640 352 L640 448" fill="none" stroke="#1f5a99" stroke-width="1.8" stroke-dasharray="7 4" marker-end="url(#e-async)"/>
 <path d="M780 448 L780 352" fill="none" stroke="#1f5a99" stroke-width="1.8" stroke-dasharray="7 4" marker-end="url(#e-async)"/>
 <rect x="570" y="640" width="260" height="210" rx="8" fill="#00663a" stroke="#00482a" stroke-width="1.5"/>
@@ -54,8 +54,8 @@
 <text x="584" y="688.0" font-size="14" fill="#ffffff" font-weight="400" text-anchor="start" data-in="570,640,260,210">worker, scheduler, relay roles</text>
 <text x="584" y="707.0" font-size="14" fill="#ffffff" font-weight="400" text-anchor="start" data-in="570,640,260,210"></text>
 <text x="584" y="726.0" font-size="14" fill="#ffffff" font-weight="400" text-anchor="start" data-in="570,640,260,210">stores GPS positions;</text>
-<text x="584" y="745.0" font-size="14" fill="#ffffff" font-weight="400" text-anchor="start" data-in="570,640,260,210">sends texts, email, webhooks;</text>
-<text x="584" y="764.0" font-size="14" fill="#ffffff" font-weight="400" text-anchor="start" data-in="570,640,260,210">runs the 11 timed jobs;</text>
+<text x="584" y="745.0" font-size="14" fill="#ffffff" font-weight="400" text-anchor="start" data-in="570,640,260,210">sends texts, email, webhooks,</text>
+<text x="584" y="764.0" font-size="14" fill="#ffffff" font-weight="400" text-anchor="start" data-in="570,640,260,210">pushes; runs the timed jobs;</text>
 <text x="584" y="783.0" font-size="14" fill="#ffffff" font-weight="400" text-anchor="start" data-in="570,640,260,210">relays event_outbox</text>
 <path d="M640 544 L640 638" fill="none" stroke="#1f5a99" stroke-width="1.8" stroke-dasharray="7 4" marker-end="url(#e-async)"/>
 <path d="M780 638 L780 544" fill="none" stroke="#1f5a99" stroke-width="1.8" stroke-dasharray="7 4" marker-end="url(#e-async)"/>
@@ -77,9 +77,9 @@
 <text x="1014" y="455.5" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="1000,230,220,510">locks that pick one</text>
 <text x="1014" y="473.5" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="1000,230,220,510">scheduler and one relay</text>
 <text x="1014" y="491.5" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="1000,230,220,510"></text>
-<text x="1014" y="509.5" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="1000,230,220,510">stock settings:</text>
-<text x="1014" y="527.5" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="1000,230,220,510">100 connections,</text>
-<text x="1014" y="545.5" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="1000,230,220,510">128 MB of shared buffers</text>
+<text x="1014" y="509.5" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="1000,230,220,510">set in the compose file:</text>
+<text x="1014" y="527.5" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="1000,230,220,510">200 connections,</text>
+<text x="1014" y="545.5" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="1000,230,220,510">512 MB of shared buffers</text>
 <rect x="1000" y="766" width="220" height="90" rx="8" fill="#e2ecf7" stroke="#1f5a99" stroke-width="1.5"/>
 <text x="1014" y="791.5" font-size="16" fill="#121a15" font-weight="700" text-anchor="start" data-in="1000,766,220,90">Garage (S3)</text>
 <text x="1014" y="811.5" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="1000,766,220,90">photos, signatures,</text>
@@ -90,13 +90,16 @@
 <path d="M832 690 L998 690" fill="none" stroke="#121a15" stroke-width="1.8" marker-end="url(#e-sync)"/>
 <path d="M832 335 L868 335 L868 790 L998 790" fill="none" stroke="#121a15" stroke-width="1.8" marker-end="url(#e-sync)"/>
 <path d="M832 832 L998 832" fill="none" stroke="#121a15" stroke-width="1.8" marker-end="url(#e-sync)"/>
+<path d="M446 440 L548 440 L548 622 L978 622 L978 774 L998 774" fill="none" stroke="#121a15" stroke-width="1.8" marker-end="url(#e-sync)"/>
+<text x="338" y="319.5" font-size="13" fill="#526058" font-weight="400" text-anchor="start">files.DOMAIN</text>
+<text x="338" y="337.5" font-size="13" fill="#526058" font-weight="400" text-anchor="start">goes to Garage</text>
 <rect x="324" y="520" width="170" height="80" rx="8" fill="#e3e9e4" stroke="#7b897f" stroke-width="1.5"/>
 <text x="338" y="544.8" font-size="15" fill="#121a15" font-weight="700" text-anchor="start" data-in="324,520,170,80">Prometheus</text>
 <text x="338" y="564.8" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="324,520,170,80">reads /metrics of app,</text>
 <text x="338" y="582.8" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="324,520,170,80">worker, RabbitMQ</text>
 <rect x="324" y="640" width="170" height="66" rx="8" fill="#e3e9e4" stroke="#7b897f" stroke-width="1.5"/>
 <text x="338" y="664.8" font-size="15" fill="#121a15" font-weight="700" text-anchor="start" data-in="324,640,170,66">Grafana</text>
-<text x="338" y="684.8" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="324,640,170,66">6 alert rules, by email</text>
+<text x="338" y="684.8" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="324,640,170,66">14 alert rules, by email</text>
 <rect x="324" y="770" width="170" height="100" rx="8" fill="#fff2c7" stroke="#c79a1c" stroke-width="1.5"/>
 <text x="338" y="794.8" font-size="15" fill="#121a15" font-weight="700" text-anchor="start" data-in="324,770,170,100">Nightly backup</text>
 <text x="338" y="814.8" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="324,770,170,100">pg_dump and the</text>
@@ -139,4 +142,5 @@
 <text x="915" y="681.0" font-size="12.5" fill="#121a15" text-anchor="middle" stroke="#edf1ed" stroke-width="6" stroke-linejoin="round" paint-order="stroke">SQL, LISTEN, locks</text>
 <text x="932" y="781.0" font-size="12.5" fill="#121a15" text-anchor="middle" stroke="#edf1ed" stroke-width="6" stroke-linejoin="round" paint-order="stroke">files (S3 API)</text>
 <text x="932" y="823.0" font-size="12.5" fill="#121a15" text-anchor="middle" stroke="#edf1ed" stroke-width="6" stroke-linejoin="round" paint-order="stroke">files (S3 API)</text>
+<text x="905" y="613" font-size="12.5" fill="#121a15" text-anchor="middle" stroke="#edf1ed" stroke-width="6" stroke-linejoin="round" paint-order="stroke">photos from phones</text>
 </svg>
