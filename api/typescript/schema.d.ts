@@ -490,6 +490,215 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/session": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Sign in to the dashboard
+         * @description Sets the session cookie: for 8 hours without activity or, with `remember`, 30 days. A driver, who signs in to the driver app, gets 403 `wrong_app`; five wrong passwords lock the account for 15 minutes, 403 `account_locked`; a paused company is 403 `tenant_suspended`.
+         */
+        post: operations["signIn"];
+        /**
+         * Sign out
+         * @description Ends the session and clears its cookie. Without one, it is answered the same.
+         */
+        delete: operations["signOut"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Who is signed in, and what the dashboard's frame shows them */
+        get: operations["getMe"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/signup/options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What a new company chooses from */
+        get: operations["getSignupOptions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/signup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The sign-up waiting for its code
+         * @description What was typed, but the password, to say where the code went or to correct it. 404 once it has expired, after an hour, or without the `signup` cookie.
+         */
+        get: operations["getSignup"];
+        put?: never;
+        /**
+         * Sign a company up
+         * @description Texts a 6-digit code to the phone and sets the `signup` cookie, whose path is /signup, the web app's own pages. The company is created once the code comes back with it. Whether the email address or phone already has an account is said only then, to whoever holds the phone.
+         */
+        post: operations["startSignup"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/signup/verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create the company with the code from the text
+         * @description Creates the company on its free trial and signs its first admin in. When they chose a plan to pay for, `invoice_id` is its first invoice.
+         */
+        post: operations["verifySignup"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/signup/resend": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Text the sign-up's code again
+         * @description A new code; the one before stops working.
+         */
+        post: operations["resendSignupCode"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/password/forgot": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ask for a way to choose a new password
+         * @description Emails a link to an email address, or texts a code to a phone, if someone signs in to the dashboard with it. The answer is the same either way. Only a confirmed email address gets a link.
+         */
+        post: operations["forgotPassword"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/password/reset/{token}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The token in the emailed link, /reset/{token}. */
+                token: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * Whose password a link changes
+         * @description Doesn't use the link up. 404 once it is used, or an hour old.
+         */
+        get: operations["getPasswordReset"];
+        put?: never;
+        /**
+         * Choose a new password with a link
+         * @description Signs the person in here and out everywhere else. The link works once.
+         */
+        post: operations["resetPassword"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/password/reset-phone": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Choose a new password with a texted code
+         * @description Signs the person in here and out everywhere else.
+         */
+        post: operations["resetPasswordByCode"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/email/verify/{token}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Confirm an email address with its link
+         * @description Whoever opens the link need not be signed in. It works for 7 days, while the address is still the account's; opened again, it says the same.
+         */
+        post: operations["verifyEmail"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export interface webhooks {
     "shipment.created": {
@@ -1246,6 +1455,133 @@ export interface components {
             /** @description What is wrong, required with a problem. 1,000 characters are kept. */
             note?: string;
         };
+        SignedIn: {
+            role: components["schemas"]["CodeLabel"];
+            /** @description They signed in with a password they were given, and choose their own before anything else. */
+            must_change_password: boolean;
+            /**
+             * Format: uuid
+             * @description The first invoice of a company that chose a plan as it signed up; otherwise null.
+             */
+            invoice_id: string | null;
+        };
+        PlanOption: {
+            /** @description trial, or the plan's. */
+            code: string;
+            name: string;
+            max_drivers: number;
+            /** @description The texts a month its price covers. */
+            sms_included: number;
+            /**
+             * Format: int64
+             * @description A month's price, without VAT; 0 for the trial.
+             */
+            monthly_santim: number;
+            /**
+             * Format: int64
+             * @description A year's price paid at once, without VAT.
+             */
+            annual_santim: number;
+        };
+        NewSignup: {
+            company: string;
+            /** @description One of the options' towns; Addis Ababa without it. */
+            city?: string;
+            /** @description The first admin's name. */
+            full_name: string;
+            email: string;
+            phone: string;
+            /** @description 8 to 72 characters. */
+            password: string;
+            /** @description One of the options' plans; the free trial without it. */
+            plan?: string;
+            /** @description monthly, as without it, or annual. */
+            cycle?: string;
+        };
+        PendingSignup: {
+            company: string;
+            city: string;
+            full_name: string;
+            email: string;
+            /** @description Where the code went. */
+            phone: string;
+            plan: string;
+            cycle: string;
+        };
+        Me: {
+            person: {
+                /** Format: uuid */
+                id: string;
+                name: string;
+                /** @description Empty when they have none. */
+                email: string;
+                email_confirmed: boolean;
+                /** @description Empty when they have none. */
+                phone: string;
+            };
+            role: components["schemas"]["CodeLabel"];
+            /** @description Null for Kiflet's operator, who works for none. */
+            company: components["schemas"]["MyCompany"] | null;
+            /** @description They signed in with a password they were given. Until they choose their own, every other operation answers 403 password_change_required. */
+            must_change_password: boolean;
+            /** @description The pages they see, in order; none until they have chosen a password. */
+            navigation: components["schemas"]["NavSection"][];
+            /** @description What they can start from any page now, such as book_shipment. */
+            actions: string[];
+            /** @description What waits for them, shown beside its page. */
+            counts: {
+                /** @description The alerts they haven't seen. */
+                alerts: number;
+                /** @description For the operator, the questions waiting for an answer. */
+                support: number;
+            };
+            /** @description Where the company is with paying; null for the operator. */
+            standing: components["schemas"]["Standing"] | null;
+            /** @description The company's, as Africa/Addis_Ababa. */
+            time_zone: string;
+            /** @description What only pretends to work on this server, for those who manage the company; sms, email or payments. Empty in production. */
+            simulated: string[];
+        };
+        NavSection: {
+            /** @description dispatch, company, help or operator. */
+            section: string;
+            /** @description Such as overview, shipments or billing. */
+            pages: string[];
+        };
+        StandingInvoice: {
+            number: string;
+            /** Format: date-time */
+            due_at: string;
+        };
+        MyCompany: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+        };
+        Standing: {
+            /** @description trialing, trial_ended, active, due (an invoice waits), past_due (it is late), read_only (it is too late) or ended (the plan wasn't renewed). */
+            state: string;
+            /** @description Nothing can be booked or added; loads on the road carry on. */
+            read_only: boolean;
+            /** @description Until the trial ends or, when past due, the company becomes read-only. Otherwise 0. */
+            days_left: number;
+            /** Format: date-time */
+            trial_ends_at: string | null;
+            /**
+             * Format: date-time
+             * @description When the plan ends or ended, once its renewal is turned off.
+             */
+            ends_at: string | null;
+            /** @description The oldest unpaid invoice, if any. */
+            invoice: components["schemas"]["StandingInvoice"] | null;
+            /**
+             * Format: date-time
+             * @description When the unpaid invoice makes the company read-only.
+             */
+            read_only_at: string | null;
+            /** @description What puts it right, choose_plan, pay or resume_renewal; null when nothing does, or for someone who can't. */
+            action: string | null;
+        };
     };
     responses: {
         /** @description An error. 400: the request is wrong (validation_error). 401: no working key (unauthorized). 402: a plan limit (plan_limit), or no more codes by SMS for now, to this number (too_many_codes) or to any (codes_paused). 403: the company is suspended or read-only until an invoice is paid (forbidden). 404: no such shipment for this company (not_found). 409: the shipment is in a status that doesn't allow it (conflict). 403 tenant_suspended: the company is paused (a driver's app keeps everything and tries later). 413 too_large: the request is larger than the server takes (send less at a time). 429: too many requests (rate_limited). 409 also: the first request with this Idempotency-Key is still running (idempotency_key_in_flight). 412: the shipment changed since the If-Match (version_mismatch). 422: an Idempotency-Key sent again with another request (idempotency_key_reused). */
@@ -1278,6 +1614,17 @@ export interface components {
                 "application/json": {
                     ok: boolean;
                 };
+            };
+        };
+        /** @description Signed in; the session cookie is set */
+        SignedIn: {
+            headers: {
+                /** @description The `session` cookie, HttpOnly. */
+                "Set-Cookie"?: string;
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["SignedIn"];
             };
         };
         /** @description Signed in */
@@ -2173,6 +2520,334 @@ export interface operations {
                 };
                 content: {
                     "image/*": string;
+                };
+            };
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
+    signIn: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description The person's email address or phone number. */
+                    identifier: string;
+                    password: string;
+                    /** @default false */
+                    remember?: boolean;
+                };
+            };
+        };
+        responses: {
+            201: components["responses"]["SignedIn"];
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
+    signOut: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["OK"];
+            403: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
+    getMe: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The person, their company and what they see */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Me"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
+    getSignupOptions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The towns, and the trial and the plans */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description The towns a company can be based in, by name. */
+                        towns: string[];
+                        trial_days: number;
+                        /** @description The free trial first, then the plans a company can pay for by itself, the smallest first. */
+                        plans: components["schemas"]["PlanOption"][];
+                    };
+                };
+            };
+            403: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
+    getSignup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The sign-up */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PendingSignup"];
+                };
+            };
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
+    startSignup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewSignup"];
+            };
+        };
+        responses: {
+            /** @description Waiting for the code */
+            201: {
+                headers: {
+                    /** @description The `signup` cookie, HttpOnly. */
+                    "Set-Cookie"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PendingSignup"];
+                };
+            };
+            400: components["responses"]["Error"];
+            402: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
+    verifySignup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    code: string;
+                };
+            };
+        };
+        responses: {
+            201: components["responses"]["SignedIn"];
+            400: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
+    resendSignupCode: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["OK"];
+            402: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
+    forgotPassword: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description The person's email address or phone number. */
+                    identifier: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Asked */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /**
+                         * @description A link by email (resetPassword), or a code by SMS (resetPasswordByCode).
+                         * @enum {string}
+                         */
+                        by: "email" | "sms";
+                        /** @description The address or the number, as it is kept. */
+                        to: string;
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            402: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
+    getPasswordReset: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The token in the emailed link, /reset/{token}. */
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The person */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        name: string;
+                        email: string;
+                    };
+                };
+            };
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
+    resetPassword: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The token in the emailed link, /reset/{token}. */
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description 8 to 72 characters. */
+                    new_password: string;
+                };
+            };
+        };
+        responses: {
+            201: components["responses"]["SignedIn"];
+            400: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
+    resetPasswordByCode: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    phone: string;
+                    code: string;
+                    /** @description 8 to 72 characters. */
+                    new_password: string;
+                };
+            };
+        };
+        responses: {
+            201: components["responses"]["SignedIn"];
+            400: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
+    verifyEmail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The token in the emailed link, /verify-email/{token}. */
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Confirmed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        email: string;
+                    };
                 };
             };
             403: components["responses"]["Error"];

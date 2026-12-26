@@ -13,8 +13,8 @@
   {{template "form-error" .}}
   <form method="post" action="/forgot" class="stack" novalidate>
     <label>Email or phone
-      <input name="identifier" type="text" value="{{field .Form "identifier" (field .Form "email" "")}}" autocomplete="username" required autofocus {{if or (index $e "email") (index $e "phone")}}aria-invalid="true"{{end}}>
-      {{template "field-error" (or (index $e "email") (index $e "phone"))}}
+      <input name="identifier" type="text" value="{{field .Form "identifier" ""}}" autocomplete="username" required autofocus {{if index $e "identifier"}}aria-invalid="true"{{end}}>
+      {{template "field-error" (index $e "identifier")}}
     </label>
     <button class="btn btn-primary btn-block" type="submit">Continue</button>
   </form>

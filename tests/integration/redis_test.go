@@ -85,12 +85,12 @@ func TestSharedRateLimits(t *testing.T) {
 			if i%2 == 1 {
 				on = b.on(second)
 			}
-			if p := on.post("/forgot", url.Values{"email": {fmt.Sprintf("nobody%d@example.et", i)}}); p.Status != http.StatusOK {
+			if p := on.post("/forgot", url.Values{"identifier": {fmt.Sprintf("nobody%d@example.et", i)}}); p.Status != http.StatusOK {
 				return fmt.Sprintf("reset request %d: status %d, want it taken", i+1, p.Status)
 			}
 		}
 		for _, e := range []*env{first, second} {
-			if p := b.on(e).post("/forgot", url.Values{"email": {"nobody@example.et"}}); p.Status != http.StatusTooManyRequests {
+			if p := b.on(e).post("/forgot", url.Values{"identifier": {"nobody@example.et"}}); p.Status != http.StatusTooManyRequests {
 				return fmt.Sprintf("the 11th reset request in a minute: status %d, want 429 from both instances", p.Status)
 			}
 		}

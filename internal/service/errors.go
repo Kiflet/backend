@@ -40,11 +40,11 @@ var (
 )
 
 var (
-	ErrAccountLocked      = &Error{Kind: KindForbidden, Message: "Too many failed attempts. The account is locked for 15 minutes."}
+	ErrAccountLocked      = &Error{Kind: KindForbidden, Code: "account_locked", Message: "Too many failed attempts. The account is locked for 15 minutes."}
 	ErrInvalidCredentials = &Error{Kind: KindUnauthorized, Message: "Incorrect login details."}
 	ErrAccountInactive    = identity.ErrAccountInactive
 	ErrSessionRevoked     = identity.ErrSessionRevoked
-	ErrWrongApp           = &Error{Kind: KindForbidden, Message: "Drivers sign in through the driver app."}
+	ErrWrongApp           = &Error{Kind: KindForbidden, Code: "wrong_app", Message: "Drivers sign in through the driver app."}
 	ErrNotDriver          = &Error{Kind: KindForbidden, Message: "Only drivers can use the driver app."}
 	ErrSamePassword       = &Error{Kind: KindInvalid, Field: "new_password", Message: "Choose a password different from the current one."}
 	ErrUnauthorized       = &Error{Kind: KindForbidden, Message: "You do not have permission to do that."}

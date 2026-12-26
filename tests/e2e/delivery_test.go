@@ -80,7 +80,14 @@ func TestDelivery(t *testing.T) {
 		t.Fatal("the shipment page shows no tracking number")
 	}
 
-	live := listen(t, office)
+	live := listen(t, office, "/app/live")
+
+	// The same session through the API, and Kiflet/web's address of the
+	// live updates.
+	if p := office.get("/api/v1/me"); p.Status != http.StatusOK || !strings.Contains(p.Body, `"book_shipment"`) {
+		t.Errorf("GET /api/v1/me: status %d %s", p.Status, p.Body)
+	}
+	listen(t, office, "/ws")
 
 	// The driver is texted the load, and texts back from the road.
 	assigned := waitForText(t, driverPhone, "new shipment")
@@ -237,8 +244,9 @@ type liveMessage struct {
 	} `json:"data"`
 }
 
-// listen opens the dashboard's WebSocket, as app.js does, over wss.
-func listen(t *testing.T, b *browser) *liveUpdates {
+// listen opens the dashboard's WebSocket, as app.js does (/app/live) or
+// Kiflet/web (/ws), over wss.
+func listen(t *testing.T, b *browser, path string) *liveUpdates {
 	t.Helper()
 	// The HTTP client's TLS settings offer HTTP/2, which WebSockets don't
 	// speak.
@@ -246,7 +254,7 @@ func listen(t *testing.T, b *browser) *liveUpdates {
 	tlsConfig.NextProtos = nil
 	dialer := websocket.Dialer{NetDialContext: dial, TLSClientConfig: tlsConfig, Jar: b.c.Jar, HandshakeTimeout: 10 * time.Second}
 	u, _ := url.Parse(appURL)
-	conn, res, err := dialer.Dial("wss://"+u.Host+"/app/live", http.Header{"Origin": {appURL}})
+	conn, res, err := dialer.Dial("wss://"+u.Host+path, http.Header{"Origin": {appURL}})
 	if err != nil {
 		status := 0
 		if res != nil {

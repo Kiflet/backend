@@ -14,11 +14,11 @@ end-to-end test names one; unit tests may.
 
 | Requirement | Integration | End to end | Unit |
 |:--|:--|:--|:--|
-| FR-001 User Registration | TestChangedEmailNeedsConfirming, TestCodesDontWait, TestFailedSignupKeepsItsCode, TestSignupConfirmsPhoneAndEmail |  |  |
-| FR-002 User Authentication | TestCodeBudget, TestDriverPINReset, TestDriversBehindOneAddress, TestExpiredCodesAreNotSent, TestLockoutStartsAgainAfterExpiry, TestPasswordReset, TestRateLimits, TestStaffResetByPhone, TestUnconfirmedStaffEmailGetsNoReset, TestWrongAppNeedsTheRightCredential | TestDriverAppInABrowser |  |
-| FR-003 Session Management | TestDeactivatedDriverIsSignedOut, TestLiveFeedSessionCheck, TestPasswordReset |  |  |
+| FR-001 User Registration | TestChangedEmailNeedsConfirming, TestCodesDontWait, TestFailedSignupKeepsItsCode, TestSignupAPI, TestSignupConfirmsPhoneAndEmail |  |  |
+| FR-002 User Authentication | TestCodeBudget, TestDriverPINReset, TestDriversBehindOneAddress, TestExpiredCodesAreNotSent, TestLockoutStartsAgainAfterExpiry, TestPasswordReset, TestPasswordResetAPI, TestRateLimits, TestSessionAPI, TestStaffResetByPhone, TestUnconfirmedStaffEmailGetsNoReset, TestWrongAppNeedsTheRightCredential | TestDriverAppInABrowser |  |
+| FR-003 Session Management | TestDeactivatedDriverIsSignedOut, TestLiveFeedSessionCheck, TestMe, TestPasswordReset, TestPasswordResetAPI, TestSessionAPI |  |  |
 | FR-004 Role-Based Access Control | TestAPIKeysAreTheAdminsAlone, TestLiveUpdatesByRole, TestStaffRoles, TestTeamPage |  |  |
-| FR-005 Multi-Tenant Isolation | TestAnotherCompanysRowsAreRefused, TestCompaniesAreIsolated, TestReferencesCarryTheTenant, TestTwoInstances |  |  |
+| FR-005 Multi-Tenant Isolation | TestAnotherCompanysRowsAreRefused, TestCompaniesAreIsolated, TestLiveSocketForTheWeb, TestReferencesCarryTheTenant, TestTwoInstances |  |  |
 | FR-006 Shipment Creation | TestAmharicNamesFit, TestBookingEstimate, TestCargoPieces, TestCargoValueInSantim, TestConsignee, TestDeliveryLifecycle, TestPlannedPickup, TestShipmentCharges | TestDelivery |  |
 | FR-007 Shipment Assignment | TestBulkAssign, TestDeliveryLifecycle, TestLoadLimitUnderALock, TestPushes, TestVehicleOnOneTripWithinCapacity | TestDelivery |  |
 | FR-008 Shipment Status Updates | TestDeliveryLifecycle |  |  |
@@ -40,7 +40,7 @@ end-to-end test names one; unit tests may.
 | FR-024 SMS Fallback for Status Updates | TestCodesDontWait, TestDriverSMSCommands, TestEveryMoveTexted, TestInboundSMSOnceAndRepliesLimited, TestTextOvertakesAnUnsentMove, TestTextedMovesAreNotConflicts, TestTextedStartKeepsTheArrival, TestTextsThroughTheGateway |  |  |
 | FR-025 Offline Map Support (in part not built: Appendix D) | TestPositionsInBatches |  |  |
 | FR-026 App Settings | TestDriverSettingsFollowTheDriver, TestLivePositions, TestPositionsInBatches |  |  |
-| FR-027 Dashboard Overview | TestLivePositions, TestLiveUpdatesByRole, TestTwoInstances |  |  |
+| FR-027 Dashboard Overview | TestLivePositions, TestLiveSocketForTheWeb, TestLiveUpdatesByRole, TestTwoInstances |  |  |
 | FR-028 Live Map View | TestFleetMapKeepsTheNewestPosition |  |  |
 | FR-029 Shipment List View (Dispatcher) | TestSavedViews |  |  |
 | FR-030 Shipment Detail View (Dispatcher) | TestALongTripEndsWhereTheTruckIs |  |  |
@@ -57,11 +57,11 @@ end-to-end test names one; unit tests may.
 | FR-041 Data Retention | TestExportHoldsEverything, TestRemovePersonDetails, TestRetentionClearsAccountLinks, TestRetentionRemovesOldCustomerDetails |  |  |
 | FR-042 Audit Logging | TestHistoryIsAppendOnly, TestPlatformAuditAndHealth |  |  |
 | FR-043 Subscription Plans | TestCancelSubscription, TestCancelWithRenewalUnpaid, TestDowngradeWaitsForTheEndOfThePeriod, TestEnterpriseTerms, TestPayingForAPlan, TestTrialEndMakesTheAccountReadOnly, TestTrialNotices, TestUpgradeIsProrated |  |  |
-| FR-044 Billing Management | TestCancelWithRenewalUnpaid, TestPayingByReference, TestPayingByReferenceThroughCBEBirr, TestPayingForAPlan, TestPayingThroughTelebirr, TestPaymentForAPaidInvoiceIsRefunded, TestRenewalAfterSuspension, TestRenewalKeepsTheBillingDay, TestRenewalOverdueAndBankTransfer, TestSignupWithAPaidPlan, TestTelebirrNotificationFaults, TestTextOverageIsInvoiced, TestUpgradeIsProrated | TestPayingWithCBEBirr, TestPayingWithTelebirr |  |
+| FR-044 Billing Management | TestCancelWithRenewalUnpaid, TestMe, TestPayingByReference, TestPayingByReferenceThroughCBEBirr, TestPayingForAPlan, TestPayingThroughTelebirr, TestPaymentForAPaidInvoiceIsRefunded, TestRenewalAfterSuspension, TestRenewalKeepsTheBillingDay, TestRenewalOverdueAndBankTransfer, TestSignupWithAPaidPlan, TestTelebirrNotificationFaults, TestTextOverageIsInvoiced, TestUpgradeIsProrated | TestPayingWithCBEBirr, TestPayingWithTelebirr |  |
 | FR-045 Usage Tracking | TestTextOverageIsInvoiced, TestTrialTextsStopAtTheAllowance, TestUsageAlerts |  |  |
 | FR-046 Public API (in part not built: Appendix D) | TestAPIKeysAreTheAdminsAlone, TestCreateWithIdempotencyKey, TestIdempotencyKeys, TestPublicAPI, TestShipmentCodesAndActions, TestShipmentVersions, TestSpecificationMatchesTheAPI |  |  |
 | FR-047 Webhooks (in part not built: Appendix D) | TestWebhooks, TestWebhooksStayOnTheInternet |  |  |
-| FR-048 Company Onboarding | TestSignupConfirmsPhoneAndEmail, TestSignupWithAPaidPlan |  |  |
+| FR-048 Company Onboarding | TestSignupAPI, TestSignupConfirmsPhoneAndEmail, TestSignupWithAPaidPlan |  |  |
 | FR-049 Platform Admin Dashboard | TestDeleteCompany, TestPlatformAdminStaysOnPlatform, TestPlatformAuditAndHealth, TestSupportTickets |  |  |
 
 ## Requirements no test names

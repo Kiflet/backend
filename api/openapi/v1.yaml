@@ -1134,6 +1134,417 @@ paths:
           $ref: '#/components/responses/Error'
         '429':
           $ref: '#/components/responses/Error'
+  /session:
+    post:
+      operationId: signIn
+      tags:
+      - app
+      summary: Sign in to the dashboard
+      description: 'Sets the session cookie: for 8 hours without activity or, with
+        `remember`, 30 days. A driver, who signs in to the driver app, gets 403
+        `wrong_app`; five wrong passwords lock the account for 15 minutes, 403
+        `account_locked`; a paused company is 403 `tenant_suspended`.'
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - identifier
+              - password
+              properties:
+                identifier:
+                  type: string
+                  description: The person's email address or phone number.
+                password:
+                  type: string
+                remember:
+                  type: boolean
+                  default: false
+      responses:
+        '201':
+          $ref: '#/components/responses/SignedIn'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+    delete:
+      operationId: signOut
+      tags:
+      - app
+      summary: Sign out
+      description: Ends the session and clears its cookie. Without one, it is
+        answered the same.
+      security: []
+      responses:
+        '200':
+          $ref: '#/components/responses/OK'
+        '403':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+  /me:
+    get:
+      operationId: getMe
+      tags:
+      - app
+      summary: Who is signed in, and what the dashboard's frame shows them
+      security:
+      - sessionCookie: []
+      responses:
+        '200':
+          description: The person, their company and what they see
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Me'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+  /signup/options:
+    get:
+      operationId: getSignupOptions
+      tags:
+      - app
+      summary: What a new company chooses from
+      security: []
+      responses:
+        '200':
+          description: The towns, and the trial and the plans
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - towns
+                - trial_days
+                - plans
+                properties:
+                  towns:
+                    type: array
+                    description: The towns a company can be based in, by name.
+                    items:
+                      type: string
+                  trial_days:
+                    type: integer
+                  plans:
+                    type: array
+                    description: The free trial first, then the plans a company can
+                      pay for by itself, the smallest first.
+                    items:
+                      $ref: '#/components/schemas/PlanOption'
+        '403':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+  /signup:
+    get:
+      operationId: getSignup
+      tags:
+      - app
+      summary: The sign-up waiting for its code
+      description: What was typed, but the password, to say where the code went or
+        to correct it. 404 once it has expired, after an hour, or without the
+        `signup` cookie.
+      security:
+      - signupCookie: []
+      responses:
+        '200':
+          description: The sign-up
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PendingSignup'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+    post:
+      operationId: startSignup
+      tags:
+      - app
+      summary: Sign a company up
+      description: Texts a 6-digit code to the phone and sets the `signup` cookie,
+        whose path is /signup, the web app's own pages. The company is created once
+        the code comes back with it. Whether the email address or phone already has
+        an account is said only then, to whoever holds the phone.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NewSignup'
+      responses:
+        '201':
+          description: Waiting for the code
+          headers:
+            Set-Cookie:
+              description: The `signup` cookie, HttpOnly.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PendingSignup'
+        '400':
+          $ref: '#/components/responses/Error'
+        '402':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+  /signup/verify:
+    post:
+      operationId: verifySignup
+      tags:
+      - app
+      summary: Create the company with the code from the text
+      description: Creates the company on its free trial and signs its first admin
+        in. When they chose a plan to pay for, `invoice_id` is its first invoice.
+      security:
+      - signupCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - code
+              properties:
+                code:
+                  type: string
+      responses:
+        '201':
+          $ref: '#/components/responses/SignedIn'
+        '400':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+  /signup/resend:
+    post:
+      operationId: resendSignupCode
+      tags:
+      - app
+      summary: Text the sign-up's code again
+      description: A new code; the one before stops working.
+      security:
+      - signupCookie: []
+      responses:
+        '200':
+          $ref: '#/components/responses/OK'
+        '402':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+  /password/forgot:
+    post:
+      operationId: forgotPassword
+      tags:
+      - app
+      summary: Ask for a way to choose a new password
+      description: Emails a link to an email address, or texts a code to a phone, if
+        someone signs in to the dashboard with it. The answer is the same either
+        way. Only a confirmed email address gets a link.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - identifier
+              properties:
+                identifier:
+                  type: string
+                  description: The person's email address or phone number.
+      responses:
+        '200':
+          description: Asked
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - by
+                - to
+                properties:
+                  by:
+                    type: string
+                    enum:
+                    - email
+                    - sms
+                    description: A link by email (resetPassword), or a code by SMS
+                      (resetPasswordByCode).
+                  to:
+                    type: string
+                    description: The address or the number, as it is kept.
+        '400':
+          $ref: '#/components/responses/Error'
+        '402':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+  /password/reset/{token}:
+    parameters:
+    - name: token
+      in: path
+      required: true
+      description: The token in the emailed link, /reset/{token}.
+      schema:
+        type: string
+    get:
+      operationId: getPasswordReset
+      tags:
+      - app
+      summary: Whose password a link changes
+      description: Doesn't use the link up. 404 once it is used, or an hour old.
+      security: []
+      responses:
+        '200':
+          description: The person
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - name
+                - email
+                properties:
+                  name:
+                    type: string
+                  email:
+                    type: string
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+    post:
+      operationId: resetPassword
+      tags:
+      - app
+      summary: Choose a new password with a link
+      description: Signs the person in here and out everywhere else. The link works
+        once.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - new_password
+              properties:
+                new_password:
+                  type: string
+                  description: 8 to 72 characters.
+      responses:
+        '201':
+          $ref: '#/components/responses/SignedIn'
+        '400':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+  /password/reset-phone:
+    post:
+      operationId: resetPasswordByCode
+      tags:
+      - app
+      summary: Choose a new password with a texted code
+      description: Signs the person in here and out everywhere else.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - phone
+              - code
+              - new_password
+              properties:
+                phone:
+                  type: string
+                code:
+                  type: string
+                new_password:
+                  type: string
+                  description: 8 to 72 characters.
+      responses:
+        '201':
+          $ref: '#/components/responses/SignedIn'
+        '400':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+  /email/verify/{token}:
+    post:
+      operationId: verifyEmail
+      tags:
+      - app
+      summary: Confirm an email address with its link
+      description: Whoever opens the link need not be signed in. It works for 7 days,
+        while the address is still the account's; opened again, it says the same.
+      security: []
+      parameters:
+      - name: token
+        in: path
+        required: true
+        description: The token in the emailed link, /verify-email/{token}.
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Confirmed
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - email
+                properties:
+                  email:
+                    type: string
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
 webhooks:
   shipment.created:
     post:
@@ -1198,6 +1609,16 @@ components:
       type: http
       scheme: bearer
       description: The token from signing in on the driver app, one per device.
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: session
+      description: The dashboard's session, set by signing in.
+    signupCookie:
+      type: apiKey
+      in: cookie
+      name: signup
+      description: The sign-up waiting for its code, set by startSignup.
     lookupCookie:
       type: apiKey
       in: cookie
@@ -1294,6 +1715,17 @@ components:
             properties:
               ok:
                 type: boolean
+    SignedIn:
+      description: Signed in; the session cookie is set
+      headers:
+        Set-Cookie:
+          description: The `session` cookie, HttpOnly.
+          schema:
+            type: string
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/SignedIn'
     DriverSignedIn:
       description: Signed in
       content:
@@ -2945,3 +3377,279 @@ components:
           type: string
           description: What is wrong, required with a problem. 1,000 characters are
             kept.
+    SignedIn:
+      type: object
+      required:
+      - role
+      - must_change_password
+      - invoice_id
+      properties:
+        role:
+          $ref: '#/components/schemas/CodeLabel'
+        must_change_password:
+          type: boolean
+          description: They signed in with a password they were given, and choose their
+            own before anything else.
+        invoice_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+          description: The first invoice of a company that chose a plan as it signed
+            up; otherwise null.
+    PlanOption:
+      type: object
+      required:
+      - code
+      - name
+      - max_drivers
+      - sms_included
+      - monthly_santim
+      - annual_santim
+      properties:
+        code:
+          type: string
+          description: trial, or the plan's.
+        name:
+          type: string
+        max_drivers:
+          type: integer
+        sms_included:
+          type: integer
+          description: The texts a month its price covers.
+        monthly_santim:
+          type: integer
+          format: int64
+          description: A month's price, without VAT; 0 for the trial.
+        annual_santim:
+          type: integer
+          format: int64
+          description: A year's price paid at once, without VAT.
+    NewSignup:
+      type: object
+      required:
+      - company
+      - full_name
+      - email
+      - phone
+      - password
+      properties:
+        company:
+          type: string
+        city:
+          type: string
+          description: One of the options' towns; Addis Ababa without it.
+        full_name:
+          type: string
+          description: The first admin's name.
+        email:
+          type: string
+        phone:
+          type: string
+        password:
+          type: string
+          description: 8 to 72 characters.
+        plan:
+          type: string
+          description: One of the options' plans; the free trial without it.
+        cycle:
+          type: string
+          description: monthly, as without it, or annual.
+    PendingSignup:
+      type: object
+      required:
+      - company
+      - city
+      - full_name
+      - email
+      - phone
+      - plan
+      - cycle
+      properties:
+        company:
+          type: string
+        city:
+          type: string
+        full_name:
+          type: string
+        email:
+          type: string
+        phone:
+          type: string
+          description: Where the code went.
+        plan:
+          type: string
+        cycle:
+          type: string
+    Me:
+      type: object
+      required:
+      - person
+      - role
+      - company
+      - must_change_password
+      - navigation
+      - actions
+      - counts
+      - standing
+      - time_zone
+      - simulated
+      properties:
+        person:
+          type: object
+          required:
+          - id
+          - name
+          - email
+          - email_confirmed
+          - phone
+          properties:
+            id:
+              type: string
+              format: uuid
+            name:
+              type: string
+            email:
+              type: string
+              description: Empty when they have none.
+            email_confirmed:
+              type: boolean
+            phone:
+              type: string
+              description: Empty when they have none.
+        role:
+          $ref: '#/components/schemas/CodeLabel'
+        company:
+          description: Null for Kiflet's operator, who works for none.
+          anyOf:
+          - $ref: '#/components/schemas/MyCompany'
+          - type: 'null'
+        must_change_password:
+          type: boolean
+          description: They signed in with a password they were given. Until they
+            choose their own, every other operation answers 403 password_change_required.
+        navigation:
+          type: array
+          description: The pages they see, in order; none until they have chosen a
+            password.
+          items:
+            $ref: '#/components/schemas/NavSection'
+        actions:
+          type: array
+          description: What they can start from any page now, such as book_shipment.
+          items:
+            type: string
+        counts:
+          type: object
+          description: What waits for them, shown beside its page.
+          required:
+          - alerts
+          - support
+          properties:
+            alerts:
+              type: integer
+              description: The alerts they haven't seen.
+            support:
+              type: integer
+              description: For the operator, the questions waiting for an answer.
+        standing:
+          description: Where the company is with paying; null for the operator.
+          anyOf:
+          - $ref: '#/components/schemas/Standing'
+          - type: 'null'
+        time_zone:
+          type: string
+          description: The company's, as Africa/Addis_Ababa.
+        simulated:
+          type: array
+          description: What only pretends to work on this server, for those who
+            manage the company; sms, email or payments. Empty in production.
+          items:
+            type: string
+    NavSection:
+      type: object
+      required:
+      - section
+      - pages
+      properties:
+        section:
+          type: string
+          description: dispatch, company, help or operator.
+        pages:
+          type: array
+          description: Such as overview, shipments or billing.
+          items:
+            type: string
+    StandingInvoice:
+      type: object
+      required:
+      - number
+      - due_at
+      properties:
+        number:
+          type: string
+        due_at:
+          type: string
+          format: date-time
+    MyCompany:
+      type: object
+      required:
+      - id
+      - name
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+    Standing:
+      type: object
+      required:
+      - state
+      - read_only
+      - days_left
+      - trial_ends_at
+      - ends_at
+      - invoice
+      - read_only_at
+      - action
+      properties:
+        state:
+          type: string
+          description: trialing, trial_ended, active, due (an invoice waits), past_due
+            (it is late), read_only (it is too late) or ended (the plan wasn't renewed).
+        read_only:
+          type: boolean
+          description: Nothing can be booked or added; loads on the road carry on.
+        days_left:
+          type: integer
+          description: Until the trial ends or, when past due, the company becomes
+            read-only. Otherwise 0.
+        trial_ends_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        ends_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+          description: When the plan ends or ended, once its renewal is turned off.
+        invoice:
+          description: The oldest unpaid invoice, if any.
+          anyOf:
+          - $ref: '#/components/schemas/StandingInvoice'
+          - type: 'null'
+        read_only_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+          description: When the unpaid invoice makes the company read-only.
+        action:
+          type:
+          - string
+          - 'null'
+          description: What puts it right, choose_plan, pay or resume_renewal; null
+            when nothing does, or for someone who can't.

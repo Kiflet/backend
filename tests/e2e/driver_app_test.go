@@ -35,7 +35,7 @@ func TestDriverAppInABrowser(t *testing.T) {
 		"cargo_description": {"Flour, 300 sacks"}, "cargo_weight": {"15000"}, "driver_id": {driverID},
 	})
 	shipmentID := strings.TrimPrefix(p.Location, "/app/shipments/")
-	live := listen(t, office)
+	live := listen(t, office, "/app/live")
 
 	c := startChrome(t)
 	c.at(8.5400, 39.2700) // Adama, where the app places the drop-off

@@ -17,6 +17,7 @@ import (
 
 	"github.com/kiflet/backend/internal/db"
 	"github.com/kiflet/backend/internal/model"
+	"github.com/kiflet/backend/internal/platform/apperror"
 	"github.com/kiflet/backend/internal/platform/phone"
 	"github.com/kiflet/backend/pkg/hash"
 )
@@ -48,31 +49,34 @@ type validPerson struct {
 	email *string
 }
 
+// validatePerson checks the fields, answering with every one at fault.
 func validatePerson(in PersonInput, phoneRequired bool) (validPerson, error) {
 	var v validPerson
+	var bad apperror.Problems
 	v.name = strings.Join(strings.Fields(in.FullName), " ")
-	if v.name == "" {
-		return v, invalid("full_name", "Enter the full name.")
-	}
-	if utf8.RuneCountInString(v.name) > 120 {
-		return v, invalid("full_name", "That name is too long.")
+	switch {
+	case v.name == "":
+		bad.Add("full_name", "Enter the full name.")
+	case utf8.RuneCountInString(v.name) > 120:
+		bad.Add("full_name", "That name is too long.")
 	}
 	if strings.TrimSpace(in.Phone) != "" || phoneRequired {
-		p, err := phone.Normalize(in.Phone)
-		if err != nil {
-			return v, invalid("phone", err.Error())
+		if p, err := phone.Normalize(in.Phone); err != nil {
+			bad.Add("phone", err.Error())
+		} else {
+			v.phone = &p
 		}
-		v.phone = &p
 	}
 	if e := strings.TrimSpace(in.Email); e != "" {
 		addr, err := mail.ParseAddress(e)
 		if err != nil || addr.Address != e || !strings.Contains(e, ".") {
-			return v, invalid("email", "Enter a valid email address.")
+			bad.Add("email", "Enter a valid email address.")
+		} else {
+			e = strings.ToLower(e)
+			v.email = &e
 		}
-		e = strings.ToLower(e)
-		v.email = &e
 	}
-	return v, nil
+	return v, bad.Err()
 }
 
 // duplicateUser turns a unique-index failure into a message about the field.
