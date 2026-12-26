@@ -94,6 +94,7 @@ services:
       default:
         aliases:
           - kiflet.localhost
+          - files.kiflet.localhost
           - sandbox.kiflet.localhost
           - mail.kiflet.localhost
           - grafana.kiflet.localhost

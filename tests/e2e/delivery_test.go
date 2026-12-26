@@ -4,10 +4,12 @@ package e2e
 
 import (
 	"bytes"
-	"encoding/base64"
+	"crypto/md5" //nolint:gosec // a file's digest, as storage checks it
+	"encoding/hex"
 	"encoding/json"
 	"image"
 	"image/jpeg"
+	"image/png"
 	"io"
 	"net"
 	"net/http"
@@ -26,7 +28,9 @@ import (
 // touches. The office books it on the dashboard, the driver is texted it and
 // texts back from the road, the driver app delivers it with a signature and
 // a photo, which the app keeps in S3, the dashboard is told as it happens,
-// and the customer's tracking page says it's delivered.
+// and the customer's tracking page says it's delivered. The phone puts both
+// files straight into storage, at the public address it is given, before it
+// sends the delivery that names them.
 func TestDelivery(t *testing.T) {
 	office := signUp(t, "Highland Freight")
 
@@ -97,9 +101,13 @@ func TestDelivery(t *testing.T) {
 	}}})
 	live.waitFor(t, "shipment", shipmentID, "arrived")
 	lat, lng := 8.5400, 39.2700 // Adama, where the app places it
+	signature, photo := signaturePNG(t), photoJPEG(t)
+	keys := d.upload(t, phoneFile{"signature", signature}, phoneFile{"photo", photo})
 	d.sync(t, map[string]any{"pods": []map[string]any{{
 		"client_id": clientID(), "shipment_id": shipmentID, "recipient_name": "Meseret Tadesse",
-		"signature": signaturePNG, "photos": []string{photoJPEG(t)}, "lat": lat, "lng": lng, "recorded_at": time.Now(),
+		"signature_file": map[string]any{"key": keys[0]},
+		"photo_files":    []map[string]any{{"key": keys[1], "taken_at": time.Now(), "lat": lat, "lng": lng}},
+		"lat":            lat, "lng": lng, "recorded_at": time.Now(),
 	}}})
 	live.waitFor(t, "shipment", shipmentID, "delivered")
 
@@ -328,14 +336,82 @@ func (d *driverApp) sync(t *testing.T, req map[string]any) {
 	}
 }
 
-// signaturePNG is a valid 1×1 PNG as a data URL.
-const signaturePNG = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="
+type phoneFile struct {
+	kind string
+	data []byte
+}
 
-func photoJPEG(t *testing.T) string {
+// upload puts files into storage as the driver app does, each at the
+// address the app is given for it, and returns their keys. The addresses
+// must lead from outside the deployment to its storage, take only the file
+// they were made for, and open nothing else there.
+func (d *driverApp) upload(t *testing.T, files ...phoneFile) []string {
+	t.Helper()
+	described := make([]map[string]any, len(files))
+	for i, f := range files {
+		sum := md5.Sum(f.data) //nolint:gosec // a file's digest, as storage checks it
+		described[i] = map[string]any{"kind": f.kind, "size": len(f.data), "md5": hex.EncodeToString(sum[:])}
+	}
+	var res struct {
+		Uploads []struct {
+			Key     string            `json:"key"`
+			URL     string            `json:"url"`
+			Method  string            `json:"method"`
+			Headers map[string]string `json:"headers"`
+		} `json:"uploads"`
+	}
+	if code := driverAPI(t, "/api/v1/driver/uploads", d.token, map[string]any{"files": described}, &res); code != http.StatusOK || len(res.Uploads) != len(files) {
+		t.Fatalf("preparing the uploads: status %d, %+v", code, res)
+	}
+	put := func(address, method string, headers map[string]string, body []byte) (int, string) {
+		req, err := http.NewRequest(method, address, bytes.NewReader(body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for k, v := range headers {
+			req.Header.Set(k, v)
+		}
+		res := send(t, newClient(nil), req)
+		defer res.Body.Close()
+		answer, _ := io.ReadAll(res.Body)
+		return res.StatusCode, string(answer)
+	}
+	keys := make([]string, len(files))
+	for i, u := range res.Uploads {
+		if !strings.HasPrefix(u.URL, filesURL+"/") {
+			t.Fatalf("the phone is sent to %q, want an address under %s", u.URL, filesURL)
+		}
+		if code, answer := put(u.URL, u.Method, u.Headers, []byte("another file")); code < 400 {
+			t.Errorf("storage took another file than the one named: status %d %s", code, answer)
+		}
+		if code, answer := put(u.URL, u.Method, u.Headers, files[i].data); code != http.StatusOK {
+			t.Fatalf("uploading the %s: status %d %s", files[i].kind, code, answer)
+		}
+		// Without the signature, Caddy answers and Garage is never asked.
+		unsigned, _, _ := strings.Cut(u.URL, "?")
+		if code, answer := put(unsigned, http.MethodGet, nil, nil); code != http.StatusNotFound || answer != "" {
+			t.Errorf("the file without a signature: status %d %s, want 404", code, answer)
+		}
+		keys[i] = u.Key
+	}
+	return keys
+}
+
+// signaturePNG is a 1×1 PNG.
+func signaturePNG(t *testing.T) []byte {
+	t.Helper()
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, image.NewRGBA(image.Rect(0, 0, 1, 1))); err != nil {
+		t.Fatal(err)
+	}
+	return buf.Bytes()
+}
+
+func photoJPEG(t *testing.T) []byte {
 	t.Helper()
 	var buf bytes.Buffer
 	if err := jpeg.Encode(&buf, image.NewRGBA(image.Rect(0, 0, 64, 48)), nil); err != nil {
 		t.Fatal(err)
 	}
-	return "data:image/jpeg;base64," + base64.StdEncoding.EncodeToString(buf.Bytes())
+	return buf.Bytes()
 }

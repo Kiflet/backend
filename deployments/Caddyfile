@@ -19,3 +19,36 @@
 		fail_duration 30s
 	}
 }
+
+# The files, for phones and browsers: Garage's S3 API (docs/deploy.md,
+# "Files in Garage"), and of it only requests signed in their address, as
+# the app signs an upload or a download for a few minutes. Anything else
+# Garage offers, its keys' own requests included, stays on the internal
+# network. The host is part of the signature, so it is passed on as it came.
+files.{$DOMAIN} {
+	@signed {
+		method GET HEAD PUT
+		query X-Amz-Signature=*
+	}
+	@preflight method OPTIONS
+
+	header {
+		X-Content-Type-Options nosniff
+		Content-Security-Policy "default-src 'none'; sandbox"
+		-Server
+	}
+
+	handle @signed {
+		# The largest file taken is 5 MiB (internal/modules/proof).
+		request_body {
+			max_size 6MB
+		}
+		reverse_proxy garage:3900
+	}
+	handle @preflight {
+		reverse_proxy garage:3900
+	}
+	handle {
+		respond 404
+	}
+}
