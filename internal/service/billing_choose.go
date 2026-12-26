@@ -214,8 +214,6 @@ func (s *BillingService) ChoosePlan(ctx context.Context, p *Principal, code, cyc
 	return out, nil
 }
 
-// trialNote explains when a first period starts for a company still on its
-// trial.
 // CancelRenewal turns off a company's renewal, for its admin. The plan runs
 // to the end of the period already paid for, then the account becomes
 // read-only until a plan is chosen again. A renewal invoice not yet paid is
@@ -317,6 +315,8 @@ func (s *BillingService) ResumeRenewal(ctx context.Context, p *Principal, ci Cli
 	return msg, err
 }
 
+// trialNote explains when a first period starts for a company still on its
+// trial.
 func (s *BillingService) trialNote(t db.Tenant, now time.Time) string {
 	if t.Plan == model.PlanTrial && t.TrialEndsAt.Valid && t.TrialEndsAt.Time.After(now) {
 		return ", and not before your free trial ends on " + s.date(t.TrialEndsAt.Time)

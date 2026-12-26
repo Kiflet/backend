@@ -352,6 +352,14 @@ var en = map[string]string{
 	"office.sms_code.4": "Delivered",
 	"office.sms_code.5": "Problem",
 
+	"office.invoice_kind.subscription": "First period",
+	"office.invoice_kind.upgrade":      "Upgrade",
+	"office.invoice_kind.renewal":      "Renewal",
+	"office.invoice_kind.usage":        "Text messages",
+
+	"office.cycle.monthly": "Monthly",
+	"office.cycle.annual":  "Annual",
+
 	"office.shipment_tab.all":       "All",
 	"office.shipment_tab.pending":   "Unassigned",
 	"office.shipment_tab.active":    "Active",

@@ -520,7 +520,7 @@ the pages do.
 | 4: drivers, vehicles, team, messages (operations done) | drivers, vehicles and team, with their actions; broadcasts | fleet, messaging (broadcasts) |
 | 5: shipments (operations done) | the list with tabs, counts and filters; CSV; saved views; booking with its options and estimate; editing with versions; import; a shipment and its parts (events, trail, positions, documents, charges, proof); every move | shipments (the rest), tracking (trails) |
 | 6: the overview (operations done) | figures, set-up steps, what needs attention, the board, activity; the fleet map | reports (read models) |
-| 7: alerts, settings, billing (operations done but billing's) | alerts, rules and recipients; settings with the texts' previews; the data export; API keys; webhooks and their deliveries; the SMS log; billing, invoices and payments | alerts, tenancy (the rest), data, integrations, notify, billing |
+| 7: alerts, settings, billing (operations done) | alerts, rules and recipients; settings with the texts' previews; the data export; API keys; webhooks and their deliveries; the SMS log; billing, invoices and payments | alerts, tenancy (the rest), data, integrations, notify, billing |
 | 8: the operator's pages | companies, billing, invoices, support, audit, health | platform |
 | 9: landing | plans | |
 

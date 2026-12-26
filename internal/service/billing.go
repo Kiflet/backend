@@ -39,6 +39,21 @@ const (
 // open invoice past its due date.
 var InvoiceStates = []string{"open", "paid", "void", "overdue"}
 
+// InvoiceState is one of them.
+func InvoiceState(status string, due, now time.Time) string {
+	if status == "open" && due.Before(now) {
+		return "overdue"
+	}
+	return status
+}
+
+// InvoiceKinds are what an invoice is for.
+var InvoiceKinds = []string{invoiceSubscription, invoiceUpgrade, invoiceRenewal, invoiceUsage}
+
+// Lapses reports whether an invoice of this kind is an offer, which lapses
+// unpaid, rather than a debt.
+func Lapses(kind string) bool { return kind == invoiceSubscription || kind == invoiceUpgrade }
+
 // PaymentStates are a payment's states.
 var PaymentStates = []string{paymentPending, paymentPaid, paymentFailed, paymentExpired, paymentRefunded}
 
@@ -88,6 +103,17 @@ func (s *BillingService) Provider(code string) (payments.Provider, bool) {
 		}
 	}
 	return nil, false
+}
+
+// ProviderLabel is what people call a way of paying.
+func (s *BillingService) ProviderLabel(code string) string {
+	if p, ok := s.Provider(code); ok {
+		return p.Label()
+	}
+	if code == providerBank {
+		return "Bank transfer"
+	}
+	return code
 }
 
 // ---------------------------------------------------------------------------

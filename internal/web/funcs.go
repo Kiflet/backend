@@ -18,23 +18,14 @@ import (
 	"github.com/kiflet/backend/internal/db"
 	"github.com/kiflet/backend/internal/model"
 	"github.com/kiflet/backend/internal/platform/phone"
+	"github.com/kiflet/backend/internal/platform/text"
 	"github.com/kiflet/backend/internal/service"
 	"github.com/kiflet/backend/pkg/payments"
 )
 
 // invoiceKind names what an invoice is for.
 func invoiceKind(kind string) string {
-	switch kind {
-	case "subscription":
-		return "First period"
-	case "upgrade":
-		return "Upgrade"
-	case "renewal":
-		return "Renewal"
-	case "usage":
-		return "Text messages"
-	}
-	return kind
+	return text.Label(text.English, text.Office, text.KindInvoiceKind, kind)
 }
 
 // mark escapes s and wraps each occurrence of term in it, ignoring case,

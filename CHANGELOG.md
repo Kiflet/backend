@@ -201,6 +201,10 @@ What changed in each release, newest first.
 - **The architecture audit's fix record** (`architecture/README.md`): what
   was done about each finding, and where it differs from what was proposed.
   Its diagrams of the system show it as it is now.
+- **Billing in the API** (`docs/migration.md`, phase 4, wave 7), for
+  Kiflet/web: the plan, what it has used and what it allows, choosing and
+  changing it, stopping its renewal, the invoices with the ways to pay
+  each, paying at a provider's checkout, and how a payment stands.
 - **Alerts, settings and integrations in the API** (`docs/migration.md`,
   phase 4, wave 7, all but billing), for Kiflet/web: the alerts with their
   tabs and filters, the rules and who gets a copy; the company's settings,

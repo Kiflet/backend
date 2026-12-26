@@ -4774,6 +4774,224 @@ paths:
           $ref: '#/components/responses/Error'
         '429':
           $ref: '#/components/responses/Error'
+  /billing:
+    get:
+      operationId: getBilling
+      tags:
+      - app
+      summary: The billing page
+      description: >-
+        Admins only, as all of the billing, the invoices and the payments are. Money is in santim, a hundredth of a birr.
+      security:
+      - sessionCookie: []
+      responses:
+        '200':
+          description: The company's plan, what it has used and its invoices
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Billing'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+  /billing/plan:
+    post:
+      operationId: choosePlan
+      tags:
+      - app
+      summary: Choose a plan, or how often it is billed
+      description: >-
+        A first plan and an upgrade begin once their invoice is paid; a smaller plan or another cycle, with the next period. Choosing the plan the company has, with its cycle, takes a waiting change back. 402 when the company has more active drivers than the plan allows; 409 while a change must wait.
+      security:
+      - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PlanChoice'
+      responses:
+        '200':
+          description: An invoice to pay, or when the change comes
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BillingChange'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '402':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+  /billing/cancel:
+    post:
+      operationId: stopRenewal
+      tags:
+      - app
+      summary: Stop renewing the plan
+      description: >-
+        The plan runs to the end of the period paid for; then the account is read-only until a plan is chosen. An unpaid renewal invoice is cancelled, and the plan ends at once.
+      security:
+      - sessionCookie: []
+      responses:
+        '200':
+          description: What happens now
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BillingChange'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+  /billing/resume:
+    post:
+      operationId: resumeRenewal
+      tags:
+      - app
+      summary: Renew the plan after all
+      description: >-
+        While the period paid for is still running.
+      security:
+      - sessionCookie: []
+      responses:
+        '200':
+          description: When it renews
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BillingChange'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+  /invoices/{id}:
+    parameters:
+    - name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    get:
+      operationId: getInvoice
+      tags:
+      - app
+      summary: An invoice
+      description: >-
+        Read again when a `payment` or `invoice` message comes on the live socket.
+      security:
+      - sessionCookie: []
+      responses:
+        '200':
+          description: The invoice, with how to pay it
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Invoice'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+  /invoices/{id}/pay:
+    parameters:
+    - name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    post:
+      operationId: payInvoice
+      tags:
+      - app
+      summary: Start paying at a provider's checkout
+      description: >-
+        Send the payer to `checkout_url`; the provider sends them back to the payment's page. 403 until their email address is confirmed, since receipts go there; 409 when there is nothing to pay or the provider can't be reached.
+      security:
+      - sessionCookie: []
+      parameters:
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InvoicePay'
+      responses:
+        '201':
+          description: Started
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaymentStarted'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+  /payments/{id}:
+    parameters:
+    - name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    get:
+      operationId: getPayment
+      tags:
+      - app
+      summary: A payment
+      description: >-
+        Where a provider's checkout sends the payer back. While it is `pending`, ask again every few seconds: each time, the provider may be asked.
+      security:
+      - sessionCookie: []
+      responses:
+        '200':
+          description: How it stands
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaymentDetail'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
 webhooks:
   shipment.created:
     post:
@@ -11138,3 +11356,587 @@ components:
           - string
           - 'null'
           description: The text sent back.
+    Billing:
+      type: object
+      required:
+      - standing
+      - plan
+      - renews
+      - next_period
+      - this_month
+      - drivers
+      - texts
+      - to_pay
+      - invoices
+      - plans
+      - billed_to
+      - ways_to_pay
+      - bank_details
+      - vat_percent
+      - extra_text_santim
+      - actions
+      properties:
+        standing:
+          $ref: '#/components/schemas/Standing'
+        plan:
+          $ref: '#/components/schemas/BillingPlan'
+        renews:
+          type: boolean
+          description: The plan is paid for and renews when its period ends.
+        next_period:
+          description: What changes when the period ends; null when nothing does.
+          oneOf:
+          - $ref: '#/components/schemas/BillingNext'
+          - type: 'null'
+        this_month:
+          $ref: '#/components/schemas/BillingMonth'
+        drivers:
+          $ref: '#/components/schemas/Allowance'
+        texts:
+          $ref: '#/components/schemas/Allowance'
+        to_pay:
+          type: array
+          description: The open ones, the oldest first.
+          items:
+            $ref: '#/components/schemas/InvoiceSummary'
+        invoices:
+          type: array
+          description: The newest 50.
+          items:
+            $ref: '#/components/schemas/InvoiceSummary'
+        plans:
+          type: array
+          items:
+            $ref: '#/components/schemas/PlanOffer'
+        billed_to:
+          $ref: '#/components/schemas/BilledTo'
+        ways_to_pay:
+          type: array
+          items:
+            $ref: '#/components/schemas/CodeLabel'
+        bank_details:
+          type:
+          - string
+          - 'null'
+          description: Where a bank transfer goes; null when there is none.
+        vat_percent:
+          type: integer
+        extra_text_santim:
+          type: integer
+          description: A text beyond a plan's allowance, before VAT. A trial's texts stop at it.
+        actions:
+          type: array
+          description: stop_renewal, resume_renewal.
+          items:
+            type: string
+    BillingPlan:
+      type: object
+      required:
+      - code
+      - label
+      - cycle
+      - price_santim
+      - drivers
+      - texts
+      - period_start
+      - period_end
+      properties:
+        code:
+          type: string
+        label:
+          type: string
+        cycle:
+          description: How often it is billed; null on a trial.
+          oneOf:
+          - $ref: '#/components/schemas/CodeLabel'
+          - type: 'null'
+        price_santim:
+          type:
+          - integer
+          - 'null'
+          description: For a cycle, before VAT; null on a trial.
+        drivers:
+          type: integer
+        texts:
+          type: integer
+          description: A month.
+        period_start:
+          type:
+          - string
+          - 'null'
+          format: date-time
+          description: After today when the plan was paid for during the trial.
+        period_end:
+          type:
+          - string
+          - 'null'
+          format: date-time
+    BillingNext:
+      type: object
+      required:
+      - from
+      - plan
+      - cycle
+      properties:
+        from:
+          type: string
+          format: date-time
+        plan:
+          description: Null when it stays.
+          oneOf:
+          - $ref: '#/components/schemas/CodeLabel'
+          - type: 'null'
+        cycle:
+          description: Null when it stays.
+          oneOf:
+          - $ref: '#/components/schemas/CodeLabel'
+          - type: 'null'
+    BillingMonth:
+      type: object
+      description: Shipments since the month began; vehicles and staff now.
+      required:
+      - booked
+      - delivered
+      - vehicles
+      - staff
+      properties:
+        booked:
+          type: integer
+        delivered:
+          type: integer
+        vehicles:
+          type: integer
+        staff:
+          type: integer
+    Allowance:
+      type: object
+      required:
+      - used
+      - allowed
+      properties:
+        used:
+          type: integer
+        allowed:
+          type: integer
+    InvoiceSummary:
+      type: object
+      description: Its status is open, overdue, paid or void.
+      required:
+      - id
+      - number
+      - kind
+      - status
+      - issued_at
+      - due_at
+      - paid_at
+      - total_santim
+      - lapses
+      properties:
+        id:
+          type: string
+          format: uuid
+        number:
+          type: string
+        kind:
+          $ref: '#/components/schemas/CodeLabel'
+        status:
+          $ref: '#/components/schemas/CodeLabel'
+        issued_at:
+          type: string
+          format: date-time
+        due_at:
+          type: string
+          format: date-time
+        paid_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        total_santim:
+          type: integer
+          description: With VAT.
+        lapses:
+          type: boolean
+          description: Unpaid by its due date, it lapses and nothing is owed.
+    PlanOffer:
+      type: object
+      required:
+      - code
+      - label
+      - monthly_santim
+      - annual_santim
+      - drivers
+      - texts
+      - current
+      - next
+      - change
+      - blocked
+      properties:
+        code:
+          type: string
+        label:
+          type: string
+        monthly_santim:
+          type:
+          - integer
+          - 'null'
+          description: Before VAT; null when it is priced for each company and there is no offer yet.
+        annual_santim:
+          type:
+          - integer
+          - 'null'
+        drivers:
+          type: integer
+        texts:
+          type: integer
+          description: A month.
+        current:
+          type: boolean
+        next:
+          type: boolean
+          description: It starts with the next period.
+        change:
+          type:
+          - string
+          - 'null'
+          description: 'What choosing it does: subscribe, upgrade, downgrade or switch.'
+        blocked:
+          type:
+          - string
+          - 'null'
+          description: Why it can't be chosen now.
+    BilledTo:
+      type: object
+      required:
+      - name
+      - tin
+      - city
+      - email
+      properties:
+        name:
+          type: string
+        tin:
+          type:
+          - string
+          - 'null'
+        city:
+          type:
+          - string
+          - 'null'
+        email:
+          type:
+          - string
+          - 'null'
+    PlanChoice:
+      type: object
+      required:
+      - plan
+      - cycle
+      properties:
+        plan:
+          type: string
+        cycle:
+          type: string
+          description: monthly or annual.
+    BillingChange:
+      type: object
+      required:
+      - message
+      - invoice
+      properties:
+        message:
+          type:
+          - string
+          - 'null'
+          description: What happens, in words; null when there is an invoice to pay.
+        invoice:
+          description: The invoice that starts it, once paid.
+          oneOf:
+          - $ref: '#/components/schemas/InvoiceSummary'
+          - type: 'null'
+    Invoice:
+      type: object
+      required:
+      - id
+      - number
+      - kind
+      - status
+      - issued_at
+      - due_at
+      - paid_at
+      - total_santim
+      - lapses
+      - cancelled_at
+      - period_start
+      - period_end
+      - plan
+      - cycle
+      - billed_to
+      - lines
+      - subtotal_santim
+      - vat_percent
+      - vat_santim
+      - texts
+      - payments
+      - pay
+      properties:
+        id:
+          type: string
+          format: uuid
+        number:
+          type: string
+        kind:
+          $ref: '#/components/schemas/CodeLabel'
+        status:
+          $ref: '#/components/schemas/CodeLabel'
+        issued_at:
+          type: string
+          format: date-time
+        due_at:
+          type: string
+          format: date-time
+        paid_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        total_santim:
+          type: integer
+          description: With VAT.
+        lapses:
+          type: boolean
+          description: Unpaid by its due date, it lapses and nothing is owed.
+        cancelled_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        period_start:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        period_end:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        plan:
+          $ref: '#/components/schemas/CodeLabel'
+        cycle:
+          $ref: '#/components/schemas/CodeLabel'
+        billed_to:
+          $ref: '#/components/schemas/BilledTo'
+        lines:
+          type: array
+          items:
+            $ref: '#/components/schemas/InvoiceLine'
+        subtotal_santim:
+          type: integer
+        vat_percent:
+          type: integer
+        vat_santim:
+          type: integer
+        texts:
+          description: The texts it charges for, when it is for texts.
+          oneOf:
+          - $ref: '#/components/schemas/InvoiceTexts'
+          - type: 'null'
+        payments:
+          type: array
+          items:
+            $ref: '#/components/schemas/InvoicePayment'
+        pay:
+          description: How to pay it; null once there is nothing to pay.
+          oneOf:
+          - $ref: '#/components/schemas/InvoiceWays'
+          - type: 'null'
+    InvoiceLine:
+      type: object
+      required:
+      - description
+      - quantity
+      - unit_santim
+      - amount_santim
+      properties:
+        description:
+          type: string
+        quantity:
+          type: integer
+        unit_santim:
+          type: integer
+        amount_santim:
+          type: integer
+    InvoiceTexts:
+      type: object
+      required:
+      - month
+      - sent
+      - included
+      - charged
+      properties:
+        month:
+          type: string
+          description: Such as 2026-10.
+        sent:
+          type: integer
+        included:
+          type: integer
+        charged:
+          type: integer
+    InvoicePayment:
+      type: object
+      required:
+      - id
+      - provider
+      - status
+      - amount_santim
+      - at
+      - reference
+      - payer_phone
+      - note
+      - refund_due
+      properties:
+        id:
+          type: string
+          format: uuid
+        provider:
+          $ref: '#/components/schemas/CodeLabel'
+        status:
+          $ref: '#/components/schemas/CodeLabel'
+        amount_santim:
+          type: integer
+        at:
+          type: string
+          format: date-time
+        reference:
+          type: string
+        payer_phone:
+          type:
+          - string
+          - 'null'
+          description: Partly hidden.
+        note:
+          type:
+          - string
+          - 'null'
+        refund_due:
+          type: boolean
+          description: It will be sent back.
+    InvoiceWays:
+      type: object
+      required:
+      - confirm_email
+      - checkouts
+      - by_phone
+      - bank_details
+      - simulated
+      properties:
+        confirm_email:
+          type: boolean
+          description: The person's email address must be confirmed first.
+        checkouts:
+          type: array
+          description: Providers with a page of their own, for `payInvoice`.
+          items:
+            $ref: '#/components/schemas/CodeLabel'
+        by_phone:
+          type: array
+          items:
+            $ref: '#/components/schemas/PayByPhone'
+        bank_details:
+          type:
+          - string
+          - 'null'
+          description: Where a bank transfer goes, quoting the invoice's number.
+        simulated:
+          type: boolean
+          description: No money moves on this server.
+    PayByPhone:
+      type: object
+      description: Paid to a merchant from the payer's own phone.
+      required:
+      - provider
+      - merchant_id
+      - reference
+      - simulator_url
+      properties:
+        provider:
+          $ref: '#/components/schemas/CodeLabel'
+        merchant_id:
+          type: string
+        reference:
+          type: string
+          description: What the payer quotes.
+        simulator_url:
+          type:
+          - string
+          - 'null'
+          description: The page that plays the payer's phone, where payments are simulated.
+    InvoicePay:
+      type: object
+      required:
+      - provider
+      properties:
+        provider:
+          type: string
+          description: One of the invoice's checkouts.
+    PaymentStarted:
+      type: object
+      required:
+      - payment_id
+      - checkout_url
+      properties:
+        payment_id:
+          type: string
+          format: uuid
+        checkout_url:
+          type: string
+    PaymentDetail:
+      type: object
+      required:
+      - id
+      - invoice
+      - provider
+      - status
+      - amount_santim
+      - at
+      - note
+      - refund_due
+      - simulated
+      properties:
+        id:
+          type: string
+          format: uuid
+        invoice:
+          $ref: '#/components/schemas/PaymentInvoice'
+        provider:
+          $ref: '#/components/schemas/CodeLabel'
+        status:
+          $ref: '#/components/schemas/CodeLabel'
+        amount_santim:
+          type: integer
+        at:
+          type: string
+          format: date-time
+        note:
+          type:
+          - string
+          - 'null'
+        refund_due:
+          type: boolean
+          description: It will be sent back.
+        simulated:
+          type: boolean
+          description: No money moves on this server.
+    PaymentInvoice:
+      type: object
+      required:
+      - id
+      - number
+      properties:
+        id:
+          type: string
+          format: uuid
+        number:
+          type: string

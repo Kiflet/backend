@@ -357,6 +357,14 @@ var am = map[string]string{
 	"office.sms_code.4": "ተረክቧል",
 	"office.sms_code.5": "ችግር",
 
+	"office.invoice_kind.subscription": "የመጀመሪያ ጊዜ",
+	"office.invoice_kind.upgrade":      "ወደ ከፍተኛ ዕቅድ",
+	"office.invoice_kind.renewal":      "እድሳት",
+	"office.invoice_kind.usage":        "የጽሑፍ መልእክቶች",
+
+	"office.cycle.monthly": "በየወሩ",
+	"office.cycle.annual":  "በየዓመቱ",
+
 	"office.shipment_tab.all":       "ሁሉም",
 	"office.shipment_tab.pending":   "ሹፌር ያልተመደበላቸው",
 	"office.shipment_tab.active":    "በሥራ ላይ",
