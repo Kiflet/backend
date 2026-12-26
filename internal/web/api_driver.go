@@ -2,6 +2,7 @@ package web
 
 import (
 	"cmp"
+	"context"
 	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/hex"
@@ -110,6 +111,13 @@ func (s *Server) buildDriverConfig() ([]byte, string) {
 		dark := cmp.Or(s.cfg.MapStyleDarkURL, light)
 		config["map_styles"] = map[string]string{"light": light, "dark": dark}
 	}
+	// The update screen's version and the banner's, for each platform.
+	if v := s.cfg.DriverAppMinimum; len(v) > 0 {
+		config["min_app_version"] = v
+	}
+	if v := s.cfg.DriverAppRecommended; len(v) > 0 {
+		config["recommended_app_version"] = v
+	}
 	body, err := json.Marshal(config)
 	if err != nil {
 		panic(err) // maps of strings
@@ -152,6 +160,23 @@ func driverLabels() map[string]map[string]map[string]string {
 		}
 	}
 	return out
+}
+
+// errAppTooOld answers an app below the minimum version: it keeps everything
+// it holds and asks the driver to update.
+var errAppTooOld = &service.Error{Kind: service.KindUpgrade, Message: "This version of Kiflet is too old. Update the app to go on; nothing on this phone is lost."}
+
+// requireAppVersion refuses a driver app older than the server takes
+// (DRIVER_APP_MINIMUM). Signing out and the configuration, which says what
+// the minimum is, are open to any.
+func (s *Server) requireAppVersion(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if s.cfg.DriverAppMinimum.Below(r.Header.Get("X-App-Platform"), r.Header.Get("X-App-Version")) {
+			s.apiError(w, r, errAppTooOld)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
 }
 
 type driverLoginRequest struct {
@@ -259,6 +284,7 @@ func (s *Server) apiSync(w http.ResponseWriter, r *http.Request) {
 		s.apiError(w, r, err)
 		return
 	}
+	req.App = driverApp(r)
 	ci := clientInfo(r)
 	ci.DeviceID = req.DeviceID
 	resp, err := s.svc.Sync.Sync(r.Context(), principal(r), req, ci)
@@ -268,6 +294,40 @@ func (s *Server) apiSync(w http.ResponseWriter, r *http.Request) {
 	}
 	_, resp.ConfigETag = s.driverConfig()
 	writeJSON(w, http.StatusOK, resp)
+}
+
+// driverApp is which app a request came from, by its headers; the PWA's has
+// none.
+func driverApp(r *http.Request) driversync.App {
+	return driversync.App{
+		Platform: r.Header.Get("X-App-Platform"), Version: r.Header.Get("X-App-Version"), Build: r.Header.Get("X-App-Build"),
+	}
+}
+
+// asActor lets a signed-in driver's request use the API's conventions
+// (idempotent), which go by who is acting.
+func asActor(next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		ci := clientInfo(r)
+		a := principal(r).Actor(service.SourceApp, ci.IP, ci.UserAgent)
+		next(w, r.WithContext(context.WithValue(r.Context(), apiActorKey{}, a)))
+	}
+}
+
+// apiDriverDiagnostics keeps a report a driver sent from their app's Help.
+// An app too old to sync can still send one: it may say why.
+func (s *Server) apiDriverDiagnostics(w http.ResponseWriter, r *http.Request) {
+	var req service.DiagnosticsReport
+	if err := decodeJSON(r, &req); err != nil {
+		s.apiError(w, r, err)
+		return
+	}
+	id, err := s.svc.Sync.SendDiagnostics(r.Context(), principal(r), driverApp(r), req)
+	if err != nil {
+		s.apiError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, map[string]string{"id": id.String()})
 }
 
 // apiSMSInbound receives messages from the SMS provider. Providers differ in

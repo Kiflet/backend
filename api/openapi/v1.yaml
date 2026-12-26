@@ -535,6 +535,8 @@ paths:
           $ref: '#/components/responses/Error'
         '403':
           $ref: '#/components/responses/Error'
+        '426':
+          $ref: '#/components/responses/Error'
         '429':
           $ref: '#/components/responses/Error'
   /driver/pin-reset/request:
@@ -574,6 +576,8 @@ paths:
                     type: string
         '400':
           $ref: '#/components/responses/Error'
+        '426':
+          $ref: '#/components/responses/Error'
         '429':
           $ref: '#/components/responses/Error'
   /driver/pin-reset/confirm:
@@ -610,6 +614,8 @@ paths:
         '401':
           $ref: '#/components/responses/Error'
         '403':
+          $ref: '#/components/responses/Error'
+        '426':
           $ref: '#/components/responses/Error'
         '429':
           $ref: '#/components/responses/Error'
@@ -657,6 +663,8 @@ paths:
           $ref: '#/components/responses/Error'
         '401':
           $ref: '#/components/responses/Error'
+        '426':
+          $ref: '#/components/responses/Error'
         '429':
           $ref: '#/components/responses/Error'
   /driver/uploads:
@@ -696,6 +704,8 @@ paths:
         '403':
           $ref: '#/components/responses/Error'
         '413':
+          $ref: '#/components/responses/Error'
+        '426':
           $ref: '#/components/responses/Error'
         '429':
           $ref: '#/components/responses/Error'
@@ -777,6 +787,54 @@ paths:
         '403':
           $ref: '#/components/responses/Error'
         '413':
+          $ref: '#/components/responses/Error'
+        '426':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+  /driver/diagnostics:
+    post:
+      operationId: sendDriverDiagnostics
+      tags:
+      - driver
+      summary: Send a report of how the app is doing, for support to read
+      description: The app's own log and the phone's health, with no customer
+        data, sent by the driver from the app's Help. The newest twenty are kept,
+        for 30 days. Taken from an app of any version, even one too old to sync.
+      security:
+      - driverToken: []
+      parameters:
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DriverDiagnostics'
+      responses:
+        '201':
+          description: Kept.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - id
+                properties:
+                  id:
+                    type: string
+                    format: uuid
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '413':
+          $ref: '#/components/responses/Error'
+        '422':
           $ref: '#/components/responses/Error'
         '429':
           $ref: '#/components/responses/Error'
@@ -1453,6 +1511,13 @@ components:
           type: integer
           description: How long a move may wait for data, in seconds, before
             the app offers to send it by SMS.
+        min_app_version:
+          $ref: '#/components/schemas/AppVersions'
+          description: The oldest app the server takes. An older one is answered
+            426 app_too_old. Absent while there is none.
+        recommended_app_version:
+          $ref: '#/components/schemas/AppVersions'
+          description: The app suggests updating to it. Absent while there is none.
         map_styles:
           description: The map's MapLibre styles, Desk (light) and Night (dark).
             Absent until the platform serves its tiles; the app then shows
@@ -1466,6 +1531,14 @@ components:
               type: string
             dark:
               type: string
+    AppVersions:
+      type: object
+      description: A version of the driver app for each platform that has one.
+      properties:
+        android:
+          type: string
+        ios:
+          type: string
     DriverGPS:
       type: object
       description: How the app records a trip, in metres and seconds.
@@ -1604,6 +1677,83 @@ components:
         move:
           type: string
           description: The code of its words, in the config's labels.move.
+    DeviceHealth:
+      type: object
+      description: What the app says of the phone, shown on the driver's page so
+        the office can see why a trail has gaps. A field the app doesn't know is
+        null or left out. The app and its version are in the request's headers.
+      properties:
+        model:
+          type: string
+        os_version:
+          type: string
+        location:
+          type: string
+          description: 'What the phone allows: always, while_using or denied'
+        precise:
+          type:
+          - boolean
+          - 'null'
+          description: False when only the approximate location is allowed
+        notifications:
+          type:
+          - boolean
+          - 'null'
+        battery_exempt:
+          type:
+          - boolean
+          - 'null'
+          description: Whether the phone leaves the app out of its battery saving
+        recording:
+          type:
+          - boolean
+          - 'null'
+          description: Whether the recording service is running. The office is
+            alerted when it hasn't been for ten minutes on a load that is on the
+            road, unless the driver has turned sharing off.
+        last_fix_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        positions_waiting:
+          type:
+          - integer
+          - 'null'
+        oldest_waiting_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+          description: When the oldest item still on the phone was recorded
+        data_today_kb:
+          type:
+          - integer
+          - 'null'
+    DriverDiagnostics:
+      type: object
+      required:
+      - log
+      properties:
+        device_id:
+          type: string
+        device:
+          $ref: '#/components/schemas/DeviceHealth'
+        log:
+          type: array
+          maxItems: 2000
+          items:
+            type: object
+            required:
+            - at
+            - kind
+            properties:
+              at:
+                type: string
+              kind:
+                type: string
+              detail:
+                type: string
     SyncRequest:
       type: object
       properties:
@@ -1636,6 +1786,8 @@ components:
         power_saving:
           type: boolean
           description: The phone records a position only every 15 minutes.
+        device:
+          $ref: '#/components/schemas/DeviceHealth'
         settings:
           $ref: '#/components/schemas/SettingsChange'
         since:

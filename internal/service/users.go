@@ -2,7 +2,9 @@ package service
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
+	"github.com/kiflet/backend/internal/modules/driversync"
 	"github.com/kiflet/backend/internal/modules/identity"
 	"github.com/kiflet/backend/internal/modules/shipments"
 	"net/mail"
@@ -21,6 +23,12 @@ import (
 
 // UserService manages drivers and office staff (FR-004).
 type UserService struct{ *core }
+
+// Diagnostics is a report one of the company's drivers sent from their app,
+// as the app wrote it.
+func (s *UserService) Diagnostics(ctx context.Context, tenantID, driverID, id pgtype.UUID) (json.RawMessage, error) {
+	return s.devices.Diagnostics(ctx, tenantID, driverID, id)
+}
 
 // PersonInput is the add/edit form for a driver or staff member.
 type PersonInput struct {
@@ -496,6 +504,10 @@ type DriverDetail struct {
 	Recent      []shipments.Shipment
 	Location    *db.GetLatestDriverLocationRow
 	Device      *db.SyncMetadatum
+	// Phones are the phones they have used, the latest first, and Reports
+	// what they sent from the app's Help.
+	Phones  []driversync.Device
+	Reports []driversync.Diagnostics
 }
 
 // Driver assembles the driver page: workload, record over 30 days, recent
@@ -530,6 +542,12 @@ func (s *UserService) Driver(ctx context.Context, tenantID, id pgtype.UUID) (*Dr
 	}
 	if m, err := s.q.GetSyncMetadata(ctx, id); err == nil {
 		d.Device = &m
+	}
+	if d.Phones, err = s.devices.List(ctx, tenantID, id); err != nil {
+		return nil, err
+	}
+	if d.Reports, err = s.devices.ListDiagnostics(ctx, tenantID, id); err != nil {
+		return nil, err
 	}
 	rows, err := s.q.ListDriversWithStatus(ctx, db.ListDriversWithStatusParams{TenantID: tenantID, DriverID: id})
 	if err != nil {

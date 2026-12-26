@@ -166,16 +166,6 @@ func (q *Queries) DeletePODMediaForShipments(ctx context.Context, ids []pgtype.U
 	return err
 }
 
-const deletePersonDeviceData = `-- name: DeletePersonDeviceData :exec
-DELETE FROM sync_metadata WHERE driver_id = $1
-`
-
-// tenant: none, a person being removed, by the user ID the caller found in their company.
-func (q *Queries) DeletePersonDeviceData(ctx context.Context, driverID pgtype.UUID) error {
-	_, err := q.db.Exec(ctx, deletePersonDeviceData, driverID)
-	return err
-}
-
 const deleteShipmentTexts = `-- name: DeleteShipmentTexts :exec
 DELETE FROM sms_messages WHERE shipment_id = ANY($1::uuid[])
 `

@@ -17,6 +17,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/kiflet/backend/internal/platform/appversion"
 )
 
 // Config is the deployment's settings. Every value has a default that works
@@ -84,6 +86,11 @@ type Config struct {
 	// Empty, the app works without it: positions are written at once, live
 	// updates pass through Postgres, and no events are published.
 	RabbitMQURL string
+	// DriverAppMinimum is the oldest driver app the server takes, for each
+	// platform, and DriverAppRecommended the one it suggests updating to.
+	DriverAppMinimum     appversion.ByPlatform
+	DriverAppRecommended appversion.ByPlatform
+
 	// Roles are the parts of Kiflet this process runs (ROLES, or `serve
 	// --roles`): web (the pages, the APIs and live updates), worker (texts,
 	// email, webhooks, GPS fixes), scheduler (the timed jobs) and relay (the
@@ -309,6 +316,18 @@ func Load() (*Config, error) {
 		return nil, errors.New("DB_MAX_CONNS must be a number of connections, 5 to 1000")
 	}
 	c.DatabaseConns = conns
+
+	if c.DriverAppMinimum, err = appversion.Parse(os.Getenv("DRIVER_APP_MINIMUM")); err != nil {
+		return nil, fmt.Errorf("DRIVER_APP_MINIMUM: %w", err)
+	}
+	if c.DriverAppRecommended, err = appversion.Parse(os.Getenv("DRIVER_APP_RECOMMENDED")); err != nil {
+		return nil, fmt.Errorf("DRIVER_APP_RECOMMENDED: %w", err)
+	}
+	for platform, version := range c.DriverAppRecommended {
+		if c.DriverAppMinimum.Below(platform, version) {
+			return nil, fmt.Errorf("DRIVER_APP_RECOMMENDED (%s %s) is older than DRIVER_APP_MINIMUM", platform, version)
+		}
+	}
 
 	codes, err := strconv.Atoi(getEnv("OTP_DAILY_BUDGET", "2000"))
 	if err != nil || codes < 0 {

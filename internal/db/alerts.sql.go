@@ -97,6 +97,20 @@ func (q *Queries) AcknowledgePapersAlerts(ctx context.Context, arg AcknowledgePa
 	return err
 }
 
+const acknowledgeRecordingAgain = `-- name: AcknowledgeRecordingAgain :exec
+UPDATE alerts
+SET acknowledged_at = NOW(), read_at = COALESCE(read_at, NOW())
+WHERE alert_type = 'recording_stopped' AND acknowledged_at IS NULL
+  AND NOT (shipment_id = ANY($1::uuid[]))
+`
+
+// tenant: none, the alerts job, across every company; each alert is matched to its own load.
+// A phone recording again, or a load no longer on the road.
+func (q *Queries) AcknowledgeRecordingAgain(ctx context.Context, stillStopped []pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, acknowledgeRecordingAgain, stillStopped)
+	return err
+}
+
 const acknowledgeShipmentAlerts = `-- name: AcknowledgeShipmentAlerts :exec
 UPDATE alerts
 SET acknowledged_at = NOW(), read_at = COALESCE(read_at, NOW())
@@ -386,6 +400,72 @@ func (q *Queries) ListAlerts(ctx context.Context, arg ListAlertsParams) ([]ListA
 			&i.DriverPhone,
 			&i.VehiclePlate,
 			&i.ResolvedByName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listRecordingStopped = `-- name: ListRecordingStopped :many
+SELECT DISTINCT ON (s.driver_id)
+       s.id, s.tenant_id, s.tracking_number, s.driver_id, u.full_name AS driver_name,
+       GREATEST(d.recording_stopped_at, s.picked_up_at)::timestamptz AS stopped_at,
+       COALESCE(d.location_permission, '')::text AS location_permission,
+       floor(extract(epoch FROM GREATEST(d.recording_stopped_at, s.picked_up_at)))::bigint::text AS episode
+FROM shipments s
+JOIN users u ON u.id = s.driver_id AND u.tenant_id = s.tenant_id
+JOIN LATERAL (
+    SELECT tenant_id, driver_id, device_id, platform, app_version, app_build, model, os_version, battery_level, power_saving, tracking_paused, pending, oldest_pending_at, positions_waiting, storage_kb, data_today_kb, clock_offset_seconds, location_permission, location_precise, notifications, battery_exempt, recording, recording_stopped_at, last_fix_at, first_sync_at, last_sync_at FROM driver_devices dd
+    WHERE dd.driver_id = s.driver_id AND dd.tenant_id = s.tenant_id
+    ORDER BY dd.last_sync_at DESC LIMIT 1
+) d ON true
+WHERE s.status IN ('in_transit', 'delayed')
+  AND s.picked_up_at < NOW() - INTERVAL '10 minutes'
+  AND NOT d.recording AND NOT d.tracking_paused
+  AND d.recording_stopped_at < NOW() - INTERVAL '10 minutes'
+ORDER BY s.driver_id, s.picked_up_at, s.id
+`
+
+type ListRecordingStoppedRow struct {
+	ID                 pgtype.UUID        `db:"id" json:"id"`
+	TenantID           pgtype.UUID        `db:"tenant_id" json:"tenant_id"`
+	TrackingNumber     string             `db:"tracking_number" json:"tracking_number"`
+	DriverID           pgtype.UUID        `db:"driver_id" json:"driver_id"`
+	DriverName         string             `db:"driver_name" json:"driver_name"`
+	StoppedAt          pgtype.Timestamptz `db:"stopped_at" json:"stopped_at"`
+	LocationPermission string             `db:"location_permission" json:"location_permission"`
+	Episode            string             `db:"episode" json:"episode"`
+}
+
+// tenant: none, the alerts job, across every company; each phone is matched to its own driver's loads.
+// Loads on the road whose driver's phone, the one that synced last, has said
+// for ten minutes that its app isn't recording the trip, though the driver
+// shares their location. The first of each driver's loads stands for them
+// all. It isn't recording since it stopped, or since the load left; that is
+// the episode.
+func (q *Queries) ListRecordingStopped(ctx context.Context) ([]ListRecordingStoppedRow, error) {
+	rows, err := q.db.Query(ctx, listRecordingStopped)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListRecordingStoppedRow{}
+	for rows.Next() {
+		var i ListRecordingStoppedRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.TenantID,
+			&i.TrackingNumber,
+			&i.DriverID,
+			&i.DriverName,
+			&i.StoppedAt,
+			&i.LocationPermission,
+			&i.Episode,
 		); err != nil {
 			return nil, err
 		}

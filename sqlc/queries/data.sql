@@ -136,10 +136,6 @@ WHERE actor_id = sqlc.arg(actor_id) AND tenant_id = sqlc.arg(tenant_id);
 UPDATE support_messages SET author_name = sqlc.arg(author_name)
 WHERE author_id = sqlc.arg(author_id) AND tenant_id = sqlc.arg(tenant_id);
 
--- name: DeletePersonDeviceData :exec
--- tenant: none, a person being removed, by the user ID the caller found in their company.
-DELETE FROM sync_metadata WHERE driver_id = $1;
-
 -- name: DeleteMessagesToPerson :exec
 -- Texts and emails that went to the person, with their number or address.
 WITH texts AS (

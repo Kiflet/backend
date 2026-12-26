@@ -224,18 +224,19 @@ func (s *Server) Handler() http.Handler {
 			r.Group(func(r chi.Router) {
 				r.Use(perDriver, s.decompressBody, s.requireDriver)
 				r.Post("/driver/logout", s.apiDriverLogout)
-				r.Post("/driver/pin", s.apiChangePIN)
-				r.Post("/driver/sync", s.apiSync)
-				r.Post("/driver/uploads", s.apiPrepareUploads)
+				r.With(s.requireAppVersion).Post("/driver/pin", s.apiChangePIN)
+				r.With(s.requireAppVersion).Post("/driver/sync", s.apiSync)
+				r.With(s.requireAppVersion).Post("/driver/uploads", s.apiPrepareUploads)
+				r.Post("/driver/diagnostics", asActor(s.idempotent(s.apiDriverDiagnostics)))
 			})
 		})
 		// Everything else: signing in, and the public API.
 		r.Group(func(r chi.Router) {
 			r.Use(general)
 			r.Use(s.decompressBody)
-			r.With(signIn).Post("/driver/login", s.apiDriverLogin)
-			r.With(strict).Post("/driver/pin-reset/request", s.apiPINResetRequest)
-			r.With(strict).Post("/driver/pin-reset/confirm", s.apiPINResetConfirm)
+			r.With(s.requireAppVersion, signIn).Post("/driver/login", s.apiDriverLogin)
+			r.With(s.requireAppVersion, strict).Post("/driver/pin-reset/request", s.apiPINResetRequest)
+			r.With(s.requireAppVersion, strict).Post("/driver/pin-reset/confirm", s.apiPINResetConfirm)
 			// The public API, for a company's own systems.
 			s.mountPublicAPI(r)
 		})
@@ -344,6 +345,7 @@ func (s *Server) Handler() http.Handler {
 				r.Get("/drivers/message", s.broadcastPage)
 				r.Post("/drivers/message", s.broadcastSend)
 				r.Get("/drivers/{id}", s.driverDetail)
+				r.Get("/drivers/{id}/reports/{report}", s.driverReport)
 				r.Get("/alerts", s.alertList)
 				r.Post("/alerts/{id}/ack", s.alertAck)
 				r.Post("/alerts/read", s.alertsRead)

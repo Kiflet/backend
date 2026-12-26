@@ -104,8 +104,8 @@
       {{with .BatteryLevel}}<div><dt>Battery</dt><dd>{{.}}%</dd></div>{{end}}
       <div><dt>Location sharing</dt><dd>{{if .TrackingPaused}}<span class="text-warn">Turned off on the phone</span>{{else if .PowerSaving}}Saving battery: a position every 15 minutes{{else}}On{{end}}</dd></div>
       {{if gt (i32 .PendingSyncCount) 0}}<div><dt>Waiting to upload</dt><dd>{{i32 .PendingSyncCount}} updates</dd></div>{{end}}
-      {{with .AppVersion}}<div><dt>App version</dt><dd class="mono small">{{.}}</dd></div>{{end}}
-      {{with $u.Language}}<div><dt>App language</dt><dd>{{if eq (str .) "am"}}Amharic{{else}}English{{end}}</dd></div>{{end}}
+      {{range $.Data.Phone}}<div><dt>{{.Name}}</dt><dd{{if .Warn}} class="text-warn"{{end}}>{{.Value}}</dd></div>
+      {{end}}{{with $u.Language}}<div><dt>App language</dt><dd>{{if eq (str .) "am"}}Amharic{{else}}English{{end}}</dd></div>{{end}}
       {{with .StorageUsedKb}}<div><dt>Storage on the phone</dt><dd>{{storage .}}</dd></div>{{end}}
       {{$off := i32 .ClockOffsetSeconds}}{{if or (gt $off 120) (lt $off -120)}}<div><dt>Phone clock</dt><dd class="text-warn">Off by {{$off}} s (corrected automatically)</dd></div>{{end}}
     </dl>
@@ -116,6 +116,10 @@
     <p class="muted">{{firstName $u.FullName}} never used the driver app, and can't sign in while deactivated.</p>
     {{end}}{{end}}
     <p class="small muted">{{if $u.LastLoginAt.Valid}}Last signed in {{when $u.LastLoginAt}}{{else}}Never signed in{{end}}</p>
+    {{if $d.Reports}}
+    <p class="small muted">Reports sent from the app, for Kiflet's support:</p>
+    <ul class="small">{{range $d.Reports}}<li><a href="/app/drivers/{{$id}}/reports/{{.ID}}">{{when .CreatedAt}}</a>{{with .App.Version}} <span class="mono">{{.}}</span>{{end}}</li>{{end}}</ul>
+    {{end}}
     {{if and .App.SMSNumber $u.IsActive}}<p class="small muted">Without data, drivers can text updates to {{.App.SMSNumber}}.</p>{{end}}
     {{end}}
   </section>

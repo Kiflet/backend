@@ -323,6 +323,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/driver/diagnostics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send a report of how the app is doing, for support to read
+         * @description The app's own log and the phone's health, with no customer data, sent by the driver from the app's Help. The newest twenty are kept, for 30 days. Taken from an app of any version, even one too old to sync.
+         */
+        post: operations["sendDriverDiagnostics"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export interface webhooks {
     "shipment.created": {
@@ -619,11 +639,20 @@ export interface components {
             };
             /** @description How long a move may wait for data, in seconds, before the app offers to send it by SMS. */
             sms_fallback_after_s: number;
+            /** @description The oldest app the server takes. An older one is answered 426 app_too_old. Absent while there is none. */
+            min_app_version?: components["schemas"]["AppVersions"];
+            /** @description The app suggests updating to it. Absent while there is none. */
+            recommended_app_version?: components["schemas"]["AppVersions"];
             /** @description The map's MapLibre styles, Desk (light) and Night (dark). Absent until the platform serves its tiles; the app then shows distance and direction only. */
             map_styles?: {
                 light: string;
                 dark: string;
             };
+        };
+        /** @description A version of the driver app for each platform that has one. */
+        AppVersions: {
+            android?: string;
+            ios?: string;
         };
         /** @description How the app records a trip, in metres and seconds. */
         DriverGPS: {
@@ -692,6 +721,38 @@ export interface components {
             /** @description The code of its words, in the config's labels.move. */
             move: string;
         };
+        /** @description What the app says of the phone, shown on the driver's page so the office can see why a trail has gaps. A field the app doesn't know is null or left out. The app and its version are in the request's headers. */
+        DeviceHealth: {
+            model?: string;
+            os_version?: string;
+            /** @description What the phone allows: always, while_using or denied */
+            location?: string;
+            /** @description False when only the approximate location is allowed */
+            precise?: boolean | null;
+            notifications?: boolean | null;
+            /** @description Whether the phone leaves the app out of its battery saving */
+            battery_exempt?: boolean | null;
+            /** @description Whether the recording service is running. The office is alerted when it hasn't been for ten minutes on a load that is on the road, unless the driver has turned sharing off. */
+            recording?: boolean | null;
+            /** Format: date-time */
+            last_fix_at?: string | null;
+            positions_waiting?: number | null;
+            /**
+             * Format: date-time
+             * @description When the oldest item still on the phone was recorded
+             */
+            oldest_waiting_at?: string | null;
+            data_today_kb?: number | null;
+        };
+        DriverDiagnostics: {
+            device_id?: string;
+            device?: components["schemas"]["DeviceHealth"];
+            log: {
+                at: string;
+                kind: string;
+                detail?: string;
+            }[];
+        };
         SyncRequest: {
             device_id?: string;
             app_version?: string;
@@ -707,6 +768,7 @@ export interface components {
             tracking_paused?: boolean;
             /** @description The phone records a position only every 15 minutes. */
             power_saving?: boolean;
+            device?: components["schemas"]["DeviceHealth"];
             settings?: components["schemas"]["SettingsChange"];
             /** @description The cursor from the last response; empty the first time */
             since?: string;
@@ -1348,6 +1410,7 @@ export interface operations {
             400: components["responses"]["Error"];
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
+            426: components["responses"]["Error"];
             429: components["responses"]["Error"];
         };
     };
@@ -1379,6 +1442,7 @@ export interface operations {
                 };
             };
             400: components["responses"]["Error"];
+            426: components["responses"]["Error"];
             429: components["responses"]["Error"];
         };
     };
@@ -1404,6 +1468,7 @@ export interface operations {
             400: components["responses"]["Error"];
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
+            426: components["responses"]["Error"];
             429: components["responses"]["Error"];
         };
     };
@@ -1440,6 +1505,7 @@ export interface operations {
             200: components["responses"]["OK"];
             400: components["responses"]["Error"];
             401: components["responses"]["Error"];
+            426: components["responses"]["Error"];
             429: components["responses"]["Error"];
         };
     };
@@ -1469,6 +1535,7 @@ export interface operations {
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             413: components["responses"]["Error"];
+            426: components["responses"]["Error"];
             429: components["responses"]["Error"];
         };
     };
@@ -1530,6 +1597,44 @@ export interface operations {
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             413: components["responses"]["Error"];
+            426: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
+    sendDriverDiagnostics: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description A key of the caller's choosing, one per booking. Sent again within 24 hours with the same request, it gets the first answer without booking again, marked Idempotent-Replayed: true; with another request, 422 idempotency_key_reused; while the first still runs, 409 idempotency_key_in_flight. Only a success is kept. */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DriverDiagnostics"];
+            };
+        };
+        responses: {
+            /** @description Kept. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            413: components["responses"]["Error"];
+            422: components["responses"]["Error"];
             429: components["responses"]["Error"];
         };
     };

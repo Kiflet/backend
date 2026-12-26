@@ -24,6 +24,7 @@ const (
 	KindLimit        = apperror.KindLimit
 	KindPrecondition = apperror.KindPrecondition
 	KindTooLarge     = apperror.KindTooLarge
+	KindUpgrade      = apperror.KindUpgrade
 )
 
 var (

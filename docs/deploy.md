@@ -355,6 +355,17 @@ it does, which `kiflet_limits_local` shows. Redis logs a warning at start
 about the host's memory overcommit setting; its file is only a
 convenience here, so the warning can be left.
 
+## The driver app's versions
+
+`DRIVER_APP_RECOMMENDED` has the app suggest an update, and
+`DRIVER_APP_MINIMUM` has the server refuse anything older with `426`: the
+driver sees the update screen, and nothing on the phone is lost. Each is a
+version for every platform (`1.4.0`) or one for each
+(`android=1.4.0,ios=1.5.0`), in `.env`; unset, any version goes. Raise the
+minimum only once the newer version can be had from both places the update
+screen leads to, and never past one that may have to be taken back. The
+driver's page shows which version each phone has.
+
 ## Database connections
 
 Each process opens at most `DB_MAX_CONNS` connections (20 by default), and

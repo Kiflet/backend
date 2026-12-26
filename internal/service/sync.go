@@ -42,6 +42,11 @@ type SyncRequest struct {
 	// PowerSaving says the phone records a position only every 15 minutes,
 	// by the driver's choice or because its battery is low.
 	PowerSaving bool `json:"power_saving"`
+	// Device is what the app says of the phone, beside the fields above; the
+	// PWA sends none.
+	Device *driversync.Health `json:"device,omitempty"`
+	// App is which app is asking, from the request's headers.
+	App driversync.App `json:"-"`
 	// Settings holds the settings the driver changed on this phone since
 	// the last sync.
 	Settings *SettingsChange `json:"settings,omitempty"`
@@ -390,25 +395,27 @@ func (s *SyncService) Sync(ctx context.Context, p *Principal, req SyncRequest, c
 	}
 	metrics.SyncLocations.Add(float64(resp.LocationsStored))
 
-	var battery, pending, storageKB, clockOffset *int32
-	if req.Battery != nil && *req.Battery >= 0 && *req.Battery <= 100 {
-		battery = ptr(int32(*req.Battery))
+	device := driversync.Device{
+		TenantID: p.TenantID, DriverID: p.UserID, ID: req.DeviceID, App: req.App, Battery: req.Battery,
+		PowerSaving: req.PowerSaving, TrackingPaused: req.TrackingPaused, Pending: req.Pending, StorageKB: req.StorageKB,
 	}
-	if req.Pending != nil {
-		pending = ptr(int32(*req.Pending))
+	if device.App.Version == "" {
+		device.App.Version = req.AppVersion
 	}
-	if req.StorageKB != nil {
-		storageKB = ptr(int32(*req.StorageKB))
+	if req.Device != nil {
+		device.Health = *req.Device
 	}
 	if req.DeviceTime != nil {
-		clockOffset = ptr(int32(offset.Seconds()))
+		device.ClockOffset = &offset
 	}
-	if err := s.q.UpsertSyncMetadata(ctx, db.UpsertSyncMetadataParams{
-		DriverID: p.UserID, DeviceID: toText(truncate(req.DeviceID, 100)), AppVersion: toText(truncate(req.AppVersion, 40)),
-		BatteryLevel: battery, PendingSyncCount: pending, StorageUsedKb: storageKB,
-		ClockOffsetSeconds: clockOffset, TrackingPaused: req.TrackingPaused, PowerSaving: req.PowerSaving,
-	}); err != nil {
-		s.log.Error().Err(err).Msg("upsert sync metadata")
+	// Its times are the phone's clock's, corrected as the items' are.
+	for _, t := range []**time.Time{&device.Health.LastFixAt, &device.Health.OldestWaitingAt} {
+		if *t != nil {
+			*t = ptr((*t).Add(offset))
+		}
+	}
+	if err := s.devices.Report(ctx, device); err != nil {
+		s.log.Error().Err(err).Msg("the phone's report of itself")
 	}
 	if st := req.Settings; st != nil {
 		lang := st.Language

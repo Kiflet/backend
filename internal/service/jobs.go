@@ -112,11 +112,12 @@ func (j *Jobs) once(ctx context.Context, retention, usage bool) (ran bool, err e
 // jobs are what each job in jobSchedule runs.
 func (j *Jobs) jobs() map[string]func(context.Context) error {
 	return map[string]func(context.Context) error{
-		"driver_check": j.CheckDrivers,
-		"eta_check":    j.CheckETAs,
-		"pickup_check": j.CheckPickups,
-		"route_check":  j.CheckRoutes,
-		"stop_check":   j.CheckStops,
+		"driver_check":    j.CheckDrivers,
+		"eta_check":       j.CheckETAs,
+		"pickup_check":    j.CheckPickups,
+		"route_check":     j.CheckRoutes,
+		"stop_check":      j.CheckStops,
+		"recording_check": j.CheckRecording,
 		"outbox_requeue": func(ctx context.Context) error {
 			if err := errors.Join(j.q.RequeueStuckSMS(ctx), j.q.RequeueStuckEmails(ctx), j.q.RequeueStuckWebhooks(ctx)); err != nil {
 				return err
@@ -295,6 +296,9 @@ func (j *Jobs) Retention(ctx context.Context) error {
 		return err
 	} else if n > 0 {
 		j.log.Info().Int64("drivers", n).Msg("pruned the driver feed")
+	}
+	if err := j.devices.PruneDevices(ctx, now); err != nil {
+		return err
 	}
 	if j.uploads != nil {
 		if n, err := j.uploads.Expire(ctx, now.Add(-proof.Retention)); err != nil {
