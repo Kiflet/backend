@@ -73,6 +73,8 @@ type ShipmentPin struct {
 	ETA            *time.Time `json:"eta"`
 	DriverID       string     `json:"driver_id"`
 	DriverName     string     `json:"driver_name"`
+	// Progress is how far along its route it is, in percent (Progress).
+	Progress *int `json:"progress"`
 	// Regions are the regions of the origin and the destination, for the
 	// map filter.
 	Regions []string `json:"regions"`
@@ -98,26 +100,47 @@ func ConnectionState(last time.Time, now time.Time) string {
 	}
 }
 
-// Map returns driver positions from the last week and active shipments.
-func (s *TrackingService) Map(ctx context.Context, tenantID pgtype.UUID) (*MapData, error) {
+// Drivers are the company's active drivers where they were last seen,
+// within a week.
+func (s *TrackingService) Drivers(ctx context.Context, tenantID pgtype.UUID) ([]DriverPin, error) {
 	locs, err := s.q.GetLatestDriverLocations(ctx, tenantID)
 	if err != nil {
 		return nil, err
 	}
 	now := s.now()
-	m := &MapData{Drivers: make([]DriverPin, 0, len(locs)), Shipments: []ShipmentPin{}}
+	pins := make([]DriverPin, 0, len(locs))
 	for _, l := range locs {
 		last := l.RecordedAt.Time
 		if l.LastSyncAt.Valid && l.LastSyncAt.Time.After(last) {
 			last = l.LastSyncAt.Time
 		}
-		m.Drivers = append(m.Drivers, DriverPin{
+		pins = append(pins, DriverPin{
 			ID: l.DriverID.String(), Name: l.DriverName, Phone: deref(l.DriverPhone),
 			Lat: l.Latitude, Lng: l.Longitude, SpeedKPH: numericOr(l.SpeedKph), Battery: l.BatteryLevel,
 			At: l.RecordedAt.Time, LastSync: timePtr(l.LastSyncAt), Paused: deref(l.TrackingPaused), PowerSaving: l.PowerSaving,
 			State: ConnectionState(last, now), Region: regionAt(l.Latitude, l.Longitude),
 		})
 	}
+	return pins, nil
+}
+
+// PinsByDriver finds a driver's pin by their ID.
+func PinsByDriver(pins []DriverPin) map[string]*DriverPin {
+	out := make(map[string]*DriverPin, len(pins))
+	for i := range pins {
+		out[pins[i].ID] = &pins[i]
+	}
+	return out
+}
+
+// Map returns driver positions from the last week and active shipments.
+func (s *TrackingService) Map(ctx context.Context, tenantID pgtype.UUID) (*MapData, error) {
+	drivers, err := s.Drivers(ctx, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	m := &MapData{Drivers: drivers, Shipments: []ShipmentPin{}}
+	at := PinsByDriver(drivers)
 	ships, err := s.q.ListActiveShipmentsForMap(ctx, tenantID)
 	if err != nil {
 		return nil, err
@@ -131,6 +154,9 @@ func (s *TrackingService) Map(ctx context.Context, tenantID pgtype.UUID) (*MapDa
 			ETA: timePtr(sh.EstimatedDelivery), DriverID: uuidString(sh.DriverID), DriverName: deref(sh.DriverName),
 			Regions: []string{},
 		}
+		pin.Progress = Progress(shipments.Shipment{
+			Status: sh.Status, OriginLat: sh.OriginLat, OriginLng: sh.OriginLng, DestinationLat: sh.DestinationLat, DestinationLng: sh.DestinationLng,
+		}, at[pin.DriverID])
 		for _, end := range [][2]*float64{{sh.OriginLat, sh.OriginLng}, {sh.DestinationLat, sh.DestinationLng}} {
 			if end[0] == nil || end[1] == nil {
 				continue

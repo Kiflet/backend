@@ -408,7 +408,7 @@ SELECT e.id, e.tenant_id, e.shipment_id, e.event_type, e.from_status, e.to_statu
 FROM shipment_events e
 JOIN shipments s ON s.id = e.shipment_id
 WHERE e.tenant_id = $1
-ORDER BY e.created_at DESC
+ORDER BY e.created_at DESC, e.occurred_at DESC
 LIMIT $2
 `
 
@@ -442,6 +442,8 @@ type ListTenantActivityRow struct {
 	TrackingNumber   string             `db:"tracking_number" json:"tracking_number"`
 }
 
+// What was saved last comes first; of one change's own events, saved at the
+// same moment, the one that happened last.
 func (q *Queries) ListTenantActivity(ctx context.Context, arg ListTenantActivityParams) ([]ListTenantActivityRow, error) {
 	rows, err := q.db.Query(ctx, listTenantActivity, arg.TenantID, arg.Limit)
 	if err != nil {

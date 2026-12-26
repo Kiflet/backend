@@ -1871,6 +1871,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The dispatcher's first page
+         * @description The figures, what needs attention, a board of shipments, what just happened and who is free. Ask again when a `shipment`, `driver` or `alert` message comes on the live socket. The map is `GET /map/fleet`.
+         */
+        get: operations["getOverview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/map/fleet": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Every truck and load on the map
+         * @description Each active driver where they were last seen within the week, and the loads they have. Between two of these, the `locations` messages of the live socket move the trucks.
+         */
+        get: operations["getFleetMap"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export interface webhooks {
     "shipment.created": {
@@ -3859,6 +3899,189 @@ export interface components {
              * @description Negative for a discount.
              */
             amount_santim: number;
+        };
+        Overview: {
+            figures: components["schemas"]["OverviewFigures"];
+            /** @description What a new company has still to do; null once it is done. */
+            setup: components["schemas"]["OverviewSetup"] | null;
+            /** @description The newest four open. */
+            alerts: components["schemas"]["Alert"][];
+            open_alerts: number;
+            board: components["schemas"]["OverviewBoard"];
+            /** @description The last 20 things that happened, newest first. */
+            activity: components["schemas"]["ActivityItem"][];
+            /** @description Up to eight, those heard from last first. */
+            free_drivers: components["schemas"]["FreeDriver"][];
+            free_driver_count: number;
+        };
+        OverviewFigures: {
+            /** @description Shipments a driver has. */
+            active: number;
+            /** @description Those that have left. */
+            on_the_road: number;
+            /** @description Those delayed or with a problem. */
+            attention: number;
+            /** @description Those with no driver yet. */
+            waiting: number;
+            delivered_today: number;
+            /** @description Drivers on duty. */
+            on_duty: number;
+            /** @description Active drivers. */
+            drivers: number;
+        };
+        OverviewSetup: {
+            /** @description They added a vehicle. */
+            vehicle: boolean;
+            /** @description They added a driver. */
+            driver: boolean;
+            /** @description They booked a shipment. */
+            shipment: boolean;
+            /** @description What drivers open to get the app. */
+            driver_app_url: string;
+        };
+        OverviewBoard: {
+            tabs: components["schemas"]["BoardTab"][];
+            tab: string;
+            /** @description The first eight. */
+            shipments: components["schemas"]["BoardShipment"][];
+            total: number;
+            /** @description The shipments page's tab that has them all. */
+            list_tab: string;
+        };
+        BoardTab: {
+            code: string;
+            label: string;
+            /** @description Null for the delivered, which are many and old. */
+            count: number | null;
+        };
+        ActivityItem: {
+            event: components["schemas"]["TimelineItem"];
+            shipment: components["schemas"]["ShipmentRef"];
+        };
+        /** @description A driver on duty with nothing to carry. */
+        FreeDriver: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            phone: string | null;
+            /** @description Their usual vehicle. */
+            vehicle: components["schemas"]["VehicleRef"] | null;
+            connection: components["schemas"]["CodeLabel"];
+            /** @description The town nearest their last position of the week. */
+            near: string | null;
+            near_km: number | null;
+            /** Format: date-time */
+            seen_at: string | null;
+        };
+        Alert: {
+            /** Format: uuid */
+            id: string;
+            type: components["schemas"]["CodeLabel"];
+            severity: components["schemas"]["CodeLabel"];
+            message: string;
+            /** Format: date-time */
+            at: string;
+            /** @description The shipment it is about. */
+            shipment: components["schemas"]["AlertShipment"] | null;
+            /** @description The vehicle it is about. */
+            vehicle: components["schemas"]["VehicleRef"] | null;
+            /** @description The driver it is about, or who has the shipment. */
+            driver: components["schemas"]["AlertDriver"] | null;
+            /** @description Whom to text about it, when it is about their load. */
+            customer: components["schemas"]["Party"] | null;
+            /** @description How it ended; null while it is open. */
+            resolved: components["schemas"]["AlertResolution"] | null;
+            /** @description resolve. */
+            actions: string[];
+        };
+        AlertShipment: {
+            /** Format: uuid */
+            id: string;
+            tracking_number: string;
+            destination: string | null;
+        };
+        AlertDriver: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            phone: string | null;
+        };
+        AlertResolution: {
+            /** Format: date-time */
+            at: string;
+            /** @description Null when it ended by itself. */
+            by: string | null;
+            note: string;
+        };
+        FleetMap: {
+            drivers: components["schemas"]["MapDriver"][];
+            /** @description Those a driver has. */
+            shipments: components["schemas"]["MapShipment"][];
+            center: components["schemas"]["MapCenter"];
+            /** @description What the region filter offers. */
+            regions: components["schemas"]["MapRegion"][];
+        };
+        MapDriver: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            phone: string | null;
+            lat: number;
+            lng: number;
+            /**
+             * Format: date-time
+             * @description When they were there.
+             */
+            at: string;
+            /** @description 0 when it stands still, and when the phone didn't say. */
+            speed_kph: number;
+            battery: number | null;
+            /** Format: date-time */
+            last_sync_at: string | null;
+            connection: components["schemas"]["CodeLabel"];
+            /** @description They turned recording off. */
+            paused: boolean;
+            /** @description Saving battery, with a position every 15 minutes. */
+            power_saving: boolean;
+            /** @description Empty when far from any town. */
+            region: string;
+        };
+        MapPlace: {
+            town: string | null;
+            lat: number | null;
+            lng: number | null;
+        };
+        MapShipment: {
+            /** Format: uuid */
+            id: string;
+            tracking_number: string;
+            status: components["schemas"]["CodeLabel"];
+            priority: components["schemas"]["CodeLabel"];
+            customer: string;
+            origin: components["schemas"]["MapPlace"];
+            destination: components["schemas"]["MapPlace"];
+            /** Format: date-time */
+            due: string | null;
+            /** @description Past its due time. */
+            late: boolean;
+            /** Format: uuid */
+            driver_id: string | null;
+            driver_name: string | null;
+            /** @description How far along the route, in percent. */
+            progress: number | null;
+            /** @description Of its two ends. */
+            regions: string[];
+        };
+        /** @description Where the map opens with nothing on it. */
+        MapCenter: {
+            lat: number;
+            lng: number;
+            zoom: number;
+        };
+        MapRegion: {
+            name: string;
+            /** @description Its south-west and north-east corners, each a latitude and a longitude. */
+            bounds: number[][];
         };
     };
     responses: {
@@ -7272,6 +7495,56 @@ export interface operations {
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
+    getOverview: {
+        parameters: {
+            query?: {
+                /** @description Which shipments the board shows, one of its tabs' codes. Without it, active. */
+                board?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description How things stand */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Overview"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
+    getFleetMap: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The map */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FleetMap"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
             429: components["responses"]["Error"];
         };
     };

@@ -1,0 +1,258 @@
+package web
+
+import (
+	"net/http"
+	"slices"
+	"time"
+
+	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/oapi-codegen/runtime/types"
+
+	"github.com/kiflet/backend/internal/db"
+	"github.com/kiflet/backend/internal/model"
+	"github.com/kiflet/backend/internal/modules/shipments/domain"
+	"github.com/kiflet/backend/internal/platform/api"
+	"github.com/kiflet/backend/internal/platform/geo"
+	"github.com/kiflet/backend/internal/platform/text"
+	"github.com/kiflet/backend/internal/service"
+)
+
+// The operations of the overview and its map, for Kiflet/web
+// (docs/migration.md, phase 4, wave 6).
+
+// What the overview shows of each of its lists.
+const (
+	overviewAlerts   = 4
+	overviewRows     = 8
+	overviewActivity = 20
+	overviewFree     = 8
+)
+
+func (s *Server) mountOverviewAPI(r chi.Router) {
+	r.Group(func(r chi.Router) {
+		r.Use(appOnly, s.requireSession, s.requireOwnPassword, s.requireCompany)
+		r.Get("/overview", s.apiOverview)
+		r.Get("/map/fleet", s.apiFleetMap)
+	})
+}
+
+func (s *Server) apiOverview(w http.ResponseWriter, r *http.Request) {
+	out, err := s.overview(r)
+	if err != nil {
+		s.apiError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+func (s *Server) overview(r *http.Request) (*api.Overview, error) {
+	ctx, p, now := r.Context(), principal(r), time.Now()
+	tab := r.URL.Query().Get("board")
+	if tab == "" {
+		tab = domain.Boards[0]
+	}
+	if !slices.Contains(domain.Boards, tab) {
+		return nil, &service.Error{Kind: service.KindInvalid, Field: "board", Message: "Choose one of the board's tabs."}
+	}
+	tenant, err := s.svc.Tenants.Get(ctx, p.TenantID)
+	if err != nil {
+		return nil, err
+	}
+	counts, err := s.svc.Shipments.StatusCounts(ctx, tenant.ID)
+	if err != nil {
+		return nil, err
+	}
+	delivered, err := s.svc.Shipments.DeliveredSince(ctx, tenant.ID, s.svc.Alerts.TodayStart())
+	if err != nil {
+		return nil, err
+	}
+	alerts, open, err := s.svc.Alerts.List(ctx, tenant.ID, service.AlertFilter{OpenOnly: true, PerPage: overviewAlerts})
+	if err != nil {
+		return nil, err
+	}
+	activity, err := s.svc.Shipments.Activity(ctx, tenant.ID, overviewActivity)
+	if err != nil {
+		return nil, err
+	}
+	drivers, err := s.svc.Users.Drivers(ctx, tenant.ID, false, "")
+	if err != nil {
+		return nil, err
+	}
+	pins, err := s.svc.Tracking.Drivers(ctx, tenant.ID)
+	if err != nil {
+		return nil, err
+	}
+	vehicles, err := s.svc.Vehicles.Count(ctx, tenant.ID)
+	if err != nil {
+		return nil, err
+	}
+
+	in := func(statuses []string) (n int) {
+		for _, st := range statuses {
+			n += int(counts[st])
+		}
+		return n
+	}
+	out := &api.Overview{
+		Figures: api.OverviewFigures{
+			Active: in(domain.TabStatuses("active")), OnTheRoad: in(model.OnRoadStatuses), Attention: in(domain.TabStatuses("attention")),
+			Waiting: in(domain.TabStatuses("pending")), DeliveredToday: int(delivered),
+		},
+		Alerts: make([]api.Alert, len(alerts)), OpenAlerts: int(open), Activity: make([]api.ActivityItem, len(activity)), FreeDrivers: []api.FreeDriver{},
+	}
+	names := make(map[pgtype.UUID]string, len(drivers))
+	free := []db.ListDriversWithStatusRow{}
+	for _, d := range drivers {
+		names[d.ID] = d.FullName
+		if d.IsActive {
+			out.Figures.Drivers++
+		}
+		if !d.OnDuty {
+			continue
+		}
+		out.Figures.OnDuty++
+		if d.ActiveShipments == 0 && s.svc.Shipments.CannotTake(tenant, d) == "" {
+			free = append(free, d)
+		}
+	}
+	slices.SortStableFunc(free, func(a, b db.ListDriversWithStatusRow) int { return b.LastSyncAt.Time.Compare(a.LastSyncAt.Time) })
+	out.FreeDriverCount = len(free)
+	at := service.PinsByDriver(pins)
+	for _, d := range free[:min(len(free), overviewFree)] {
+		out.FreeDrivers = append(out.FreeDrivers, freeDriver(d, at[d.ID.String()]))
+	}
+	for i, a := range alerts {
+		out.Alerts[i] = alertJSON(a)
+	}
+	for i, a := range activity {
+		out.Activity[i] = api.ActivityItem{Event: timelineJSON(activityEvent(a), names), Shipment: api.ShipmentRef{Id: a.ShipmentID.Bytes, TrackingNumber: a.TrackingNumber}}
+	}
+	if out.Figures.Drivers == 0 || vehicles == 0 || len(counts) == 0 {
+		out.Setup = &api.OverviewSetup{Vehicle: vehicles > 0, Driver: out.Figures.Drivers > 0, Shipment: len(counts) > 0, DriverAppUrl: s.cfg.PublicURL + "/driver"}
+	}
+	if out.Board, err = s.overviewBoard(r, tab, in, pins, service.StandingOf(p, now).ReadOnly(), now); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// overviewBoard is the overview's shipments under one tab; in counts the
+// company's shipments in some statuses.
+func (s *Server) overviewBoard(r *http.Request, tab string, in func([]string) int, pins []service.DriverPin, readOnly bool, now time.Time) (api.OverviewBoard, error) {
+	b := domain.BoardOf(tab)
+	rows, total, err := s.svc.Shipments.List(r.Context(), principal(r).TenantID, service.ShipmentFilter{Statuses: b.Statuses, Sort: b.Sort, PerPage: overviewRows})
+	out := api.OverviewBoard{Tab: tab, ListTab: b.Tab, Total: int(total), Tabs: make([]api.BoardTab, len(domain.Boards)), Shipments: make([]api.BoardShipment, len(rows))}
+	if err != nil {
+		return out, err
+	}
+	for i, code := range domain.Boards {
+		l := officeCode(text.KindBoard, code)
+		out.Tabs[i] = api.BoardTab{Code: l.Code, Label: l.Label}
+		if code != "delivered" {
+			n := in(domain.BoardOf(code).Statuses)
+			out.Tabs[i].Count = &n
+		}
+	}
+	progress := progressFrom(pins, rows)
+	for i, row := range rows {
+		out.Shipments[i] = s.boardShipment(row, progress[row.Shipment.ID.String()], readOnly, now)
+	}
+	return out, nil
+}
+
+func freeDriver(d db.ListDriversWithStatusRow, pin *service.DriverPin) api.FreeDriver {
+	out := api.FreeDriver{Id: d.ID.Bytes, Name: d.FullName, Phone: d.Phone, Vehicle: vehicleRef(d.VehicleID, deref(d.VehiclePlate)), Connection: connection(d.LastSyncAt.Time)}
+	if pin != nil {
+		town, m := geo.Nearest(pin.Lat, pin.Lng)
+		km := m / 1000
+		out.Near, out.NearKm, out.SeenAt = &town.Name, &km, utcSet(pin.At)
+	}
+	return out
+}
+
+func alertJSON(a db.ListAlertsRow) api.Alert {
+	out := api.Alert{
+		Id: a.ID.Bytes, Type: officeCode(text.KindAlert, a.AlertType), Severity: officeCode(text.KindSeverity, a.Severity), Message: a.Message, At: a.CreatedAt.Time.UTC(),
+		Vehicle: vehicleRef(a.VehicleID, deref(a.VehiclePlate)), Actions: []string{},
+	}
+	if a.ShipmentID.Valid {
+		out.Shipment = &api.AlertShipment{Id: a.ShipmentID.Bytes, TrackingNumber: deref(a.TrackingNumber), Destination: a.DestinationCity}
+	}
+	if a.DriverID.Valid {
+		out.Driver = &api.AlertDriver{Id: a.DriverID.Bytes, Name: deref(a.DriverName), Phone: a.DriverPhone}
+	}
+	if a.CustomerPhone != nil && service.AboutCustomer(a.AlertType) {
+		out.Customer = &api.Party{Name: deref(a.CustomerName), Phone: *a.CustomerPhone}
+	}
+	if a.AcknowledgedAt.Valid {
+		out.Resolved = &api.AlertResolution{At: a.AcknowledgedAt.Time.UTC(), By: a.ResolvedByName, Note: deref(a.ResolutionNote)}
+	} else {
+		out.Actions = append(out.Actions, "resolve")
+	}
+	return out
+}
+
+func (s *Server) apiFleetMap(w http.ResponseWriter, r *http.Request) {
+	tenant, err := s.svc.Tenants.Get(r.Context(), principal(r).TenantID)
+	if err != nil {
+		s.apiError(w, r, err)
+		return
+	}
+	m, err := s.svc.Tracking.Map(r.Context(), tenant.ID)
+	if err != nil {
+		s.apiError(w, r, err)
+		return
+	}
+	meta, now := fleetMapMeta(tenant.RegionCity), time.Now()
+	out := api.FleetMap{
+		Drivers: make([]api.MapDriver, len(m.Drivers)), Shipments: make([]api.MapShipment, len(m.Shipments)),
+		Center: api.MapCenter{Lat: meta.Center.Lat, Lng: meta.Center.Lng, Zoom: meta.Center.Zoom}, Regions: make([]api.MapRegion, len(meta.Regions)),
+	}
+	for i, d := range m.Drivers {
+		pin := api.MapDriver{
+			Id: uuidOf(d.ID), Name: d.Name, Lat: d.Lat, Lng: d.Lng, At: d.At.UTC(), SpeedKph: d.SpeedKPH, Battery: intOf(d.Battery),
+			Connection: officeCode(text.KindConnection, d.State), Paused: d.Paused, PowerSaving: d.PowerSaving, Region: d.Region,
+		}
+		if d.Phone != "" {
+			pin.Phone = &d.Phone
+		}
+		if d.LastSync != nil {
+			pin.LastSyncAt = utcSet(*d.LastSync)
+		}
+		out.Drivers[i] = pin
+	}
+	for i, sh := range m.Shipments {
+		pin := api.MapShipment{
+			Id: uuidOf(sh.ID), TrackingNumber: sh.TrackingNumber, Status: officeCode(text.KindStatus, sh.Status), Priority: officeCode(text.KindPriority, sh.Priority),
+			Customer: sh.Customer, Origin: mapPlace(sh.Origin, sh.OriginLat, sh.OriginLng), Destination: mapPlace(sh.Destination, sh.Lat, sh.Lng),
+			Late: sh.ETA != nil && now.After(*sh.ETA), Progress: sh.Progress, Regions: sh.Regions,
+		}
+		if sh.ETA != nil {
+			pin.Due = utcSet(*sh.ETA)
+		}
+		if sh.DriverID != "" {
+			id := uuidOf(sh.DriverID)
+			pin.DriverId, pin.DriverName = &id, &sh.DriverName
+		}
+		out.Shipments[i] = pin
+	}
+	for i, reg := range meta.Regions {
+		out.Regions[i] = api.MapRegion{Name: reg.Name, Bounds: [][]float64{reg.Bounds[0][:], reg.Bounds[1][:]}}
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// uuidOf is an ID the services wrote as text.
+func uuidOf(s string) types.UUID {
+	id, _ := parseID(s)
+	return id.Bytes
+}
+
+func mapPlace(town string, lat, lng *float64) api.MapPlace {
+	out := api.MapPlace{Lat: lat, Lng: lng}
+	if town != "" {
+		out.Town = &town
+	}
+	return out
+}

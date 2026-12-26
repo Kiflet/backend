@@ -34,6 +34,11 @@ func (s *VehicleService) Active(ctx context.Context, tenantID pgtype.UUID) ([]db
 	return s.activeVehicles(ctx, s.q, tenantID)
 }
 
+// Count is how many vehicles the company has, in service or not.
+func (s *VehicleService) Count(ctx context.Context, tenantID pgtype.UUID) (int64, error) {
+	return s.fleet.CountVehicles(ctx, s.q.Conn(), tenantID)
+}
+
 // Get loads one vehicle.
 func (s *VehicleService) Get(ctx context.Context, tenantID, id pgtype.UUID) (db.Vehicle, error) {
 	return s.vehicle(ctx, s.q, tenantID, id)

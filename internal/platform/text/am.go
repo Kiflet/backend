@@ -304,6 +304,15 @@ var am = map[string]string{
 	"office.document.photo":         "ፎቶ",
 	"office.document.other":         "ሌላ",
 
+	"office.board.active":    "በመንገድ ላይ",
+	"office.board.attention": "ትኩረት የሚፈልጉ",
+	"office.board.waiting":   "በመጠባበቅ ላይ",
+	"office.board.delivered": "የደረሱ",
+
+	"office.severity.info":     "መረጃ",
+	"office.severity.warning":  "ማስጠንቀቂያ",
+	"office.severity.critical": "አስቸኳይ",
+
 	"office.shipment_tab.all":       "ሁሉም",
 	"office.shipment_tab.pending":   "ሹፌር ያልተመደበላቸው",
 	"office.shipment_tab.active":    "በሥራ ላይ",
