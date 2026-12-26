@@ -373,6 +373,12 @@ What changed in each release, newest first.
   or more for each phone. A sync that can't be written is tried again
   alone, for five minutes before it is parked (it was 50 seconds, shorter
   than a database's failover).
+- **Lighter live updates.** Where trucks have moved to goes to a company's
+  dashboards in one `locations` message every five seconds, in place of one
+  message for each phone's sync; status changes and alerts still go at once.
+  With RabbitMQ, an instance is sent only the updates of companies with a
+  dashboard open on it. Positions a phone saved while offline no longer move
+  its truck back on an open map.
 - **The driver app's versions** (phase 3, for Kiflet/mobile's M6):
   `DRIVER_APP_MINIMUM` and `DRIVER_APP_RECOMMENDED`. An app older than the
   minimum is answered `426 app_too_old` wherever it signs in or sends, and

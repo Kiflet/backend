@@ -563,9 +563,10 @@ type Querier interface {
 	// tenant: none, as CreateTrackingEvents.
 	// Keeps each driver's newest position for the fleet map. An older fix,
 	// from a phone sending what it saved while offline, changes nothing. A
-	// driver is in the arrays once; -1 stands for a missing number.
+	// driver is in the arrays once; -1 stands for a missing number. Returns the
+	// drivers who moved.
 	// In one order, so that two workers never wait for each other.
-	SetDriverPositions(ctx context.Context, arg SetDriverPositionsParams) error
+	SetDriverPositions(ctx context.Context, arg SetDriverPositionsParams) ([]pgtype.UUID, error)
 	// tenant: none, the company itself, by its ID; the caller holds it from the principal or the payment.
 	SetEnterpriseOffer(ctx context.Context, arg SetEnterpriseOfferParams) error
 	// Files an inbound message under the company and shipment it turned out to

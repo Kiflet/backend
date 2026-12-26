@@ -369,7 +369,7 @@ func (q *Queries) MaintainTrackingPartitions(ctx context.Context, arg MaintainTr
 	return made, err
 }
 
-const setDriverPositions = `-- name: SetDriverPositions :exec
+const setDriverPositions = `-- name: SetDriverPositions :many
 INSERT INTO driver_positions (driver_id, tenant_id, coordinates, speed_kph, battery_level, recorded_at)
 SELECT p.driver_id, p.tenant_id, ST_SetSRID(ST_MakePoint(p.longitude, p.latitude), 4326),
        NULLIF(p.speed_kph, -1), NULLIF(p.battery_level, -1), p.recorded_at
@@ -387,6 +387,7 @@ ON CONFLICT (driver_id) DO UPDATE
 SET tenant_id = EXCLUDED.tenant_id, coordinates = EXCLUDED.coordinates, speed_kph = EXCLUDED.speed_kph,
     battery_level = EXCLUDED.battery_level, recorded_at = EXCLUDED.recorded_at
 WHERE EXCLUDED.recorded_at > driver_positions.recorded_at
+RETURNING driver_id
 `
 
 type SetDriverPositionsParams struct {
@@ -402,10 +403,11 @@ type SetDriverPositionsParams struct {
 // tenant: none, as CreateTrackingEvents.
 // Keeps each driver's newest position for the fleet map. An older fix,
 // from a phone sending what it saved while offline, changes nothing. A
-// driver is in the arrays once; -1 stands for a missing number.
+// driver is in the arrays once; -1 stands for a missing number. Returns the
+// drivers who moved.
 // In one order, so that two workers never wait for each other.
-func (q *Queries) SetDriverPositions(ctx context.Context, arg SetDriverPositionsParams) error {
-	_, err := q.db.Exec(ctx, setDriverPositions,
+func (q *Queries) SetDriverPositions(ctx context.Context, arg SetDriverPositionsParams) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, setDriverPositions,
 		arg.DriverIds,
 		arg.TenantIds,
 		arg.Longitudes,
@@ -414,5 +416,20 @@ func (q *Queries) SetDriverPositions(ctx context.Context, arg SetDriverPositions
 		arg.Batteries,
 		arg.Recorded,
 	)
-	return err
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []pgtype.UUID{}
+	for rows.Next() {
+		var driver_id pgtype.UUID
+		if err := rows.Scan(&driver_id); err != nil {
+			return nil, err
+		}
+		items = append(items, driver_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }

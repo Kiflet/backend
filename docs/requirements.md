@@ -39,8 +39,8 @@ end-to-end test names one; unit tests may.
 | FR-023 Delivery Notes | TestDeliveryNotes |  |  |
 | FR-024 SMS Fallback for Status Updates | TestDriverSMSCommands, TestEveryMoveTexted, TestInboundSMSOnceAndRepliesLimited, TestTextOvertakesAnUnsentMove, TestTextedMovesAreNotConflicts, TestTextedStartKeepsTheArrival, TestTextsThroughTheGateway |  |  |
 | FR-025 Offline Map Support (in part not built: Appendix D) | TestPositionsInBatches |  |  |
-| FR-026 App Settings | TestDriverSettingsFollowTheDriver, TestPositionsInBatches |  |  |
-| FR-027 Dashboard Overview | TestLiveUpdatesByRole, TestTwoInstances |  |  |
+| FR-026 App Settings | TestDriverSettingsFollowTheDriver, TestLivePositions, TestPositionsInBatches |  |  |
+| FR-027 Dashboard Overview | TestLivePositions, TestLiveUpdatesByRole, TestTwoInstances |  |  |
 | FR-028 Live Map View | TestFleetMapKeepsTheNewestPosition |  |  |
 | FR-029 Shipment List View (Dispatcher) | TestSavedViews |  |  |
 | FR-030 Shipment Detail View (Dispatcher) | TestALongTripEndsWhereTheTruckIs |  |  |
@@ -80,6 +80,7 @@ None.
 | TestDriverMapStyles | integration |
 | TestEdge | end to end |
 | TestGarageSetup | integration |
+| TestLiveSubscriptions | integration |
 | TestMetrics | integration |
 | TestMigrations | integration |
 | TestMonitoring | end to end |

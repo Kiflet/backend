@@ -22,8 +22,8 @@ channels:
     messages:
       shipment:
         $ref: '#/components/messages/shipment'
-      location:
-        $ref: '#/components/messages/location'
+      locations:
+        $ref: '#/components/messages/locations'
       alert:
         $ref: '#/components/messages/alert'
       payment:
@@ -62,25 +62,37 @@ components:
               change:
                 type: string
                 description: What happened, the history event's type (created, assigned, status_changed, …)
-    location:
-      title: A driver's position, the newest of a sync
+    locations:
+      title: Where the trucks that moved are now
+      description: >-
+        Sent every five seconds while any truck of the company moves, up to
+        twenty trucks in a message. A position older than the one shown is
+        to be ignored.
       payload:
         type: object
         required: [type, data]
         properties:
           type:
-            const: location
+            const: locations
           data:
             type: object
-            required: [driver_id, name, lat, lng, at]
+            required: [drivers]
             properties:
-              driver_id: {type: string, format: uuid}
-              name: {type: string}
-              lat: {type: number}
-              lng: {type: number}
-              at: {type: string, format: date-time}
-              speed_kph: {type: [number, 'null']}
-              battery: {type: [integer, 'null']}
+              drivers:
+                type: array
+                minItems: 1
+                maxItems: 20
+                items:
+                  type: object
+                  required: [driver_id, name, lat, lng, at]
+                  properties:
+                    driver_id: {type: string, format: uuid}
+                    name: {type: string}
+                    lat: {type: number}
+                    lng: {type: number}
+                    at: {type: string, format: date-time}
+                    speed_kph: {type: [number, 'null']}
+                    battery: {type: [integer, 'null']}
     alert:
       title: An alert was raised
       payload:

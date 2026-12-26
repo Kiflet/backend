@@ -83,9 +83,18 @@
     return L.divIcon({ className: "map-dest p-" + (priority || "normal"), iconSize: [12, 12] });
   }
 
+  // Calls fn with each truck that has moved. An older position than the last
+  // shown, from a worker a little behind another, is left out.
   function onLive(fn) {
+    const shown = {};
     window.addEventListener("kiflet:live", (e) => {
-      if (e.detail && e.detail.type === "location") fn(e.detail.data);
+      if (!e.detail || e.detail.type !== "locations") return;
+      for (const d of e.detail.data.drivers || []) {
+        const at = Date.parse(d.at);
+        if (at < shown[d.driver_id]) continue;
+        shown[d.driver_id] = at;
+        fn(d);
+      }
     });
   }
 
