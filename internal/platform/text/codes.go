@@ -36,6 +36,8 @@ const (
 	KindStage        = "stage"       // of a trip, by the status that begins it
 	KindSource       = "source"      // where a change was made
 	KindDocument     = "document"    // kinds of a shipment's documents
+	KindBoard        = "board"       // the tabs of the overview's shipments
+	KindSeverity     = "severity"    // how bad an alert is
 )
 
 // Label is a code's words for an audience, in lang: the audience's own

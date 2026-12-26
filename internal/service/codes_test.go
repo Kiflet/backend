@@ -67,6 +67,8 @@ func TestEveryCodeHasWords(t *testing.T) {
 		{text.Office, text.KindStage, shipdomain.Stages},
 		{text.Office, text.KindSource, []string{SourceDashboard, SourceApp, SourceSMS, SourceSystem, SourceCustomer, SourceAPI}},
 		{text.Office, text.KindDocument, shipdomain.DocumentKinds},
+		{text.Office, text.KindBoard, shipdomain.Boards},
+		{text.Office, text.KindSeverity, []string{SeverityInfo, SeverityWarning, SeverityCritical}},
 		{text.Driver, text.KindMove, moves},
 		{text.Driver, text.KindRefusal, driversync.Refusals},
 		{text.Driver, text.KindRemoval, []string{driversync.Reassigned, driversync.Unassigned, driversync.Cancelled}},

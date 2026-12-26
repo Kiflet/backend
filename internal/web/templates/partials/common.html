@@ -39,7 +39,7 @@
 
 {{/* alert-items expects dict "Alerts" ([]db.ListAlertsRow) and "Back" (where resolving returns to) */}}
 {{define "alert-items"}}{{$back := .Back}}<ul class="alert-list" data-alert-list>
-{{range .Alerts}}{{$a := .}}{{$customer := or (eq .AlertType "customer_reported_problem") (eq .AlertType "eta_exceeded") (eq .AlertType "delay_reported") (eq .AlertType "issue_reported") (eq .AlertType "long_stop")}}<li class="alert-item sev-{{.Severity}}{{if .AcknowledgedAt.Valid}} is-done{{end}}">
+{{range .Alerts}}{{$a := .}}{{$customer := aboutCustomer .AlertType}}<li class="alert-item sev-{{.Severity}}{{if .AcknowledgedAt.Valid}} is-done{{end}}">
   <span class="alert-icon">{{icon (alertIcon .AlertType)}}</span>
   <div class="alert-body">
     <p class="alert-title"><span class="sr-only">{{template "severity" .Severity}}</span>{{alertLabel .AlertType}}</p>

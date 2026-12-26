@@ -296,6 +296,16 @@ func (s *AlertService) SetAlertEmails(ctx context.Context, p *Principal, types [
 	return s.q.SetAlertEmails(ctx, db.SetAlertEmailsParams{AlertTypes: keep, ID: p.UserID, TenantID: p.TenantID})
 }
 
+// AboutCustomer reports whether an alert of this type is about something
+// the customer should hear of: the office is offered to text them.
+func AboutCustomer(alertType string) bool {
+	switch alertType {
+	case AlertCustomerIssue, AlertETAExceeded, AlertDelayReported, AlertIssueReported, AlertLongStop:
+		return true
+	}
+	return false
+}
+
 // AlertFilter narrows the alert list.
 type AlertFilter struct {
 	OpenOnly bool

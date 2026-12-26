@@ -30,11 +30,13 @@ WHERE e.shipment_id = $1 AND e.public
 ORDER BY e.occurred_at ASC, e.created_at ASC;
 
 -- name: ListTenantActivity :many
+-- What was saved last comes first; of one change's own events, saved at the
+-- same moment, the one that happened last.
 SELECT e.*, s.tracking_number
 FROM shipment_events e
 JOIN shipments s ON s.id = e.shipment_id
 WHERE e.tenant_id = $1
-ORDER BY e.created_at DESC
+ORDER BY e.created_at DESC, e.occurred_at DESC
 LIMIT $2;
 
 -- name: ListDriverMessages :many

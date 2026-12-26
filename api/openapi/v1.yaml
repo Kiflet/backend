@@ -3907,6 +3907,60 @@ paths:
           $ref: '#/components/responses/Error'
         '429':
           $ref: '#/components/responses/Error'
+  /overview:
+    get:
+      operationId: getOverview
+      tags:
+      - app
+      summary: The dispatcher's first page
+      description: >-
+        The figures, what needs attention, a board of shipments, what just happened and who is free. Ask again when a `shipment`, `driver` or `alert` message comes on the live socket. The map is `GET /map/fleet`.
+      security:
+      - sessionCookie: []
+      parameters:
+      - name: board
+        in: query
+        description: Which shipments the board shows, one of its tabs' codes. Without it, active.
+        schema:
+          type: string
+      responses:
+        '200':
+          description: How things stand
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Overview'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+  /map/fleet:
+    get:
+      operationId: getFleetMap
+      tags:
+      - app
+      summary: Every truck and load on the map
+      description: >-
+        Each active driver where they were last seen within the week, and the loads they have. Between two of these, the `locations` messages of the live socket move the trucks.
+      security:
+      - sessionCookie: []
+      responses:
+        '200':
+          description: The map
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FleetMap'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
 webhooks:
   shipment.created:
     post:
@@ -9011,3 +9065,486 @@ components:
           type: integer
           format: int64
           description: Negative for a discount.
+    Overview:
+      type: object
+      required:
+      - figures
+      - setup
+      - alerts
+      - open_alerts
+      - board
+      - activity
+      - free_drivers
+      - free_driver_count
+      properties:
+        figures:
+          $ref: '#/components/schemas/OverviewFigures'
+        setup:
+          description: What a new company has still to do; null once it is done.
+          oneOf:
+          - $ref: '#/components/schemas/OverviewSetup'
+          - type: 'null'
+        alerts:
+          type: array
+          description: The newest four open.
+          items:
+            $ref: '#/components/schemas/Alert'
+        open_alerts:
+          type: integer
+        board:
+          $ref: '#/components/schemas/OverviewBoard'
+        activity:
+          type: array
+          description: The last 20 things that happened, newest first.
+          items:
+            $ref: '#/components/schemas/ActivityItem'
+        free_drivers:
+          type: array
+          description: Up to eight, those heard from last first.
+          items:
+            $ref: '#/components/schemas/FreeDriver'
+        free_driver_count:
+          type: integer
+    OverviewFigures:
+      type: object
+      required:
+      - active
+      - on_the_road
+      - attention
+      - waiting
+      - delivered_today
+      - on_duty
+      - drivers
+      properties:
+        active:
+          type: integer
+          description: Shipments a driver has.
+        on_the_road:
+          type: integer
+          description: Those that have left.
+        attention:
+          type: integer
+          description: Those delayed or with a problem.
+        waiting:
+          type: integer
+          description: Those with no driver yet.
+        delivered_today:
+          type: integer
+        on_duty:
+          type: integer
+          description: Drivers on duty.
+        drivers:
+          type: integer
+          description: Active drivers.
+    OverviewSetup:
+      type: object
+      required:
+      - vehicle
+      - driver
+      - shipment
+      - driver_app_url
+      properties:
+        vehicle:
+          type: boolean
+          description: They added a vehicle.
+        driver:
+          type: boolean
+          description: They added a driver.
+        shipment:
+          type: boolean
+          description: They booked a shipment.
+        driver_app_url:
+          type: string
+          description: What drivers open to get the app.
+    OverviewBoard:
+      type: object
+      required:
+      - tabs
+      - tab
+      - shipments
+      - total
+      - list_tab
+      properties:
+        tabs:
+          type: array
+          items:
+            $ref: '#/components/schemas/BoardTab'
+        tab:
+          type: string
+        shipments:
+          type: array
+          description: The first eight.
+          items:
+            $ref: '#/components/schemas/BoardShipment'
+        total:
+          type: integer
+        list_tab:
+          type: string
+          description: The shipments page's tab that has them all.
+    BoardTab:
+      type: object
+      required:
+      - code
+      - label
+      - count
+      properties:
+        code:
+          type: string
+        label:
+          type: string
+        count:
+          type:
+          - integer
+          - 'null'
+          description: Null for the delivered, which are many and old.
+    ActivityItem:
+      type: object
+      required:
+      - event
+      - shipment
+      properties:
+        event:
+          $ref: '#/components/schemas/TimelineItem'
+        shipment:
+          $ref: '#/components/schemas/ShipmentRef'
+    FreeDriver:
+      type: object
+      description: A driver on duty with nothing to carry.
+      required:
+      - id
+      - name
+      - phone
+      - vehicle
+      - connection
+      - near
+      - near_km
+      - seen_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        phone:
+          type:
+          - string
+          - 'null'
+        vehicle:
+          description: Their usual vehicle.
+          oneOf:
+          - $ref: '#/components/schemas/VehicleRef'
+          - type: 'null'
+        connection:
+          $ref: '#/components/schemas/CodeLabel'
+        near:
+          type:
+          - string
+          - 'null'
+          description: The town nearest their last position of the week.
+        near_km:
+          type:
+          - number
+          - 'null'
+        seen_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+    Alert:
+      type: object
+      required:
+      - id
+      - type
+      - severity
+      - message
+      - at
+      - shipment
+      - vehicle
+      - driver
+      - customer
+      - resolved
+      - actions
+      properties:
+        id:
+          type: string
+          format: uuid
+        type:
+          $ref: '#/components/schemas/CodeLabel'
+        severity:
+          $ref: '#/components/schemas/CodeLabel'
+        message:
+          type: string
+        at:
+          type: string
+          format: date-time
+        shipment:
+          description: The shipment it is about.
+          oneOf:
+          - $ref: '#/components/schemas/AlertShipment'
+          - type: 'null'
+        vehicle:
+          description: The vehicle it is about.
+          oneOf:
+          - $ref: '#/components/schemas/VehicleRef'
+          - type: 'null'
+        driver:
+          description: The driver it is about, or who has the shipment.
+          oneOf:
+          - $ref: '#/components/schemas/AlertDriver'
+          - type: 'null'
+        customer:
+          description: Whom to text about it, when it is about their load.
+          oneOf:
+          - $ref: '#/components/schemas/Party'
+          - type: 'null'
+        resolved:
+          description: How it ended; null while it is open.
+          oneOf:
+          - $ref: '#/components/schemas/AlertResolution'
+          - type: 'null'
+        actions:
+          type: array
+          description: resolve.
+          items:
+            type: string
+    AlertShipment:
+      type: object
+      required:
+      - id
+      - tracking_number
+      - destination
+      properties:
+        id:
+          type: string
+          format: uuid
+        tracking_number:
+          type: string
+        destination:
+          type:
+          - string
+          - 'null'
+    AlertDriver:
+      type: object
+      required:
+      - id
+      - name
+      - phone
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        phone:
+          type:
+          - string
+          - 'null'
+    AlertResolution:
+      type: object
+      required:
+      - at
+      - by
+      - note
+      properties:
+        at:
+          type: string
+          format: date-time
+        by:
+          type:
+          - string
+          - 'null'
+          description: Null when it ended by itself.
+        note:
+          type: string
+    FleetMap:
+      type: object
+      required:
+      - drivers
+      - shipments
+      - center
+      - regions
+      properties:
+        drivers:
+          type: array
+          items:
+            $ref: '#/components/schemas/MapDriver'
+        shipments:
+          type: array
+          description: Those a driver has.
+          items:
+            $ref: '#/components/schemas/MapShipment'
+        center:
+          $ref: '#/components/schemas/MapCenter'
+        regions:
+          type: array
+          description: What the region filter offers.
+          items:
+            $ref: '#/components/schemas/MapRegion'
+    MapDriver:
+      type: object
+      required:
+      - id
+      - name
+      - phone
+      - lat
+      - lng
+      - at
+      - speed_kph
+      - battery
+      - last_sync_at
+      - connection
+      - paused
+      - power_saving
+      - region
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        phone:
+          type:
+          - string
+          - 'null'
+        lat:
+          type: number
+        lng:
+          type: number
+        at:
+          type: string
+          format: date-time
+          description: When they were there.
+        speed_kph:
+          type: number
+          description: 0 when it stands still, and when the phone didn't say.
+        battery:
+          type:
+          - integer
+          - 'null'
+        last_sync_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        connection:
+          $ref: '#/components/schemas/CodeLabel'
+        paused:
+          type: boolean
+          description: They turned recording off.
+        power_saving:
+          type: boolean
+          description: Saving battery, with a position every 15 minutes.
+        region:
+          type: string
+          description: Empty when far from any town.
+    MapPlace:
+      type: object
+      required:
+      - town
+      - lat
+      - lng
+      properties:
+        town:
+          type:
+          - string
+          - 'null'
+        lat:
+          type:
+          - number
+          - 'null'
+        lng:
+          type:
+          - number
+          - 'null'
+    MapShipment:
+      type: object
+      required:
+      - id
+      - tracking_number
+      - status
+      - priority
+      - customer
+      - origin
+      - destination
+      - due
+      - late
+      - driver_id
+      - driver_name
+      - progress
+      - regions
+      properties:
+        id:
+          type: string
+          format: uuid
+        tracking_number:
+          type: string
+        status:
+          $ref: '#/components/schemas/CodeLabel'
+        priority:
+          $ref: '#/components/schemas/CodeLabel'
+        customer:
+          type: string
+        origin:
+          $ref: '#/components/schemas/MapPlace'
+        destination:
+          $ref: '#/components/schemas/MapPlace'
+        due:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        late:
+          type: boolean
+          description: Past its due time.
+        driver_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        driver_name:
+          type:
+          - string
+          - 'null'
+        progress:
+          type:
+          - integer
+          - 'null'
+          description: How far along the route, in percent.
+        regions:
+          type: array
+          description: Of its two ends.
+          items:
+            type: string
+    MapCenter:
+      type: object
+      description: Where the map opens with nothing on it.
+      required:
+      - lat
+      - lng
+      - zoom
+      properties:
+        lat:
+          type: number
+        lng:
+          type: number
+        zoom:
+          type: integer
+    MapRegion:
+      type: object
+      required:
+      - name
+      - bounds
+      properties:
+        name:
+          type: string
+        bounds:
+          type: array
+          description: Its south-west and north-east corners, each a latitude and a longitude.
+          minItems: 2
+          maxItems: 2
+          items:
+            type: array
+            minItems: 2
+            maxItems: 2
+            items:
+              type: number

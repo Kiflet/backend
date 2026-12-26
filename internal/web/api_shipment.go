@@ -291,17 +291,22 @@ func (s *Server) apiShipmentTimeline(w http.ResponseWriter, r *http.Request, sh 
 	names := s.driverNames(r.Context(), sh.TenantID)
 	out := api.ShipmentTimeline{Items: make([]api.TimelineItem, len(events))}
 	for i, e := range events { // oldest first
-		it := timelineFrom(e, names)
-		item := api.TimelineItem{
-			Kind: it.Kind, Title: it.Title, Detail: it.Detail, Note: it.Note, By: it.Actor, Source: officeCode(text.KindSource, e.Source), At: it.At.UTC(), Lat: it.Lat, Lng: it.Lng,
-		}
-		if it.Status != "" {
-			item.Status = &it.Status
-		}
-		out.Items[len(events)-1-i] = item
+		out.Items[len(events)-1-i] = timelineJSON(e, names)
 	}
 	writeJSON(w, http.StatusOK, out)
 	return nil
+}
+
+// timelineJSON is an event in the office's words, with the drivers' names.
+func timelineJSON(e shipments.Event, names map[pgtype.UUID]string) api.TimelineItem {
+	it := timelineFrom(e, names)
+	out := api.TimelineItem{
+		Kind: it.Kind, Title: it.Title, Detail: it.Detail, Note: it.Note, By: it.Actor, Source: officeCode(text.KindSource, e.Source), At: it.At.UTC(), Lat: it.Lat, Lng: it.Lng,
+	}
+	if it.Status != "" {
+		out.Status = &it.Status
+	}
+	return out
 }
 
 func (s *Server) apiShipmentTrail(w http.ResponseWriter, r *http.Request, sh shipments.Shipment) error {

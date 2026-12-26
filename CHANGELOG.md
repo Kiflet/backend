@@ -81,6 +81,8 @@ What changed in each release, newest first.
 
 ### Fixed
 
+- **The overview's activity is in order**: a shipment booked with its
+  driver could read as assigned before it was booked.
 - **A shipment's page says when the database fails.** Its driver, truck or
   proof of delivery that couldn't be read was shown as not there.
 - **A file too large sent with an `Idempotency-Key`** is refused as too
@@ -195,6 +197,12 @@ What changed in each release, newest first.
 - **The architecture audit's fix record** (`architecture/README.md`): what
   was done about each finding, and where it differs from what was proposed.
   Its diagrams of the system show it as it is now.
+- **The overview and the fleet map in the API** (`docs/migration.md`,
+  phase 4, wave 6), for Kiflet/web: `GET /api/v1/overview`, with the
+  figures, what a new company has still to set up, the newest open alerts,
+  a board of shipments, the last things that happened and, new, the
+  drivers who are free for a load and where they are; and
+  `GET /api/v1/map/fleet`, with each load's progress.
 - **A shipment's page in the API** (`docs/migration.md`, phase 4, the rest
   of wave 5), for Kiflet/web: `GET /api/v1/shipments/{ref}/overview`, with
   the trip's stages, who has the load, its proof of delivery, deliveries

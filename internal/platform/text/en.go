@@ -299,6 +299,15 @@ var en = map[string]string{
 	"office.document.photo":         "Photo",
 	"office.document.other":         "Other",
 
+	"office.board.active":    "On the road",
+	"office.board.attention": "Attention",
+	"office.board.waiting":   "Waiting",
+	"office.board.delivered": "Delivered",
+
+	"office.severity.info":     "Info",
+	"office.severity.warning":  "Warning",
+	"office.severity.critical": "Critical",
+
 	"office.shipment_tab.all":       "All",
 	"office.shipment_tab.pending":   "Unassigned",
 	"office.shipment_tab.active":    "Active",

@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"github.com/kiflet/backend/internal/modules/shipments"
 	"net/http"
 	"strings"
 	"time"
@@ -13,6 +12,8 @@ import (
 
 	"github.com/kiflet/backend/internal/db"
 	"github.com/kiflet/backend/internal/model"
+	"github.com/kiflet/backend/internal/modules/shipments"
+	"github.com/kiflet/backend/internal/modules/shipments/domain"
 	"github.com/kiflet/backend/internal/platform/geo"
 	"github.com/kiflet/backend/internal/platform/text"
 	"github.com/kiflet/backend/internal/service"
@@ -62,11 +63,7 @@ func (s *Server) dashboard(w http.ResponseWriter, r *http.Request) {
 	}
 	items := make([]timelineItem, 0, len(activity))
 	for _, a := range activity {
-		it := timelineFrom(shipments.Event{
-			ID: a.ID, ShipmentID: a.ShipmentID, EventType: a.EventType, FromStatus: a.FromStatus, ToStatus: a.ToStatus,
-			DriverID: a.DriverID, PreviousDriverID: a.PreviousDriverID, ActorName: a.ActorName, Source: a.Source,
-			Note: a.Note, Reason: a.Reason, Details: a.Details, OccurredAt: a.OccurredAt, CreatedAt: a.CreatedAt,
-		}, names)
+		it := timelineFrom(activityEvent(a), names)
 		it.TrackingNumber = a.TrackingNumber
 		it.ShipmentID = a.ShipmentID.String()
 		items = append(items, it)
@@ -98,7 +95,7 @@ func (s *Server) dashboard(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	onRoad := make([]boardRow, 0, len(rows))
-	progress := progressFrom(mapData, rows)
+	progress := progressFrom(mapData.Drivers, rows)
 	for _, row := range rows {
 		onRoad = append(onRoad, boardRow{ListShipmentsRow: row, Progress: progress[row.Shipment.ID.String()]})
 	}
@@ -131,6 +128,16 @@ func (s *Server) dashboard(w http.ResponseWriter, r *http.Request) {
 	s.render(w, r, http.StatusOK, "app/dashboard", v)
 }
 
+// activityEvent is an entry of the company's activity as its shipment's
+// history has it.
+func activityEvent(a shipments.ActivityEntry) shipments.Event {
+	return shipments.Event{
+		ID: a.ID, ShipmentID: a.ShipmentID, EventType: a.EventType, FromStatus: a.FromStatus, ToStatus: a.ToStatus,
+		DriverID: a.DriverID, PreviousDriverID: a.PreviousDriverID, ActorName: a.ActorName, Source: a.Source,
+		Note: a.Note, Reason: a.Reason, Details: a.Details, OccurredAt: a.OccurredAt, CreatedAt: a.CreatedAt,
+	}
+}
+
 // boardRow is a shipment in the overview's table, with how far along it is.
 type boardRow struct {
 	db.ListShipmentsRow
@@ -146,27 +153,26 @@ type dashboardBoard struct {
 	Tab string
 }
 
-var dashboardBoards = []dashboardBoard{
-	{"active", "On the road", []string{model.StatusInTransit, model.StatusDelayed, model.StatusIssue, model.StatusArrived}, "eta_asc", "active"},
-	{"attention", "Attention", []string{model.StatusDelayed, model.StatusIssue}, "eta_asc", "attention"},
-	{"waiting", "Waiting", []string{model.StatusPending, model.StatusAssigned}, "created_asc", "pending"},
-	{"delivered", "Delivered", []string{model.StatusDelivered}, "updated_desc", "delivered"},
-}
+var dashboardBoards = func() []dashboardBoard {
+	out := make([]dashboardBoard, len(domain.Boards))
+	for i, code := range domain.Boards {
+		b := domain.BoardOf(code)
+		out[i] = dashboardBoard{Key: code, Label: text.Label(text.English, text.Office, text.KindBoard, code), Statuses: b.Statuses, Sort: b.Sort, Tab: b.Tab}
+	}
+	return out
+}()
 
 // progress says how far along its route each of the rows is, by shipment ID.
 func (s *Server) progress(ctx context.Context, tenantID pgtype.UUID, rows []db.ListShipmentsRow) (map[string]*int, error) {
-	m, err := s.svc.Tracking.Map(ctx, tenantID)
+	drivers, err := s.svc.Tracking.Drivers(ctx, tenantID)
 	if err != nil {
 		return nil, err
 	}
-	return progressFrom(m, rows), nil
+	return progressFrom(drivers, rows), nil
 }
 
-func progressFrom(m *service.MapData, rows []db.ListShipmentsRow) map[string]*int {
-	positions := make(map[string]*service.DriverPin, len(m.Drivers))
-	for i := range m.Drivers {
-		positions[m.Drivers[i].ID] = &m.Drivers[i]
-	}
+func progressFrom(drivers []service.DriverPin, rows []db.ListShipmentsRow) map[string]*int {
+	positions := service.PinsByDriver(drivers)
 	out := make(map[string]*int, len(rows))
 	for _, row := range rows {
 		var pos *service.DriverPin

@@ -87,15 +87,22 @@ func (s *ShipmentService) Choices(ctx context.Context, tenant db.Tenant, keep pg
 	out := make([]Choice, len(rows))
 	for i, d := range rows {
 		out[i] = Choice{ListDriversWithStatusRow: d}
-		switch {
-		case d.ID == keep:
-		case PaperState(d.LicenceExpiresOn, s.Today()) == PaperLapsed:
-			out[i].CannotTake = CannotTakeLicence
-		case tenant.MaxActivePerDriver > 0 && d.ActiveShipments >= int64(tenant.MaxActivePerDriver):
-			out[i].CannotTake = CannotTakeLimit
+		if d.ID != keep {
+			out[i].CannotTake = s.CannotTake(tenant, d)
 		}
 	}
 	return out, nil
+}
+
+// CannotTake is why a driver can't be given another load, or empty.
+func (s *ShipmentService) CannotTake(tenant db.Tenant, d db.ListDriversWithStatusRow) string {
+	switch {
+	case PaperState(d.LicenceExpiresOn, s.Today()) == PaperLapsed:
+		return CannotTakeLicence
+	case tenant.MaxActivePerDriver > 0 && d.ActiveShipments >= int64(tenant.MaxActivePerDriver):
+		return CannotTakeLimit
+	}
+	return ""
 }
 
 // ---------------------------------------------------------------------------
