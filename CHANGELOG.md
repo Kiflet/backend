@@ -196,6 +196,8 @@ What changed in each release, newest first.
 
 ### Added
 
+- **`GET /support`** (phase 4, wave 3): how to reach Kiflet, where drivers get
+  the app and where they text without data, for the help pages.
 - **The clients' test backend gets email** (`deployments/clients/compose.yml`):
   a mailbox on :8025, so that Kiflet/web can test its links to choose a new
   password and to confirm an address, and it believes a proxy's
