@@ -1,0 +1,86 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 960" width="1280" height="960" role="img" aria-labelledby="t d" font-family="Barlow, 'Segoe UI', 'Helvetica Neue', Arial, 'Noto Sans', sans-serif">
+<title id="t">The modules, and who owns which tables</title>
+<desc id="d">The seventeen modules of the target design, what each owns, and how far each has moved out of internal/service.</desc>
+<defs><marker id="e-sync" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#121a15"/></marker><marker id="s-sync" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M10 0 L0 5 L10 10 z" fill="#121a15"/></marker><marker id="e-async" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#1f5a99"/></marker><marker id="s-async" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M10 0 L0 5 L10 10 z" fill="#1f5a99"/></marker><marker id="e-plan" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#7b897f"/></marker><marker id="s-plan" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M10 0 L0 5 L10 10 z" fill="#7b897f"/></marker><marker id="e-bad" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#c3231a"/></marker><marker id="s-bad" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M10 0 L0 5 L10 10 z" fill="#c3231a"/></marker><marker id="e-green" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#00663a"/></marker><marker id="s-green" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M10 0 L0 5 L10 10 z" fill="#00663a"/></marker></defs>
+<rect width="1280" height="960" fill="#edf1ed"/>
+<text x="40" y="50" font-size="26" fill="#121a15" font-weight="700" text-anchor="start">The modules, and who owns which tables</text>
+<text x="40" y="76" font-size="15" fill="#526058" font-weight="400" text-anchor="start">One Go application. A module reaches another only through its interface, or by hearing its events. Under each name, what it owns.</text>
+<rect x="40" y="100" width="1200" height="56" rx="8" fill="#e3e9e4" stroke="#7b897f" stroke-width="1.5"/>
+<text x="54" y="124.8" font-size="15" fill="#121a15" font-weight="700" text-anchor="start" data-in="40,100,1200,56">HTTP: pages, API, callbacks, WebSocket</text>
+<text x="54" y="144.8" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="40,100,1200,56">internal/web: checks who is asking, then calls a module or a service</text>
+<text x="40" y="186" font-size="13" fill="#00482a" font-weight="700" text-anchor="start">MOVED: own package, own tables, own queries, boundaries checked by a test</text>
+<rect x="40" y="198" width="288" height="104" rx="8" fill="#00663a" stroke="#00482a" stroke-width="1.5"/>
+<text x="54" y="224.2" font-size="17" fill="#ffffff" font-weight="700" text-anchor="start" data-in="40,198,288,104">identity</text>
+<text x="54" y="244.2" font-size="13" fill="#ffffff" font-weight="400" text-anchor="start" data-in="40,198,288,104">users, sessions, codes,</text>
+<text x="54" y="262.2" font-size="13" fill="#ffffff" font-weight="400" text-anchor="start" data-in="40,198,288,104">email links, sign-ups</text>
+<text x="54" y="280.2" font-size="13" fill="#ffffff" font-weight="400" text-anchor="start" data-in="40,198,288,104">sign-in and accounts still in service</text>
+<rect x="344" y="198" width="288" height="104" rx="8" fill="#00663a" stroke="#00482a" stroke-width="1.5"/>
+<text x="358" y="224.2" font-size="17" fill="#ffffff" font-weight="700" text-anchor="start" data-in="344,198,288,104">tenancy</text>
+<text x="358" y="244.2" font-size="13" fill="#ffffff" font-weight="400" text-anchor="start" data-in="344,198,288,104">tenants</text>
+<text x="358" y="262.2" font-size="13" fill="#ffffff" font-weight="400" text-anchor="start" data-in="344,198,288,104">settings parts still in service</text>
+<rect x="648" y="198" width="288" height="104" rx="8" fill="#00663a" stroke="#00482a" stroke-width="1.5"/>
+<text x="662" y="224.2" font-size="17" fill="#ffffff" font-weight="700" text-anchor="start" data-in="648,198,288,104">fleet</text>
+<text x="662" y="244.2" font-size="13" fill="#ffffff" font-weight="400" text-anchor="start" data-in="648,198,288,104">vehicles, drivers&#x27; profiles</text>
+<rect x="952" y="198" width="288" height="104" rx="8" fill="#00663a" stroke="#00482a" stroke-width="1.5"/>
+<text x="966" y="224.2" font-size="17" fill="#ffffff" font-weight="700" text-anchor="start" data-in="952,198,288,104">audit</text>
+<text x="966" y="244.2" font-size="13" fill="#ffffff" font-weight="400" text-anchor="start" data-in="952,198,288,104">audit_logs (append-only)</text>
+<text x="40" y="336" font-size="13" fill="#00482a" font-weight="700" text-anchor="start">PARTLY MOVED</text>
+<rect x="40" y="348" width="288" height="104" rx="8" fill="#dcece2" stroke="#00663a" stroke-width="1.5"/>
+<text x="54" y="374.2" font-size="17" fill="#121a15" font-weight="700" text-anchor="start" data-in="40,348,288,104">shipments</text>
+<text x="54" y="394.2" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="40,348,288,104">shipments, shipment_events,</text>
+<text x="54" y="412.2" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="40,348,288,104">documents, charges</text>
+<text x="54" y="430.2" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="40,348,288,104">booking, assigning, status changes left</text>
+<rect x="344" y="348" width="288" height="104" rx="8" fill="#dcece2" stroke="#00663a" stroke-width="1.5"/>
+<text x="358" y="374.2" font-size="17" fill="#121a15" font-weight="700" text-anchor="start" data-in="344,348,288,104">driversync</text>
+<text x="358" y="394.2" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="344,348,288,104">driver_feed, driver_feed_heads</text>
+<text x="358" y="412.2" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="344,348,288,104">the sync protocol and devices left</text>
+<rect x="648" y="348" width="288" height="104" rx="8" fill="#dcece2" stroke="#00663a" stroke-width="1.5"/>
+<text x="662" y="374.2" font-size="17" fill="#121a15" font-weight="700" text-anchor="start" data-in="648,348,288,104">proof</text>
+<text x="662" y="394.2" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="648,348,288,104">uploads</text>
+<text x="662" y="412.2" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="648,348,288,104">proof_of_deliveries, pod_media left</text>
+<rect x="952" y="348" width="288" height="104" rx="8" fill="#fff2c7" stroke="#c79a1c" stroke-width="1.5"/>
+<text x="966" y="374.2" font-size="17" fill="#121a15" font-weight="700" text-anchor="start" data-in="952,348,288,104">service.core</text>
+<text x="966" y="394.2" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="952,348,288,104">one struct shared by every service:</text>
+<text x="966" y="412.2" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="952,348,288,104">database, clock, texts, bus, settings;</text>
+<text x="966" y="430.2" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="952,348,288,104">goes when the last module moves</text>
+<text x="40" y="486" font-size="13" fill="#00482a" font-weight="700" text-anchor="start">STILL IN internal/service (14,009 lines) and sqlc/queries (237 of 353 queries): any of it can read any table</text>
+<rect x="40" y="498" width="288" height="104" rx="8" fill="#ffffff" stroke="#cfd8d1" stroke-width="1.5"/>
+<text x="54" y="524.2" font-size="17" fill="#121a15" font-weight="700" text-anchor="start" data-in="40,498,288,104">tracking</text>
+<text x="54" y="544.2" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="40,498,288,104">tracking_events,</text>
+<text x="54" y="562.2" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="40,498,288,104">driver_positions</text>
+<rect x="344" y="498" width="288" height="104" rx="8" fill="#ffffff" stroke="#cfd8d1" stroke-width="1.5"/>
+<text x="358" y="524.2" font-size="17" fill="#121a15" font-weight="700" text-anchor="start" data-in="344,498,288,104">alerts</text>
+<text x="358" y="544.2" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="344,498,288,104">alerts, alert_rules</text>
+<rect x="648" y="498" width="288" height="104" rx="8" fill="#ffffff" stroke="#cfd8d1" stroke-width="1.5"/>
+<text x="662" y="524.2" font-size="17" fill="#121a15" font-weight="700" text-anchor="start" data-in="648,498,288,104">notify</text>
+<text x="662" y="544.2" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="648,498,288,104">sms_messages, emails,</text>
+<text x="662" y="562.2" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="648,498,288,104">opt-outs, push tokens (new)</text>
+<rect x="952" y="498" width="288" height="104" rx="8" fill="#ffffff" stroke="#cfd8d1" stroke-width="1.5"/>
+<text x="966" y="524.2" font-size="17" fill="#121a15" font-weight="700" text-anchor="start" data-in="952,498,288,104">messaging</text>
+<text x="966" y="544.2" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="952,498,288,104">broadcasts</text>
+<rect x="40" y="618" width="288" height="104" rx="8" fill="#ffffff" stroke="#cfd8d1" stroke-width="1.5"/>
+<text x="54" y="644.2" font-size="17" fill="#121a15" font-weight="700" text-anchor="start" data-in="40,618,288,104">customer</text>
+<text x="54" y="664.2" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="40,618,288,104">confirmation links</text>
+<rect x="344" y="618" width="288" height="104" rx="8" fill="#ffffff" stroke="#cfd8d1" stroke-width="1.5"/>
+<text x="358" y="644.2" font-size="17" fill="#121a15" font-weight="700" text-anchor="start" data-in="344,618,288,104">billing</text>
+<text x="358" y="664.2" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="344,618,288,104">invoices, payments, notices</text>
+<rect x="648" y="618" width="288" height="104" rx="8" fill="#ffffff" stroke="#cfd8d1" stroke-width="1.5"/>
+<text x="662" y="644.2" font-size="17" fill="#121a15" font-weight="700" text-anchor="start" data-in="648,618,288,104">integrations</text>
+<text x="662" y="664.2" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="648,618,288,104">api_keys, webhook_endpoints,</text>
+<text x="662" y="682.2" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="648,618,288,104">webhook_deliveries</text>
+<rect x="952" y="618" width="288" height="104" rx="8" fill="#ffffff" stroke="#cfd8d1" stroke-width="1.5"/>
+<text x="966" y="644.2" font-size="17" fill="#121a15" font-weight="700" text-anchor="start" data-in="952,618,288,104">reports</text>
+<text x="966" y="664.2" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="952,618,288,104">read models only</text>
+<rect x="40" y="738" width="288" height="104" rx="8" fill="#ffffff" stroke="#cfd8d1" stroke-width="1.5"/>
+<text x="54" y="764.2" font-size="17" fill="#121a15" font-weight="700" text-anchor="start" data-in="40,738,288,104">support</text>
+<text x="54" y="784.2" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="40,738,288,104">tickets and their messages</text>
+<rect x="344" y="738" width="288" height="104" rx="8" fill="#ffffff" stroke="#cfd8d1" stroke-width="1.5"/>
+<text x="358" y="764.2" font-size="17" fill="#121a15" font-weight="700" text-anchor="start" data-in="344,738,288,104">data</text>
+<text x="358" y="784.2" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="344,738,288,104">export, deletion, retention</text>
+<rect x="40" y="866" width="590" height="62" rx="8" fill="#ffffff" stroke="#1f5a99" stroke-width="1.5"/>
+<text x="54" y="890.8" font-size="15" fill="#121a15" font-weight="700" text-anchor="start" data-in="40,866,590,62">Events bus</text>
+<text x="54" y="910.8" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="40,866,590,62">shipment.*  within the change&#x27;s transaction, or after it commits</text>
+<rect x="650" y="866" width="590" height="62" rx="8" fill="#e3e9e4" stroke="#7b897f" stroke-width="1.5"/>
+<text x="664" y="890.8" font-size="15" fill="#121a15" font-weight="700" text-anchor="start" data-in="650,866,590,62">Platform packages</text>
+<text x="664" y="910.8" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="650,866,590,62">config, database, errors, geography, phone numbers, words in two languages</text>
+</svg>
