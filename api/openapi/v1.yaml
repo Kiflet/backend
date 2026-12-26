@@ -2983,6 +2983,29 @@ paths:
           $ref: '#/components/responses/Error'
         '429':
           $ref: '#/components/responses/Error'
+  /shipments/filters:
+    get:
+      operationId: getShipmentFilters
+      tags:
+      - app
+      summary: What the shipments page can be narrowed by
+      description: >-
+        Drivers who have left and vehicles out of service too: their shipments are still found.
+      security:
+      - sessionCookie: []
+      responses:
+        '200':
+          description: The choices of each filter
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ShipmentFilters'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
   /shipments/options:
     get:
       operationId: getShipmentOptions
@@ -9786,6 +9809,50 @@ components:
           type:
           - number
           - 'null'
+    ShipmentFilters:
+      type: object
+      required:
+      - statuses
+      - priorities
+      - drivers
+      - vehicles
+      - towns
+      properties:
+        statuses:
+          type: array
+          items:
+            $ref: '#/components/schemas/CodeLabel'
+        priorities:
+          type: array
+          items:
+            $ref: '#/components/schemas/CodeLabel'
+        drivers:
+          type: array
+          items:
+            $ref: '#/components/schemas/DriverFilter'
+        vehicles:
+          type: array
+          items:
+            $ref: '#/components/schemas/VehicleRef'
+        towns:
+          type: array
+          items:
+            $ref: '#/components/schemas/TownOption'
+    DriverFilter:
+      type: object
+      required:
+      - id
+      - name
+      - active
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        active:
+          type: boolean
+          description: False once they are deactivated.
     ShipmentOptions:
       type: object
       required:

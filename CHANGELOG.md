@@ -196,6 +196,9 @@ What changed in each release, newest first.
 
 ### Added
 
+- **`GET /shipments/filters`** (phase 4, wave 5): the statuses, priorities,
+  drivers, vehicles and towns the shipments page can be narrowed by, with
+  drivers who have left and vehicles out of service.
 - **`GET /support`** (phase 4, wave 3): how to reach Kiflet, where drivers get
   the app and where they text without data, for the help pages.
 - **The clients' test backend gets email** (`deployments/clients/compose.yml`):
