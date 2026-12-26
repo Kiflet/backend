@@ -431,6 +431,19 @@ func (s *ShipmentService) HeldPODMedia(ctx context.Context, tenantID, id, podID 
 	return "", notFound("File not found.")
 }
 
+// ShipmentPODMedia is file n of any of a shipment's proofs: the accepted
+// one, or one held or dismissed.
+func (s *ShipmentService) ShipmentPODMedia(ctx context.Context, tenantID, id, podID pgtype.UUID, n int) (string, error) {
+	pod, err := s.q.GetPODByShipmentID(ctx, db.GetPODByShipmentIDParams{ShipmentID: id, TenantID: tenantID})
+	switch {
+	case err == nil && pod.ID == podID:
+		return s.PODMedia(ctx, tenantID, podID, n)
+	case err != nil && !isNoRows(err):
+		return "", err
+	}
+	return s.HeldPODMedia(ctx, tenantID, id, podID, n)
+}
+
 // PODMedia finds the stored file n (0 for the signature, then photos) of a
 // proof the caller may see.
 func (s *ShipmentService) PODMedia(ctx context.Context, tenantID, podID pgtype.UUID, n int) (string, error) {

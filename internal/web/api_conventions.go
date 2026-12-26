@@ -119,6 +119,10 @@ func (s *Server) idempotent(next http.HandlerFunc) http.HandlerFunc {
 			caller = a.KeyID
 		}
 		body, err := io.ReadAll(r.Body)
+		if tooLarge(err) {
+			s.apiError(w, r, errTooLarge)
+			return
+		}
 		if err != nil {
 			s.apiError(w, r, &service.Error{Kind: service.KindInvalid, Message: "The request body could not be read."})
 			return

@@ -13,7 +13,10 @@ import (
 
 	"github.com/kiflet/backend/internal/db"
 	"github.com/kiflet/backend/internal/model"
+	"github.com/kiflet/backend/internal/modules/shipments"
+	"github.com/kiflet/backend/internal/modules/shipments/domain"
 	"github.com/kiflet/backend/internal/platform/geo"
+	"github.com/kiflet/backend/internal/platform/text"
 	"github.com/kiflet/backend/internal/service"
 )
 
@@ -69,7 +72,7 @@ func (s *Server) shipmentTrail(w http.ResponseWriter, r *http.Request) {
 		s.notFound(w, r)
 		return
 	}
-	pts, err := s.svc.Shipments.Trail(r.Context(), p.TenantID, id)
+	pts, _, err := s.svc.Shipments.Trail(r.Context(), p.TenantID, id)
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -203,6 +206,10 @@ func (s *Server) shipmentLocationsCSV(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	s.writePositionsCSV(w, sh, track)
+}
+
+func (s *Server) writePositionsCSV(w http.ResponseWriter, sh shipments.Shipment, track []db.ListShipmentRouteRow) {
 	w.Header().Set("Content-Type", "text/csv; charset=utf-8")
 	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s-locations.csv"`, sh.TrackingNumber))
 	_, _ = w.Write([]byte("\xEF\xBB\xBF"))
@@ -360,6 +367,8 @@ func (s *Server) shipmentReviewMedia(w http.ResponseWriter, r *http.Request) {
 // tripStep is one stage of a shipment in the progress strip at the top of
 // its page.
 type tripStep struct {
+	// Code is the status that begins the stage.
+	Code    string
 	Label   string
 	At      time.Time
 	Done    bool
@@ -386,14 +395,6 @@ type tripView struct {
 	Active, Fresh bool
 	Near          string
 	NearKm        float64
-}
-
-var tripStages = []struct{ status, label string }{
-	{model.StatusPending, "Booked"},
-	{model.StatusAssigned, "Driver assigned"},
-	{model.StatusInTransit, "On the way"},
-	{model.StatusArrived, "Arrived"},
-	{model.StatusDelivered, "Delivered"},
 }
 
 // tripStage is how far along the stages a status is; -1 for cancelled.
@@ -439,9 +440,12 @@ func tripFrom(d *service.ShipmentDetail) tripView {
 		reached[model.StatusDelivered] = sh.ActualDelivery.Time
 	}
 	stage := tripStage(sh.Status)
-	for i, st := range tripStages {
-		at, ok := reached[st.status]
-		t.Steps = append(t.Steps, tripStep{Label: st.label, At: at, Done: ok && (stage < 0 || i <= stage), Current: i == stage && i < len(tripStages)-1})
+	for i, code := range domain.Stages {
+		at, ok := reached[code]
+		t.Steps = append(t.Steps, tripStep{
+			Code: code, Label: text.Label(text.English, text.Office, text.KindStage, code), At: at,
+			Done: ok && (stage < 0 || i <= stage), Current: i == stage && i < len(domain.Stages)-1,
+		})
 	}
 
 	var pos *service.DriverPin

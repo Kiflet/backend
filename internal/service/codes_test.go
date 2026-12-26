@@ -28,6 +28,14 @@ func TestEveryCodeHasWords(t *testing.T) {
 			}
 		}
 	}
+	officeMoves := []string{}
+	for _, s := range model.AllStatuses {
+		for _, m := range shipdomain.OfficeMoves(s) {
+			if !slices.Contains(officeMoves, m.Move.Move) {
+				officeMoves = append(officeMoves, m.Move.Move)
+			}
+		}
+	}
 	roles := []string{identity.RoleDriver, identity.RoleDispatcher, identity.RoleFleetManager, identity.RoleAdmin, identity.RolePlatformAdmin}
 	for _, set := range []struct {
 		audience, kind string
@@ -55,6 +63,10 @@ func TestEveryCodeHasWords(t *testing.T) {
 		{text.Office, text.KindRoleHelp, model.StaffRoles},
 		{text.Office, text.KindShipmentTab, shipdomain.Tabs},
 		{text.Office, text.KindCannotTake, []string{CannotTakeLicence, CannotTakeLimit}},
+		{text.Office, text.KindMove, officeMoves},
+		{text.Office, text.KindStage, shipdomain.Stages},
+		{text.Office, text.KindSource, []string{SourceDashboard, SourceApp, SourceSMS, SourceSystem, SourceCustomer, SourceAPI}},
+		{text.Office, text.KindDocument, shipdomain.DocumentKinds},
 		{text.Driver, text.KindMove, moves},
 		{text.Driver, text.KindRefusal, driversync.Refusals},
 		{text.Driver, text.KindRemoval, []string{driversync.Reassigned, driversync.Unassigned, driversync.Cancelled}},

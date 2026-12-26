@@ -387,7 +387,7 @@ func (s *Server) apiShipmentEvents(w http.ResponseWriter, r *http.Request) {
 		s.apiError(w, r, err)
 		return
 	}
-	d, err := s.svc.Shipments.Detail(r.Context(), sh.TenantID, sh.ID)
+	d, err := s.svc.Shipments.Overview(r.Context(), sh.TenantID, sh.ID)
 	if err != nil {
 		s.apiError(w, r, err)
 		return

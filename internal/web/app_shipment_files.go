@@ -8,6 +8,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/kiflet/backend/internal/modules/shipments"
 	"github.com/kiflet/backend/internal/service"
 )
 
@@ -61,6 +62,12 @@ func (s *Server) shipmentDocument(w http.ResponseWriter, r *http.Request) {
 	if r.URL.Query().Get("view") != "" {
 		disposition = "inline"
 	}
+	serveDocument(w, doc, rc, disposition)
+}
+
+// serveDocument sends a document's file: disposition is inline, to be
+// shown, or attachment, to be saved.
+func serveDocument(w http.ResponseWriter, doc shipments.Document, rc io.Reader, disposition string) {
 	w.Header().Set("Content-Type", doc.ContentType)
 	w.Header().Set("Content-Length", strconv.Itoa(int(doc.SizeBytes)))
 	w.Header().Set("Content-Disposition", mime.FormatMediaType(disposition, map[string]string{"filename": doc.Name}))
@@ -83,7 +90,10 @@ func (s *Server) shipmentChargeAdd(w http.ResponseWriter, r *http.Request) {
 		s.notFound(w, r)
 		return
 	}
-	err = s.svc.Shipments.AddCharge(r.Context(), actor(r), id, r.PostFormValue("description"), r.PostFormValue("amount"))
+	santim, err := service.ParseCharge(r.PostFormValue("amount"))
+	if err == nil {
+		err = s.svc.Shipments.AddCharge(r.Context(), actor(r), id, r.PostFormValue("description"), santim)
+	}
 	s.actionResult(w, r, "/app/shipments/"+id.String()+"?tab=charges", err, "Charge added.")
 }
 
