@@ -94,6 +94,38 @@ func (q *Queries) GetVehicleByID(ctx context.Context, arg GetVehicleByIDParams) 
 	return i, err
 }
 
+const getVehicleForUpdate = `-- name: GetVehicleForUpdate :one
+SELECT id, tenant_id, plate_number, vehicle_type, is_active, created_at, updated_at, capacity_kg, insurance_expires_on, inspection_due_on, version FROM vehicles
+WHERE id = $1 AND tenant_id = $2
+FOR NO KEY UPDATE
+`
+
+type GetVehicleForUpdateParams struct {
+	ID       pgtype.UUID `db:"id" json:"id"`
+	TenantID pgtype.UUID `db:"tenant_id" json:"tenant_id"`
+}
+
+// A vehicle about to be edited, held until the transaction ends so that no
+// other edit comes between reading it and writing it.
+func (q *Queries) GetVehicleForUpdate(ctx context.Context, arg GetVehicleForUpdateParams) (Vehicle, error) {
+	row := q.db.QueryRow(ctx, getVehicleForUpdate, arg.ID, arg.TenantID)
+	var i Vehicle
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.PlateNumber,
+		&i.VehicleType,
+		&i.IsActive,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.CapacityKg,
+		&i.InsuranceExpiresOn,
+		&i.InspectionDueOn,
+		&i.Version,
+	)
+	return i, err
+}
+
 const listActiveVehiclesByTenant = `-- name: ListActiveVehiclesByTenant :many
 SELECT id, tenant_id, plate_number, vehicle_type, is_active, created_at, updated_at, capacity_kg, insurance_expires_on, inspection_due_on, version FROM vehicles
 WHERE tenant_id = $1 AND is_active
@@ -159,6 +191,44 @@ func (q *Queries) ListPlates(ctx context.Context, arg ListPlatesParams) ([]ListP
 	for rows.Next() {
 		var i ListPlatesRow
 		if err := rows.Scan(&i.ID, &i.PlateNumber); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listVehicleDrivers = `-- name: ListVehicleDrivers :many
+SELECT id, full_name, is_active FROM users
+WHERE vehicle_id = $1 AND tenant_id = $2 AND role = 'driver'
+ORDER BY is_active DESC, full_name
+`
+
+type ListVehicleDriversParams struct {
+	VehicleID pgtype.UUID `db:"vehicle_id" json:"vehicle_id"`
+	TenantID  pgtype.UUID `db:"tenant_id" json:"tenant_id"`
+}
+
+type ListVehicleDriversRow struct {
+	ID       pgtype.UUID `db:"id" json:"id"`
+	FullName string      `db:"full_name" json:"full_name"`
+	IsActive bool        `db:"is_active" json:"is_active"`
+}
+
+// The drivers who have a vehicle as their usual one.
+func (q *Queries) ListVehicleDrivers(ctx context.Context, arg ListVehicleDriversParams) ([]ListVehicleDriversRow, error) {
+	rows, err := q.db.Query(ctx, listVehicleDrivers, arg.VehicleID, arg.TenantID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListVehicleDriversRow{}
+	for rows.Next() {
+		var i ListVehicleDriversRow
+		if err := rows.Scan(&i.ID, &i.FullName, &i.IsActive); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

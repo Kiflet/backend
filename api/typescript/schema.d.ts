@@ -125,7 +125,11 @@ export interface paths {
         /** List the company's drivers */
         get: operations["listDrivers"];
         put?: never;
-        post?: never;
+        /**
+         * Add a driver
+         * @description The PIN is texted to them with the app's address. A replay (`Idempotency-Key`) leaves the PIN out: it is shown once. 402 when the plan's places are taken.
+         */
+        post: operations["createDriver"];
         delete?: never;
         options?: never;
         head?: never;
@@ -949,6 +953,369 @@ export interface paths {
         get: operations["downloadReport"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/drivers/roster": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The drivers page
+         * @description Every driver of the company with what they are doing now, and those whose licence runs out. `GET /drivers`, for a company's own systems, is the plain list.
+         */
+        get: operations["getRoster"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/drivers/options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What the driver form chooses from */
+        get: operations["getDriverOptions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/drivers/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** A driver */
+        get: operations["getDriver"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Change a driver's details
+         * @description A field left out stays as it is. A null `vehicle_id` or `licence_expires_on` removes it.
+         */
+        patch: operations["updateDriver"];
+        trace?: never;
+    };
+    "/drivers/{id}/active": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Deactivate or reactivate a driver
+         * @description A driver who is deactivated is signed out. One with loads can't be (409): reassign them first. Reactivating takes one of the plan's places (402 when there are none).
+         */
+        post: operations["setDriverActive"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/drivers/{id}/reset": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Give a driver a temporary PIN
+         * @description Texted to them as well. They are signed out, and choose their own when they sign in.
+         */
+        post: operations["resetDriverPin"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/drivers/{id}/licence-reminder": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Text a driver to renew their licence
+         * @description Only when it has run out, or does within 30 days (409 otherwise).
+         */
+        post: operations["remindLicence"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/drivers/{id}/anonymise": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Remove a former driver's name, phone and sign-in for good
+         * @description Admins only, once the driver is deactivated (409 before). Their loads and history stay. It can't be undone.
+         */
+        post: operations["anonymiseDriver"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/drivers/{id}/reports/{report}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                report: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * A report a driver sent from their app
+         * @description For Kiflet's support to read. What it holds is the app's, and changes with it.
+         */
+        get: operations["getDriverReport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/vehicles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The vehicles page */
+        get: operations["listVehicles"];
+        put?: never;
+        /** Add a vehicle */
+        post: operations["createVehicle"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/vehicles/options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What the vehicle form chooses from */
+        get: operations["getVehicleOptions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/vehicles/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** A vehicle */
+        get: operations["getVehicle"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Change a vehicle
+         * @description A field left out stays as it is; null removes a type, a capacity or a date. Taken out of service (`in_service` false), it is no longer any driver's usual vehicle. There is no delete.
+         */
+        patch: operations["updateVehicle"];
+        trace?: never;
+    };
+    "/team": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The office staff
+         * @description Admins only, as all of /team is.
+         */
+        get: operations["listTeam"];
+        put?: never;
+        /**
+         * Invite someone to the office
+         * @description With a phone number, the password is texted to them. A replay (`Idempotency-Key`) leaves the password out: it is shown once.
+         */
+        post: operations["inviteStaff"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/team/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** Someone on the staff */
+        get: operations["getStaff"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Change their details or role
+         * @description A field left out stays as it is; an empty `phone` or `email` removes it, if the other stays. Nobody changes their own role, and one active admin always remains (409).
+         */
+        patch: operations["updateStaff"];
+        trace?: never;
+    };
+    "/team/{id}/active": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Deactivate or reactivate someone
+         * @description Someone who is deactivated is signed out everywhere. It also takes back an invitation.
+         */
+        post: operations["setStaffActive"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/team/{id}/reset": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Give someone a temporary password
+         * @description Texted to them as well, if they have a phone number. It also sends an invitation again.
+         */
+        post: operations["resetStaffPassword"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/team/{id}/anonymise": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Remove a former member's name, email and phone for good
+         * @description Once they are deactivated (409 before). What they did stays in the history. It can't be undone.
+         */
+        post: operations["anonymiseStaff"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/broadcasts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Messages to every driver on the road */
+        get: operations["listBroadcasts"];
+        put?: never;
+        /**
+         * Message every driver on the road
+         * @description To each driver with a load assigned or under way (409 when there are none). It shows in their app at its next sync; one whose app hasn't synced for 15 minutes gets it by SMS too.
+         */
+        post: operations["sendBroadcast"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2062,6 +2429,399 @@ export interface components {
             /** @description Those whose cargo had already left. */
             after_departure: number;
         };
+        /** @description A tab of a list, with how many it holds. */
+        Tab: {
+            code: string;
+            label: string;
+            count: number;
+        };
+        /** @description A licence, insurance or inspection. Its state is valid, due (within 30 days) or lapsed. */
+        Paper: {
+            /**
+             * Format: date
+             * @description The last day it is valid.
+             */
+            until: string;
+            state: components["schemas"]["CodeLabel"];
+        };
+        VehicleRef: {
+            /** Format: uuid */
+            id: string;
+            plate: string;
+        };
+        /** @description The active drivers the company has and its plan allows. */
+        PlanPlaces: {
+            used: number;
+            allowed: number;
+            plan: string;
+        };
+        LastSeenAt: {
+            town: string;
+            /** @description In the town; false is near it. */
+            inside: boolean;
+            /** Format: date-time */
+            at: string;
+        };
+        CurrentLoad: {
+            /** Format: uuid */
+            id: string;
+            tracking_number: string;
+            status: components["schemas"]["CodeLabel"];
+        };
+        RosterDriver: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            phone: string | null;
+            group: components["schemas"]["CodeLabel"];
+            /** @description The load they carry now, else the next one. */
+            current_load: components["schemas"]["CurrentLoad"] | null;
+            active_loads: number;
+            /** @description Their usual vehicle. */
+            vehicle: components["schemas"]["VehicleRef"] | null;
+            connection: components["schemas"]["CodeLabel"];
+            /**
+             * Format: date-time
+             * @description Null when they never signed in.
+             */
+            last_sync_at: string | null;
+            /** @description In percent. */
+            battery: number | null;
+            /** @description Location sharing is turned off on the phone. */
+            location_off: boolean;
+            /** @description Where they were, when within the week. */
+            last_seen: components["schemas"]["LastSeenAt"] | null;
+            /** @description Their driving licence; null when not recorded. */
+            licence: components["schemas"]["Paper"] | null;
+            /** @description edit, remind_licence. */
+            actions: string[];
+        };
+        DriverRoster: {
+            tabs: components["schemas"]["Tab"][];
+            places: components["schemas"]["PlanPlaces"];
+            /** @description Those of active drivers that ran out or do within 30 days, the first to run out first. Not narrowed by tab or page. */
+            licences_due: components["schemas"]["RosterDriver"][];
+            drivers: components["schemas"]["RosterDriver"][];
+            page: number;
+            per_page: number;
+            total: number;
+            /** @description add_driver, message_drivers. */
+            actions: string[];
+        };
+        VehicleOption: {
+            /** Format: uuid */
+            id: string;
+            plate: string;
+            /** @description What kind it is. */
+            type: components["schemas"]["CodeLabel"] | null;
+        };
+        DriverOptions: {
+            vehicles: components["schemas"]["VehicleOption"][];
+            places: components["schemas"]["PlanPlaces"];
+        };
+        /** @description A shipment in a short list. */
+        ShipmentLine: {
+            /** Format: uuid */
+            id: string;
+            tracking_number: string;
+            customer: string;
+            driver: string | null;
+            origin: string;
+            destination: string;
+            status: components["schemas"]["CodeLabel"];
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            delivered_at: string | null;
+        };
+        DriverFigures: {
+            active_loads: number;
+            delivered_today: number;
+            delivered_this_month: number;
+            delivered_in_all: number;
+        };
+        /** @description The last 30 days. */
+        DriverRecord: {
+            delivered: number;
+            on_time: number;
+            /** @description The deliveries `on_time` counts among. */
+            with_due_time: number;
+            /** @description From 0 to 1; null when none had a due time. */
+            on_time_rate: number | null;
+            average_transit_hours: number | null;
+            /** @description Loads with a problem reported. */
+            issues: number;
+        };
+        DriverPosition: {
+            lat: number;
+            lng: number;
+            /** Format: date-time */
+            at: string;
+            speed_kph: number | null;
+        };
+        PhoneFact: {
+            name: string;
+            value: string;
+            /** @description It explains a gap in their trail, or would cause one. */
+            warn: boolean;
+        };
+        /** @description The driver app, as the phone last reported it. */
+        DriverApp: {
+            connection: components["schemas"]["CodeLabel"];
+            /** Format: date-time */
+            last_sync_at: string;
+            /** @description In percent. */
+            battery: number | null;
+            location_off: boolean;
+            /** @description Saving battery, with a position every 15 minutes. */
+            power_saving: boolean;
+            /** @description Updates waiting to be sent. */
+            waiting: number;
+            storage_kb: number | null;
+            language: string | null;
+            /** @description Null when the phone's clock is right, give or take two minutes. Corrected automatically. */
+            clock_off_by_seconds: number | null;
+            /** @description What the phone they used last says of itself. */
+            facts: components["schemas"]["PhoneFact"][];
+        };
+        DriverReport: {
+            /** Format: uuid */
+            id: string;
+            /** Format: date-time */
+            at: string;
+            app_version: string | null;
+        };
+        DriverDetail: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            phone: string | null;
+            active: boolean;
+            /** Format: date-time */
+            details_removed_at: string | null;
+            group: components["schemas"]["CodeLabel"];
+            /** @description Their usual vehicle. */
+            vehicle: components["schemas"]["VehicleRef"] | null;
+            /** @description Their driving licence; null when not recorded. */
+            licence: components["schemas"]["Paper"] | null;
+            figures: components["schemas"]["DriverFigures"];
+            last_30_days: components["schemas"]["DriverRecord"];
+            /** @description The last known. */
+            position: components["schemas"]["DriverPosition"] | null;
+            recent_shipments: components["schemas"]["ShipmentLine"][];
+            /** @description Null when they never used it. */
+            app: components["schemas"]["DriverApp"] | null;
+            /** Format: date-time */
+            last_sign_in_at: string | null;
+            /** @description Sent from the app, for Kiflet's support. */
+            reports: components["schemas"]["DriverReport"][];
+            /** @description edit, reset_pin, deactivate, reactivate, remind_licence, anonymise. */
+            actions: string[];
+        };
+        NewDriver: {
+            full_name: string;
+            phone: string;
+            /** Format: uuid */
+            vehicle_id?: string | null;
+            /** Format: date */
+            licence_expires_on?: string | null;
+        };
+        DriverChange: {
+            full_name?: string;
+            phone?: string;
+            /** Format: uuid */
+            vehicle_id?: string | null;
+            /** Format: date */
+            licence_expires_on?: string | null;
+        };
+        ActiveChange: {
+            active: boolean;
+        };
+        /** @description What someone signs in with the first time; they choose their own then. */
+        Credential: {
+            /** @description pin or password. */
+            kind: string;
+            /** @description Shown this once: null in a replay. */
+            value: string | null;
+            /** @description The number it was texted to, partly hidden; null when it wasn't. */
+            texted_to: string | null;
+            sign_in_as: string;
+            /** @description Where, as an address. */
+            sign_in_at: string;
+        };
+        PersonAdded: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            credential: components["schemas"]["Credential"];
+        };
+        VehicleRow: {
+            /** Format: uuid */
+            id: string;
+            plate: string;
+            /** @description What kind it is. */
+            type: components["schemas"]["CodeLabel"] | null;
+            capacity_kg: number | null;
+            group: components["schemas"]["CodeLabel"];
+            /** @description The names of those whose usual vehicle it is, with commas; empty for none. */
+            drivers: string;
+            /** @description Null when not recorded. */
+            insurance: components["schemas"]["Paper"] | null;
+            /** @description The annual inspection (ቦሎ); null when not recorded. */
+            inspection: components["schemas"]["Paper"] | null;
+            /** @description edit. */
+            actions: string[];
+        };
+        VehiclePaperDue: {
+            vehicle: components["schemas"]["VehicleRef"];
+            paper: components["schemas"]["CodeLabel"];
+            /** Format: date */
+            until: string;
+            state: components["schemas"]["CodeLabel"];
+            on_road: boolean;
+            drivers: string;
+        };
+        Vehicles: {
+            tabs: components["schemas"]["Tab"][];
+            /** @description What the vehicles in service can carry together. */
+            capacity_kg: number;
+            /** @description Of vehicles in service, the first to run out first. Not narrowed by tab, search or page. */
+            papers_due: components["schemas"]["VehiclePaperDue"][];
+            vehicles: components["schemas"]["VehicleRow"][];
+            page: number;
+            per_page: number;
+            total: number;
+            /** @description add_vehicle. */
+            actions: string[];
+        };
+        VehicleOptions: {
+            types: components["schemas"]["CodeLabel"][];
+        };
+        VehicleDriver: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            active: boolean;
+        };
+        VehicleDetail: {
+            /** Format: uuid */
+            id: string;
+            plate: string;
+            /** @description What kind it is. */
+            type: components["schemas"]["CodeLabel"] | null;
+            capacity_kg: number | null;
+            in_service: boolean;
+            /** @description Null when not recorded. */
+            insurance: components["schemas"]["Paper"] | null;
+            /** @description The annual inspection (ቦሎ); null when not recorded. */
+            inspection: components["schemas"]["Paper"] | null;
+            /** @description Those whose usual vehicle it is. */
+            drivers: components["schemas"]["VehicleDriver"][];
+            recent_shipments: components["schemas"]["ShipmentLine"][];
+            /** @description edit. */
+            actions: string[];
+        };
+        NewVehicle: {
+            plate: string;
+            /** @description One of the options' codes. */
+            type?: string | null;
+            capacity_kg?: number | null;
+            /** Format: date */
+            insurance_expires_on?: string | null;
+            /** Format: date */
+            inspection_due_on?: string | null;
+        };
+        VehicleChange: {
+            plate?: string;
+            /** @description One of the options' codes. */
+            type?: string | null;
+            capacity_kg?: number | null;
+            /** Format: date */
+            insurance_expires_on?: string | null;
+            /** Format: date */
+            inspection_due_on?: string | null;
+            in_service?: boolean;
+        };
+        TeamMember: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            email: string | null;
+            phone: string | null;
+            role: components["schemas"]["CodeLabel"];
+            you: boolean;
+            active: boolean;
+            /** Format: date-time */
+            invited_at: string;
+            /** Format: date-time */
+            last_sign_in_at: string | null;
+            /** Format: date-time */
+            details_removed_at: string | null;
+            /** @description edit, change_role, reset_password, deactivate, reactivate, anonymise. */
+            actions: string[];
+        };
+        RoleOption: {
+            code: string;
+            label: string;
+            /** @description What the role can do. */
+            can: string;
+        };
+        Team: {
+            members: components["schemas"]["TeamMember"][];
+            /** @description Invited, and not signed in yet. */
+            waiting: components["schemas"]["TeamMember"][];
+            former: components["schemas"]["TeamMember"][];
+            roles: components["schemas"]["RoleOption"][];
+        };
+        /** @description An email address or a phone number, or both. */
+        NewStaff: {
+            full_name: string;
+            email?: string;
+            phone?: string;
+            role: string;
+        };
+        StaffChange: {
+            full_name?: string;
+            email?: string;
+            phone?: string;
+            role?: string;
+        };
+        BroadcastRecipient: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            connection: components["schemas"]["CodeLabel"];
+            /** Format: date-time */
+            last_sync_at: string | null;
+            loads: number;
+            /** @description It would go to them by SMS as well. */
+            by_sms: boolean;
+        };
+        Broadcast: {
+            /** Format: uuid */
+            id: string;
+            body: string;
+            sender: string;
+            /** Format: date-time */
+            at: string;
+            drivers: number;
+            by_sms: number;
+        };
+        Broadcasts: {
+            recipients: components["schemas"]["BroadcastRecipient"][];
+            /** @description Those sent most, to choose from. */
+            quick_messages: string[];
+            /** @description The latest 20. */
+            sent: components["schemas"]["Broadcast"][];
+        };
+        NewBroadcast: {
+            body: string;
+        };
+        BroadcastSent: {
+            drivers: number;
+            /** @description How many of them it went to by SMS as well. */
+            by_sms: number;
+        };
     };
     responses: {
         /** @description An error. 400: the request is wrong (validation_error). 401: no working key (unauthorized). 402: a plan limit (plan_limit), or no more codes by SMS for now, to this number (too_many_codes) or to any (codes_paused). 403: the company is suspended or read-only until an invoice is paid (forbidden). 404: no such shipment for this company (not_found). 409: the shipment is in a status that doesn't allow it (conflict). 403 tenant_suspended: the company is paused (a driver's app keeps everything and tries later). 413 too_large: the request is larger than the server takes (send less at a time). 429: too many requests (rate_limited). 409 also: the first request with this Idempotency-Key is still running (idempotency_key_in_flight). 412: the shipment changed since the If-Match (version_mismatch). 422: an Idempotency-Key sent again with another request (idempotency_key_reused). */
@@ -2071,6 +2831,42 @@ export interface components {
             };
             content: {
                 "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description The driver changed since the version in If-Match (version_mismatch). `current` is how it is now, and the ETag its version. */
+        DriverVersionMismatch: {
+            headers: {
+                ETag: components["headers"]["ETag"];
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"] & {
+                    current: components["schemas"]["DriverDetail"];
+                };
+            };
+        };
+        /** @description The vehicle changed since the version in If-Match (version_mismatch). `current` is how it is now, and the ETag its version. */
+        VehicleVersionMismatch: {
+            headers: {
+                ETag: components["headers"]["ETag"];
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"] & {
+                    current: components["schemas"]["VehicleDetail"];
+                };
+            };
+        };
+        /** @description The person changed since the version in If-Match (version_mismatch). `current` is how it is now, and the ETag its version. */
+        StaffVersionMismatch: {
+            headers: {
+                ETag: components["headers"]["ETag"];
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"] & {
+                    current: components["schemas"]["TeamMember"];
+                };
             };
         };
         /** @description The shipment has changed since the version in If-Match (version_mismatch). `current` is the shipment as it is now, and the ETag its version. */
@@ -2151,6 +2947,9 @@ export interface components {
         ReportDestination: string;
         /** @description What one column of the chart covers. Without it, a day for a period short enough to read, else a week. */
         ReportGroup: "day" | "week" | "month";
+        /** @description From 1. */
+        Page: number;
+        PerPage: number;
         /** @description The language of the words in the answer, chosen by the reader. */
         Lang: "en" | "am";
         /** @description The token in the link texted to the receiver, /c/{token}. */
@@ -2456,6 +3255,40 @@ export interface operations {
             };
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
+    createDriver: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description A key of the caller's choosing, one per booking. Sent again within 24 hours with the same request, it gets the first answer without booking again, marked Idempotent-Replayed: true; with another request, 422 idempotency_key_reused; while the first still runs, 409 idempotency_key_in_flight. Only a success is kept. */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewDriver"];
+            };
+        };
+        responses: {
+            /** @description Added, with their first PIN */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonAdded"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            402: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
             429: components["responses"]["Error"];
         };
     };
@@ -3766,6 +4599,684 @@ export interface operations {
             400: components["responses"]["Error"];
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
+    getRoster: {
+        parameters: {
+            query?: {
+                /** @description One of the tabs' codes. Without it, everyone but the deactivated. */
+                tab?: string;
+                /** @description Searches names and phones. The tabs count what it finds. */
+                q?: string;
+                /** @description From 1. */
+                page?: components["parameters"]["Page"];
+                per_page?: components["parameters"]["PerPage"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The drivers, by what they are doing */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DriverRoster"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
+    getDriverOptions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The vehicles in service */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DriverOptions"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
+    getDriver: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The driver */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DriverDetail"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
+    updateDriver: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The ETag of the copy the change was made from. When the record has changed since, the change is refused 412 with the record as it is now. */
+                "If-Match"?: components["parameters"]["IfMatch"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DriverChange"];
+            };
+        };
+        responses: {
+            /** @description The driver as changed */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DriverDetail"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            412: components["responses"]["DriverVersionMismatch"];
+            429: components["responses"]["Error"];
+        };
+    };
+    setDriverActive: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ActiveChange"];
+            };
+        };
+        responses: {
+            /** @description The driver */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DriverDetail"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            402: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
+    resetDriverPin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The PIN, shown this once */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Credential"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
+    remindLicence: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["OK"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
+    anonymiseDriver: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The driver, without them */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DriverDetail"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
+    getDriverReport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                report: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The report, as the app wrote it */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
+    listVehicles: {
+        parameters: {
+            query?: {
+                /** @description One of the tabs' codes. Without it, all. */
+                tab?: string;
+                /** @description Searches plates and drivers' names. */
+                q?: string;
+                /** @description From 1. */
+                page?: components["parameters"]["Page"];
+                per_page?: components["parameters"]["PerPage"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The vehicles, by what they are doing */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Vehicles"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
+    createVehicle: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description A key of the caller's choosing, one per booking. Sent again within 24 hours with the same request, it gets the first answer without booking again, marked Idempotent-Replayed: true; with another request, 422 idempotency_key_reused; while the first still runs, 409 idempotency_key_in_flight. Only a success is kept. */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewVehicle"];
+            };
+        };
+        responses: {
+            /** @description Added */
+            201: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VehicleDetail"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
+    getVehicleOptions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The kinds of vehicle */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VehicleOptions"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
+    getVehicle: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The vehicle */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VehicleDetail"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
+    updateVehicle: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The ETag of the copy the change was made from. When the record has changed since, the change is refused 412 with the record as it is now. */
+                "If-Match"?: components["parameters"]["IfMatch"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VehicleChange"];
+            };
+        };
+        responses: {
+            /** @description The vehicle as changed */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VehicleDetail"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            412: components["responses"]["VehicleVersionMismatch"];
+            429: components["responses"]["Error"];
+        };
+    };
+    listTeam: {
+        parameters: {
+            query?: {
+                /** @description Searches names, email addresses and phones. */
+                q?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Members, those invited and those who left */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Team"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
+    inviteStaff: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description A key of the caller's choosing, one per booking. Sent again within 24 hours with the same request, it gets the first answer without booking again, marked Idempotent-Replayed: true; with another request, 422 idempotency_key_reused; while the first still runs, 409 idempotency_key_in_flight. Only a success is kept. */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewStaff"];
+            };
+        };
+        responses: {
+            /** @description Added, with their temporary password */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonAdded"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
+    getStaff: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The person */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeamMember"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
+    updateStaff: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The ETag of the copy the change was made from. When the record has changed since, the change is refused 412 with the record as it is now. */
+                "If-Match"?: components["parameters"]["IfMatch"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StaffChange"];
+            };
+        };
+        responses: {
+            /** @description The person as changed */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeamMember"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            412: components["responses"]["StaffVersionMismatch"];
+            429: components["responses"]["Error"];
+        };
+    };
+    setStaffActive: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ActiveChange"];
+            };
+        };
+        responses: {
+            /** @description The person */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeamMember"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
+    resetStaffPassword: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The password, shown this once */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Credential"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
+    anonymiseStaff: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The person, without them */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeamMember"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
+    listBroadcasts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Who a message would reach, and what was sent */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Broadcasts"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
+    sendBroadcast: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description A key of the caller's choosing, one per booking. Sent again within 24 hours with the same request, it gets the first answer without booking again, marked Idempotent-Replayed: true; with another request, 422 idempotency_key_reused; while the first still runs, 409 idempotency_key_in_flight. Only a success is kept. */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewBroadcast"];
+            };
+        };
+        responses: {
+            /** @description Sent */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BroadcastSent"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
             429: components["responses"]["Error"];
         };
     };

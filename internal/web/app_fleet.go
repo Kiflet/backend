@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/kiflet/backend/internal/db"
+	fleet "github.com/kiflet/backend/internal/modules/fleet/domain"
 	"github.com/kiflet/backend/internal/platform/geo"
 	"github.com/kiflet/backend/internal/service"
 )
@@ -37,14 +38,6 @@ func (p paperView) urgent() bool {
 	return p.State == service.PaperDue || p.State == service.PaperLapsed
 }
 
-// Driver groups, the drivers page's tabs.
-const (
-	driverOnTrip    = "trip"
-	driverAvailable = "available"
-	driverOffDuty   = "off"
-	driverInactive  = "inactive"
-)
-
 type driverRow struct {
 	db.ListDriversWithStatusRow
 	Group   string
@@ -55,23 +48,11 @@ type driverRow struct {
 func (s *Server) driverRows(rows []db.ListDriversWithStatusRow) []driverRow {
 	out := make([]driverRow, len(rows))
 	for i, d := range rows {
-		r := driverRow{ListDriversWithStatusRow: d, Licence: s.paper(d.LicenceExpiresOn)}
-		switch {
-		case !d.IsActive:
-			r.Group = driverInactive
-		case d.ActiveShipments > 0:
-			r.Group = driverOnTrip
-		case d.OnDuty:
-			r.Group = driverAvailable
-		default:
-			r.Group = driverOffDuty
-		}
-		if d.PositionAt.Valid && time.Since(d.PositionAt.Time) < 7*24*time.Hour {
-			place, m := geo.Nearest(d.PositionLat, d.PositionLng)
-			if m < 2000 {
-				r.Near = place.Name
-			} else {
-				r.Near = "Near " + place.Name
+		r := driverRow{ListDriversWithStatusRow: d, Group: fleet.DriverGroup(d.IsActive, d.ActiveShipments, d.OnDuty), Licence: s.paper(d.LicenceExpiresOn)}
+		if town, inside, ok := lastTown(d); ok {
+			r.Near = town
+			if !inside {
+				r.Near = "Near " + town
 			}
 		}
 		out[i] = r
@@ -79,12 +60,22 @@ func (s *Server) driverRows(rows []db.ListDriversWithStatusRow) []driverRow {
 	return out
 }
 
+// lastTown is the town a driver was last in, or near, when that was within
+// the week.
+func lastTown(d db.ListDriversWithStatusRow) (town string, inside, ok bool) {
+	if !d.PositionAt.Valid || time.Since(d.PositionAt.Time) >= 7*24*time.Hour {
+		return "", false, false
+	}
+	place, m := geo.Nearest(d.PositionLat, d.PositionLng)
+	return place.Name, m < 2000, true
+}
+
 func (s *Server) driverList(w http.ResponseWriter, r *http.Request) {
 	p := principal(r)
 	q := r.URL.Query()
 	tab := q.Get("tab")
 	if q.Get("inactive") != "" {
-		tab = driverInactive
+		tab = fleet.DriverInactive
 	}
 	all, err := s.svc.Users.Drivers(r.Context(), p.TenantID, false, strings.TrimSpace(q.Get("q")))
 	if err != nil {
@@ -101,13 +92,13 @@ func (s *Server) driverList(w http.ResponseWriter, r *http.Request) {
 	var shown, due []driverRow
 	for _, d := range rows {
 		counts[d.Group]++
-		if d.Group != driverInactive {
+		if d.Group != fleet.DriverInactive {
 			counts["all"]++
 			if d.Licence.urgent() {
 				due = append(due, d)
 			}
 		}
-		if (tab == "" && d.Group != driverInactive) || d.Group == tab {
+		if (tab == "" && d.Group != fleet.DriverInactive) || d.Group == tab {
 			shown = append(shown, d)
 		}
 	}
@@ -134,14 +125,6 @@ func (s *Server) driverRemind(w http.ResponseWriter, r *http.Request) {
 	s.actionResult(w, r, back, err, "Reminder sent by SMS.")
 }
 
-// Vehicle groups, the vehicles page's tabs.
-const (
-	vehicleOnRoad    = "road"
-	vehicleBooked    = "booked"
-	vehicleAvailable = "available"
-	vehicleOut       = "out"
-)
-
 type vehicleRow struct {
 	db.ListVehiclesWithDriversRow
 	Group      string
@@ -151,9 +134,51 @@ type vehicleRow struct {
 
 // vehiclePaper is one of a vehicle's papers that wants attention.
 type vehiclePaper struct {
-	Row   vehicleRow
-	What  string
-	Paper paperView
+	Row vehicleRow
+	// Kind is the paper: insurance or inspection. What is its words.
+	Kind, What string
+	Paper      paperView
+}
+
+// vehicleList is a company's vehicles as its page lists them.
+type vehicleList struct {
+	shown    []vehicleRow
+	due      []vehiclePaper // the first to run out first
+	counts   map[string]int // by group, with "all" and "papers"
+	capacity float64        // of those in service, in kg
+}
+
+// vehicleRows puts vehicles into their groups, and narrows those shown to a
+// tab (a group, "papers" for papers due, or "" or "all") and a search.
+func (s *Server) vehicleRows(all []db.ListVehiclesWithDriversRow, tab, search string) vehicleList {
+	out := vehicleList{counts: map[string]int{}}
+	search = strings.ToLower(strings.TrimSpace(search))
+	for _, vh := range all {
+		row := vehicleRow{ListVehiclesWithDriversRow: vh, Group: fleet.VehicleGroup(vh.IsActive, vh.OnRoad, vh.ActiveShipments),
+			Insurance: s.paper(vh.InsuranceExpiresOn), Inspection: s.paper(vh.InspectionDueOn)}
+		out.counts[row.Group]++
+		out.counts["all"]++
+		papersDue := false
+		if vh.IsActive {
+			out.capacity += toFloat(vh.CapacityKg)
+			for _, pp := range []vehiclePaper{{row, "insurance", "Insurance", row.Insurance}, {row, "inspection", "Annual inspection (ቦሎ)", row.Inspection}} {
+				if pp.Paper.urgent() {
+					out.due, papersDue = append(out.due, pp), true
+				}
+			}
+			if papersDue {
+				out.counts["papers"]++
+			}
+		}
+		if search != "" && !strings.Contains(strings.ToLower(vh.PlateNumber+" "+vh.DriverNames), search) {
+			continue
+		}
+		if tab == "" || tab == "all" || tab == row.Group || tab == "papers" && papersDue {
+			out.shown = append(out.shown, row)
+		}
+	}
+	sort.SliceStable(out.due, func(i, j int) bool { return out.due[i].Paper.Date.Time.Before(out.due[j].Paper.Date.Time) })
+	return out
 }
 
 func (s *Server) vehicleList(w http.ResponseWriter, r *http.Request) {
@@ -162,48 +187,9 @@ func (s *Server) vehicleList(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	tab := r.URL.Query().Get("tab")
-	search := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("q")))
-	counts := map[string]int{}
-	var shown []vehicleRow
-	var due []vehiclePaper
-	var capacity float64
-	for _, vh := range all {
-		row := vehicleRow{ListVehiclesWithDriversRow: vh, Insurance: s.paper(vh.InsuranceExpiresOn), Inspection: s.paper(vh.InspectionDueOn)}
-		switch {
-		case !vh.IsActive:
-			row.Group = vehicleOut
-		case vh.OnRoad:
-			row.Group = vehicleOnRoad
-		case vh.ActiveShipments > 0:
-			row.Group = vehicleBooked
-		default:
-			row.Group = vehicleAvailable
-		}
-		counts[row.Group]++
-		counts["all"]++
-		if vh.IsActive {
-			capacity += toFloat(vh.CapacityKg)
-			papersDue := false
-			for _, pp := range []vehiclePaper{{row, "Insurance", row.Insurance}, {row, "Annual inspection (ቦሎ)", row.Inspection}} {
-				if pp.Paper.urgent() {
-					due, papersDue = append(due, pp), true
-				}
-			}
-			if papersDue {
-				counts["papers"]++
-			}
-		}
-		if search != "" && !strings.Contains(strings.ToLower(vh.PlateNumber+" "+vh.DriverNames), search) {
-			continue
-		}
-		if tab == "" || tab == row.Group || (tab == "papers" && (row.Insurance.urgent() || row.Inspection.urgent())) {
-			shown = append(shown, row)
-		}
-	}
-	sort.SliceStable(due, func(i, j int) bool { return due[i].Paper.Date.Time.Before(due[j].Paper.Date.Time) })
+	tab, search := r.URL.Query().Get("tab"), strings.TrimSpace(r.URL.Query().Get("q"))
+	list := s.vehicleRows(all, tab, search)
 	s.render(w, r, http.StatusOK, "app/vehicles", s.view(w, r, "Vehicles", "vehicles", map[string]any{
-		"Vehicles": shown, "Tab": tab, "Counts": counts, "Due": due, "CapacityKg": capacity,
-		"Search": strings.TrimSpace(r.URL.Query().Get("q")),
+		"Vehicles": list.shown, "Tab": tab, "Counts": list.counts, "Due": list.due, "CapacityKg": list.capacity, "Search": search,
 	}))
 }

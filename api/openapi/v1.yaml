@@ -448,6 +448,44 @@ paths:
           $ref: '#/components/responses/Error'
       tags:
       - public
+    post:
+      operationId: createDriver
+      tags:
+      - app
+      summary: Add a driver
+      description: >-
+        The PIN is texted to them with the app's address. A replay (`Idempotency-Key`) leaves the PIN out: it is shown once. 402 when the plan's places are taken.
+      security:
+      - sessionCookie: []
+      parameters:
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NewDriver'
+      responses:
+        '201':
+          description: Added, with their first PIN
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PersonAdded'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '402':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
   /openapi.json:
     get:
       operationId: getPublicSpecification
@@ -2017,6 +2055,810 @@ paths:
           $ref: '#/components/responses/Error'
         '429':
           $ref: '#/components/responses/Error'
+  /drivers/roster:
+    get:
+      operationId: getRoster
+      tags:
+      - app
+      summary: The drivers page
+      description: >-
+        Every driver of the company with what they are doing now, and those whose licence runs out. `GET /drivers`, for a company's own systems, is the plain list.
+      security:
+      - sessionCookie: []
+      parameters:
+      - name: tab
+        in: query
+        description: One of the tabs' codes. Without it, everyone but the deactivated.
+        schema:
+          type: string
+      - name: q
+        in: query
+        description: Searches names and phones. The tabs count what it finds.
+        schema:
+          type: string
+      - $ref: '#/components/parameters/Page'
+      - $ref: '#/components/parameters/PerPage'
+      responses:
+        '200':
+          description: The drivers, by what they are doing
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DriverRoster'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+  /drivers/options:
+    get:
+      operationId: getDriverOptions
+      tags:
+      - app
+      summary: What the driver form chooses from
+      security:
+      - sessionCookie: []
+      responses:
+        '200':
+          description: The vehicles in service
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DriverOptions'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+  /drivers/{id}:
+    parameters:
+    - name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    get:
+      operationId: getDriver
+      tags:
+      - app
+      summary: A driver
+      security:
+      - sessionCookie: []
+      responses:
+        '200':
+          description: The driver
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DriverDetail'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+    patch:
+      operationId: updateDriver
+      tags:
+      - app
+      summary: Change a driver's details
+      description: >-
+        A field left out stays as it is. A null `vehicle_id` or `licence_expires_on` removes it.
+      security:
+      - sessionCookie: []
+      parameters:
+      - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DriverChange'
+      responses:
+        '200':
+          description: The driver as changed
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DriverDetail'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '412':
+          $ref: '#/components/responses/DriverVersionMismatch'
+        '429':
+          $ref: '#/components/responses/Error'
+  /drivers/{id}/active:
+    parameters:
+    - name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    post:
+      operationId: setDriverActive
+      tags:
+      - app
+      summary: Deactivate or reactivate a driver
+      description: >-
+        A driver who is deactivated is signed out. One with loads can't be (409): reassign them first. Reactivating takes one of the plan's places (402 when there are none).
+      security:
+      - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ActiveChange'
+      responses:
+        '200':
+          description: The driver
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DriverDetail'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '402':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+  /drivers/{id}/reset:
+    parameters:
+    - name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    post:
+      operationId: resetDriverPin
+      tags:
+      - app
+      summary: Give a driver a temporary PIN
+      description: >-
+        Texted to them as well. They are signed out, and choose their own when they sign in.
+      security:
+      - sessionCookie: []
+      responses:
+        '200':
+          description: The PIN, shown this once
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Credential'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+  /drivers/{id}/licence-reminder:
+    parameters:
+    - name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    post:
+      operationId: remindLicence
+      tags:
+      - app
+      summary: Text a driver to renew their licence
+      description: >-
+        Only when it has run out, or does within 30 days (409 otherwise).
+      security:
+      - sessionCookie: []
+      responses:
+        '200':
+          $ref: '#/components/responses/OK'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+  /drivers/{id}/anonymise:
+    parameters:
+    - name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    post:
+      operationId: anonymiseDriver
+      tags:
+      - app
+      summary: Remove a former driver's name, phone and sign-in for good
+      description: >-
+        Admins only, once the driver is deactivated (409 before). Their loads and history stay. It can't be undone.
+      security:
+      - sessionCookie: []
+      responses:
+        '200':
+          description: The driver, without them
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DriverDetail'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+  /drivers/{id}/reports/{report}:
+    parameters:
+    - name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    - name: report
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    get:
+      operationId: getDriverReport
+      tags:
+      - app
+      summary: A report a driver sent from their app
+      description: >-
+        For Kiflet's support to read. What it holds is the app's, and changes with it.
+      security:
+      - sessionCookie: []
+      responses:
+        '200':
+          description: The report, as the app wrote it
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+  /vehicles:
+    get:
+      operationId: listVehicles
+      tags:
+      - app
+      summary: The vehicles page
+      security:
+      - sessionCookie: []
+      parameters:
+      - name: tab
+        in: query
+        description: One of the tabs' codes. Without it, all.
+        schema:
+          type: string
+      - name: q
+        in: query
+        description: Searches plates and drivers' names.
+        schema:
+          type: string
+      - $ref: '#/components/parameters/Page'
+      - $ref: '#/components/parameters/PerPage'
+      responses:
+        '200':
+          description: The vehicles, by what they are doing
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Vehicles'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+    post:
+      operationId: createVehicle
+      tags:
+      - app
+      summary: Add a vehicle
+      security:
+      - sessionCookie: []
+      parameters:
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NewVehicle'
+      responses:
+        '201':
+          description: Added
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VehicleDetail'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+  /vehicles/options:
+    get:
+      operationId: getVehicleOptions
+      tags:
+      - app
+      summary: What the vehicle form chooses from
+      security:
+      - sessionCookie: []
+      responses:
+        '200':
+          description: The kinds of vehicle
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VehicleOptions'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+  /vehicles/{id}:
+    parameters:
+    - name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    get:
+      operationId: getVehicle
+      tags:
+      - app
+      summary: A vehicle
+      security:
+      - sessionCookie: []
+      responses:
+        '200':
+          description: The vehicle
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VehicleDetail'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+    patch:
+      operationId: updateVehicle
+      tags:
+      - app
+      summary: Change a vehicle
+      description: >-
+        A field left out stays as it is; null removes a type, a capacity or a date. Taken out of service (`in_service` false), it is no longer any driver's usual vehicle. There is no delete.
+      security:
+      - sessionCookie: []
+      parameters:
+      - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VehicleChange'
+      responses:
+        '200':
+          description: The vehicle as changed
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VehicleDetail'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '412':
+          $ref: '#/components/responses/VehicleVersionMismatch'
+        '429':
+          $ref: '#/components/responses/Error'
+  /team:
+    get:
+      operationId: listTeam
+      tags:
+      - app
+      summary: The office staff
+      description: >-
+        Admins only, as all of /team is.
+      security:
+      - sessionCookie: []
+      parameters:
+      - name: q
+        in: query
+        description: Searches names, email addresses and phones.
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Members, those invited and those who left
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Team'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+    post:
+      operationId: inviteStaff
+      tags:
+      - app
+      summary: Invite someone to the office
+      description: >-
+        With a phone number, the password is texted to them. A replay (`Idempotency-Key`) leaves the password out: it is shown once.
+      security:
+      - sessionCookie: []
+      parameters:
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NewStaff'
+      responses:
+        '201':
+          description: Added, with their temporary password
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PersonAdded'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+  /team/{id}:
+    parameters:
+    - name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    get:
+      operationId: getStaff
+      tags:
+      - app
+      summary: Someone on the staff
+      security:
+      - sessionCookie: []
+      responses:
+        '200':
+          description: The person
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TeamMember'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+    patch:
+      operationId: updateStaff
+      tags:
+      - app
+      summary: Change their details or role
+      description: >-
+        A field left out stays as it is; an empty `phone` or `email` removes it, if the other stays. Nobody changes their own role, and one active admin always remains (409).
+      security:
+      - sessionCookie: []
+      parameters:
+      - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StaffChange'
+      responses:
+        '200':
+          description: The person as changed
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TeamMember'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '412':
+          $ref: '#/components/responses/StaffVersionMismatch'
+        '429':
+          $ref: '#/components/responses/Error'
+  /team/{id}/active:
+    parameters:
+    - name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    post:
+      operationId: setStaffActive
+      tags:
+      - app
+      summary: Deactivate or reactivate someone
+      description: >-
+        Someone who is deactivated is signed out everywhere. It also takes back an invitation.
+      security:
+      - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ActiveChange'
+      responses:
+        '200':
+          description: The person
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TeamMember'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+  /team/{id}/reset:
+    parameters:
+    - name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    post:
+      operationId: resetStaffPassword
+      tags:
+      - app
+      summary: Give someone a temporary password
+      description: >-
+        Texted to them as well, if they have a phone number. It also sends an invitation again.
+      security:
+      - sessionCookie: []
+      responses:
+        '200':
+          description: The password, shown this once
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Credential'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+  /team/{id}/anonymise:
+    parameters:
+    - name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    post:
+      operationId: anonymiseStaff
+      tags:
+      - app
+      summary: Remove a former member's name, email and phone for good
+      description: >-
+        Once they are deactivated (409 before). What they did stays in the history. It can't be undone.
+      security:
+      - sessionCookie: []
+      responses:
+        '200':
+          description: The person, without them
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TeamMember'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+  /broadcasts:
+    get:
+      operationId: listBroadcasts
+      tags:
+      - app
+      summary: Messages to every driver on the road
+      security:
+      - sessionCookie: []
+      responses:
+        '200':
+          description: Who a message would reach, and what was sent
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Broadcasts'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+    post:
+      operationId: sendBroadcast
+      tags:
+      - app
+      summary: Message every driver on the road
+      description: >-
+        To each driver with a load assigned or under way (409 when there are none). It shows in their app at its next sync; one whose app hasn't synced for 15 minutes gets it by SMS too.
+      security:
+      - sessionCookie: []
+      parameters:
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NewBroadcast'
+      responses:
+        '201':
+          description: Sent
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BroadcastSent'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
 webhooks:
   shipment.created:
     post:
@@ -2170,6 +3012,22 @@ components:
         - day
         - week
         - month
+    Page:
+      name: page
+      in: query
+      description: From 1.
+      schema:
+        type: integer
+        minimum: 1
+        default: 1
+    PerPage:
+      name: per_page
+      in: query
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 50
     Lang:
       name: lang
       in: query
@@ -2201,6 +3059,54 @@ components:
         application/json:
           schema:
             $ref: '#/components/schemas/Error'
+    DriverVersionMismatch:
+      description: 'The driver changed since the version in If-Match (version_mismatch). `current` is how it is now, and the ETag its version.'
+      headers:
+        ETag:
+          $ref: '#/components/headers/ETag'
+      content:
+        application/json:
+          schema:
+            allOf:
+            - $ref: '#/components/schemas/Error'
+            - type: object
+              required:
+              - current
+              properties:
+                current:
+                  $ref: '#/components/schemas/DriverDetail'
+    VehicleVersionMismatch:
+      description: 'The vehicle changed since the version in If-Match (version_mismatch). `current` is how it is now, and the ETag its version.'
+      headers:
+        ETag:
+          $ref: '#/components/headers/ETag'
+      content:
+        application/json:
+          schema:
+            allOf:
+            - $ref: '#/components/schemas/Error'
+            - type: object
+              required:
+              - current
+              properties:
+                current:
+                  $ref: '#/components/schemas/VehicleDetail'
+    StaffVersionMismatch:
+      description: 'The person changed since the version in If-Match (version_mismatch). `current` is how it is now, and the ETag its version.'
+      headers:
+        ETag:
+          $ref: '#/components/headers/ETag'
+      content:
+        application/json:
+          schema:
+            allOf:
+            - $ref: '#/components/schemas/Error'
+            - type: object
+              required:
+              - current
+              properties:
+                current:
+                  $ref: '#/components/schemas/TeamMember'
     ShipmentVersionMismatch:
       description: 'The shipment has changed since the version in If-Match (version_mismatch). `current` is the shipment as it is now, and the ETag its version.'
       headers:
@@ -4707,3 +5613,1022 @@ components:
         after_departure:
           type: integer
           description: Those whose cargo had already left.
+    Tab:
+      type: object
+      description: A tab of a list, with how many it holds.
+      required:
+      - code
+      - label
+      - count
+      properties:
+        code:
+          type: string
+        label:
+          type: string
+        count:
+          type: integer
+    Paper:
+      type: object
+      description: A licence, insurance or inspection. Its state is valid, due (within 30 days) or lapsed.
+      required:
+      - until
+      - state
+      properties:
+        until:
+          type: string
+          format: date
+          description: The last day it is valid.
+        state:
+          $ref: '#/components/schemas/CodeLabel'
+    VehicleRef:
+      type: object
+      required:
+      - id
+      - plate
+      properties:
+        id:
+          type: string
+          format: uuid
+        plate:
+          type: string
+    PlanPlaces:
+      type: object
+      description: The active drivers the company has and its plan allows.
+      required:
+      - used
+      - allowed
+      - plan
+      properties:
+        used:
+          type: integer
+        allowed:
+          type: integer
+        plan:
+          type: string
+    LastSeenAt:
+      type: object
+      required:
+      - town
+      - inside
+      - at
+      properties:
+        town:
+          type: string
+        inside:
+          type: boolean
+          description: In the town; false is near it.
+        at:
+          type: string
+          format: date-time
+    CurrentLoad:
+      type: object
+      required:
+      - id
+      - tracking_number
+      - status
+      properties:
+        id:
+          type: string
+          format: uuid
+        tracking_number:
+          type: string
+        status:
+          $ref: '#/components/schemas/CodeLabel'
+    RosterDriver:
+      type: object
+      required:
+      - id
+      - name
+      - phone
+      - group
+      - current_load
+      - active_loads
+      - vehicle
+      - connection
+      - last_sync_at
+      - battery
+      - location_off
+      - last_seen
+      - licence
+      - actions
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        phone:
+          type:
+          - string
+          - 'null'
+        group:
+          $ref: '#/components/schemas/CodeLabel'
+        current_load:
+          description: The load they carry now, else the next one.
+          oneOf:
+          - $ref: '#/components/schemas/CurrentLoad'
+          - type: 'null'
+        active_loads:
+          type: integer
+        vehicle:
+          description: Their usual vehicle.
+          oneOf:
+          - $ref: '#/components/schemas/VehicleRef'
+          - type: 'null'
+        connection:
+          $ref: '#/components/schemas/CodeLabel'
+        last_sync_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+          description: Null when they never signed in.
+        battery:
+          type:
+          - integer
+          - 'null'
+          description: In percent.
+        location_off:
+          type: boolean
+          description: Location sharing is turned off on the phone.
+        last_seen:
+          description: Where they were, when within the week.
+          oneOf:
+          - $ref: '#/components/schemas/LastSeenAt'
+          - type: 'null'
+        licence:
+          description: Their driving licence; null when not recorded.
+          oneOf:
+          - $ref: '#/components/schemas/Paper'
+          - type: 'null'
+        actions:
+          type: array
+          description: edit, remind_licence.
+          items:
+            type: string
+    DriverRoster:
+      type: object
+      required:
+      - tabs
+      - places
+      - licences_due
+      - drivers
+      - page
+      - per_page
+      - total
+      - actions
+      properties:
+        tabs:
+          type: array
+          items:
+            $ref: '#/components/schemas/Tab'
+        places:
+          $ref: '#/components/schemas/PlanPlaces'
+        licences_due:
+          type: array
+          description: Those of active drivers that ran out or do within 30 days, the first to run out first. Not narrowed by tab or page.
+          items:
+            $ref: '#/components/schemas/RosterDriver'
+        drivers:
+          type: array
+          items:
+            $ref: '#/components/schemas/RosterDriver'
+        page:
+          type: integer
+        per_page:
+          type: integer
+        total:
+          type: integer
+        actions:
+          type: array
+          description: add_driver, message_drivers.
+          items:
+            type: string
+    VehicleOption:
+      type: object
+      required:
+      - id
+      - plate
+      - type
+      properties:
+        id:
+          type: string
+          format: uuid
+        plate:
+          type: string
+        type:
+          description: What kind it is.
+          oneOf:
+          - $ref: '#/components/schemas/CodeLabel'
+          - type: 'null'
+    DriverOptions:
+      type: object
+      required:
+      - vehicles
+      - places
+      properties:
+        vehicles:
+          type: array
+          items:
+            $ref: '#/components/schemas/VehicleOption'
+        places:
+          $ref: '#/components/schemas/PlanPlaces'
+    ShipmentLine:
+      type: object
+      description: A shipment in a short list.
+      required:
+      - id
+      - tracking_number
+      - customer
+      - driver
+      - origin
+      - destination
+      - status
+      - created_at
+      - delivered_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        tracking_number:
+          type: string
+        customer:
+          type: string
+        driver:
+          type:
+          - string
+          - 'null'
+        origin:
+          type: string
+        destination:
+          type: string
+        status:
+          $ref: '#/components/schemas/CodeLabel'
+        created_at:
+          type: string
+          format: date-time
+        delivered_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+    DriverFigures:
+      type: object
+      required:
+      - active_loads
+      - delivered_today
+      - delivered_this_month
+      - delivered_in_all
+      properties:
+        active_loads:
+          type: integer
+        delivered_today:
+          type: integer
+        delivered_this_month:
+          type: integer
+        delivered_in_all:
+          type: integer
+    DriverRecord:
+      type: object
+      description: The last 30 days.
+      required:
+      - delivered
+      - on_time
+      - with_due_time
+      - on_time_rate
+      - average_transit_hours
+      - issues
+      properties:
+        delivered:
+          type: integer
+        on_time:
+          type: integer
+        with_due_time:
+          type: integer
+          description: The deliveries `on_time` counts among.
+        on_time_rate:
+          type:
+          - number
+          - 'null'
+          description: From 0 to 1; null when none had a due time.
+        average_transit_hours:
+          type:
+          - number
+          - 'null'
+        issues:
+          type: integer
+          description: Loads with a problem reported.
+    DriverPosition:
+      type: object
+      required:
+      - lat
+      - lng
+      - at
+      - speed_kph
+      properties:
+        lat:
+          type: number
+        lng:
+          type: number
+        at:
+          type: string
+          format: date-time
+        speed_kph:
+          type:
+          - number
+          - 'null'
+    PhoneFact:
+      type: object
+      required:
+      - name
+      - value
+      - warn
+      properties:
+        name:
+          type: string
+        value:
+          type: string
+        warn:
+          type: boolean
+          description: It explains a gap in their trail, or would cause one.
+    DriverApp:
+      type: object
+      description: The driver app, as the phone last reported it.
+      required:
+      - connection
+      - last_sync_at
+      - battery
+      - location_off
+      - power_saving
+      - waiting
+      - storage_kb
+      - language
+      - clock_off_by_seconds
+      - facts
+      properties:
+        connection:
+          $ref: '#/components/schemas/CodeLabel'
+        last_sync_at:
+          type: string
+          format: date-time
+        battery:
+          type:
+          - integer
+          - 'null'
+          description: In percent.
+        location_off:
+          type: boolean
+        power_saving:
+          type: boolean
+          description: Saving battery, with a position every 15 minutes.
+        waiting:
+          type: integer
+          description: Updates waiting to be sent.
+        storage_kb:
+          type:
+          - integer
+          - 'null'
+        language:
+          type:
+          - string
+          - 'null'
+        clock_off_by_seconds:
+          type:
+          - integer
+          - 'null'
+          description: Null when the phone's clock is right, give or take two minutes. Corrected automatically.
+        facts:
+          type: array
+          description: What the phone they used last says of itself.
+          items:
+            $ref: '#/components/schemas/PhoneFact'
+    DriverReport:
+      type: object
+      required:
+      - id
+      - at
+      - app_version
+      properties:
+        id:
+          type: string
+          format: uuid
+        at:
+          type: string
+          format: date-time
+        app_version:
+          type:
+          - string
+          - 'null'
+    DriverDetail:
+      type: object
+      required:
+      - id
+      - name
+      - phone
+      - active
+      - details_removed_at
+      - group
+      - vehicle
+      - licence
+      - figures
+      - last_30_days
+      - position
+      - recent_shipments
+      - app
+      - last_sign_in_at
+      - reports
+      - actions
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        phone:
+          type:
+          - string
+          - 'null'
+        active:
+          type: boolean
+        details_removed_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        group:
+          $ref: '#/components/schemas/CodeLabel'
+        vehicle:
+          description: Their usual vehicle.
+          oneOf:
+          - $ref: '#/components/schemas/VehicleRef'
+          - type: 'null'
+        licence:
+          description: Their driving licence; null when not recorded.
+          oneOf:
+          - $ref: '#/components/schemas/Paper'
+          - type: 'null'
+        figures:
+          $ref: '#/components/schemas/DriverFigures'
+        last_30_days:
+          $ref: '#/components/schemas/DriverRecord'
+        position:
+          description: The last known.
+          oneOf:
+          - $ref: '#/components/schemas/DriverPosition'
+          - type: 'null'
+        recent_shipments:
+          type: array
+          items:
+            $ref: '#/components/schemas/ShipmentLine'
+        app:
+          description: Null when they never used it.
+          oneOf:
+          - $ref: '#/components/schemas/DriverApp'
+          - type: 'null'
+        last_sign_in_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        reports:
+          type: array
+          description: Sent from the app, for Kiflet's support.
+          items:
+            $ref: '#/components/schemas/DriverReport'
+        actions:
+          type: array
+          description: edit, reset_pin, deactivate, reactivate, remind_licence, anonymise.
+          items:
+            type: string
+    NewDriver:
+      type: object
+      required:
+      - full_name
+      - phone
+      properties:
+        full_name:
+          type: string
+        phone:
+          type: string
+        vehicle_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        licence_expires_on:
+          type:
+          - string
+          - 'null'
+          format: date
+    DriverChange:
+      type: object
+      properties:
+        full_name:
+          type: string
+        phone:
+          type: string
+        vehicle_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        licence_expires_on:
+          type:
+          - string
+          - 'null'
+          format: date
+    ActiveChange:
+      type: object
+      required:
+      - active
+      properties:
+        active:
+          type: boolean
+    Credential:
+      type: object
+      description: What someone signs in with the first time; they choose their own then.
+      required:
+      - kind
+      - value
+      - texted_to
+      - sign_in_as
+      - sign_in_at
+      properties:
+        kind:
+          type: string
+          description: pin or password.
+        value:
+          type:
+          - string
+          - 'null'
+          description: 'Shown this once: null in a replay.'
+        texted_to:
+          type:
+          - string
+          - 'null'
+          description: The number it was texted to, partly hidden; null when it wasn't.
+        sign_in_as:
+          type: string
+        sign_in_at:
+          type: string
+          description: Where, as an address.
+    PersonAdded:
+      type: object
+      required:
+      - id
+      - name
+      - credential
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        credential:
+          $ref: '#/components/schemas/Credential'
+    VehicleRow:
+      type: object
+      required:
+      - id
+      - plate
+      - type
+      - capacity_kg
+      - group
+      - drivers
+      - insurance
+      - inspection
+      - actions
+      properties:
+        id:
+          type: string
+          format: uuid
+        plate:
+          type: string
+        type:
+          description: What kind it is.
+          oneOf:
+          - $ref: '#/components/schemas/CodeLabel'
+          - type: 'null'
+        capacity_kg:
+          type:
+          - number
+          - 'null'
+        group:
+          $ref: '#/components/schemas/CodeLabel'
+        drivers:
+          type: string
+          description: The names of those whose usual vehicle it is, with commas; empty for none.
+        insurance:
+          description: Null when not recorded.
+          oneOf:
+          - $ref: '#/components/schemas/Paper'
+          - type: 'null'
+        inspection:
+          description: The annual inspection (ቦሎ); null when not recorded.
+          oneOf:
+          - $ref: '#/components/schemas/Paper'
+          - type: 'null'
+        actions:
+          type: array
+          description: edit.
+          items:
+            type: string
+    VehiclePaperDue:
+      type: object
+      required:
+      - vehicle
+      - paper
+      - until
+      - state
+      - on_road
+      - drivers
+      properties:
+        vehicle:
+          $ref: '#/components/schemas/VehicleRef'
+        paper:
+          $ref: '#/components/schemas/CodeLabel'
+        until:
+          type: string
+          format: date
+        state:
+          $ref: '#/components/schemas/CodeLabel'
+        on_road:
+          type: boolean
+        drivers:
+          type: string
+    Vehicles:
+      type: object
+      required:
+      - tabs
+      - capacity_kg
+      - papers_due
+      - vehicles
+      - page
+      - per_page
+      - total
+      - actions
+      properties:
+        tabs:
+          type: array
+          items:
+            $ref: '#/components/schemas/Tab'
+        capacity_kg:
+          type: number
+          description: What the vehicles in service can carry together.
+        papers_due:
+          type: array
+          description: Of vehicles in service, the first to run out first. Not narrowed by tab, search or page.
+          items:
+            $ref: '#/components/schemas/VehiclePaperDue'
+        vehicles:
+          type: array
+          items:
+            $ref: '#/components/schemas/VehicleRow'
+        page:
+          type: integer
+        per_page:
+          type: integer
+        total:
+          type: integer
+        actions:
+          type: array
+          description: add_vehicle.
+          items:
+            type: string
+    VehicleOptions:
+      type: object
+      required:
+      - types
+      properties:
+        types:
+          type: array
+          items:
+            $ref: '#/components/schemas/CodeLabel'
+    VehicleDriver:
+      type: object
+      required:
+      - id
+      - name
+      - active
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        active:
+          type: boolean
+    VehicleDetail:
+      type: object
+      required:
+      - id
+      - plate
+      - type
+      - capacity_kg
+      - in_service
+      - insurance
+      - inspection
+      - drivers
+      - recent_shipments
+      - actions
+      properties:
+        id:
+          type: string
+          format: uuid
+        plate:
+          type: string
+        type:
+          description: What kind it is.
+          oneOf:
+          - $ref: '#/components/schemas/CodeLabel'
+          - type: 'null'
+        capacity_kg:
+          type:
+          - number
+          - 'null'
+        in_service:
+          type: boolean
+        insurance:
+          description: Null when not recorded.
+          oneOf:
+          - $ref: '#/components/schemas/Paper'
+          - type: 'null'
+        inspection:
+          description: The annual inspection (ቦሎ); null when not recorded.
+          oneOf:
+          - $ref: '#/components/schemas/Paper'
+          - type: 'null'
+        drivers:
+          type: array
+          description: Those whose usual vehicle it is.
+          items:
+            $ref: '#/components/schemas/VehicleDriver'
+        recent_shipments:
+          type: array
+          items:
+            $ref: '#/components/schemas/ShipmentLine'
+        actions:
+          type: array
+          description: edit.
+          items:
+            type: string
+    NewVehicle:
+      type: object
+      required:
+      - plate
+      properties:
+        plate:
+          type: string
+        type:
+          type:
+          - string
+          - 'null'
+          description: One of the options' codes.
+        capacity_kg:
+          type:
+          - number
+          - 'null'
+        insurance_expires_on:
+          type:
+          - string
+          - 'null'
+          format: date
+        inspection_due_on:
+          type:
+          - string
+          - 'null'
+          format: date
+    VehicleChange:
+      type: object
+      properties:
+        plate:
+          type: string
+        type:
+          type:
+          - string
+          - 'null'
+          description: One of the options' codes.
+        capacity_kg:
+          type:
+          - number
+          - 'null'
+        insurance_expires_on:
+          type:
+          - string
+          - 'null'
+          format: date
+        inspection_due_on:
+          type:
+          - string
+          - 'null'
+          format: date
+        in_service:
+          type: boolean
+    TeamMember:
+      type: object
+      required:
+      - id
+      - name
+      - email
+      - phone
+      - role
+      - you
+      - active
+      - invited_at
+      - last_sign_in_at
+      - details_removed_at
+      - actions
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        email:
+          type:
+          - string
+          - 'null'
+        phone:
+          type:
+          - string
+          - 'null'
+        role:
+          $ref: '#/components/schemas/CodeLabel'
+        you:
+          type: boolean
+        active:
+          type: boolean
+        invited_at:
+          type: string
+          format: date-time
+        last_sign_in_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        details_removed_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        actions:
+          type: array
+          description: edit, change_role, reset_password, deactivate, reactivate, anonymise.
+          items:
+            type: string
+    RoleOption:
+      type: object
+      required:
+      - code
+      - label
+      - can
+      properties:
+        code:
+          type: string
+        label:
+          type: string
+        can:
+          type: string
+          description: What the role can do.
+    Team:
+      type: object
+      required:
+      - members
+      - waiting
+      - former
+      - roles
+      properties:
+        members:
+          type: array
+          items:
+            $ref: '#/components/schemas/TeamMember'
+        waiting:
+          type: array
+          description: Invited, and not signed in yet.
+          items:
+            $ref: '#/components/schemas/TeamMember'
+        former:
+          type: array
+          items:
+            $ref: '#/components/schemas/TeamMember'
+        roles:
+          type: array
+          items:
+            $ref: '#/components/schemas/RoleOption'
+    NewStaff:
+      type: object
+      description: An email address or a phone number, or both.
+      required:
+      - full_name
+      - role
+      properties:
+        full_name:
+          type: string
+        email:
+          type: string
+        phone:
+          type: string
+        role:
+          type: string
+    StaffChange:
+      type: object
+      properties:
+        full_name:
+          type: string
+        email:
+          type: string
+        phone:
+          type: string
+        role:
+          type: string
+    BroadcastRecipient:
+      type: object
+      required:
+      - id
+      - name
+      - connection
+      - last_sync_at
+      - loads
+      - by_sms
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        connection:
+          $ref: '#/components/schemas/CodeLabel'
+        last_sync_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        loads:
+          type: integer
+        by_sms:
+          type: boolean
+          description: It would go to them by SMS as well.
+    Broadcast:
+      type: object
+      required:
+      - id
+      - body
+      - sender
+      - at
+      - drivers
+      - by_sms
+      properties:
+        id:
+          type: string
+          format: uuid
+        body:
+          type: string
+        sender:
+          type: string
+        at:
+          type: string
+          format: date-time
+        drivers:
+          type: integer
+        by_sms:
+          type: integer
+    Broadcasts:
+      type: object
+      required:
+      - recipients
+      - quick_messages
+      - sent
+      properties:
+        recipients:
+          type: array
+          items:
+            $ref: '#/components/schemas/BroadcastRecipient'
+        quick_messages:
+          type: array
+          description: Those sent most, to choose from.
+          items:
+            type: string
+        sent:
+          type: array
+          description: The latest 20.
+          items:
+            $ref: '#/components/schemas/Broadcast'
+    NewBroadcast:
+      type: object
+      required:
+      - body
+      properties:
+        body:
+          type: string
+          maxLength: 500
+    BroadcastSent:
+      type: object
+      required:
+      - drivers
+      - by_sms
+      properties:
+        drivers:
+          type: integer
+        by_sms:
+          type: integer
+          description: How many of them it went to by SMS as well.

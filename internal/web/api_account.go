@@ -72,13 +72,13 @@ func (s *Server) apiUpdateMe(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p := principal(r)
-	person := service.PersonInput{FullName: p.Name, Phone: p.Phone, Email: p.Email}
-	for to, v := range map[*string]*string{&person.FullName: in.FullName, &person.Phone: in.Phone, &person.Email: in.Email} {
-		if v != nil {
-			*to = *v
+	u, err := s.svc.Users.UpdateStaff(r.Context(), p, p.UserID, func(person *service.PersonInput) {
+		for to, v := range map[*string]*string{&person.FullName: in.FullName, &person.Phone: in.Phone, &person.Email: in.Email} {
+			if v != nil {
+				*to = *v
+			}
 		}
-	}
-	u, err := s.svc.Users.UpdateStaff(r.Context(), p, p.UserID, person, clientInfo(r))
+	}, clientInfo(r))
 	if err != nil {
 		s.apiError(w, r, err)
 		return

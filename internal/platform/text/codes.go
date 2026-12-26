@@ -23,6 +23,14 @@ const (
 	KindRemoval  = "removal" // why a load was taken off a driver's phone
 	KindPriority = "priority"
 	KindTicket   = "ticket" // a question to Kiflet's support
+
+	KindConnection   = "connection"    // how lately a phone was heard from
+	KindDriverGroup  = "driver_group"  // what a driver is doing now, and the list's tabs
+	KindVehicleGroup = "vehicle_group" // a vehicle's, likewise
+	KindVehicleType  = "vehicle_type"
+	KindPaper        = "paper"       // a licence, insurance or inspection
+	KindPaperState   = "paper_state" // how long it still holds
+	KindRoleHelp     = "role_help"   // what a role can do
 )
 
 // Label is a code's words for an audience, in lang: the audience's own

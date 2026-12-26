@@ -29,6 +29,11 @@ func personInput(r *http.Request) service.PersonInput {
 	}
 }
 
+// changePerson makes someone's details what the form says.
+func changePerson(r *http.Request) func(*service.PersonInput) {
+	return func(in *service.PersonInput) { *in = personInput(r) }
+}
+
 // personPath is where a person's page lives: drivers have their own pages,
 // staff are managed from the team list.
 func personPath(u db.User) string {
@@ -164,13 +169,23 @@ func (s *Server) teamList(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	q := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("q")))
-	var members, waiting, former []db.User
+	members, waiting, former := groupStaff(staff, r.URL.Query().Get("q"))
+	v := s.view(w, r, "Team", "team", map[string]any{
+		"Members": members, "Waiting": waiting, "Former": former, "Search": r.URL.Query().Get("q"),
+		"Roles": model.StaffRoles,
+	})
+	v.Form.Set("role", model.RoleDispatcher)
+	s.render(w, r, http.StatusOK, "app/team", v)
+}
+
+// groupStaff puts the staff a search finds in the team page's three groups.
+func groupStaff(staff []db.User, search string) (members, waiting, former []db.User) {
+	search = strings.ToLower(strings.TrimSpace(search))
 	for _, u := range staff {
 		if u.Role == model.RoleDriver {
 			continue
 		}
-		if q != "" && !strings.Contains(strings.ToLower(u.FullName+" "+deref(u.Email)+" "+deref(u.Phone)), q) {
+		if search != "" && !strings.Contains(strings.ToLower(u.FullName+" "+deref(u.Email)+" "+deref(u.Phone)), search) {
 			continue
 		}
 		switch {
@@ -182,12 +197,7 @@ func (s *Server) teamList(w http.ResponseWriter, r *http.Request) {
 			members = append(members, u)
 		}
 	}
-	v := s.view(w, r, "Team", "team", map[string]any{
-		"Members": members, "Waiting": waiting, "Former": former, "Search": r.URL.Query().Get("q"),
-		"Roles": model.StaffRoles,
-	})
-	v.Form.Set("role", model.RoleDispatcher)
-	s.render(w, r, http.StatusOK, "app/team", v)
+	return members, waiting, former
 }
 
 func (s *Server) teamNew(w http.ResponseWriter, r *http.Request) {
@@ -290,9 +300,9 @@ func (s *Server) personUpdate(w http.ResponseWriter, r *http.Request, driver boo
 	p := principal(r)
 	var err error
 	if driver {
-		_, err = s.svc.Users.UpdateDriver(r.Context(), p, u.ID, personInput(r), clientInfo(r))
+		_, err = s.svc.Users.UpdateDriver(r.Context(), p, u.ID, changePerson(r), clientInfo(r))
 	} else {
-		_, err = s.svc.Users.UpdateStaff(r.Context(), p, u.ID, personInput(r), clientInfo(r))
+		_, err = s.svc.Users.UpdateStaff(r.Context(), p, u.ID, changePerson(r), clientInfo(r))
 	}
 	if err != nil {
 		page, data := "app/team_form", map[string]any{"Roles": model.StaffRoles, "Person": &u}
@@ -377,16 +387,10 @@ func (s *Server) vehicleDetail(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	all, err := s.svc.Users.Drivers(r.Context(), p.TenantID, false, "")
+	drivers, err := s.svc.Vehicles.Drivers(r.Context(), p.TenantID, id)
 	if err != nil {
 		s.fail(w, r, err)
 		return
-	}
-	var drivers []db.ListDriversWithStatusRow
-	for _, d := range all {
-		if d.VehicleID == id {
-			drivers = append(drivers, d)
-		}
 	}
 	v := s.view(w, r, vh.PlateNumber, "vehicles", map[string]any{"V": vh, "Recent": recent, "Drivers": drivers})
 	s.render(w, r, http.StatusOK, "app/vehicle", v)
@@ -457,7 +461,7 @@ func (s *Server) vehicleUpdate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p := principal(r)
-	vh, err := s.svc.Vehicles.Update(r.Context(), p, id, vehicleInput(r), clientInfo(r))
+	vh, err := s.svc.Vehicles.Update(r.Context(), p, id, func(in *service.VehicleInput) { *in = vehicleInput(r) }, clientInfo(r))
 	if err != nil {
 		cur, gerr := s.svc.Vehicles.Get(r.Context(), p.TenantID, id)
 		if gerr != nil {

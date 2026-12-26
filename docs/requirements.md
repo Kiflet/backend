@@ -17,8 +17,8 @@ end-to-end test names one; unit tests may.
 | FR-001 User Registration | TestAccountAPI, TestChangedEmailNeedsConfirming, TestCodesDontWait, TestFailedSignupKeepsItsCode, TestSignupAPI, TestSignupConfirmsPhoneAndEmail |  |  |
 | FR-002 User Authentication | TestAccountAPI, TestCodeBudget, TestDriverPINReset, TestDriversBehindOneAddress, TestExpiredCodesAreNotSent, TestLockoutStartsAgainAfterExpiry, TestPasswordReset, TestPasswordResetAPI, TestRateLimits, TestSessionAPI, TestStaffResetByPhone, TestUnconfirmedStaffEmailGetsNoReset, TestWrongAppNeedsTheRightCredential | TestDriverAppInABrowser |  |
 | FR-003 Session Management | TestAccountAPI, TestDeactivatedDriverIsSignedOut, TestLiveFeedSessionCheck, TestMe, TestPasswordReset, TestPasswordResetAPI, TestSessionAPI |  |  |
-| FR-004 Role-Based Access Control | TestAPIKeysAreTheAdminsAlone, TestLiveUpdatesByRole, TestStaffRoles, TestTeamPage |  |  |
-| FR-005 Multi-Tenant Isolation | TestAnotherCompanysRowsAreRefused, TestCompaniesAreIsolated, TestLiveSocketForTheWeb, TestReferencesCarryTheTenant, TestTwoInstances |  |  |
+| FR-004 Role-Based Access Control | TestAPIKeysAreTheAdminsAlone, TestDriversAPI, TestLiveUpdatesByRole, TestStaffRoles, TestTeamAPI, TestTeamPage |  |  |
+| FR-005 Multi-Tenant Isolation | TestAnotherCompanysRowsAreRefused, TestCompaniesAreIsolated, TestLiveSocketForTheWeb, TestReferencesCarryTheTenant, TestTwoInstances, TestVehiclesAPI |  |  |
 | FR-006 Shipment Creation | TestAmharicNamesFit, TestBookingEstimate, TestCargoPieces, TestCargoValueInSantim, TestConsignee, TestDeliveryLifecycle, TestPlannedPickup, TestShipmentCharges | TestDelivery |  |
 | FR-007 Shipment Assignment | TestBulkAssign, TestDeliveryLifecycle, TestLoadLimitUnderALock, TestPushes, TestVehicleOnOneTripWithinCapacity | TestDelivery |  |
 | FR-008 Shipment Status Updates | TestDeliveryLifecycle |  |  |
@@ -44,11 +44,11 @@ end-to-end test names one; unit tests may.
 | FR-028 Live Map View | TestFleetMapKeepsTheNewestPosition |  |  |
 | FR-029 Shipment List View (Dispatcher) | TestSavedViews |  |  |
 | FR-030 Shipment Detail View (Dispatcher) | TestALongTripEndsWhereTheTruckIs |  |  |
-| FR-031 Driver Management | TestAmharicNamesFit, TestDeactivatedDriverIsSignedOut, TestDriverLicence, TestPhoneTakenElsewhereIsExplained |  |  |
+| FR-031 Driver Management | TestAmharicNamesFit, TestDeactivatedDriverIsSignedOut, TestDriverLicence, TestPhoneTakenElsewhereIsExplained, TestRosterAPI, TestVehiclesAPI |  |  |
 | FR-032 Vehicle Management | TestVehicleOnOneTripWithinCapacity, TestVehiclePapers |  |  |
 | FR-033 Notifications & Alerts | TestAlertBadgeIsPerPerson, TestAlertEmails, TestAlertRules, TestAlertsFromTheRoad, TestDeliveredAlertCanBeTurnedOff, TestDismissedAlertsStayDismissed, TestHeadingAwayFromTheDestination, TestLongStop, TestPhoneHealth, TestPlannedPickup, TestRepeatDelayIsRecorded, TestResolveAndRecipients |  |  |
 | FR-034 Reports & Analytics | TestCancelReasonsFollowTheRoad, TestReportFilters, TestReportsAPI |  |  |
-| FR-035 Dispatcher Messaging | TestAlertsFromTheRoad, TestDriverMessagesAreTheOffice, TestFeedBroadcasts, TestManyMessagesArriveInPages, TestMessageEveryDriverOnTheRoad, TestOfficeMessageFallsBackToSMS, TestPushes |  |  |
+| FR-035 Dispatcher Messaging | TestAlertsFromTheRoad, TestBroadcastsAPI, TestDriverMessagesAreTheOffice, TestFeedBroadcasts, TestManyMessagesArriveInPages, TestMessageEveryDriverOnTheRoad, TestOfficeMessageFallsBackToSMS, TestPushes |  |  |
 | FR-036 Shipment Tracking (Customer) | TestCodeLimitsLookTheSame, TestCodeTriesCannotRace, TestCustomersInAmharic, TestDeliveryLifecycle, TestPublicTrackingIsMinimal, TestTrackByPhoneAPI, TestTrackingAPI, TestTrackingPageDetails | TestDelivery |  |
 | FR-037 SMS Notifications (Customer) | TestConsignee, TestCustomersInAmharic, TestCustomersInEnglishByDefault, TestDeliveryReportBeforeTheTextIsSaved, TestGatewayFaults, TestSMSTexts, TestTextsThroughTheGateway | TestDelivery |  |
 | FR-038 Delivery Confirmation (Customer) | TestConfirmDeliveryAPI, TestDeliveryLifecycle | TestDelivery |  |

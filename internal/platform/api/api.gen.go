@@ -517,6 +517,11 @@ func (e TrackShipmentParamsLang) Valid() bool {
 	}
 }
 
+// ActiveChange defines model for ActiveChange.
+type ActiveChange struct {
+	Active bool `json:"active"`
+}
+
 // AlertEmail defines model for AlertEmail.
 type AlertEmail struct {
 	Code string `json:"code"`
@@ -589,6 +594,46 @@ type AuditSubject struct {
 	Type string `json:"type"`
 }
 
+// Broadcast defines model for Broadcast.
+type Broadcast struct {
+	At      time.Time          `json:"at"`
+	Body    string             `json:"body"`
+	BySms   int                `json:"by_sms"`
+	Drivers int                `json:"drivers"`
+	Id      openapi_types.UUID `json:"id"`
+	Sender  string             `json:"sender"`
+}
+
+// BroadcastRecipient defines model for BroadcastRecipient.
+type BroadcastRecipient struct {
+	// BySms It would go to them by SMS as well.
+	BySms bool `json:"by_sms"`
+
+	// Connection A code and its words.
+	Connection CodeLabel          `json:"connection"`
+	Id         openapi_types.UUID `json:"id"`
+	LastSyncAt *time.Time         `json:"last_sync_at"`
+	Loads      int                `json:"loads"`
+	Name       string             `json:"name"`
+}
+
+// BroadcastSent defines model for BroadcastSent.
+type BroadcastSent struct {
+	// BySms How many of them it went to by SMS as well.
+	BySms   int `json:"by_sms"`
+	Drivers int `json:"drivers"`
+}
+
+// Broadcasts defines model for Broadcasts.
+type Broadcasts struct {
+	// QuickMessages Those sent most, to choose from.
+	QuickMessages []string             `json:"quick_messages"`
+	Recipients    []BroadcastRecipient `json:"recipients"`
+
+	// Sent The latest 20.
+	Sent []Broadcast `json:"sent"`
+}
+
 // BrowserSession defines model for BrowserSession.
 type BrowserSession struct {
 	// Current The one asking.
@@ -635,6 +680,31 @@ type Code struct {
 type CodeLabel struct {
 	Code  string `json:"code"`
 	Label string `json:"label"`
+}
+
+// Credential What someone signs in with the first time; they choose their own then.
+type Credential struct {
+	// Kind pin or password.
+	Kind     string `json:"kind"`
+	SignInAs string `json:"sign_in_as"`
+
+	// SignInAt Where, as an address.
+	SignInAt string `json:"sign_in_at"`
+
+	// TextedTo The number it was texted to, partly hidden; null when it wasn't.
+	TextedTo *string `json:"texted_to"`
+
+	// Value Shown this once: null in a replay.
+	Value *string `json:"value"`
+}
+
+// CurrentLoad defines model for CurrentLoad.
+type CurrentLoad struct {
+	Id openapi_types.UUID `json:"id"`
+
+	// Status A code and its words.
+	Status         CodeLabel `json:"status"`
+	TrackingNumber string    `json:"tracking_number"`
 }
 
 // DeliveryAnswer defines model for DeliveryAnswer.
@@ -735,6 +805,39 @@ type Driver struct {
 	VehiclePlate string     `json:"vehicle_plate"`
 }
 
+// DriverApp The driver app, as the phone last reported it.
+type DriverApp struct {
+	// Battery In percent.
+	Battery *int `json:"battery"`
+
+	// ClockOffBySeconds Null when the phone's clock is right, give or take two minutes. Corrected automatically.
+	ClockOffBySeconds *int `json:"clock_off_by_seconds"`
+
+	// Connection A code and its words.
+	Connection CodeLabel `json:"connection"`
+
+	// Facts What the phone they used last says of itself.
+	Facts       []PhoneFact `json:"facts"`
+	Language    *string     `json:"language"`
+	LastSyncAt  time.Time   `json:"last_sync_at"`
+	LocationOff bool        `json:"location_off"`
+
+	// PowerSaving Saving battery, with a position every 15 minutes.
+	PowerSaving bool `json:"power_saving"`
+	StorageKb   *int `json:"storage_kb"`
+
+	// Waiting Updates waiting to be sent.
+	Waiting int `json:"waiting"`
+}
+
+// DriverChange defines model for DriverChange.
+type DriverChange struct {
+	FullName         *string             `json:"full_name,omitempty"`
+	LicenceExpiresOn *openapi_types.Date `json:"licence_expires_on,omitempty"`
+	Phone            *string             `json:"phone,omitempty"`
+	VehicleId        *openapi_types.UUID `json:"vehicle_id,omitempty"`
+}
+
 // DriverConfig defines model for DriverConfig.
 type DriverConfig struct {
 	AppName      string      `json:"app_name"`
@@ -800,6 +903,41 @@ type DriverConfig struct {
 	Version string `json:"version"`
 }
 
+// DriverDetail defines model for DriverDetail.
+type DriverDetail struct {
+	// Actions edit, reset_pin, deactivate, reactivate, remind_licence, anonymise.
+	Actions []string `json:"actions"`
+	Active  bool     `json:"active"`
+
+	// App Null when they never used it.
+	App              *DriverApp    `json:"app"`
+	DetailsRemovedAt *time.Time    `json:"details_removed_at"`
+	Figures          DriverFigures `json:"figures"`
+
+	// Group A code and its words.
+	Group CodeLabel          `json:"group"`
+	Id    openapi_types.UUID `json:"id"`
+
+	// Last30Days The last 30 days.
+	Last30Days   DriverRecord `json:"last_30_days"`
+	LastSignInAt *time.Time   `json:"last_sign_in_at"`
+
+	// Licence Their driving licence; null when not recorded.
+	Licence *Paper  `json:"licence"`
+	Name    string  `json:"name"`
+	Phone   *string `json:"phone"`
+
+	// Position The last known.
+	Position        *DriverPosition `json:"position"`
+	RecentShipments []ShipmentLine  `json:"recent_shipments"`
+
+	// Reports Sent from the app, for Kiflet's support.
+	Reports []DriverReport `json:"reports"`
+
+	// Vehicle Their usual vehicle.
+	Vehicle *VehicleRef `json:"vehicle"`
+}
+
 // DriverDiagnostics defines model for DriverDiagnostics.
 type DriverDiagnostics struct {
 	// Device What the app says of the phone, shown on the driver's page so the office can see why a trail has gaps. A field the app doesn't know is null or left out. The app and its version are in the request's headers.
@@ -810,6 +948,14 @@ type DriverDiagnostics struct {
 		Detail *string `json:"detail,omitempty"`
 		Kind   string  `json:"kind"`
 	} `json:"log"`
+}
+
+// DriverFigures defines model for DriverFigures.
+type DriverFigures struct {
+	ActiveLoads        int `json:"active_loads"`
+	DeliveredInAll     int `json:"delivered_in_all"`
+	DeliveredThisMonth int `json:"delivered_this_month"`
+	DeliveredToday     int `json:"delivered_today"`
 }
 
 // DriverGPS How the app records a trip, in metres and seconds.
@@ -873,6 +1019,21 @@ type DriverMove struct {
 	To string `json:"to"`
 }
 
+// DriverOptions defines model for DriverOptions.
+type DriverOptions struct {
+	// Places The active drivers the company has and its plan allows.
+	Places   PlanPlaces      `json:"places"`
+	Vehicles []VehicleOption `json:"vehicles"`
+}
+
+// DriverPosition defines model for DriverPosition.
+type DriverPosition struct {
+	At       time.Time `json:"at"`
+	Lat      float64   `json:"lat"`
+	Lng      float64   `json:"lng"`
+	SpeedKph *float64  `json:"speed_kph"`
+}
+
 // DriverProfile Who the app is signed in as, sent when it changed.
 type DriverProfile struct {
 	Company       string         `json:"company"`
@@ -884,6 +1045,46 @@ type DriverProfile struct {
 	Settings      DriverSettings `json:"settings"`
 	SmsNumber     string         `json:"sms_number"`
 	Vehicle       string         `json:"vehicle"`
+}
+
+// DriverRecord The last 30 days.
+type DriverRecord struct {
+	AverageTransitHours *float64 `json:"average_transit_hours"`
+	Delivered           int      `json:"delivered"`
+
+	// Issues Loads with a problem reported.
+	Issues int `json:"issues"`
+	OnTime int `json:"on_time"`
+
+	// OnTimeRate From 0 to 1; null when none had a due time.
+	OnTimeRate *float64 `json:"on_time_rate"`
+
+	// WithDueTime The deliveries `on_time` counts among.
+	WithDueTime int `json:"with_due_time"`
+}
+
+// DriverReport defines model for DriverReport.
+type DriverReport struct {
+	AppVersion *string            `json:"app_version"`
+	At         time.Time          `json:"at"`
+	Id         openapi_types.UUID `json:"id"`
+}
+
+// DriverRoster defines model for DriverRoster.
+type DriverRoster struct {
+	// Actions add_driver, message_drivers.
+	Actions []string       `json:"actions"`
+	Drivers []RosterDriver `json:"drivers"`
+
+	// LicencesDue Those of active drivers that ran out or do within 30 days, the first to run out first. Not narrowed by tab or page.
+	LicencesDue []RosterDriver `json:"licences_due"`
+	Page        int            `json:"page"`
+	PerPage     int            `json:"per_page"`
+
+	// Places The active drivers the company has and its plan allows.
+	Places PlanPlaces `json:"places"`
+	Tabs   []Tab      `json:"tabs"`
+	Total  int        `json:"total"`
 }
 
 // DriverSettings defines model for DriverSettings.
@@ -983,6 +1184,15 @@ type Event struct {
 // EventSource defines model for Event.Source.
 type EventSource string
 
+// LastSeenAt defines model for LastSeenAt.
+type LastSeenAt struct {
+	At time.Time `json:"at"`
+
+	// Inside In the town; false is near it.
+	Inside bool   `json:"inside"`
+	Town   string `json:"town"`
+}
+
 // Me defines model for Me.
 type Me struct {
 	// Actions What they can start from any page now, such as book_shipment.
@@ -1054,6 +1264,19 @@ type NavSection struct {
 	Section string `json:"section"`
 }
 
+// NewBroadcast defines model for NewBroadcast.
+type NewBroadcast struct {
+	Body string `json:"body"`
+}
+
+// NewDriver defines model for NewDriver.
+type NewDriver struct {
+	FullName         string              `json:"full_name"`
+	LicenceExpiresOn *openapi_types.Date `json:"licence_expires_on,omitempty"`
+	Phone            string              `json:"phone"`
+	VehicleId        *openapi_types.UUID `json:"vehicle_id,omitempty"`
+}
+
 // NewSignup defines model for NewSignup.
 type NewSignup struct {
 	// City One of the options' towns; Addis Ababa without it.
@@ -1075,6 +1298,14 @@ type NewSignup struct {
 	Plan *string `json:"plan,omitempty"`
 }
 
+// NewStaff An email address or a phone number, or both.
+type NewStaff struct {
+	Email    *string `json:"email,omitempty"`
+	FullName string  `json:"full_name"`
+	Phone    *string `json:"phone,omitempty"`
+	Role     string  `json:"role"`
+}
+
 // NewTicket defines model for NewTicket.
 type NewTicket struct {
 	// Body At most 5,000 characters.
@@ -1082,6 +1313,26 @@ type NewTicket struct {
 
 	// Subject At most 200 characters.
 	Subject string `json:"subject"`
+}
+
+// NewVehicle defines model for NewVehicle.
+type NewVehicle struct {
+	CapacityKg         *float64            `json:"capacity_kg,omitempty"`
+	InspectionDueOn    *openapi_types.Date `json:"inspection_due_on,omitempty"`
+	InsuranceExpiresOn *openapi_types.Date `json:"insurance_expires_on,omitempty"`
+	Plate              string              `json:"plate"`
+
+	// Type One of the options' codes.
+	Type *string `json:"type,omitempty"`
+}
+
+// Paper A licence, insurance or inspection. Its state is valid, due (within 30 days) or lapsed.
+type Paper struct {
+	// State A code and its words.
+	State CodeLabel `json:"state"`
+
+	// Until The last day it is valid.
+	Until openapi_types.Date `json:"until"`
 }
 
 // Party defines model for Party.
@@ -1113,6 +1364,23 @@ type PendingSignup struct {
 	Plan  string `json:"plan"`
 }
 
+// PersonAdded defines model for PersonAdded.
+type PersonAdded struct {
+	// Credential What someone signs in with the first time; they choose their own then.
+	Credential Credential         `json:"credential"`
+	Id         openapi_types.UUID `json:"id"`
+	Name       string             `json:"name"`
+}
+
+// PhoneFact defines model for PhoneFact.
+type PhoneFact struct {
+	Name  string `json:"name"`
+	Value string `json:"value"`
+
+	// Warn It explains a gap in their trail, or would cause one.
+	Warn bool `json:"warn"`
+}
+
 // Place defines model for Place.
 type Place struct {
 	Address string `json:"address"`
@@ -1140,6 +1408,13 @@ type PlanOption struct {
 
 	// SmsIncluded The texts a month its price covers.
 	SmsIncluded int `json:"sms_included"`
+}
+
+// PlanPlaces The active drivers the company has and its plan allows.
+type PlanPlaces struct {
+	Allowed int    `json:"allowed"`
+	Plan    string `json:"plan"`
+	Used    int    `json:"used"`
 }
 
 // Priority defines model for Priority.
@@ -1287,6 +1562,51 @@ type ReportSummary struct {
 	WithProof int `json:"with_proof"`
 }
 
+// RoleOption defines model for RoleOption.
+type RoleOption struct {
+	// Can What the role can do.
+	Can   string `json:"can"`
+	Code  string `json:"code"`
+	Label string `json:"label"`
+}
+
+// RosterDriver defines model for RosterDriver.
+type RosterDriver struct {
+	// Actions edit, remind_licence.
+	Actions     []string `json:"actions"`
+	ActiveLoads int      `json:"active_loads"`
+
+	// Battery In percent.
+	Battery *int `json:"battery"`
+
+	// Connection A code and its words.
+	Connection CodeLabel `json:"connection"`
+
+	// CurrentLoad The load they carry now, else the next one.
+	CurrentLoad *CurrentLoad `json:"current_load"`
+
+	// Group A code and its words.
+	Group CodeLabel          `json:"group"`
+	Id    openapi_types.UUID `json:"id"`
+
+	// LastSeen Where they were, when within the week.
+	LastSeen *LastSeenAt `json:"last_seen"`
+
+	// LastSyncAt Null when they never signed in.
+	LastSyncAt *time.Time `json:"last_sync_at"`
+
+	// Licence Their driving licence; null when not recorded.
+	Licence *Paper `json:"licence"`
+
+	// LocationOff Location sharing is turned off on the phone.
+	LocationOff bool    `json:"location_off"`
+	Name        string  `json:"name"`
+	Phone       *string `json:"phone"`
+
+	// Vehicle Their usual vehicle.
+	Vehicle *VehicleRef `json:"vehicle"`
+}
+
 // RoughPosition defines model for RoughPosition.
 type RoughPosition struct {
 	At time.Time `json:"at"`
@@ -1388,6 +1708,21 @@ type ShipmentChange struct {
 	Receiver          *Party     `json:"receiver,omitempty"`
 }
 
+// ShipmentLine A shipment in a short list.
+type ShipmentLine struct {
+	CreatedAt   time.Time          `json:"created_at"`
+	Customer    string             `json:"customer"`
+	DeliveredAt *time.Time         `json:"delivered_at"`
+	Destination string             `json:"destination"`
+	Driver      *string            `json:"driver"`
+	Id          openapi_types.UUID `json:"id"`
+	Origin      string             `json:"origin"`
+
+	// Status A code and its words.
+	Status         CodeLabel `json:"status"`
+	TrackingNumber string    `json:"tracking_number"`
+}
+
 // SignedIn defines model for SignedIn.
 type SignedIn struct {
 	// InvoiceId The first invoice of a company that chose a plan as it signed up; otherwise null.
@@ -1398,6 +1733,14 @@ type SignedIn struct {
 
 	// Role A code and its words.
 	Role CodeLabel `json:"role"`
+}
+
+// StaffChange defines model for StaffChange.
+type StaffChange struct {
+	Email    *string `json:"email,omitempty"`
+	FullName *string `json:"full_name,omitempty"`
+	Phone    *string `json:"phone,omitempty"`
+	Role     *string `json:"role,omitempty"`
 }
 
 // Standing defines model for Standing.
@@ -1566,6 +1909,41 @@ type SyncStatus struct {
 	RecordedAt *time.Time `json:"recorded_at,omitempty"`
 	ShipmentId string     `json:"shipment_id"`
 	Status     string     `json:"status"`
+}
+
+// Tab A tab of a list, with how many it holds.
+type Tab struct {
+	Code  string `json:"code"`
+	Count int    `json:"count"`
+	Label string `json:"label"`
+}
+
+// Team defines model for Team.
+type Team struct {
+	Former  []TeamMember `json:"former"`
+	Members []TeamMember `json:"members"`
+	Roles   []RoleOption `json:"roles"`
+
+	// Waiting Invited, and not signed in yet.
+	Waiting []TeamMember `json:"waiting"`
+}
+
+// TeamMember defines model for TeamMember.
+type TeamMember struct {
+	// Actions edit, change_role, reset_password, deactivate, reactivate, anonymise.
+	Actions          []string           `json:"actions"`
+	Active           bool               `json:"active"`
+	DetailsRemovedAt *time.Time         `json:"details_removed_at"`
+	Email            *string            `json:"email"`
+	Id               openapi_types.UUID `json:"id"`
+	InvitedAt        time.Time          `json:"invited_at"`
+	LastSignInAt     *time.Time         `json:"last_sign_in_at"`
+	Name             string             `json:"name"`
+	Phone            *string            `json:"phone"`
+
+	// Role A code and its words.
+	Role CodeLabel `json:"role"`
+	You  bool      `json:"you"`
 }
 
 // Ticket defines model for Ticket.
@@ -1768,6 +2146,123 @@ type UploadTickets struct {
 	Uploads []UploadTicket `json:"uploads"`
 }
 
+// VehicleChange defines model for VehicleChange.
+type VehicleChange struct {
+	CapacityKg         *float64            `json:"capacity_kg,omitempty"`
+	InService          *bool               `json:"in_service,omitempty"`
+	InspectionDueOn    *openapi_types.Date `json:"inspection_due_on,omitempty"`
+	InsuranceExpiresOn *openapi_types.Date `json:"insurance_expires_on,omitempty"`
+	Plate              *string             `json:"plate,omitempty"`
+
+	// Type One of the options' codes.
+	Type *string `json:"type,omitempty"`
+}
+
+// VehicleDetail defines model for VehicleDetail.
+type VehicleDetail struct {
+	// Actions edit.
+	Actions    []string `json:"actions"`
+	CapacityKg *float64 `json:"capacity_kg"`
+
+	// Drivers Those whose usual vehicle it is.
+	Drivers   []VehicleDriver    `json:"drivers"`
+	Id        openapi_types.UUID `json:"id"`
+	InService bool               `json:"in_service"`
+
+	// Inspection The annual inspection (ቦሎ); null when not recorded.
+	Inspection *Paper `json:"inspection"`
+
+	// Insurance Null when not recorded.
+	Insurance       *Paper         `json:"insurance"`
+	Plate           string         `json:"plate"`
+	RecentShipments []ShipmentLine `json:"recent_shipments"`
+
+	// Type What kind it is.
+	Type *CodeLabel `json:"type"`
+}
+
+// VehicleDriver defines model for VehicleDriver.
+type VehicleDriver struct {
+	Active bool               `json:"active"`
+	Id     openapi_types.UUID `json:"id"`
+	Name   string             `json:"name"`
+}
+
+// VehicleOption defines model for VehicleOption.
+type VehicleOption struct {
+	Id    openapi_types.UUID `json:"id"`
+	Plate string             `json:"plate"`
+
+	// Type What kind it is.
+	Type *CodeLabel `json:"type"`
+}
+
+// VehicleOptions defines model for VehicleOptions.
+type VehicleOptions struct {
+	Types []CodeLabel `json:"types"`
+}
+
+// VehiclePaperDue defines model for VehiclePaperDue.
+type VehiclePaperDue struct {
+	Drivers string `json:"drivers"`
+	OnRoad  bool   `json:"on_road"`
+
+	// Paper A code and its words.
+	Paper CodeLabel `json:"paper"`
+
+	// State A code and its words.
+	State   CodeLabel          `json:"state"`
+	Until   openapi_types.Date `json:"until"`
+	Vehicle VehicleRef         `json:"vehicle"`
+}
+
+// VehicleRef defines model for VehicleRef.
+type VehicleRef struct {
+	Id    openapi_types.UUID `json:"id"`
+	Plate string             `json:"plate"`
+}
+
+// VehicleRow defines model for VehicleRow.
+type VehicleRow struct {
+	// Actions edit.
+	Actions    []string `json:"actions"`
+	CapacityKg *float64 `json:"capacity_kg"`
+
+	// Drivers The names of those whose usual vehicle it is, with commas; empty for none.
+	Drivers string `json:"drivers"`
+
+	// Group A code and its words.
+	Group CodeLabel          `json:"group"`
+	Id    openapi_types.UUID `json:"id"`
+
+	// Inspection The annual inspection (ቦሎ); null when not recorded.
+	Inspection *Paper `json:"inspection"`
+
+	// Insurance Null when not recorded.
+	Insurance *Paper `json:"insurance"`
+	Plate     string `json:"plate"`
+
+	// Type What kind it is.
+	Type *CodeLabel `json:"type"`
+}
+
+// Vehicles defines model for Vehicles.
+type Vehicles struct {
+	// Actions add_vehicle.
+	Actions []string `json:"actions"`
+
+	// CapacityKg What the vehicles in service can carry together.
+	CapacityKg float64 `json:"capacity_kg"`
+	Page       int     `json:"page"`
+
+	// PapersDue Of vehicles in service, the first to run out first. Not narrowed by tab, search or page.
+	PapersDue []VehiclePaperDue `json:"papers_due"`
+	PerPage   int               `json:"per_page"`
+	Tabs      []Tab             `json:"tabs"`
+	Total     int               `json:"total"`
+	Vehicles  []VehicleRow      `json:"vehicles"`
+}
+
 // WebhookMessage defines model for WebhookMessage.
 type WebhookMessage struct {
 	// Data The shipment just after the change, and what happened. A test carries a message instead.
@@ -1798,6 +2293,12 @@ type IfNoneMatch = string
 
 // Lang defines model for Lang.
 type Lang string
+
+// Page defines model for Page.
+type Page = int
+
+// PerPage defines model for PerPage.
+type PerPage = int
 
 // Ref defines model for Ref.
 type Ref = string
@@ -1835,6 +2336,26 @@ type DriverSignedIn struct {
 	Token         string `json:"token"`
 }
 
+// DriverVersionMismatch defines model for DriverVersionMismatch.
+type DriverVersionMismatch struct {
+	Current DriverDetail `json:"current"`
+	Error   struct {
+		// Code Stable, in lowercase snake case: validation_error, unauthorized, plan_limit, forbidden, not_found, conflict, rate_limited, internal, and more precise ones an operation names. Open: a client treats one it doesn't know by the status.
+		//
+		// Examples: not_found
+		Code string `json:"code"`
+
+		// Fields Every invalid field at once, with its message.
+		Fields *map[string]string `json:"fields,omitempty"`
+
+		// Message What went wrong, for the person using the product.
+		Message string `json:"message"`
+
+		// RequestId The request's ID, as in the answer's X-Request-Id, to quote when asking for help.
+		RequestId *string `json:"request_id,omitempty"`
+	} `json:"error"`
+}
+
 // OK defines model for OK.
 type OK struct {
 	Ok bool `json:"ok"`
@@ -1860,10 +2381,56 @@ type ShipmentVersionMismatch struct {
 	} `json:"error"`
 }
 
+// StaffVersionMismatch defines model for StaffVersionMismatch.
+type StaffVersionMismatch struct {
+	Current TeamMember `json:"current"`
+	Error   struct {
+		// Code Stable, in lowercase snake case: validation_error, unauthorized, plan_limit, forbidden, not_found, conflict, rate_limited, internal, and more precise ones an operation names. Open: a client treats one it doesn't know by the status.
+		//
+		// Examples: not_found
+		Code string `json:"code"`
+
+		// Fields Every invalid field at once, with its message.
+		Fields *map[string]string `json:"fields,omitempty"`
+
+		// Message What went wrong, for the person using the product.
+		Message string `json:"message"`
+
+		// RequestId The request's ID, as in the answer's X-Request-Id, to quote when asking for help.
+		RequestId *string `json:"request_id,omitempty"`
+	} `json:"error"`
+}
+
+// VehicleVersionMismatch defines model for VehicleVersionMismatch.
+type VehicleVersionMismatch struct {
+	Current VehicleDetail `json:"current"`
+	Error   struct {
+		// Code Stable, in lowercase snake case: validation_error, unauthorized, plan_limit, forbidden, not_found, conflict, rate_limited, internal, and more precise ones an operation names. Open: a client treats one it doesn't know by the status.
+		//
+		// Examples: not_found
+		Code string `json:"code"`
+
+		// Fields Every invalid field at once, with its message.
+		Fields *map[string]string `json:"fields,omitempty"`
+
+		// Message What went wrong, for the person using the product.
+		Message string `json:"message"`
+
+		// RequestId The request's ID, as in the answer's X-Request-Id, to quote when asking for help.
+		RequestId *string `json:"request_id,omitempty"`
+	} `json:"error"`
+}
+
 // ListAuditParams defines parameters for ListAudit.
 type ListAuditParams struct {
 	// After The `next` of the page before.
 	After *string `form:"after,omitempty" json:"after,omitempty"`
+}
+
+// SendBroadcastParams defines parameters for SendBroadcast.
+type SendBroadcastParams struct {
+	// IdempotencyKey A key of the caller's choosing, one per booking. Sent again within 24 hours with the same request, it gets the first answer without booking again, marked Idempotent-Replayed: true; with another request, 422 idempotency_key_reused; while the first still runs, 409 idempotency_key_in_flight. Only a success is kept.
+	IdempotencyKey *IdempotencyKey `json:"Idempotency-Key,omitempty"`
 }
 
 // GetDeliveryConfirmationParams defines parameters for GetDeliveryConfirmation.
@@ -1932,6 +2499,31 @@ type ListDriversParams struct {
 
 	// Q Searches names and phones.
 	Q *string `form:"q,omitempty" json:"q,omitempty"`
+}
+
+// CreateDriverParams defines parameters for CreateDriver.
+type CreateDriverParams struct {
+	// IdempotencyKey A key of the caller's choosing, one per booking. Sent again within 24 hours with the same request, it gets the first answer without booking again, marked Idempotent-Replayed: true; with another request, 422 idempotency_key_reused; while the first still runs, 409 idempotency_key_in_flight. Only a success is kept.
+	IdempotencyKey *IdempotencyKey `json:"Idempotency-Key,omitempty"`
+}
+
+// GetRosterParams defines parameters for GetRoster.
+type GetRosterParams struct {
+	// Tab One of the tabs' codes. Without it, everyone but the deactivated.
+	Tab *string `form:"tab,omitempty" json:"tab,omitempty"`
+
+	// Q Searches names and phones. The tabs count what it finds.
+	Q *string `form:"q,omitempty" json:"q,omitempty"`
+
+	// Page From 1.
+	Page    *Page    `form:"page,omitempty" json:"page,omitempty"`
+	PerPage *PerPage `form:"per_page,omitempty" json:"per_page,omitempty"`
+}
+
+// UpdateDriverParams defines parameters for UpdateDriver.
+type UpdateDriverParams struct {
+	// IfMatch The ETag of the copy the change was made from. When the record has changed since, the change is refused 412 with the record as it is now.
+	IfMatch *IfMatch `json:"If-Match,omitempty"`
 }
 
 // ForgotPasswordJSONBody defines parameters for ForgotPassword.
@@ -2082,6 +2674,24 @@ type VerifySignupJSONBody struct {
 	Code string `json:"code"`
 }
 
+// ListTeamParams defines parameters for ListTeam.
+type ListTeamParams struct {
+	// Q Searches names, email addresses and phones.
+	Q *string `form:"q,omitempty" json:"q,omitempty"`
+}
+
+// InviteStaffParams defines parameters for InviteStaff.
+type InviteStaffParams struct {
+	// IdempotencyKey A key of the caller's choosing, one per booking. Sent again within 24 hours with the same request, it gets the first answer without booking again, marked Idempotent-Replayed: true; with another request, 422 idempotency_key_reused; while the first still runs, 409 idempotency_key_in_flight. Only a success is kept.
+	IdempotencyKey *IdempotencyKey `json:"Idempotency-Key,omitempty"`
+}
+
+// UpdateStaffParams defines parameters for UpdateStaff.
+type UpdateStaffParams struct {
+	// IfMatch The ETag of the copy the change was made from. When the record has changed since, the change is refused 412 with the record as it is now.
+	IfMatch *IfMatch `json:"If-Match,omitempty"`
+}
+
 // OpenTicketParams defines parameters for OpenTicket.
 type OpenTicketParams struct {
 	// IdempotencyKey A key of the caller's choosing, one per booking. Sent again within 24 hours with the same request, it gets the first answer without booking again, marked Idempotent-Replayed: true; with another request, 422 idempotency_key_reused; while the first still runs, 409 idempotency_key_in_flight. Only a success is kept.
@@ -2142,6 +2752,34 @@ type TrackShipmentParams struct {
 // TrackShipmentParamsLang defines parameters for TrackShipment.
 type TrackShipmentParamsLang string
 
+// ListVehiclesParams defines parameters for ListVehicles.
+type ListVehiclesParams struct {
+	// Tab One of the tabs' codes. Without it, all.
+	Tab *string `form:"tab,omitempty" json:"tab,omitempty"`
+
+	// Q Searches plates and drivers' names.
+	Q *string `form:"q,omitempty" json:"q,omitempty"`
+
+	// Page From 1.
+	Page    *Page    `form:"page,omitempty" json:"page,omitempty"`
+	PerPage *PerPage `form:"per_page,omitempty" json:"per_page,omitempty"`
+}
+
+// CreateVehicleParams defines parameters for CreateVehicle.
+type CreateVehicleParams struct {
+	// IdempotencyKey A key of the caller's choosing, one per booking. Sent again within 24 hours with the same request, it gets the first answer without booking again, marked Idempotent-Replayed: true; with another request, 422 idempotency_key_reused; while the first still runs, 409 idempotency_key_in_flight. Only a success is kept.
+	IdempotencyKey *IdempotencyKey `json:"Idempotency-Key,omitempty"`
+}
+
+// UpdateVehicleParams defines parameters for UpdateVehicle.
+type UpdateVehicleParams struct {
+	// IfMatch The ETag of the copy the change was made from. When the record has changed since, the change is refused 412 with the record as it is now.
+	IfMatch *IfMatch `json:"If-Match,omitempty"`
+}
+
+// SendBroadcastJSONRequestBody defines body for SendBroadcast for application/json ContentType.
+type SendBroadcastJSONRequestBody = NewBroadcast
+
 // AnswerDeliveryConfirmationJSONRequestBody defines body for AnswerDeliveryConfirmation for application/json ContentType.
 type AnswerDeliveryConfirmationJSONRequestBody = DeliveryAnswer
 
@@ -2168,6 +2806,15 @@ type DriverSyncJSONRequestBody = SyncRequest
 
 // DriverPrepareUploadsJSONRequestBody defines body for DriverPrepareUploads for application/json ContentType.
 type DriverPrepareUploadsJSONRequestBody = UploadRequest
+
+// CreateDriverJSONRequestBody defines body for CreateDriver for application/json ContentType.
+type CreateDriverJSONRequestBody = NewDriver
+
+// UpdateDriverJSONRequestBody defines body for UpdateDriver for application/json ContentType.
+type UpdateDriverJSONRequestBody = DriverChange
+
+// SetDriverActiveJSONRequestBody defines body for SetDriverActive for application/json ContentType.
+type SetDriverActiveJSONRequestBody = ActiveChange
 
 // UpdateMeJSONRequestBody defines body for UpdateMe for application/json ContentType.
 type UpdateMeJSONRequestBody = MyDetails
@@ -2208,6 +2855,15 @@ type StartSignupJSONRequestBody = NewSignup
 // VerifySignupJSONRequestBody defines body for VerifySignup for application/json ContentType.
 type VerifySignupJSONRequestBody VerifySignupJSONBody
 
+// InviteStaffJSONRequestBody defines body for InviteStaff for application/json ContentType.
+type InviteStaffJSONRequestBody = NewStaff
+
+// UpdateStaffJSONRequestBody defines body for UpdateStaff for application/json ContentType.
+type UpdateStaffJSONRequestBody = StaffChange
+
+// SetStaffActiveJSONRequestBody defines body for SetStaffActive for application/json ContentType.
+type SetStaffActiveJSONRequestBody = ActiveChange
+
 // OpenTicketJSONRequestBody defines body for OpenTicket for application/json ContentType.
 type OpenTicketJSONRequestBody = NewTicket
 
@@ -2219,6 +2875,12 @@ type RequestTrackingCodeJSONRequestBody RequestTrackingCodeJSONBody
 
 // VerifyTrackingCodeJSONRequestBody defines body for VerifyTrackingCode for application/json ContentType.
 type VerifyTrackingCodeJSONRequestBody VerifyTrackingCodeJSONBody
+
+// CreateVehicleJSONRequestBody defines body for CreateVehicle for application/json ContentType.
+type CreateVehicleJSONRequestBody = NewVehicle
+
+// UpdateVehicleJSONRequestBody defines body for UpdateVehicle for application/json ContentType.
+type UpdateVehicleJSONRequestBody = VehicleChange
 
 // ShipmentCreatedJSONRequestBody defines body for ShipmentCreated for application/json ContentType.
 type ShipmentCreatedJSONRequestBody = WebhookMessage
@@ -2237,6 +2899,12 @@ type ServerInterface interface {
 	// ListAudit Who did what in the company, newest first
 	// (GET /audit)
 	ListAudit(w http.ResponseWriter, r *http.Request, params ListAuditParams)
+	// ListBroadcasts Messages to every driver on the road
+	// (GET /broadcasts)
+	ListBroadcasts(w http.ResponseWriter, r *http.Request)
+	// SendBroadcast Message every driver on the road
+	// (POST /broadcasts)
+	SendBroadcast(w http.ResponseWriter, r *http.Request, params SendBroadcastParams)
 	// GetDeliveryConfirmation What a confirmation link shows
 	// (GET /confirm/{token})
 	GetDeliveryConfirmation(w http.ResponseWriter, r *http.Request, token ConfirmToken, params GetDeliveryConfirmationParams)
@@ -2282,6 +2950,36 @@ type ServerInterface interface {
 	// ListDrivers List the company's drivers
 	// (GET /drivers)
 	ListDrivers(w http.ResponseWriter, r *http.Request, params ListDriversParams)
+	// CreateDriver Add a driver
+	// (POST /drivers)
+	CreateDriver(w http.ResponseWriter, r *http.Request, params CreateDriverParams)
+	// GetDriverOptions What the driver form chooses from
+	// (GET /drivers/options)
+	GetDriverOptions(w http.ResponseWriter, r *http.Request)
+	// GetRoster The drivers page
+	// (GET /drivers/roster)
+	GetRoster(w http.ResponseWriter, r *http.Request, params GetRosterParams)
+	// GetDriver A driver
+	// (GET /drivers/{id})
+	GetDriver(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
+	// UpdateDriver Change a driver's details
+	// (PATCH /drivers/{id})
+	UpdateDriver(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, params UpdateDriverParams)
+	// SetDriverActive Deactivate or reactivate a driver
+	// (POST /drivers/{id}/active)
+	SetDriverActive(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
+	// AnonymiseDriver Remove a former driver's name, phone and sign-in for good
+	// (POST /drivers/{id}/anonymise)
+	AnonymiseDriver(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
+	// RemindLicence Text a driver to renew their licence
+	// (POST /drivers/{id}/licence-reminder)
+	RemindLicence(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
+	// GetDriverReport A report a driver sent from their app
+	// (GET /drivers/{id}/reports/{report})
+	GetDriverReport(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, report openapi_types.UUID)
+	// ResetDriverPin Give a driver a temporary PIN
+	// (POST /drivers/{id}/reset)
+	ResetDriverPin(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
 	// VerifyEmail Confirm an email address with its link
 	// (POST /email/verify/{token})
 	VerifyEmail(w http.ResponseWriter, r *http.Request, token string)
@@ -2375,6 +3073,27 @@ type ServerInterface interface {
 	// VerifySignup Create the company with the code from the text
 	// (POST /signup/verify)
 	VerifySignup(w http.ResponseWriter, r *http.Request)
+	// ListTeam The office staff
+	// (GET /team)
+	ListTeam(w http.ResponseWriter, r *http.Request, params ListTeamParams)
+	// InviteStaff Invite someone to the office
+	// (POST /team)
+	InviteStaff(w http.ResponseWriter, r *http.Request, params InviteStaffParams)
+	// GetStaff Someone on the staff
+	// (GET /team/{id})
+	GetStaff(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
+	// UpdateStaff Change their details or role
+	// (PATCH /team/{id})
+	UpdateStaff(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, params UpdateStaffParams)
+	// SetStaffActive Deactivate or reactivate someone
+	// (POST /team/{id}/active)
+	SetStaffActive(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
+	// AnonymiseStaff Remove a former member's name, email and phone for good
+	// (POST /team/{id}/anonymise)
+	AnonymiseStaff(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
+	// ResetStaffPassword Give someone a temporary password
+	// (POST /team/{id}/reset)
+	ResetStaffPassword(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
 	// ListTickets The company's questions to Kiflet
 	// (GET /tickets)
 	ListTickets(w http.ResponseWriter, r *http.Request)
@@ -2402,6 +3121,21 @@ type ServerInterface interface {
 	// TrackShipment Follow a load by its tracking number
 	// (GET /track/{number})
 	TrackShipment(w http.ResponseWriter, r *http.Request, number string, params TrackShipmentParams)
+	// ListVehicles The vehicles page
+	// (GET /vehicles)
+	ListVehicles(w http.ResponseWriter, r *http.Request, params ListVehiclesParams)
+	// CreateVehicle Add a vehicle
+	// (POST /vehicles)
+	CreateVehicle(w http.ResponseWriter, r *http.Request, params CreateVehicleParams)
+	// GetVehicleOptions What the vehicle form chooses from
+	// (GET /vehicles/options)
+	GetVehicleOptions(w http.ResponseWriter, r *http.Request)
+	// GetVehicle A vehicle
+	// (GET /vehicles/{id})
+	GetVehicle(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
+	// UpdateVehicle Change a vehicle
+	// (PATCH /vehicles/{id})
+	UpdateVehicle(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, params UpdateVehicleParams)
 }
 
 // ServerInterfaceWrapper converts contexts to parameters.
@@ -2437,6 +3171,61 @@ func (siw *ServerInterfaceWrapper) ListAudit(w http.ResponseWriter, r *http.Requ
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ListAudit(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListBroadcasts operation middleware
+func (siw *ServerInterfaceWrapper) ListBroadcasts(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListBroadcasts(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SendBroadcast operation middleware
+func (siw *ServerInterfaceWrapper) SendBroadcast(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params SendBroadcastParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = &IdempotencyKey
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SendBroadcast(w, r, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -2838,6 +3627,348 @@ func (siw *ServerInterfaceWrapper) ListDrivers(w http.ResponseWriter, r *http.Re
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ListDrivers(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateDriver operation middleware
+func (siw *ServerInterfaceWrapper) CreateDriver(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params CreateDriverParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = &IdempotencyKey
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateDriver(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetDriverOptions operation middleware
+func (siw *ServerInterfaceWrapper) GetDriverOptions(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetDriverOptions(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetRoster operation middleware
+func (siw *ServerInterfaceWrapper) GetRoster(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetRosterParams
+
+	// ------------- Optional query parameter "tab" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "tab", r.URL.Query(), &params.Tab, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "tab"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "tab", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "q" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "q", r.URL.Query(), &params.Q, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "q"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "q", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "page" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "page", r.URL.Query(), &params.Page, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "page"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "page", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "per_page" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "per_page", r.URL.Query(), &params.PerPage, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "per_page"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "per_page", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetRoster(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetDriver operation middleware
+func (siw *ServerInterfaceWrapper) GetDriver(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetDriver(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateDriver operation middleware
+func (siw *ServerInterfaceWrapper) UpdateDriver(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params UpdateDriverParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "If-Match" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("If-Match")]; found {
+		var IfMatch IfMatch
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "If-Match", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "If-Match", valueList[0], &IfMatch, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "If-Match", Err: err})
+			return
+		}
+
+		params.IfMatch = &IfMatch
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateDriver(w, r, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SetDriverActive operation middleware
+func (siw *ServerInterfaceWrapper) SetDriverActive(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SetDriverActive(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AnonymiseDriver operation middleware
+func (siw *ServerInterfaceWrapper) AnonymiseDriver(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AnonymiseDriver(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RemindLicence operation middleware
+func (siw *ServerInterfaceWrapper) RemindLicence(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RemindLicence(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetDriverReport operation middleware
+func (siw *ServerInterfaceWrapper) GetDriverReport(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "report" -------------
+	var report openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "report", r.PathValue("report"), &report, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "report", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetDriverReport(w, r, id, report)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ResetDriverPin operation middleware
+func (siw *ServerInterfaceWrapper) ResetDriverPin(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ResetDriverPin(w, r, id)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -3792,6 +4923,234 @@ func (siw *ServerInterfaceWrapper) VerifySignup(w http.ResponseWriter, r *http.R
 	handler.ServeHTTP(w, r)
 }
 
+// ListTeam operation middleware
+func (siw *ServerInterfaceWrapper) ListTeam(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListTeamParams
+
+	// ------------- Optional query parameter "q" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "q", r.URL.Query(), &params.Q, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "q"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "q", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListTeam(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// InviteStaff operation middleware
+func (siw *ServerInterfaceWrapper) InviteStaff(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params InviteStaffParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = &IdempotencyKey
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.InviteStaff(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetStaff operation middleware
+func (siw *ServerInterfaceWrapper) GetStaff(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetStaff(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateStaff operation middleware
+func (siw *ServerInterfaceWrapper) UpdateStaff(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params UpdateStaffParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "If-Match" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("If-Match")]; found {
+		var IfMatch IfMatch
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "If-Match", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "If-Match", valueList[0], &IfMatch, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "If-Match", Err: err})
+			return
+		}
+
+		params.IfMatch = &IfMatch
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateStaff(w, r, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SetStaffActive operation middleware
+func (siw *ServerInterfaceWrapper) SetStaffActive(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SetStaffActive(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AnonymiseStaff operation middleware
+func (siw *ServerInterfaceWrapper) AnonymiseStaff(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AnonymiseStaff(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ResetStaffPassword operation middleware
+func (siw *ServerInterfaceWrapper) ResetStaffPassword(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ResetStaffPassword(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListTickets operation middleware
 func (siw *ServerInterfaceWrapper) ListTickets(w http.ResponseWriter, r *http.Request) {
 
@@ -4090,6 +5449,209 @@ func (siw *ServerInterfaceWrapper) TrackShipment(w http.ResponseWriter, r *http.
 	handler.ServeHTTP(w, r)
 }
 
+// ListVehicles operation middleware
+func (siw *ServerInterfaceWrapper) ListVehicles(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListVehiclesParams
+
+	// ------------- Optional query parameter "tab" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "tab", r.URL.Query(), &params.Tab, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "tab"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "tab", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "q" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "q", r.URL.Query(), &params.Q, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "q"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "q", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "page" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "page", r.URL.Query(), &params.Page, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "page"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "page", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "per_page" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "per_page", r.URL.Query(), &params.PerPage, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "per_page"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "per_page", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListVehicles(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateVehicle operation middleware
+func (siw *ServerInterfaceWrapper) CreateVehicle(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params CreateVehicleParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = &IdempotencyKey
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateVehicle(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetVehicleOptions operation middleware
+func (siw *ServerInterfaceWrapper) GetVehicleOptions(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetVehicleOptions(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetVehicle operation middleware
+func (siw *ServerInterfaceWrapper) GetVehicle(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetVehicle(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateVehicle operation middleware
+func (siw *ServerInterfaceWrapper) UpdateVehicle(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params UpdateVehicleParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "If-Match" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("If-Match")]; found {
+		var IfMatch IfMatch
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "If-Match", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "If-Match", valueList[0], &IfMatch, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "If-Match", Err: err})
+			return
+		}
+
+		params.IfMatch = &IfMatch
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateVehicle(w, r, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 type UnescapedCookieParamError struct {
 	ParamName string
 	Err       error
@@ -4218,6 +5780,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/shipments/{ref}/cancel", wrapper.CancelShipment)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/shipments/{ref}/events", wrapper.ShipmentEvents)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/drivers", wrapper.ListDrivers)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/drivers", wrapper.CreateDriver)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/openapi.json", wrapper.GetPublicSpecification)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/driver/config", wrapper.GetDriverConfig)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/driver/login", wrapper.DriverSignIn)
@@ -4266,6 +5829,29 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/audit", wrapper.ListAudit)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/reports", wrapper.GetReport)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/reports.csv", wrapper.DownloadReport)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/drivers/roster", wrapper.GetRoster)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/drivers/options", wrapper.GetDriverOptions)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/drivers/{id}", wrapper.GetDriver)
+	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/drivers/{id}", wrapper.UpdateDriver)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/drivers/{id}/active", wrapper.SetDriverActive)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/drivers/{id}/reset", wrapper.ResetDriverPin)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/drivers/{id}/licence-reminder", wrapper.RemindLicence)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/drivers/{id}/anonymise", wrapper.AnonymiseDriver)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/drivers/{id}/reports/{report}", wrapper.GetDriverReport)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/vehicles", wrapper.ListVehicles)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/vehicles", wrapper.CreateVehicle)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/vehicles/options", wrapper.GetVehicleOptions)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/vehicles/{id}", wrapper.GetVehicle)
+	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/vehicles/{id}", wrapper.UpdateVehicle)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/team", wrapper.ListTeam)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/team", wrapper.InviteStaff)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/team/{id}", wrapper.GetStaff)
+	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/team/{id}", wrapper.UpdateStaff)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/team/{id}/active", wrapper.SetStaffActive)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/team/{id}/reset", wrapper.ResetStaffPassword)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/team/{id}/anonymise", wrapper.AnonymiseStaff)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/broadcasts", wrapper.ListBroadcasts)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/broadcasts", wrapper.SendBroadcast)
 
 	return m
 }
@@ -4388,6 +5974,32 @@ type DriverSignedInJSONResponse struct {
 	Token         string `json:"token"`
 }
 
+type DriverVersionMismatchResponseHeaders struct {
+	ETag *string
+}
+type DriverVersionMismatchJSONResponse struct {
+	Body struct {
+		Current DriverDetail `json:"current"`
+		Error   struct {
+			// Code Stable, in lowercase snake case: validation_error, unauthorized, plan_limit, forbidden, not_found, conflict, rate_limited, internal, and more precise ones an operation names. Open: a client treats one it doesn't know by the status.
+			//
+			// Examples: not_found
+			Code string `json:"code"`
+
+			// Fields Every invalid field at once, with its message.
+			Fields *map[string]string `json:"fields,omitempty"`
+
+			// Message What went wrong, for the person using the product.
+			Message string `json:"message"`
+
+			// RequestId The request's ID, as in the answer's X-Request-Id, to quote when asking for help.
+			RequestId *string `json:"request_id,omitempty"`
+		} `json:"error"`
+	}
+
+	Headers DriverVersionMismatchResponseHeaders
+}
+
 type ErrorJSONResponse Error
 
 type OKJSONResponse struct {
@@ -4427,6 +6039,58 @@ type SignedInJSONResponse struct {
 	Body SignedIn
 
 	Headers SignedInResponseHeaders
+}
+
+type StaffVersionMismatchResponseHeaders struct {
+	ETag *string
+}
+type StaffVersionMismatchJSONResponse struct {
+	Body struct {
+		Current TeamMember `json:"current"`
+		Error   struct {
+			// Code Stable, in lowercase snake case: validation_error, unauthorized, plan_limit, forbidden, not_found, conflict, rate_limited, internal, and more precise ones an operation names. Open: a client treats one it doesn't know by the status.
+			//
+			// Examples: not_found
+			Code string `json:"code"`
+
+			// Fields Every invalid field at once, with its message.
+			Fields *map[string]string `json:"fields,omitempty"`
+
+			// Message What went wrong, for the person using the product.
+			Message string `json:"message"`
+
+			// RequestId The request's ID, as in the answer's X-Request-Id, to quote when asking for help.
+			RequestId *string `json:"request_id,omitempty"`
+		} `json:"error"`
+	}
+
+	Headers StaffVersionMismatchResponseHeaders
+}
+
+type VehicleVersionMismatchResponseHeaders struct {
+	ETag *string
+}
+type VehicleVersionMismatchJSONResponse struct {
+	Body struct {
+		Current VehicleDetail `json:"current"`
+		Error   struct {
+			// Code Stable, in lowercase snake case: validation_error, unauthorized, plan_limit, forbidden, not_found, conflict, rate_limited, internal, and more precise ones an operation names. Open: a client treats one it doesn't know by the status.
+			//
+			// Examples: not_found
+			Code string `json:"code"`
+
+			// Fields Every invalid field at once, with its message.
+			Fields *map[string]string `json:"fields,omitempty"`
+
+			// Message What went wrong, for the person using the product.
+			Message string `json:"message"`
+
+			// RequestId The request's ID, as in the answer's X-Request-Id, to quote when asking for help.
+			RequestId *string `json:"request_id,omitempty"`
+		} `json:"error"`
+	}
+
+	Headers VehicleVersionMismatchResponseHeaders
 }
 
 type ListAuditRequestObject struct {
@@ -4496,6 +6160,176 @@ func (response ListAudit403JSONResponse) VisitListAuditResponse(w http.ResponseW
 type ListAudit429JSONResponse Error
 
 func (response ListAudit429JSONResponse) VisitListAuditResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListBroadcastsRequestObject struct {
+}
+
+type ListBroadcastsResponseObject interface {
+	VisitListBroadcastsResponse(w http.ResponseWriter) error
+}
+
+type ListBroadcasts200JSONResponse Broadcasts
+
+func (response ListBroadcasts200JSONResponse) VisitListBroadcastsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListBroadcasts401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ListBroadcasts401JSONResponse) VisitListBroadcastsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListBroadcasts403JSONResponse Error
+
+func (response ListBroadcasts403JSONResponse) VisitListBroadcastsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListBroadcasts429JSONResponse Error
+
+func (response ListBroadcasts429JSONResponse) VisitListBroadcastsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SendBroadcastRequestObject struct {
+	Params SendBroadcastParams
+	Body   *SendBroadcastJSONRequestBody
+}
+
+type SendBroadcastResponseObject interface {
+	VisitSendBroadcastResponse(w http.ResponseWriter) error
+}
+
+type SendBroadcast201JSONResponse BroadcastSent
+
+func (response SendBroadcast201JSONResponse) VisitSendBroadcastResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SendBroadcast400JSONResponse struct{ ErrorJSONResponse }
+
+func (response SendBroadcast400JSONResponse) VisitSendBroadcastResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SendBroadcast401JSONResponse Error
+
+func (response SendBroadcast401JSONResponse) VisitSendBroadcastResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SendBroadcast403JSONResponse Error
+
+func (response SendBroadcast403JSONResponse) VisitSendBroadcastResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SendBroadcast409JSONResponse Error
+
+func (response SendBroadcast409JSONResponse) VisitSendBroadcastResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SendBroadcast422JSONResponse Error
+
+func (response SendBroadcast422JSONResponse) VisitSendBroadcastResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SendBroadcast429JSONResponse Error
+
+func (response SendBroadcast429JSONResponse) VisitSendBroadcastResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response); err != nil {
@@ -5749,6 +7583,989 @@ func (response ListDrivers403JSONResponse) VisitListDriversResponse(w http.Respo
 type ListDrivers429JSONResponse Error
 
 func (response ListDrivers429JSONResponse) VisitListDriversResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateDriverRequestObject struct {
+	Params CreateDriverParams
+	Body   *CreateDriverJSONRequestBody
+}
+
+type CreateDriverResponseObject interface {
+	VisitCreateDriverResponse(w http.ResponseWriter) error
+}
+
+type CreateDriver201JSONResponse PersonAdded
+
+func (response CreateDriver201JSONResponse) VisitCreateDriverResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateDriver400JSONResponse struct{ ErrorJSONResponse }
+
+func (response CreateDriver400JSONResponse) VisitCreateDriverResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateDriver401JSONResponse Error
+
+func (response CreateDriver401JSONResponse) VisitCreateDriverResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateDriver402JSONResponse Error
+
+func (response CreateDriver402JSONResponse) VisitCreateDriverResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(402)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateDriver403JSONResponse Error
+
+func (response CreateDriver403JSONResponse) VisitCreateDriverResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateDriver409JSONResponse Error
+
+func (response CreateDriver409JSONResponse) VisitCreateDriverResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateDriver422JSONResponse Error
+
+func (response CreateDriver422JSONResponse) VisitCreateDriverResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateDriver429JSONResponse Error
+
+func (response CreateDriver429JSONResponse) VisitCreateDriverResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetDriverOptionsRequestObject struct {
+}
+
+type GetDriverOptionsResponseObject interface {
+	VisitGetDriverOptionsResponse(w http.ResponseWriter) error
+}
+
+type GetDriverOptions200JSONResponse DriverOptions
+
+func (response GetDriverOptions200JSONResponse) VisitGetDriverOptionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetDriverOptions401JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetDriverOptions401JSONResponse) VisitGetDriverOptionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetDriverOptions403JSONResponse Error
+
+func (response GetDriverOptions403JSONResponse) VisitGetDriverOptionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetDriverOptions429JSONResponse Error
+
+func (response GetDriverOptions429JSONResponse) VisitGetDriverOptionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetRosterRequestObject struct {
+	Params GetRosterParams
+}
+
+type GetRosterResponseObject interface {
+	VisitGetRosterResponse(w http.ResponseWriter) error
+}
+
+type GetRoster200JSONResponse DriverRoster
+
+func (response GetRoster200JSONResponse) VisitGetRosterResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetRoster400JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetRoster400JSONResponse) VisitGetRosterResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetRoster401JSONResponse Error
+
+func (response GetRoster401JSONResponse) VisitGetRosterResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetRoster403JSONResponse Error
+
+func (response GetRoster403JSONResponse) VisitGetRosterResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetRoster429JSONResponse Error
+
+func (response GetRoster429JSONResponse) VisitGetRosterResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetDriverRequestObject struct {
+	Id openapi_types.UUID `json:"id"`
+}
+
+type GetDriverResponseObject interface {
+	VisitGetDriverResponse(w http.ResponseWriter) error
+}
+
+type GetDriver200ResponseHeaders struct {
+	ETag *string
+}
+
+type GetDriver200JSONResponse struct {
+	Body    DriverDetail
+	Headers GetDriver200ResponseHeaders
+}
+
+func (response GetDriver200JSONResponse) VisitGetDriverResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.ETag != nil {
+		w.Header().Set("ETag", fmt.Sprint(*response.Headers.ETag))
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetDriver401JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetDriver401JSONResponse) VisitGetDriverResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetDriver403JSONResponse Error
+
+func (response GetDriver403JSONResponse) VisitGetDriverResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetDriver404JSONResponse Error
+
+func (response GetDriver404JSONResponse) VisitGetDriverResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetDriver429JSONResponse Error
+
+func (response GetDriver429JSONResponse) VisitGetDriverResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateDriverRequestObject struct {
+	Id     openapi_types.UUID `json:"id"`
+	Params UpdateDriverParams
+	Body   *UpdateDriverJSONRequestBody
+}
+
+type UpdateDriverResponseObject interface {
+	VisitUpdateDriverResponse(w http.ResponseWriter) error
+}
+
+type UpdateDriver200ResponseHeaders struct {
+	ETag *string
+}
+
+type UpdateDriver200JSONResponse struct {
+	Body    DriverDetail
+	Headers UpdateDriver200ResponseHeaders
+}
+
+func (response UpdateDriver200JSONResponse) VisitUpdateDriverResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.ETag != nil {
+		w.Header().Set("ETag", fmt.Sprint(*response.Headers.ETag))
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateDriver400JSONResponse struct{ ErrorJSONResponse }
+
+func (response UpdateDriver400JSONResponse) VisitUpdateDriverResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateDriver401JSONResponse Error
+
+func (response UpdateDriver401JSONResponse) VisitUpdateDriverResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateDriver403JSONResponse Error
+
+func (response UpdateDriver403JSONResponse) VisitUpdateDriverResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateDriver404JSONResponse Error
+
+func (response UpdateDriver404JSONResponse) VisitUpdateDriverResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateDriver409JSONResponse Error
+
+func (response UpdateDriver409JSONResponse) VisitUpdateDriverResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateDriver412JSONResponse struct {
+	DriverVersionMismatchJSONResponse
+}
+
+func (response UpdateDriver412JSONResponse) VisitUpdateDriverResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.ETag != nil {
+		w.Header().Set("ETag", fmt.Sprint(*response.Headers.ETag))
+	}
+	w.WriteHeader(412)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateDriver429JSONResponse Error
+
+func (response UpdateDriver429JSONResponse) VisitUpdateDriverResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetDriverActiveRequestObject struct {
+	Id   openapi_types.UUID `json:"id"`
+	Body *SetDriverActiveJSONRequestBody
+}
+
+type SetDriverActiveResponseObject interface {
+	VisitSetDriverActiveResponse(w http.ResponseWriter) error
+}
+
+type SetDriverActive200ResponseHeaders struct {
+	ETag *string
+}
+
+type SetDriverActive200JSONResponse struct {
+	Body    DriverDetail
+	Headers SetDriverActive200ResponseHeaders
+}
+
+func (response SetDriverActive200JSONResponse) VisitSetDriverActiveResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.ETag != nil {
+		w.Header().Set("ETag", fmt.Sprint(*response.Headers.ETag))
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetDriverActive400JSONResponse struct{ ErrorJSONResponse }
+
+func (response SetDriverActive400JSONResponse) VisitSetDriverActiveResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetDriverActive401JSONResponse Error
+
+func (response SetDriverActive401JSONResponse) VisitSetDriverActiveResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetDriverActive402JSONResponse Error
+
+func (response SetDriverActive402JSONResponse) VisitSetDriverActiveResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(402)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetDriverActive403JSONResponse Error
+
+func (response SetDriverActive403JSONResponse) VisitSetDriverActiveResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetDriverActive404JSONResponse Error
+
+func (response SetDriverActive404JSONResponse) VisitSetDriverActiveResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetDriverActive409JSONResponse Error
+
+func (response SetDriverActive409JSONResponse) VisitSetDriverActiveResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetDriverActive429JSONResponse Error
+
+func (response SetDriverActive429JSONResponse) VisitSetDriverActiveResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AnonymiseDriverRequestObject struct {
+	Id openapi_types.UUID `json:"id"`
+}
+
+type AnonymiseDriverResponseObject interface {
+	VisitAnonymiseDriverResponse(w http.ResponseWriter) error
+}
+
+type AnonymiseDriver200ResponseHeaders struct {
+	ETag *string
+}
+
+type AnonymiseDriver200JSONResponse struct {
+	Body    DriverDetail
+	Headers AnonymiseDriver200ResponseHeaders
+}
+
+func (response AnonymiseDriver200JSONResponse) VisitAnonymiseDriverResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.ETag != nil {
+		w.Header().Set("ETag", fmt.Sprint(*response.Headers.ETag))
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AnonymiseDriver401JSONResponse struct{ ErrorJSONResponse }
+
+func (response AnonymiseDriver401JSONResponse) VisitAnonymiseDriverResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AnonymiseDriver403JSONResponse Error
+
+func (response AnonymiseDriver403JSONResponse) VisitAnonymiseDriverResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AnonymiseDriver404JSONResponse Error
+
+func (response AnonymiseDriver404JSONResponse) VisitAnonymiseDriverResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AnonymiseDriver409JSONResponse Error
+
+func (response AnonymiseDriver409JSONResponse) VisitAnonymiseDriverResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AnonymiseDriver429JSONResponse Error
+
+func (response AnonymiseDriver429JSONResponse) VisitAnonymiseDriverResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemindLicenceRequestObject struct {
+	Id openapi_types.UUID `json:"id"`
+}
+
+type RemindLicenceResponseObject interface {
+	VisitRemindLicenceResponse(w http.ResponseWriter) error
+}
+
+type RemindLicence200JSONResponse struct{ OKJSONResponse }
+
+func (response RemindLicence200JSONResponse) VisitRemindLicenceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemindLicence401JSONResponse struct{ ErrorJSONResponse }
+
+func (response RemindLicence401JSONResponse) VisitRemindLicenceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemindLicence403JSONResponse Error
+
+func (response RemindLicence403JSONResponse) VisitRemindLicenceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemindLicence404JSONResponse Error
+
+func (response RemindLicence404JSONResponse) VisitRemindLicenceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemindLicence409JSONResponse Error
+
+func (response RemindLicence409JSONResponse) VisitRemindLicenceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemindLicence429JSONResponse Error
+
+func (response RemindLicence429JSONResponse) VisitRemindLicenceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetDriverReportRequestObject struct {
+	Id     openapi_types.UUID `json:"id"`
+	Report openapi_types.UUID `json:"report"`
+}
+
+type GetDriverReportResponseObject interface {
+	VisitGetDriverReportResponse(w http.ResponseWriter) error
+}
+
+type GetDriverReport200JSONResponse map[string]interface{}
+
+func (response GetDriverReport200JSONResponse) VisitGetDriverReportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetDriverReport401JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetDriverReport401JSONResponse) VisitGetDriverReportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetDriverReport403JSONResponse Error
+
+func (response GetDriverReport403JSONResponse) VisitGetDriverReportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetDriverReport404JSONResponse Error
+
+func (response GetDriverReport404JSONResponse) VisitGetDriverReportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetDriverReport429JSONResponse Error
+
+func (response GetDriverReport429JSONResponse) VisitGetDriverReportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ResetDriverPinRequestObject struct {
+	Id openapi_types.UUID `json:"id"`
+}
+
+type ResetDriverPinResponseObject interface {
+	VisitResetDriverPinResponse(w http.ResponseWriter) error
+}
+
+type ResetDriverPin200JSONResponse Credential
+
+func (response ResetDriverPin200JSONResponse) VisitResetDriverPinResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ResetDriverPin401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ResetDriverPin401JSONResponse) VisitResetDriverPinResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ResetDriverPin403JSONResponse Error
+
+func (response ResetDriverPin403JSONResponse) VisitResetDriverPinResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ResetDriverPin404JSONResponse Error
+
+func (response ResetDriverPin404JSONResponse) VisitResetDriverPinResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ResetDriverPin409JSONResponse Error
+
+func (response ResetDriverPin409JSONResponse) VisitResetDriverPinResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ResetDriverPin429JSONResponse Error
+
+func (response ResetDriverPin429JSONResponse) VisitResetDriverPinResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response); err != nil {
@@ -8323,6 +11140,755 @@ func (response VerifySignup429JSONResponse) VisitVerifySignupResponse(w http.Res
 	return err
 }
 
+type ListTeamRequestObject struct {
+	Params ListTeamParams
+}
+
+type ListTeamResponseObject interface {
+	VisitListTeamResponse(w http.ResponseWriter) error
+}
+
+type ListTeam200JSONResponse Team
+
+func (response ListTeam200JSONResponse) VisitListTeamResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListTeam400JSONResponse struct{ ErrorJSONResponse }
+
+func (response ListTeam400JSONResponse) VisitListTeamResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListTeam401JSONResponse Error
+
+func (response ListTeam401JSONResponse) VisitListTeamResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListTeam403JSONResponse Error
+
+func (response ListTeam403JSONResponse) VisitListTeamResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListTeam429JSONResponse Error
+
+func (response ListTeam429JSONResponse) VisitListTeamResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type InviteStaffRequestObject struct {
+	Params InviteStaffParams
+	Body   *InviteStaffJSONRequestBody
+}
+
+type InviteStaffResponseObject interface {
+	VisitInviteStaffResponse(w http.ResponseWriter) error
+}
+
+type InviteStaff201JSONResponse PersonAdded
+
+func (response InviteStaff201JSONResponse) VisitInviteStaffResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type InviteStaff400JSONResponse struct{ ErrorJSONResponse }
+
+func (response InviteStaff400JSONResponse) VisitInviteStaffResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type InviteStaff401JSONResponse Error
+
+func (response InviteStaff401JSONResponse) VisitInviteStaffResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type InviteStaff403JSONResponse Error
+
+func (response InviteStaff403JSONResponse) VisitInviteStaffResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type InviteStaff409JSONResponse Error
+
+func (response InviteStaff409JSONResponse) VisitInviteStaffResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type InviteStaff422JSONResponse Error
+
+func (response InviteStaff422JSONResponse) VisitInviteStaffResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type InviteStaff429JSONResponse Error
+
+func (response InviteStaff429JSONResponse) VisitInviteStaffResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetStaffRequestObject struct {
+	Id openapi_types.UUID `json:"id"`
+}
+
+type GetStaffResponseObject interface {
+	VisitGetStaffResponse(w http.ResponseWriter) error
+}
+
+type GetStaff200ResponseHeaders struct {
+	ETag *string
+}
+
+type GetStaff200JSONResponse struct {
+	Body    TeamMember
+	Headers GetStaff200ResponseHeaders
+}
+
+func (response GetStaff200JSONResponse) VisitGetStaffResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.ETag != nil {
+		w.Header().Set("ETag", fmt.Sprint(*response.Headers.ETag))
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetStaff401JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetStaff401JSONResponse) VisitGetStaffResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetStaff403JSONResponse Error
+
+func (response GetStaff403JSONResponse) VisitGetStaffResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetStaff404JSONResponse Error
+
+func (response GetStaff404JSONResponse) VisitGetStaffResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetStaff429JSONResponse Error
+
+func (response GetStaff429JSONResponse) VisitGetStaffResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateStaffRequestObject struct {
+	Id     openapi_types.UUID `json:"id"`
+	Params UpdateStaffParams
+	Body   *UpdateStaffJSONRequestBody
+}
+
+type UpdateStaffResponseObject interface {
+	VisitUpdateStaffResponse(w http.ResponseWriter) error
+}
+
+type UpdateStaff200ResponseHeaders struct {
+	ETag *string
+}
+
+type UpdateStaff200JSONResponse struct {
+	Body    TeamMember
+	Headers UpdateStaff200ResponseHeaders
+}
+
+func (response UpdateStaff200JSONResponse) VisitUpdateStaffResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.ETag != nil {
+		w.Header().Set("ETag", fmt.Sprint(*response.Headers.ETag))
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateStaff400JSONResponse struct{ ErrorJSONResponse }
+
+func (response UpdateStaff400JSONResponse) VisitUpdateStaffResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateStaff401JSONResponse Error
+
+func (response UpdateStaff401JSONResponse) VisitUpdateStaffResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateStaff403JSONResponse Error
+
+func (response UpdateStaff403JSONResponse) VisitUpdateStaffResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateStaff404JSONResponse Error
+
+func (response UpdateStaff404JSONResponse) VisitUpdateStaffResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateStaff409JSONResponse Error
+
+func (response UpdateStaff409JSONResponse) VisitUpdateStaffResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateStaff412JSONResponse struct {
+	StaffVersionMismatchJSONResponse
+}
+
+func (response UpdateStaff412JSONResponse) VisitUpdateStaffResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.ETag != nil {
+		w.Header().Set("ETag", fmt.Sprint(*response.Headers.ETag))
+	}
+	w.WriteHeader(412)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateStaff429JSONResponse Error
+
+func (response UpdateStaff429JSONResponse) VisitUpdateStaffResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetStaffActiveRequestObject struct {
+	Id   openapi_types.UUID `json:"id"`
+	Body *SetStaffActiveJSONRequestBody
+}
+
+type SetStaffActiveResponseObject interface {
+	VisitSetStaffActiveResponse(w http.ResponseWriter) error
+}
+
+type SetStaffActive200ResponseHeaders struct {
+	ETag *string
+}
+
+type SetStaffActive200JSONResponse struct {
+	Body    TeamMember
+	Headers SetStaffActive200ResponseHeaders
+}
+
+func (response SetStaffActive200JSONResponse) VisitSetStaffActiveResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.ETag != nil {
+		w.Header().Set("ETag", fmt.Sprint(*response.Headers.ETag))
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetStaffActive400JSONResponse struct{ ErrorJSONResponse }
+
+func (response SetStaffActive400JSONResponse) VisitSetStaffActiveResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetStaffActive401JSONResponse Error
+
+func (response SetStaffActive401JSONResponse) VisitSetStaffActiveResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetStaffActive403JSONResponse Error
+
+func (response SetStaffActive403JSONResponse) VisitSetStaffActiveResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetStaffActive404JSONResponse Error
+
+func (response SetStaffActive404JSONResponse) VisitSetStaffActiveResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetStaffActive409JSONResponse Error
+
+func (response SetStaffActive409JSONResponse) VisitSetStaffActiveResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetStaffActive429JSONResponse Error
+
+func (response SetStaffActive429JSONResponse) VisitSetStaffActiveResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AnonymiseStaffRequestObject struct {
+	Id openapi_types.UUID `json:"id"`
+}
+
+type AnonymiseStaffResponseObject interface {
+	VisitAnonymiseStaffResponse(w http.ResponseWriter) error
+}
+
+type AnonymiseStaff200ResponseHeaders struct {
+	ETag *string
+}
+
+type AnonymiseStaff200JSONResponse struct {
+	Body    TeamMember
+	Headers AnonymiseStaff200ResponseHeaders
+}
+
+func (response AnonymiseStaff200JSONResponse) VisitAnonymiseStaffResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.ETag != nil {
+		w.Header().Set("ETag", fmt.Sprint(*response.Headers.ETag))
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AnonymiseStaff400JSONResponse struct{ ErrorJSONResponse }
+
+func (response AnonymiseStaff400JSONResponse) VisitAnonymiseStaffResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AnonymiseStaff401JSONResponse Error
+
+func (response AnonymiseStaff401JSONResponse) VisitAnonymiseStaffResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AnonymiseStaff403JSONResponse Error
+
+func (response AnonymiseStaff403JSONResponse) VisitAnonymiseStaffResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AnonymiseStaff404JSONResponse Error
+
+func (response AnonymiseStaff404JSONResponse) VisitAnonymiseStaffResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AnonymiseStaff409JSONResponse Error
+
+func (response AnonymiseStaff409JSONResponse) VisitAnonymiseStaffResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AnonymiseStaff429JSONResponse Error
+
+func (response AnonymiseStaff429JSONResponse) VisitAnonymiseStaffResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ResetStaffPasswordRequestObject struct {
+	Id openapi_types.UUID `json:"id"`
+}
+
+type ResetStaffPasswordResponseObject interface {
+	VisitResetStaffPasswordResponse(w http.ResponseWriter) error
+}
+
+type ResetStaffPassword200JSONResponse Credential
+
+func (response ResetStaffPassword200JSONResponse) VisitResetStaffPasswordResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ResetStaffPassword400JSONResponse struct{ ErrorJSONResponse }
+
+func (response ResetStaffPassword400JSONResponse) VisitResetStaffPasswordResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ResetStaffPassword401JSONResponse Error
+
+func (response ResetStaffPassword401JSONResponse) VisitResetStaffPasswordResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ResetStaffPassword403JSONResponse Error
+
+func (response ResetStaffPassword403JSONResponse) VisitResetStaffPasswordResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ResetStaffPassword404JSONResponse Error
+
+func (response ResetStaffPassword404JSONResponse) VisitResetStaffPasswordResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ResetStaffPassword409JSONResponse Error
+
+func (response ResetStaffPassword409JSONResponse) VisitResetStaffPasswordResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ResetStaffPassword429JSONResponse Error
+
+func (response ResetStaffPassword429JSONResponse) VisitResetStaffPasswordResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListTicketsRequestObject struct {
 }
 
@@ -9081,11 +12647,486 @@ func (response TrackShipment429JSONResponse) VisitTrackShipmentResponse(w http.R
 	return err
 }
 
+type ListVehiclesRequestObject struct {
+	Params ListVehiclesParams
+}
+
+type ListVehiclesResponseObject interface {
+	VisitListVehiclesResponse(w http.ResponseWriter) error
+}
+
+type ListVehicles200JSONResponse Vehicles
+
+func (response ListVehicles200JSONResponse) VisitListVehiclesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListVehicles400JSONResponse struct{ ErrorJSONResponse }
+
+func (response ListVehicles400JSONResponse) VisitListVehiclesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListVehicles401JSONResponse Error
+
+func (response ListVehicles401JSONResponse) VisitListVehiclesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListVehicles403JSONResponse Error
+
+func (response ListVehicles403JSONResponse) VisitListVehiclesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListVehicles429JSONResponse Error
+
+func (response ListVehicles429JSONResponse) VisitListVehiclesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateVehicleRequestObject struct {
+	Params CreateVehicleParams
+	Body   *CreateVehicleJSONRequestBody
+}
+
+type CreateVehicleResponseObject interface {
+	VisitCreateVehicleResponse(w http.ResponseWriter) error
+}
+
+type CreateVehicle201ResponseHeaders struct {
+	ETag *string
+}
+
+type CreateVehicle201JSONResponse struct {
+	Body    VehicleDetail
+	Headers CreateVehicle201ResponseHeaders
+}
+
+func (response CreateVehicle201JSONResponse) VisitCreateVehicleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.ETag != nil {
+		w.Header().Set("ETag", fmt.Sprint(*response.Headers.ETag))
+	}
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateVehicle400JSONResponse struct{ ErrorJSONResponse }
+
+func (response CreateVehicle400JSONResponse) VisitCreateVehicleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateVehicle401JSONResponse Error
+
+func (response CreateVehicle401JSONResponse) VisitCreateVehicleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateVehicle403JSONResponse Error
+
+func (response CreateVehicle403JSONResponse) VisitCreateVehicleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateVehicle409JSONResponse Error
+
+func (response CreateVehicle409JSONResponse) VisitCreateVehicleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateVehicle422JSONResponse Error
+
+func (response CreateVehicle422JSONResponse) VisitCreateVehicleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateVehicle429JSONResponse Error
+
+func (response CreateVehicle429JSONResponse) VisitCreateVehicleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetVehicleOptionsRequestObject struct {
+}
+
+type GetVehicleOptionsResponseObject interface {
+	VisitGetVehicleOptionsResponse(w http.ResponseWriter) error
+}
+
+type GetVehicleOptions200JSONResponse VehicleOptions
+
+func (response GetVehicleOptions200JSONResponse) VisitGetVehicleOptionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetVehicleOptions401JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetVehicleOptions401JSONResponse) VisitGetVehicleOptionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetVehicleOptions403JSONResponse Error
+
+func (response GetVehicleOptions403JSONResponse) VisitGetVehicleOptionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetVehicleOptions429JSONResponse Error
+
+func (response GetVehicleOptions429JSONResponse) VisitGetVehicleOptionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetVehicleRequestObject struct {
+	Id openapi_types.UUID `json:"id"`
+}
+
+type GetVehicleResponseObject interface {
+	VisitGetVehicleResponse(w http.ResponseWriter) error
+}
+
+type GetVehicle200ResponseHeaders struct {
+	ETag *string
+}
+
+type GetVehicle200JSONResponse struct {
+	Body    VehicleDetail
+	Headers GetVehicle200ResponseHeaders
+}
+
+func (response GetVehicle200JSONResponse) VisitGetVehicleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.ETag != nil {
+		w.Header().Set("ETag", fmt.Sprint(*response.Headers.ETag))
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetVehicle401JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetVehicle401JSONResponse) VisitGetVehicleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetVehicle403JSONResponse Error
+
+func (response GetVehicle403JSONResponse) VisitGetVehicleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetVehicle404JSONResponse Error
+
+func (response GetVehicle404JSONResponse) VisitGetVehicleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetVehicle429JSONResponse Error
+
+func (response GetVehicle429JSONResponse) VisitGetVehicleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateVehicleRequestObject struct {
+	Id     openapi_types.UUID `json:"id"`
+	Params UpdateVehicleParams
+	Body   *UpdateVehicleJSONRequestBody
+}
+
+type UpdateVehicleResponseObject interface {
+	VisitUpdateVehicleResponse(w http.ResponseWriter) error
+}
+
+type UpdateVehicle200ResponseHeaders struct {
+	ETag *string
+}
+
+type UpdateVehicle200JSONResponse struct {
+	Body    VehicleDetail
+	Headers UpdateVehicle200ResponseHeaders
+}
+
+func (response UpdateVehicle200JSONResponse) VisitUpdateVehicleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.ETag != nil {
+		w.Header().Set("ETag", fmt.Sprint(*response.Headers.ETag))
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateVehicle400JSONResponse struct{ ErrorJSONResponse }
+
+func (response UpdateVehicle400JSONResponse) VisitUpdateVehicleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateVehicle401JSONResponse Error
+
+func (response UpdateVehicle401JSONResponse) VisitUpdateVehicleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateVehicle403JSONResponse Error
+
+func (response UpdateVehicle403JSONResponse) VisitUpdateVehicleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateVehicle404JSONResponse Error
+
+func (response UpdateVehicle404JSONResponse) VisitUpdateVehicleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateVehicle412JSONResponse struct {
+	VehicleVersionMismatchJSONResponse
+}
+
+func (response UpdateVehicle412JSONResponse) VisitUpdateVehicleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.ETag != nil {
+		w.Header().Set("ETag", fmt.Sprint(*response.Headers.ETag))
+	}
+	w.WriteHeader(412)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateVehicle429JSONResponse Error
+
+func (response UpdateVehicle429JSONResponse) VisitUpdateVehicleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
 	// ListAudit Who did what in the company, newest first
 	// (GET /audit)
 	ListAudit(ctx context.Context, request ListAuditRequestObject) (ListAuditResponseObject, error)
+	// ListBroadcasts Messages to every driver on the road
+	// (GET /broadcasts)
+	ListBroadcasts(ctx context.Context, request ListBroadcastsRequestObject) (ListBroadcastsResponseObject, error)
+	// SendBroadcast Message every driver on the road
+	// (POST /broadcasts)
+	SendBroadcast(ctx context.Context, request SendBroadcastRequestObject) (SendBroadcastResponseObject, error)
 	// GetDeliveryConfirmation What a confirmation link shows
 	// (GET /confirm/{token})
 	GetDeliveryConfirmation(ctx context.Context, request GetDeliveryConfirmationRequestObject) (GetDeliveryConfirmationResponseObject, error)
@@ -9131,6 +13172,36 @@ type StrictServerInterface interface {
 	// ListDrivers List the company's drivers
 	// (GET /drivers)
 	ListDrivers(ctx context.Context, request ListDriversRequestObject) (ListDriversResponseObject, error)
+	// CreateDriver Add a driver
+	// (POST /drivers)
+	CreateDriver(ctx context.Context, request CreateDriverRequestObject) (CreateDriverResponseObject, error)
+	// GetDriverOptions What the driver form chooses from
+	// (GET /drivers/options)
+	GetDriverOptions(ctx context.Context, request GetDriverOptionsRequestObject) (GetDriverOptionsResponseObject, error)
+	// GetRoster The drivers page
+	// (GET /drivers/roster)
+	GetRoster(ctx context.Context, request GetRosterRequestObject) (GetRosterResponseObject, error)
+	// GetDriver A driver
+	// (GET /drivers/{id})
+	GetDriver(ctx context.Context, request GetDriverRequestObject) (GetDriverResponseObject, error)
+	// UpdateDriver Change a driver's details
+	// (PATCH /drivers/{id})
+	UpdateDriver(ctx context.Context, request UpdateDriverRequestObject) (UpdateDriverResponseObject, error)
+	// SetDriverActive Deactivate or reactivate a driver
+	// (POST /drivers/{id}/active)
+	SetDriverActive(ctx context.Context, request SetDriverActiveRequestObject) (SetDriverActiveResponseObject, error)
+	// AnonymiseDriver Remove a former driver's name, phone and sign-in for good
+	// (POST /drivers/{id}/anonymise)
+	AnonymiseDriver(ctx context.Context, request AnonymiseDriverRequestObject) (AnonymiseDriverResponseObject, error)
+	// RemindLicence Text a driver to renew their licence
+	// (POST /drivers/{id}/licence-reminder)
+	RemindLicence(ctx context.Context, request RemindLicenceRequestObject) (RemindLicenceResponseObject, error)
+	// GetDriverReport A report a driver sent from their app
+	// (GET /drivers/{id}/reports/{report})
+	GetDriverReport(ctx context.Context, request GetDriverReportRequestObject) (GetDriverReportResponseObject, error)
+	// ResetDriverPin Give a driver a temporary PIN
+	// (POST /drivers/{id}/reset)
+	ResetDriverPin(ctx context.Context, request ResetDriverPinRequestObject) (ResetDriverPinResponseObject, error)
 	// VerifyEmail Confirm an email address with its link
 	// (POST /email/verify/{token})
 	VerifyEmail(ctx context.Context, request VerifyEmailRequestObject) (VerifyEmailResponseObject, error)
@@ -9224,6 +13295,27 @@ type StrictServerInterface interface {
 	// VerifySignup Create the company with the code from the text
 	// (POST /signup/verify)
 	VerifySignup(ctx context.Context, request VerifySignupRequestObject) (VerifySignupResponseObject, error)
+	// ListTeam The office staff
+	// (GET /team)
+	ListTeam(ctx context.Context, request ListTeamRequestObject) (ListTeamResponseObject, error)
+	// InviteStaff Invite someone to the office
+	// (POST /team)
+	InviteStaff(ctx context.Context, request InviteStaffRequestObject) (InviteStaffResponseObject, error)
+	// GetStaff Someone on the staff
+	// (GET /team/{id})
+	GetStaff(ctx context.Context, request GetStaffRequestObject) (GetStaffResponseObject, error)
+	// UpdateStaff Change their details or role
+	// (PATCH /team/{id})
+	UpdateStaff(ctx context.Context, request UpdateStaffRequestObject) (UpdateStaffResponseObject, error)
+	// SetStaffActive Deactivate or reactivate someone
+	// (POST /team/{id}/active)
+	SetStaffActive(ctx context.Context, request SetStaffActiveRequestObject) (SetStaffActiveResponseObject, error)
+	// AnonymiseStaff Remove a former member's name, email and phone for good
+	// (POST /team/{id}/anonymise)
+	AnonymiseStaff(ctx context.Context, request AnonymiseStaffRequestObject) (AnonymiseStaffResponseObject, error)
+	// ResetStaffPassword Give someone a temporary password
+	// (POST /team/{id}/reset)
+	ResetStaffPassword(ctx context.Context, request ResetStaffPasswordRequestObject) (ResetStaffPasswordResponseObject, error)
 	// ListTickets The company's questions to Kiflet
 	// (GET /tickets)
 	ListTickets(ctx context.Context, request ListTicketsRequestObject) (ListTicketsResponseObject, error)
@@ -9251,6 +13343,21 @@ type StrictServerInterface interface {
 	// TrackShipment Follow a load by its tracking number
 	// (GET /track/{number})
 	TrackShipment(ctx context.Context, request TrackShipmentRequestObject) (TrackShipmentResponseObject, error)
+	// ListVehicles The vehicles page
+	// (GET /vehicles)
+	ListVehicles(ctx context.Context, request ListVehiclesRequestObject) (ListVehiclesResponseObject, error)
+	// CreateVehicle Add a vehicle
+	// (POST /vehicles)
+	CreateVehicle(ctx context.Context, request CreateVehicleRequestObject) (CreateVehicleResponseObject, error)
+	// GetVehicleOptions What the vehicle form chooses from
+	// (GET /vehicles/options)
+	GetVehicleOptions(ctx context.Context, request GetVehicleOptionsRequestObject) (GetVehicleOptionsResponseObject, error)
+	// GetVehicle A vehicle
+	// (GET /vehicles/{id})
+	GetVehicle(ctx context.Context, request GetVehicleRequestObject) (GetVehicleResponseObject, error)
+	// UpdateVehicle Change a vehicle
+	// (PATCH /vehicles/{id})
+	UpdateVehicle(ctx context.Context, request UpdateVehicleRequestObject) (UpdateVehicleResponseObject, error)
 }
 
 type StrictHandlerFunc func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error)
@@ -9311,6 +13418,63 @@ func (sh *strictHandler) ListAudit(w http.ResponseWriter, r *http.Request, param
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ListAuditResponseObject); ok {
 		if err := validResponse.VisitListAuditResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListBroadcasts operation middleware
+func (sh *strictHandler) ListBroadcasts(w http.ResponseWriter, r *http.Request) {
+	var request ListBroadcastsRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListBroadcasts(ctx, request.(ListBroadcastsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListBroadcasts")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListBroadcastsResponseObject); ok {
+		if err := validResponse.VisitListBroadcastsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SendBroadcast operation middleware
+func (sh *strictHandler) SendBroadcast(w http.ResponseWriter, r *http.Request, params SendBroadcastParams) {
+	var request SendBroadcastRequestObject
+
+	request.Params = params
+
+	var body SendBroadcastJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.SendBroadcast(ctx, request.(SendBroadcastRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SendBroadcast")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SendBroadcastResponseObject); ok {
+		if err := validResponse.VisitSendBroadcastResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -9755,6 +13919,287 @@ func (sh *strictHandler) ListDrivers(w http.ResponseWriter, r *http.Request, par
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ListDriversResponseObject); ok {
 		if err := validResponse.VisitListDriversResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateDriver operation middleware
+func (sh *strictHandler) CreateDriver(w http.ResponseWriter, r *http.Request, params CreateDriverParams) {
+	var request CreateDriverRequestObject
+
+	request.Params = params
+
+	var body CreateDriverJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.CreateDriver(ctx, request.(CreateDriverRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateDriver")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateDriverResponseObject); ok {
+		if err := validResponse.VisitCreateDriverResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetDriverOptions operation middleware
+func (sh *strictHandler) GetDriverOptions(w http.ResponseWriter, r *http.Request) {
+	var request GetDriverOptionsRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetDriverOptions(ctx, request.(GetDriverOptionsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetDriverOptions")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetDriverOptionsResponseObject); ok {
+		if err := validResponse.VisitGetDriverOptionsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetRoster operation middleware
+func (sh *strictHandler) GetRoster(w http.ResponseWriter, r *http.Request, params GetRosterParams) {
+	var request GetRosterRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetRoster(ctx, request.(GetRosterRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetRoster")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetRosterResponseObject); ok {
+		if err := validResponse.VisitGetRosterResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetDriver operation middleware
+func (sh *strictHandler) GetDriver(w http.ResponseWriter, r *http.Request, id openapi_types.UUID) {
+	var request GetDriverRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetDriver(ctx, request.(GetDriverRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetDriver")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetDriverResponseObject); ok {
+		if err := validResponse.VisitGetDriverResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UpdateDriver operation middleware
+func (sh *strictHandler) UpdateDriver(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, params UpdateDriverParams) {
+	var request UpdateDriverRequestObject
+
+	request.Id = id
+	request.Params = params
+
+	var body UpdateDriverJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.UpdateDriver(ctx, request.(UpdateDriverRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UpdateDriver")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UpdateDriverResponseObject); ok {
+		if err := validResponse.VisitUpdateDriverResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SetDriverActive operation middleware
+func (sh *strictHandler) SetDriverActive(w http.ResponseWriter, r *http.Request, id openapi_types.UUID) {
+	var request SetDriverActiveRequestObject
+
+	request.Id = id
+
+	var body SetDriverActiveJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.SetDriverActive(ctx, request.(SetDriverActiveRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SetDriverActive")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SetDriverActiveResponseObject); ok {
+		if err := validResponse.VisitSetDriverActiveResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AnonymiseDriver operation middleware
+func (sh *strictHandler) AnonymiseDriver(w http.ResponseWriter, r *http.Request, id openapi_types.UUID) {
+	var request AnonymiseDriverRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.AnonymiseDriver(ctx, request.(AnonymiseDriverRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AnonymiseDriver")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AnonymiseDriverResponseObject); ok {
+		if err := validResponse.VisitAnonymiseDriverResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RemindLicence operation middleware
+func (sh *strictHandler) RemindLicence(w http.ResponseWriter, r *http.Request, id openapi_types.UUID) {
+	var request RemindLicenceRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.RemindLicence(ctx, request.(RemindLicenceRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RemindLicence")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RemindLicenceResponseObject); ok {
+		if err := validResponse.VisitRemindLicenceResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetDriverReport operation middleware
+func (sh *strictHandler) GetDriverReport(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, report openapi_types.UUID) {
+	var request GetDriverReportRequestObject
+
+	request.Id = id
+	request.Report = report
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetDriverReport(ctx, request.(GetDriverReportRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetDriverReport")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetDriverReportResponseObject); ok {
+		if err := validResponse.VisitGetDriverReportResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ResetDriverPin operation middleware
+func (sh *strictHandler) ResetDriverPin(w http.ResponseWriter, r *http.Request, id openapi_types.UUID) {
+	var request ResetDriverPinRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ResetDriverPin(ctx, request.(ResetDriverPinRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ResetDriverPin")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ResetDriverPinResponseObject); ok {
+		if err := validResponse.VisitResetDriverPinResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -10626,6 +15071,210 @@ func (sh *strictHandler) VerifySignup(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// ListTeam operation middleware
+func (sh *strictHandler) ListTeam(w http.ResponseWriter, r *http.Request, params ListTeamParams) {
+	var request ListTeamRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListTeam(ctx, request.(ListTeamRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListTeam")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListTeamResponseObject); ok {
+		if err := validResponse.VisitListTeamResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// InviteStaff operation middleware
+func (sh *strictHandler) InviteStaff(w http.ResponseWriter, r *http.Request, params InviteStaffParams) {
+	var request InviteStaffRequestObject
+
+	request.Params = params
+
+	var body InviteStaffJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.InviteStaff(ctx, request.(InviteStaffRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "InviteStaff")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(InviteStaffResponseObject); ok {
+		if err := validResponse.VisitInviteStaffResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetStaff operation middleware
+func (sh *strictHandler) GetStaff(w http.ResponseWriter, r *http.Request, id openapi_types.UUID) {
+	var request GetStaffRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetStaff(ctx, request.(GetStaffRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetStaff")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetStaffResponseObject); ok {
+		if err := validResponse.VisitGetStaffResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UpdateStaff operation middleware
+func (sh *strictHandler) UpdateStaff(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, params UpdateStaffParams) {
+	var request UpdateStaffRequestObject
+
+	request.Id = id
+	request.Params = params
+
+	var body UpdateStaffJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.UpdateStaff(ctx, request.(UpdateStaffRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UpdateStaff")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UpdateStaffResponseObject); ok {
+		if err := validResponse.VisitUpdateStaffResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SetStaffActive operation middleware
+func (sh *strictHandler) SetStaffActive(w http.ResponseWriter, r *http.Request, id openapi_types.UUID) {
+	var request SetStaffActiveRequestObject
+
+	request.Id = id
+
+	var body SetStaffActiveJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.SetStaffActive(ctx, request.(SetStaffActiveRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SetStaffActive")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SetStaffActiveResponseObject); ok {
+		if err := validResponse.VisitSetStaffActiveResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AnonymiseStaff operation middleware
+func (sh *strictHandler) AnonymiseStaff(w http.ResponseWriter, r *http.Request, id openapi_types.UUID) {
+	var request AnonymiseStaffRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.AnonymiseStaff(ctx, request.(AnonymiseStaffRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AnonymiseStaff")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AnonymiseStaffResponseObject); ok {
+		if err := validResponse.VisitAnonymiseStaffResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ResetStaffPassword operation middleware
+func (sh *strictHandler) ResetStaffPassword(w http.ResponseWriter, r *http.Request, id openapi_types.UUID) {
+	var request ResetStaffPasswordRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ResetStaffPassword(ctx, request.(ResetStaffPasswordRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ResetStaffPassword")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ResetStaffPasswordResponseObject); ok {
+		if err := validResponse.VisitResetStaffPasswordResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // ListTickets operation middleware
 func (sh *strictHandler) ListTickets(w http.ResponseWriter, r *http.Request) {
 	var request ListTicketsRequestObject
@@ -10888,342 +15537,562 @@ func (sh *strictHandler) TrackShipment(w http.ResponseWriter, r *http.Request, n
 	}
 }
 
+// ListVehicles operation middleware
+func (sh *strictHandler) ListVehicles(w http.ResponseWriter, r *http.Request, params ListVehiclesParams) {
+	var request ListVehiclesRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListVehicles(ctx, request.(ListVehiclesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListVehicles")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListVehiclesResponseObject); ok {
+		if err := validResponse.VisitListVehiclesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateVehicle operation middleware
+func (sh *strictHandler) CreateVehicle(w http.ResponseWriter, r *http.Request, params CreateVehicleParams) {
+	var request CreateVehicleRequestObject
+
+	request.Params = params
+
+	var body CreateVehicleJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.CreateVehicle(ctx, request.(CreateVehicleRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateVehicle")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateVehicleResponseObject); ok {
+		if err := validResponse.VisitCreateVehicleResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetVehicleOptions operation middleware
+func (sh *strictHandler) GetVehicleOptions(w http.ResponseWriter, r *http.Request) {
+	var request GetVehicleOptionsRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetVehicleOptions(ctx, request.(GetVehicleOptionsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetVehicleOptions")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetVehicleOptionsResponseObject); ok {
+		if err := validResponse.VisitGetVehicleOptionsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetVehicle operation middleware
+func (sh *strictHandler) GetVehicle(w http.ResponseWriter, r *http.Request, id openapi_types.UUID) {
+	var request GetVehicleRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetVehicle(ctx, request.(GetVehicleRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetVehicle")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetVehicleResponseObject); ok {
+		if err := validResponse.VisitGetVehicleResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UpdateVehicle operation middleware
+func (sh *strictHandler) UpdateVehicle(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, params UpdateVehicleParams) {
+	var request UpdateVehicleRequestObject
+
+	request.Id = id
+	request.Params = params
+
+	var body UpdateVehicleJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.UpdateVehicle(ctx, request.(UpdateVehicleRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UpdateVehicle")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UpdateVehicleResponseObject); ok {
+		if err := validResponse.VisitUpdateVehicleResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // Base64 encoded, compressed with deflate, json marshaled OpenAPI spec.
 // Stored as a slice of fixed-width chunks rather than one concatenated
 // const string: with thousands of chunks the chained `+` fold is several
 // times slower for the Go compiler than parsing a slice literal.
 var swaggerSpec = []string{
-	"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",
+	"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",
 }
 
 // decodeSpec returns the embedded OpenAPI spec as raw JSON bytes,

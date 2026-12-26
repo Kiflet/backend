@@ -3,6 +3,7 @@ package web
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
@@ -57,20 +58,42 @@ func (s *Server) writeShipment(w http.ResponseWriter, r *http.Request, status in
 // mismatch is answered 412 with the shipment as it is now, so the client
 // can show it and try again from it.
 func (s *Server) apiChangeError(w http.ResponseWriter, r *http.Request, id pgtype.UUID, err error) {
+	s.changeRefused(w, r, err, func() (int32, any, error) {
+		cur, err := s.svc.Shipments.Get(r.Context(), apiActor(r).TenantID, id)
+		return cur.Version, s.toAPIShipment(r, cur), err
+	})
+}
+
+// changeRefused answers a change that was refused: a version mismatch with
+// the record as it is now, so the client can show it and try again from it.
+func (s *Server) changeRefused(w http.ResponseWriter, r *http.Request, err error, current func() (int32, any, error)) {
 	if errors.Is(err, service.ErrVersionMismatch) {
-		if cur, gerr := s.svc.Shipments.Get(r.Context(), apiActor(r).TenantID, id); gerr == nil {
-			w.Header().Set("ETag", etag(cur.Version))
-			writeJSON(w, http.StatusPreconditionFailed, map[string]any{
+		if version, now, gerr := current(); gerr == nil {
+			writeVersioned(w, http.StatusPreconditionFailed, version, map[string]any{
 				"error": apiFailure{
 					Code: service.ErrVersionMismatch.APICode(), Message: service.ErrVersionMismatch.Message,
 					RequestID: chimw.GetReqID(r.Context()),
 				},
-				"current": s.toAPIShipment(r, cur),
+				"current": now,
 			})
 			return
 		}
 	}
 	s.apiError(w, r, err)
+}
+
+// writeVersioned answers with a record and its version as the ETag.
+func writeVersioned(w http.ResponseWriter, status int, version int32, v any) {
+	w.Header().Set("ETag", etag(version))
+	writeJSON(w, status, v)
+}
+
+// keepForReplays has a create's replays answered with v, for an answer
+// with something in it that is shown only once.
+func keepForReplays(w http.ResponseWriter, v any) {
+	if rec, ok := w.(*recordingWriter); ok {
+		rec.kept, _ = json.Marshal(v)
+	}
 }
 
 // replayedHeaders are the headers kept with a create's answer for its
@@ -142,6 +165,9 @@ func (s *Server) idempotent(next http.HandlerFunc) http.HandlerFunc {
 			return
 		}
 		resp := service.IdempotentResponse{Status: rec.status, ContentType: w.Header().Get("Content-Type"), Body: rec.body.Bytes(), Headers: map[string]string{}}
+		if rec.kept != nil {
+			resp.Body = rec.kept
+		}
 		for _, name := range replayedHeaders {
 			if v := w.Header().Get(name); v != "" {
 				resp.Headers[name] = v
@@ -161,6 +187,9 @@ type recordingWriter struct {
 	status      int
 	wroteHeader bool
 	body        bytes.Buffer
+	// kept, when set, is what replays are answered with instead of body
+	// (keepForReplays).
+	kept []byte
 }
 
 func (w *recordingWriter) WriteHeader(status int) {

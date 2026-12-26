@@ -152,7 +152,7 @@ driversync, proof, tracking, messaging, notify and the rest of identity.
 - [x] W3 and wave 2: sessions, sign-up, resets, `me`, the live socket at
       `/ws`.
 - [x] Wave 3: account, help, audit log, reports.
-- [ ] Wave 4: drivers, vehicles, team, broadcasts.
+- [x] Wave 4: drivers, vehicles, team, broadcasts.
 - [ ] Wave 5: shipments.
 - [ ] Wave 6: the overview and the fleet map.
 - [ ] Wave 7: alerts, settings, data export, API keys, webhooks, SMS log,

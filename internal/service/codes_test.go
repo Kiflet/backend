@@ -6,6 +6,7 @@ import (
 
 	"github.com/kiflet/backend/internal/model"
 	"github.com/kiflet/backend/internal/modules/driversync"
+	fleet "github.com/kiflet/backend/internal/modules/fleet/domain"
 	identity "github.com/kiflet/backend/internal/modules/identity/domain"
 	shipdomain "github.com/kiflet/backend/internal/modules/shipments/domain"
 	"github.com/kiflet/backend/internal/platform/text"
@@ -45,6 +46,13 @@ func TestEveryCodeHasWords(t *testing.T) {
 		{text.Office, text.KindInvoice, InvoiceStates},
 		{text.Office, text.KindPayment, PaymentStates},
 		{text.Office, text.KindTicket, TicketStates},
+		{text.Office, text.KindConnection, []string{"live", "stale", "offline", "never"}},
+		{text.Office, text.KindDriverGroup, slices.Concat([]string{"all"}, fleet.DriverGroups)},
+		{text.Office, text.KindVehicleGroup, slices.Concat([]string{"all", "papers"}, fleet.VehicleGroups)},
+		{text.Office, text.KindVehicleType, fleet.VehicleTypes},
+		{text.Office, text.KindPaper, []string{"licence", "insurance", "inspection"}},
+		{text.Office, text.KindPaperState, []string{PaperValid, PaperDue, PaperLapsed}},
+		{text.Office, text.KindRoleHelp, model.StaffRoles},
 		{text.Driver, text.KindMove, moves},
 		{text.Driver, text.KindRefusal, driversync.Refusals},
 		{text.Driver, text.KindRemoval, []string{driversync.Reassigned, driversync.Unassigned, driversync.Cancelled}},

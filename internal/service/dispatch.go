@@ -146,6 +146,12 @@ func (s *ShipmentService) DriversOnTheRoad(ctx context.Context, tenantID pgtype.
 	return s.q.ListDriversOnTheRoad(ctx, tenantID)
 }
 
+// TextedToo is whether a message to every driver goes to this one by SMS
+// as well: their app hasn't synced lately, or they never used it.
+func TextedToo(d db.ListDriversOnTheRoadRow, now time.Time) bool {
+	return d.Phone != nil && (!d.LastSyncAt.Valid || now.Sub(d.LastSyncAt.Time) > messageBySMSAfter)
+}
+
 // Broadcasts are the latest messages sent to every driver on the road.
 func (s *ShipmentService) Broadcasts(ctx context.Context, tenantID pgtype.UUID) ([]db.ListBroadcastsRow, error) {
 	return s.q.ListBroadcasts(ctx, db.ListBroadcastsParams{TenantID: tenantID, Limit: 20})
@@ -189,7 +195,7 @@ func (s *ShipmentService) Broadcast(ctx context.Context, a Actor, text string) (
 		now := s.now()
 		entries := make([]driversync.Entry, 0, len(drivers))
 		for _, d := range drivers {
-			sms := d.Phone != nil && (!d.LastSyncAt.Valid || now.Sub(d.LastSyncAt.Time) > messageBySMSAfter)
+			sms := TextedToo(d, now)
 			if sms {
 				s.enqueueSMS(ctx, q, after, outboundSMS{
 					TenantID: a.TenantID, Phone: *d.Phone, Purpose: PurposeDriverMessage,

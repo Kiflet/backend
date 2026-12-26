@@ -260,6 +260,53 @@ func (q *Queries) GetUserByPhone(ctx context.Context, phone *string) (User, erro
 	return i, err
 }
 
+const getUserForUpdate = `-- name: GetUserForUpdate :one
+SELECT id, tenant_id, role, full_name, phone, email, password_hash, pin_hash, is_active, created_at, updated_at, failed_login_attempts, locked_until, password_reset_required, vehicle_id, last_login_at, email_verified_at, alert_emails, language, app_battery_saver, app_vibrate, anonymised_at, alerts_seen_at, licence_expires_on, alert_sms, version FROM users
+WHERE id = $1 AND tenant_id = $2
+FOR NO KEY UPDATE
+`
+
+type GetUserForUpdateParams struct {
+	ID       pgtype.UUID `db:"id" json:"id"`
+	TenantID pgtype.UUID `db:"tenant_id" json:"tenant_id"`
+}
+
+// A person about to be edited, held until the transaction ends so that no
+// other edit comes between reading them and writing them.
+func (q *Queries) GetUserForUpdate(ctx context.Context, arg GetUserForUpdateParams) (User, error) {
+	row := q.db.QueryRow(ctx, getUserForUpdate, arg.ID, arg.TenantID)
+	var i User
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.Role,
+		&i.FullName,
+		&i.Phone,
+		&i.Email,
+		&i.PasswordHash,
+		&i.PinHash,
+		&i.IsActive,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.FailedLoginAttempts,
+		&i.LockedUntil,
+		&i.PasswordResetRequired,
+		&i.VehicleID,
+		&i.LastLoginAt,
+		&i.EmailVerifiedAt,
+		&i.AlertEmails,
+		&i.Language,
+		&i.AppBatterySaver,
+		&i.AppVibrate,
+		&i.AnonymisedAt,
+		&i.AlertsSeenAt,
+		&i.LicenceExpiresOn,
+		&i.AlertSms,
+		&i.Version,
+	)
+	return i, err
+}
+
 const incrementFailedLoginAttempts = `-- name: IncrementFailedLoginAttempts :one
 UPDATE users
 SET failed_login_attempts = failed_login_attempts + 1

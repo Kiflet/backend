@@ -13,7 +13,7 @@ import (
 
 // ErrVersionMismatch is a change made from a copy that is no longer
 // current.
-var ErrVersionMismatch = &Error{Kind: KindPrecondition, Message: "This shipment has changed since you read it. Read it again, then make your change."}
+var ErrVersionMismatch = &Error{Kind: KindPrecondition, Message: "This has changed since you read it. Read it again, then make your change."}
 
 type expectedVersionsKey struct{}
 

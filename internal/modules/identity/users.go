@@ -60,6 +60,9 @@ type Users interface {
 	// Get, ByPhone and ByEmail find a person; one not there is ErrNoUser.
 	// Get finds them only in their own company.
 	Get(ctx context.Context, conn database.Conn, tenantID, id pgtype.UUID) (User, error)
+	// GetForUpdate is Get, held until the transaction (conn) ends: what an
+	// edit starts from.
+	GetForUpdate(ctx context.Context, conn database.Conn, tenantID, id pgtype.UUID) (User, error)
 	ByPhone(ctx context.Context, conn database.Conn, phone string) (User, error)
 	ByEmail(ctx context.Context, conn database.Conn, email string) (User, error)
 	// Staff is a company's office accounts, active first, at most 500.

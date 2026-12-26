@@ -318,6 +318,17 @@ type Usage struct {
 	TrialEnds    *time.Time
 }
 
+// DriverPlaces is how many active drivers a company has, how many its plan
+// allows, and the plan's name.
+func (s *TenantService) DriverPlaces(ctx context.Context, tenantID pgtype.UUID) (used int64, allowed int32, plan string, err error) {
+	t, err := s.Get(ctx, tenantID)
+	if err != nil {
+		return 0, 0, "", err
+	}
+	used, err = s.users.CountDrivers(ctx, s.q.Conn(), tenantID)
+	return used, t.MaxDrivers, model.PlanName(t.Plan), err
+}
+
 // Usage reports a company's consumption this calendar month.
 func (s *TenantService) Usage(ctx context.Context, tenantID pgtype.UUID) (*Usage, error) {
 	t, err := s.Get(ctx, tenantID)

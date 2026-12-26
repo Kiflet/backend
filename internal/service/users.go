@@ -49,6 +49,43 @@ type validPerson struct {
 	email *string
 }
 
+// InputOfPerson is a person's details as their form holds them, for a
+// change to some of them.
+func InputOfPerson(u db.User) PersonInput {
+	in := PersonInput{FullName: u.FullName, Phone: deref(u.Phone), Email: deref(u.Email), Role: u.Role}
+	if u.VehicleID.Valid {
+		in.VehicleID = u.VehicleID.String()
+	}
+	in.LicenceExpires = formDay(u.LicenceExpiresOn)
+	return in
+}
+
+// validateDriver is validatePerson with the driver's licence.
+func validateDriver(in PersonInput) (validPerson, pgtype.Date, error) {
+	var bad apperror.Problems
+	v, err := validatePerson(in, true)
+	bad.AddErr(err)
+	licence, err := parseDay("licence_expires_on", "the licence runs out", in.LicenceExpires)
+	bad.AddErr(err)
+	return v, licence, bad.Err()
+}
+
+// validateStaff is validatePerson for office staff, who sign in with
+// either an email address or a phone number. Their role is checked unless
+// it is the one they have: the operator's own isn't one to choose.
+func validateStaff(in PersonInput, has string) (validPerson, error) {
+	var bad apperror.Problems
+	v, err := validatePerson(in, false)
+	bad.AddErr(err)
+	if strings.TrimSpace(in.Email) == "" && strings.TrimSpace(in.Phone) == "" {
+		bad.Add("email", "Enter an email address or phone number to sign in with.")
+	}
+	if in.Role != has && !contains(model.StaffRoles, in.Role) {
+		bad.Add("role", "Choose a role.")
+	}
+	return v, bad.Err()
+}
+
 // validatePerson checks the fields, answering with every one at fault.
 func validatePerson(in PersonInput, phoneRequired bool) (validPerson, error) {
 	var v validPerson
@@ -144,11 +181,7 @@ func (s *UserService) CreateDriver(ctx context.Context, p *Principal, in PersonI
 	if !p.CanManageFleet() {
 		return nil, ErrUnauthorized
 	}
-	v, err := validatePerson(in, true)
-	if err != nil {
-		return nil, err
-	}
-	licence, err := parseDay("licence_expires_on", "the licence runs out", in.LicenceExpires)
+	v, licence, err := validateDriver(in)
 	if err != nil {
 		return nil, err
 	}
@@ -204,30 +237,43 @@ func (s *UserService) CreateDriver(ctx context.Context, p *Principal, in PersonI
 	return out, err
 }
 
-// UpdateDriver edits a driver's profile and usual vehicle.
-func (s *UserService) UpdateDriver(ctx context.Context, p *Principal, id pgtype.UUID, in PersonInput, ci ClientInfo) (db.User, error) {
+// personForEdit is someone about to be edited, locked until q's
+// transaction ends and at a version ctx expects. Someone of the other kind,
+// staff for a driver, isn't found.
+func (s *UserService) personForEdit(ctx context.Context, q *db.Queries, tenantID, id pgtype.UUID, driver bool) (db.User, error) {
+	u, err := s.users.GetForUpdate(ctx, q.Conn(), tenantID, id)
+	switch {
+	case isNoRows(err) || err == nil && (u.Role == model.RoleDriver) != driver:
+		if driver {
+			return db.User{}, notFound("Driver not found.")
+		}
+		return db.User{}, notFound("Staff member not found.")
+	case err != nil:
+		return db.User{}, err
+	case u.AnonymisedAt.Valid:
+		return db.User{}, errAnonymised
+	}
+	return db.User(u), CheckVersion(ctx, u.Version)
+}
+
+// UpdateDriver edits a driver's profile, usual vehicle and licence: change
+// is given the details as they are, held so that nobody else changes them
+// meanwhile, and says what they become.
+func (s *UserService) UpdateDriver(ctx context.Context, p *Principal, id pgtype.UUID, change func(*PersonInput), ci ClientInfo) (db.User, error) {
 	if !p.CanManageFleet() {
 		return db.User{}, ErrUnauthorized
 	}
-	v, err := validatePerson(in, true)
-	if err != nil {
-		return db.User{}, err
-	}
-	licence, err := parseDay("licence_expires_on", "the licence runs out", in.LicenceExpires)
-	if err != nil {
-		return db.User{}, err
-	}
 	var out db.User
-	err = s.tx(ctx, func(q *db.Queries, after *afterCommit) error {
-		cur, err := s.Get(ctx, p.TenantID, id)
+	err := s.tx(ctx, func(q *db.Queries, after *afterCommit) error {
+		cur, err := s.personForEdit(ctx, q, p.TenantID, id, true)
 		if err != nil {
 			return err
 		}
-		if cur.Role != model.RoleDriver {
-			return notFound("Driver not found.")
-		}
-		if cur.AnonymisedAt.Valid {
-			return errAnonymised
+		in := InputOfPerson(cur)
+		change(&in)
+		v, licence, err := validateDriver(in)
+		if err != nil {
+			return err
 		}
 		vehicle, err := s.ownVehicle(ctx, q, p.TenantID, in.VehicleID)
 		if err != nil {
@@ -295,15 +341,9 @@ func (s *UserService) CreateStaff(ctx context.Context, p *Principal, in PersonIn
 	if !p.CanManageCompany() {
 		return nil, ErrUnauthorized
 	}
-	v, err := validatePerson(in, false)
+	v, err := validateStaff(in, "")
 	if err != nil {
 		return nil, err
-	}
-	if v.email == nil && v.phone == nil {
-		return nil, invalid("email", "Enter an email address or phone number to sign in with.")
-	}
-	if !contains(model.StaffRoles, in.Role) {
-		return nil, invalid("role", "Choose a role.")
 	}
 	out := &NewAccount{}
 	err = s.tx(ctx, func(q *db.Queries, after *afterCommit) error {
@@ -356,29 +396,27 @@ func (s *UserService) CreateStaff(ctx context.Context, p *Principal, in PersonIn
 	return out, err
 }
 
-// UpdateStaff edits an office account, including its role.
-func (s *UserService) UpdateStaff(ctx context.Context, p *Principal, id pgtype.UUID, in PersonInput, ci ClientInfo) (db.User, error) {
+// UpdateStaff edits an office account, including its role: change is given
+// the details as they are, as UpdateDriver's is. A role someone may not
+// change stays as it is.
+func (s *UserService) UpdateStaff(ctx context.Context, p *Principal, id pgtype.UUID, change func(*PersonInput), ci ClientInfo) (db.User, error) {
 	if !p.CanManageCompany() && id != p.UserID {
 		return db.User{}, ErrUnauthorized
 	}
-	v, err := validatePerson(in, false)
-	if err != nil {
-		return db.User{}, err
-	}
-	if v.email == nil && v.phone == nil {
-		return db.User{}, invalid("email", "Enter an email address or phone number to sign in with.")
-	}
 	var out db.User
-	err = s.tx(ctx, func(q *db.Queries, after *afterCommit) error {
-		cur, err := s.Get(ctx, p.TenantID, id)
+	err := s.tx(ctx, func(q *db.Queries, after *afterCommit) error {
+		cur, err := s.personForEdit(ctx, q, p.TenantID, id, false)
 		if err != nil {
 			return err
 		}
-		if cur.Role == model.RoleDriver {
-			return notFound("Staff member not found.")
+		in := InputOfPerson(cur)
+		change(&in)
+		if in.Role == "" || !p.CanManageCompany() {
+			in.Role = cur.Role
 		}
-		if cur.AnonymisedAt.Valid {
-			return errAnonymised
+		v, err := validateStaff(in, cur.Role)
+		if err != nil {
+			return err
 		}
 		out, err = s.updateProfile(ctx, q, identity.Profile{ID: id, TenantID: p.TenantID, FullName: v.name, Phone: v.phone, Email: v.email})
 		if err != nil {
@@ -389,10 +427,7 @@ func (s *UserService) UpdateStaff(ctx context.Context, p *Principal, id pgtype.U
 				return err
 			}
 		}
-		if in.Role != "" && in.Role != cur.Role && p.CanManageCompany() {
-			if !contains(model.StaffRoles, in.Role) {
-				return invalid("role", "Choose a role.")
-			}
+		if in.Role != cur.Role {
 			if id == p.UserID {
 				return invalid("role", "You can't change your own role.")
 			}

@@ -86,8 +86,10 @@ What changed in each release, newest first.
   few seconds without the database sent everyone at work to the sign-in
   page. It now shows an error, and the next request goes on.
 - **A form names every field at fault.** Signing up, adding or editing a
-  person, and asking Kiflet a question stopped at the first; now each has
-  its message at once.
+  person or a vehicle, and asking Kiflet a question stopped at the first;
+  now each has its message at once.
+- **Papers due lists what it counts.** The vehicles page's tab also showed
+  vehicles out of service, which its number left out.
 - **A customer's answer is recorded once.** A confirmation link opened on
   two phones, or a button tapped twice, could put two confirmations in the
   shipment's history, and the same problem sent again was recorded, and sent
@@ -178,6 +180,16 @@ What changed in each release, newest first.
   diagrams of how every part of the system communicates, today and at
   20,000 drivers, and a report: the app measured with 12,000 trucks on the
   road, what will not hold and why, and the order to continue in.
+- **Drivers, vehicles, the team and messages in the API**
+  (`docs/migration.md`, phase 4, wave 4), for Kiflet/web:
+  `GET /api/v1/drivers/roster` with its tabs, search and pages, a driver
+  with all their page shows, adding and editing drivers, vehicles and
+  office staff, temporary PINs and passwords, deactivating, removing the
+  details of someone who left, and `/api/v1/broadcasts`. An edit takes
+  `If-Match`: one made from an old copy is refused with the record as it
+  is now. A PIN or password is shown once, and never kept for a request
+  sent again. `GET /api/v1/drivers`, for companies' own systems, is as it
+  was.
 - **Reports in the API** (`docs/migration.md`, phase 4, the rest of wave
   3), for Kiflet/web: `GET /api/v1/reports`, with the figures, the
   deliveries by day, week or month and the four tables, and

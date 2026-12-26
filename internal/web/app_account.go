@@ -62,7 +62,7 @@ func (s *Server) accountUpdate(w http.ResponseWriter, r *http.Request) {
 	p := principal(r)
 	in := personInput(r)
 	in.Role = ""
-	if _, err := s.svc.Users.UpdateStaff(r.Context(), p, p.UserID, in, clientInfo(r)); err != nil {
+	if _, err := s.svc.Users.UpdateStaff(r.Context(), p, p.UserID, func(now *service.PersonInput) { *now = in }, clientInfo(r)); err != nil {
 		data, derr := s.accountData(r)
 		if derr != nil {
 			s.fail(w, r, derr)
