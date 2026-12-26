@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"sort"
 	"time"
@@ -354,30 +355,23 @@ func (s *SyncService) Sync(ctx context.Context, p *Principal, req SyncRequest, c
 		resp.Results = append(resp.Results, resultFor(r, err))
 	}
 
-	// Positions may only be attributed to the driver's own shipments.
-	mine, err := s.shipmentData.ForDriverSync(ctx, s.q.Conn(), shipments.SyncQuery{DriverID: p.UserID, TenantID: p.TenantID})
-	if err != nil {
-		return nil, err
-	}
-	allowed := make(map[pgtype.UUID]bool, len(mine))
-	for _, sh := range mine {
-		allowed[sh.ID] = true
-	}
 	if locs := capSlice(req.Locations, maxSyncLocations); len(locs) > 0 {
-		// Points recorded offline for a shipment handed to another driver
-		// meanwhile are still this driver's trip: kept, if it was theirs.
-		checked := map[pgtype.UUID]bool{}
+		// Positions may only be attributed to the driver's own shipments.
+		// Those recorded offline for one handed to another driver meanwhile
+		// are still this driver's trip: kept, if it was theirs.
+		named := map[pgtype.UUID]bool{}
 		for _, l := range locs {
-			id := toUUID(l.ShipmentID)
-			if !id.Valid || allowed[id] || checked[id] {
-				continue
+			if id := toUUID(l.ShipmentID); id.Valid {
+				named[id] = true
 			}
-			checked[id] = true
-			had, err := s.shipmentData.WasAssignedTo(ctx, s.q.Conn(), shipments.AssignedQuery{TenantID: p.TenantID, ShipmentID: id, DriverID: p.UserID})
-			if err != nil {
-				return nil, err
-			}
-			allowed[id] = had
+		}
+		held, err := s.shipmentData.HeldAmong(ctx, s.q.Conn(), shipments.HeldQuery{TenantID: p.TenantID, DriverID: p.UserID, Ids: slices.Collect(maps.Keys(named))})
+		if err != nil {
+			return nil, err
+		}
+		allowed := make(map[pgtype.UUID]bool, len(held))
+		for _, id := range held {
+			allowed[id] = true
 		}
 		pings := make([]Ping, 0, len(locs))
 		for _, l := range locs {
@@ -763,16 +757,17 @@ func (s *SyncService) addShipments(ctx context.Context, q *db.Queries, p *Princi
 	if len(ships) == 0 {
 		return nil
 	}
-	plates := map[pgtype.UUID]string{}
-	if vs, err := s.activeVehicles(ctx, q, p.TenantID); err == nil {
-		for _, v := range vs {
-			plates[v.ID] = v.PlateNumber
-		}
-	}
-	phones := make([]string, 0, len(ships))
+	phones, trucks := make([]string, 0, len(ships)), make([]pgtype.UUID, 0, len(ships))
 	for _, sh := range ships {
 		_, to := receiver(sh)
 		phones = append(phones, to)
+		if sh.VehicleID.Valid {
+			trucks = append(trucks, sh.VehicleID)
+		}
+	}
+	plates, err := s.fleet.Plates(ctx, q.Conn(), p.TenantID, trucks)
+	if err != nil {
+		return err
 	}
 	signed := map[string][]string{}
 	rows, err := q.ListRecentRecipients(ctx, db.ListRecentRecipientsParams{TenantID: p.TenantID, Phones: phones})

@@ -14,6 +14,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/kiflet/backend/internal/service"
 )
 
@@ -233,13 +235,43 @@ func TestPositionsKeptAfterReassignment(t *testing.T) {
 		t.Errorf("%d positions for the first driver, want 1", n)
 	}
 
-	// A load the driver never had takes no positions from them.
+	// A load the driver never had takes no positions from them, nor does
+	// another company's or one that isn't there; the rest of the sync does.
 	other, _ := office.book("Addis Ababa", "Hawassa", secondID)
-	resp, _ = d.sync(service.SyncRequest{Locations: []service.SyncLocation{{
-		ClientID: clientID(), ShipmentID: other, Lat: 8.75, Lng: 38.98, RecordedAt: time.Now(),
-	}}})
-	if resp.LocationsStored != 0 {
-		t.Errorf("%d positions stored for someone else's load", resp.LocationsStored)
+	theirs, _ := e.company("Next Door Positions").book("Addis Ababa", "Hawassa", "")
+	var locs []service.SyncLocation
+	for _, id := range []string{other, theirs, uuid.NewString(), "not-an-id", shipmentID} {
+		locs = append(locs, service.SyncLocation{ClientID: clientID(), ShipmentID: id, Lat: 8.76, Lng: 38.98, RecordedAt: time.Now()})
+	}
+	resp, _ = d.sync(service.SyncRequest{Locations: locs})
+	if resp.LocationsStored != 1 {
+		t.Errorf("%d positions stored, want only the one of the driver's own load", resp.LocationsStored)
+	}
+	if n := scalar[int64](t, `SELECT count(*) FROM tracking_events WHERE shipment_id = ANY($1::uuid[])`, []string{other, theirs}); n != 0 {
+		t.Errorf("%d positions stored for someone else's loads", n)
+	}
+}
+
+// TestSyncNamesTheTruck (FR-009): a load reaches the phone with its truck's
+// plate, also once the truck is out of service.
+func TestSyncNamesTheTruck(t *testing.T) {
+	e := newEnv(t)
+	office := e.company("Named Trucks Freight")
+	driverID, phone, pin := office.addDriver("Meseret Alemu")
+	id, _ := office.book("Addis Ababa", "Adama", driverID)
+	plain, _ := office.book("Addis Ababa", "Adama", driverID)
+	exec(t, `WITH v AS (
+		INSERT INTO vehicles (tenant_id, plate_number, vehicle_type, is_active)
+		SELECT tenant_id, 'AA-3-99887', 'truck', false FROM shipments WHERE id = $1 RETURNING id
+	) UPDATE shipments SET vehicle_id = v.id FROM v WHERE shipments.id = $1`, id)
+	resp, code := e.signIn(phone, pin).sync(service.SyncRequest{})
+	if code != http.StatusOK || len(resp.Shipments) != 2 {
+		t.Fatalf("sync: status %d, %d loads, want 2", code, len(resp.Shipments))
+	}
+	for _, sh := range resp.Shipments {
+		if want := map[string]string{id: "AA-3-99887", plain: ""}[sh.ID]; sh.Vehicle != want {
+			t.Errorf("a load's truck is %q, want %q", sh.Vehicle, want)
+		}
 	}
 }
 

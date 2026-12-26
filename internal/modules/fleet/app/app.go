@@ -38,6 +38,15 @@ func (Service) ActiveVehicles(ctx context.Context, conn database.Conn, tenantID 
 	return store.New(conn).ListActiveVehiclesByTenant(ctx, tenantID)
 }
 
+func (Service) Plates(ctx context.Context, conn database.Conn, tenantID pgtype.UUID, ids []pgtype.UUID) (map[pgtype.UUID]string, error) {
+	rows, err := store.New(conn).ListPlates(ctx, store.ListPlatesParams{TenantID: tenantID, Ids: ids})
+	plates := make(map[pgtype.UUID]string, len(rows))
+	for _, r := range rows {
+		plates[r.ID] = r.PlateNumber
+	}
+	return plates, err
+}
+
 func (Service) CountVehicles(ctx context.Context, conn database.Conn, tenantID pgtype.UUID) (int64, error) {
 	return store.New(conn).CountVehiclesByTenant(ctx, tenantID)
 }

@@ -55,6 +55,7 @@ type (
 	DriverMessagesQuery  = store.ListDriverMessagesParams
 	UnassignedQuery      = store.ListShipmentsUnassignedFromDriverSinceParams
 	AssignedQuery        = store.WasAssignedToParams
+	HeldQuery            = store.HeldAmongParams
 	ClientEventQuery     = store.WasClientEventRefusedParams
 	OnlyTextedQuery      = store.OnlyTextedSinceParams
 	TextOfMoveQuery      = store.GetTextOfMoveParams
@@ -158,6 +159,8 @@ type Shipments interface {
 
 	// WasAssignedTo says whether a driver ever had a shipment.
 	WasAssignedTo(ctx context.Context, conn database.Conn, arg AssignedQuery) (bool, error)
+	// HeldAmong are those of some shipments a driver has or ever had.
+	HeldAmong(ctx context.Context, conn database.Conn, arg HeldQuery) ([]pgtype.UUID, error)
 
 	// WasRefused says whether a device's change was refused, if it was recorded: with no rows, it wasn't.
 	WasRefused(ctx context.Context, conn database.Conn, arg ClientEventQuery) (bool, error)

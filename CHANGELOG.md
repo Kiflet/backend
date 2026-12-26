@@ -388,6 +388,9 @@ What changed in each release, newest first.
   a queue and a sender of their own (`notify.code`), and each sender has four
   texts on their way at a time instead of one. Texts to one phone still go in
   the order they were written.
+- **Lighter syncs.** A sync no longer loads all of the driver's loads to
+  check a few positions, nor all of the company's vehicles to name one
+  truck, nor looks through every company's open alerts for the driver's.
 - **The driver app's versions** (phase 3, for Kiflet/mobile's M6):
   `DRIVER_APP_MINIMUM` and `DRIVER_APP_RECOMMENDED`. An app older than the
   minimum is answered `426 app_too_old` wherever it signs in or sends, and
