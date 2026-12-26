@@ -1,0 +1,119 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 900" width="1280" height="900" role="img" aria-labelledby="t d" font-family="Barlow, 'Segoe UI', 'Helvetica Neue', Arial, 'Noto Sans', sans-serif">
+<title id="t">RabbitMQ: what is sent, and who takes it</title>
+<desc id="d">Exchanges, queues and consumers that exist today and those that are planned.</desc>
+<defs><marker id="e-sync" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#121a15"/></marker><marker id="s-sync" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M10 0 L0 5 L10 10 z" fill="#121a15"/></marker><marker id="e-async" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#1f5a99"/></marker><marker id="s-async" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M10 0 L0 5 L10 10 z" fill="#1f5a99"/></marker><marker id="e-plan" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#7b897f"/></marker><marker id="s-plan" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M10 0 L0 5 L10 10 z" fill="#7b897f"/></marker><marker id="e-bad" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#c3231a"/></marker><marker id="s-bad" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M10 0 L0 5 L10 10 z" fill="#c3231a"/></marker><marker id="e-green" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#00663a"/></marker><marker id="s-green" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M10 0 L0 5 L10 10 z" fill="#00663a"/></marker></defs>
+<rect width="1280" height="900" fill="#edf1ed"/>
+<text x="40" y="50" font-size="26" fill="#121a15" font-weight="700" text-anchor="start">RabbitMQ: what is sent, and who takes it</text>
+<text x="40" y="76" font-size="15" fill="#526058" font-weight="400" text-anchor="start">pkg/broker/broker.go. Work is published with a confirm, live updates without. Work queues are quorum queues, on one node.</text>
+<text x="40" y="118" font-size="13" fill="#526058" font-weight="700" text-anchor="start">PUBLISHERS</text>
+<text x="350" y="118" font-size="13" fill="#526058" font-weight="700" text-anchor="start">EXCHANGES</text>
+<text x="620" y="118" font-size="13" fill="#526058" font-weight="700" text-anchor="start">QUEUES</text>
+<text x="980" y="118" font-size="13" fill="#526058" font-weight="700" text-anchor="start">CONSUMERS</text>
+<rect x="40" y="150" width="220" height="74" rx="8" fill="#00663a" stroke="#00482a" stroke-width="1.5"/>
+<text x="54" y="175.5" font-size="16" fill="#ffffff" font-weight="700" text-anchor="start" data-in="40,150,220,74">Driver sync</text>
+<text x="54" y="195.5" font-size="13" fill="#ffffff" font-weight="400" text-anchor="start" data-in="40,150,220,74">a phone&#x27;s GPS positions</text>
+<rect x="40" y="270" width="220" height="92" rx="8" fill="#00663a" stroke="#00482a" stroke-width="1.5"/>
+<text x="54" y="295.5" font-size="16" fill="#ffffff" font-weight="700" text-anchor="start" data-in="40,270,220,92">Any change that sends</text>
+<text x="54" y="315.5" font-size="13" fill="#ffffff" font-weight="400" text-anchor="start" data-in="40,270,220,92">a text, email or webhook</text>
+<text x="54" y="333.5" font-size="13" fill="#ffffff" font-weight="400" text-anchor="start" data-in="40,270,220,92">(after it commits)</text>
+<rect x="40" y="408" width="220" height="74" rx="8" fill="#00663a" stroke="#00482a" stroke-width="1.5"/>
+<text x="54" y="433.5" font-size="16" fill="#ffffff" font-weight="700" text-anchor="start" data-in="40,408,220,74">Scheduler</text>
+<text x="54" y="453.5" font-size="13" fill="#ffffff" font-weight="400" text-anchor="start" data-in="40,408,220,74">one leader; 11 jobs</text>
+<rect x="40" y="528" width="220" height="74" rx="8" fill="#00663a" stroke="#00482a" stroke-width="1.5"/>
+<text x="54" y="553.5" font-size="16" fill="#ffffff" font-weight="700" text-anchor="start" data-in="40,528,220,74">Any change shown live</text>
+<text x="54" y="573.5" font-size="13" fill="#ffffff" font-weight="400" text-anchor="start" data-in="40,528,220,74">and every stored position</text>
+<rect x="40" y="660" width="220" height="92" rx="8" fill="#00663a" stroke="#00482a" stroke-width="1.5"/>
+<text x="54" y="685.5" font-size="16" fill="#ffffff" font-weight="700" text-anchor="start" data-in="40,660,220,92">Relay</text>
+<text x="54" y="705.5" font-size="13" fill="#ffffff" font-weight="400" text-anchor="start" data-in="40,660,220,92">one leader; reads the</text>
+<text x="54" y="723.5" font-size="13" fill="#ffffff" font-weight="400" text-anchor="start" data-in="40,660,220,92">event_outbox table</text>
+<rect x="350" y="200" width="180" height="100" rx="8" fill="#ffffff" stroke="#1f5a99" stroke-width="1.5"/>
+<text x="364" y="224.8" font-size="15" fill="#121a15" font-weight="700" text-anchor="start" data-in="350,200,180,100">kiflet.commands</text>
+<text x="364" y="244.8" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="350,200,180,100">direct: one queue</text>
+<text x="364" y="262.8" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="350,200,180,100">does each piece of work</text>
+<rect x="350" y="408" width="180" height="74" rx="8" fill="#ffffff" stroke="#1f5a99" stroke-width="1.5"/>
+<text x="364" y="432.8" font-size="15" fill="#121a15" font-weight="700" text-anchor="start" data-in="350,408,180,74">kiflet.jobs</text>
+<text x="364" y="452.8" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="350,408,180,74">direct</text>
+<rect x="350" y="528" width="180" height="74" rx="8" fill="#ffffff" stroke="#1f5a99" stroke-width="1.5"/>
+<text x="364" y="552.8" font-size="15" fill="#121a15" font-weight="700" text-anchor="start" data-in="350,528,180,74">kiflet.live</text>
+<text x="364" y="572.8" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="350,528,180,74">topic, not kept</text>
+<rect x="350" y="660" width="180" height="92" rx="8" fill="#ffffff" stroke="#1f5a99" stroke-width="1.5"/>
+<text x="364" y="684.8" font-size="15" fill="#121a15" font-weight="700" text-anchor="start" data-in="350,660,180,92">kiflet.events</text>
+<text x="364" y="704.8" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="350,660,180,92">topic: what happened</text>
+<text x="364" y="722.8" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="350,660,180,92">shipment.*</text>
+<rect x="620" y="140" width="270" height="54" rx="8" fill="#ffffff" stroke="#1f5a99" stroke-width="1.5"/>
+<text x="634" y="164.8" font-size="15" fill="#121a15" font-weight="700" text-anchor="start" data-in="620,140,270,54">tracking.ingest</text>
+<text x="634" y="183.8" font-size="12" fill="#526058" font-weight="400" text-anchor="start" data-in="620,140,270,54">5 tries, 10 s apart</text>
+<rect x="980" y="140" width="260" height="54" rx="8" fill="#00663a" stroke="#00482a" stroke-width="1.5"/>
+<text x="994" y="164.8" font-size="15" fill="#ffffff" font-weight="700" text-anchor="start" data-in="980,140,260,54">Tracking worker</text>
+<text x="994" y="183.8" font-size="12" fill="#ffffff" font-weight="400" text-anchor="start" data-in="980,140,260,54">50 syncs at a time, stored one by one</text>
+<path d="M530 250 L575 250 L585 167 L618 167" fill="none" stroke="#1f5a99" stroke-width="1.8" stroke-dasharray="7 4" marker-end="url(#e-async)"/>
+<path d="M890 167 L978 167" fill="none" stroke="#1f5a99" stroke-width="1.8" stroke-dasharray="7 4" marker-end="url(#e-async)"/>
+<rect x="620" y="204" width="270" height="54" rx="8" fill="#ffffff" stroke="#1f5a99" stroke-width="1.5"/>
+<text x="634" y="228.8" font-size="15" fill="#121a15" font-weight="700" text-anchor="start" data-in="620,204,270,54">notify.sms</text>
+<text x="634" y="247.8" font-size="12" fill="#526058" font-weight="400" text-anchor="start" data-in="620,204,270,54">names rows of sms_messages</text>
+<rect x="980" y="204" width="260" height="54" rx="8" fill="#00663a" stroke="#00482a" stroke-width="1.5"/>
+<text x="994" y="228.8" font-size="15" fill="#ffffff" font-weight="700" text-anchor="start" data-in="980,204,260,54">SMS sender</text>
+<text x="994" y="247.8" font-size="12" fill="#ffffff" font-weight="400" text-anchor="start" data-in="980,204,260,54">one text at a time, 30 s timeout</text>
+<path d="M530 250 L575 250 L585 231 L618 231" fill="none" stroke="#1f5a99" stroke-width="1.8" stroke-dasharray="7 4" marker-end="url(#e-async)"/>
+<path d="M890 231 L978 231" fill="none" stroke="#1f5a99" stroke-width="1.8" stroke-dasharray="7 4" marker-end="url(#e-async)"/>
+<rect x="620" y="268" width="270" height="54" rx="8" fill="#ffffff" stroke="#1f5a99" stroke-width="1.5"/>
+<text x="634" y="292.8" font-size="15" fill="#121a15" font-weight="700" text-anchor="start" data-in="620,268,270,54">notify.email</text>
+<text x="634" y="311.8" font-size="12" fill="#526058" font-weight="400" text-anchor="start" data-in="620,268,270,54">names rows of emails</text>
+<rect x="980" y="268" width="260" height="54" rx="8" fill="#00663a" stroke="#00482a" stroke-width="1.5"/>
+<text x="994" y="292.8" font-size="15" fill="#ffffff" font-weight="700" text-anchor="start" data-in="980,268,260,54">Email sender</text>
+<text x="994" y="311.8" font-size="12" fill="#ffffff" font-weight="400" text-anchor="start" data-in="980,268,260,54">one email at a time</text>
+<path d="M530 250 L575 250 L585 295 L618 295" fill="none" stroke="#1f5a99" stroke-width="1.8" stroke-dasharray="7 4" marker-end="url(#e-async)"/>
+<path d="M890 295 L978 295" fill="none" stroke="#1f5a99" stroke-width="1.8" stroke-dasharray="7 4" marker-end="url(#e-async)"/>
+<rect x="620" y="332" width="270" height="54" rx="8" fill="#ffffff" stroke="#1f5a99" stroke-width="1.5"/>
+<text x="634" y="356.8" font-size="15" fill="#121a15" font-weight="700" text-anchor="start" data-in="620,332,270,54">webhook.deliver</text>
+<text x="634" y="375.8" font-size="12" fill="#526058" font-weight="400" text-anchor="start" data-in="620,332,270,54">names rows of webhook_deliveries</text>
+<rect x="980" y="332" width="260" height="54" rx="8" fill="#00663a" stroke="#00482a" stroke-width="1.5"/>
+<text x="994" y="356.8" font-size="15" fill="#ffffff" font-weight="700" text-anchor="start" data-in="980,332,260,54">Webhook sender</text>
+<text x="994" y="375.8" font-size="12" fill="#ffffff" font-weight="400" text-anchor="start" data-in="980,332,260,54">several at a time, 10 s timeout</text>
+<path d="M530 250 L575 250 L585 359 L618 359" fill="none" stroke="#1f5a99" stroke-width="1.8" stroke-dasharray="7 4" marker-end="url(#e-async)"/>
+<path d="M890 359 L978 359" fill="none" stroke="#1f5a99" stroke-width="1.8" stroke-dasharray="7 4" marker-end="url(#e-async)"/>
+<rect x="620" y="418" width="270" height="54" rx="8" fill="#ffffff" stroke="#1f5a99" stroke-width="1.5"/>
+<text x="634" y="442.8" font-size="15" fill="#121a15" font-weight="700" text-anchor="start" data-in="620,418,270,54">jobs.scheduled</text>
+<text x="634" y="461.8" font-size="12" fill="#526058" font-weight="400" text-anchor="start" data-in="620,418,270,54">one try; the next turn repeats it</text>
+<rect x="980" y="418" width="260" height="54" rx="8" fill="#00663a" stroke="#00482a" stroke-width="1.5"/>
+<text x="994" y="442.8" font-size="15" fill="#ffffff" font-weight="700" text-anchor="start" data-in="980,418,260,54">Jobs worker</text>
+<text x="994" y="461.8" font-size="12" fill="#ffffff" font-weight="400" text-anchor="start" data-in="980,418,260,54">one job at a time</text>
+<rect x="620" y="538" width="270" height="54" rx="8" fill="#ffffff" stroke="#1f5a99" stroke-width="1.5"/>
+<text x="634" y="562.8" font-size="15" fill="#121a15" font-weight="700" text-anchor="start" data-in="620,538,270,54">one queue for each web process</text>
+<text x="634" y="581.8" font-size="12" fill="#526058" font-weight="400" text-anchor="start" data-in="620,538,270,54">every company&#x27;s updates</text>
+<rect x="980" y="538" width="260" height="54" rx="8" fill="#00663a" stroke="#00482a" stroke-width="1.5"/>
+<text x="994" y="562.8" font-size="15" fill="#ffffff" font-weight="700" text-anchor="start" data-in="980,538,260,54">WebSocket hub</text>
+<text x="994" y="581.8" font-size="12" fill="#ffffff" font-weight="400" text-anchor="start" data-in="980,538,260,54">keeps what its browsers may see</text>
+<path d="M530 445 L618 445" fill="none" stroke="#1f5a99" stroke-width="1.8" stroke-dasharray="7 4" marker-end="url(#e-async)"/>
+<path d="M890 445 L978 445" fill="none" stroke="#1f5a99" stroke-width="1.8" stroke-dasharray="7 4" marker-end="url(#e-async)"/>
+<path d="M260 445 L348 445" fill="none" stroke="#1f5a99" stroke-width="1.8" stroke-dasharray="7 4" marker-end="url(#e-async)"/>
+<path d="M530 565 L618 565" fill="none" stroke="#1f5a99" stroke-width="1.8" stroke-dasharray="7 4" marker-end="url(#e-async)"/>
+<path d="M890 565 L978 565" fill="none" stroke="#1f5a99" stroke-width="1.8" stroke-dasharray="7 4" marker-end="url(#e-async)"/>
+<path d="M260 565 L348 565" fill="none" stroke="#1f5a99" stroke-width="1.8" stroke-dasharray="7 4" marker-end="url(#e-async)"/>
+<path d="M260 187 L300 187 L310 235 L348 235" fill="none" stroke="#1f5a99" stroke-width="1.8" stroke-dasharray="7 4" marker-end="url(#e-async)"/>
+<path d="M260 316 L300 316 L310 268 L348 268" fill="none" stroke="#1f5a99" stroke-width="1.8" stroke-dasharray="7 4" marker-end="url(#e-async)"/>
+<path d="M260 706 L348 706" fill="none" stroke="#1f5a99" stroke-width="1.8" stroke-dasharray="7 4" marker-end="url(#e-async)"/>
+<rect x="620" y="632" width="270" height="54" rx="8" fill="#fce4e1" stroke="#c3231a" stroke-width="1.5"/>
+<text x="634" y="656.8" font-size="15" fill="#121a15" font-weight="700" text-anchor="start" data-in="620,632,270,54">No queue is bound today</text>
+<text x="634" y="675.8" font-size="12" fill="#526058" font-weight="400" text-anchor="start" data-in="620,632,270,54">events are published and dropped</text>
+<path d="M530 690 L575 690 L585 659 L618 659" fill="none" stroke="#c3231a" stroke-width="1.8" marker-end="url(#e-bad)"/>
+<rect x="620" y="704" width="270" height="92" rx="8" fill="none" stroke="#7b897f" stroke-width="1.5" stroke-dasharray="6 5"/>
+<text x="634" y="728.8" font-size="15" fill="#526058" font-weight="700" text-anchor="start" data-in="620,704,270,92">Planned</text>
+<text x="634" y="748.8" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="620,704,270,92">alerts.evaluate, webhooks.fanout,</text>
+<text x="634" y="766.8" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="620,704,270,92">audit.write, notify.push,</text>
+<text x="634" y="784.8" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="620,704,270,92">tracking.analyse</text>
+<rect x="980" y="704" width="260" height="92" rx="8" fill="none" stroke="#7b897f" stroke-width="1.5" stroke-dasharray="6 5"/>
+<text x="994" y="728.8" font-size="15" fill="#526058" font-weight="700" text-anchor="start" data-in="980,704,260,92">Planned consumers</text>
+<text x="994" y="748.8" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="980,704,260,92">take the reactions out of the</text>
+<text x="994" y="766.8" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="980,704,260,92">change&#x27;s own transaction</text>
+<path d="M530 725 L575 725 L585 750 L618 750" fill="none" stroke="#7b897f" stroke-width="1.8" stroke-dasharray="3 5" marker-end="url(#e-plan)"/>
+<path d="M890 750 L978 750" fill="none" stroke="#7b897f" stroke-width="1.8" stroke-dasharray="3 5" marker-end="url(#e-plan)"/>
+<rect x="40" y="806" width="1200" height="48" rx="8" fill="#fff2c7" stroke="#c79a1c" stroke-width="1.5"/>
+<text x="54" y="831.5" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="40,806,1200,48">Each work queue has a .retry queue (waits, then comes back) and a .dead queue (parked after its last try). Nothing watches .dead or puts its messages back yet.</text>
+<path d="M40 880 L78 880" stroke="#1f5a99" stroke-width="1.8" stroke-dasharray="7 4" marker-end="url(#e-async)"/>
+<text x="90" y="884" font-size="13" fill="#526058" font-weight="400" text-anchor="start">carried by RabbitMQ</text>
+<path d="M249.1 880 L287.1 880" stroke="#c3231a" stroke-width="1.8" marker-end="url(#e-bad)"/>
+<text x="299.1" y="884" font-size="13" fill="#526058" font-weight="400" text-anchor="start">goes nowhere</text>
+<path d="M409.9 880 L447.9 880" stroke="#7b897f" stroke-width="1.8" stroke-dasharray="3 5" marker-end="url(#e-plan)"/>
+<text x="459.9" y="884" font-size="13" fill="#526058" font-weight="400" text-anchor="start">planned</text>
+</svg>
