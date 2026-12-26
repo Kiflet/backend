@@ -1,0 +1,102 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 1000" width="1280" height="1000" role="img" aria-labelledby="t d" font-family="Barlow, 'Segoe UI', 'Helvetica Neue', Arial, 'Noto Sans', sans-serif">
+<title id="t">Where the load lands, measured</title>
+<desc id="d">For each part a truck&#x27;s data passes through: what 20,000 drivers need, what today&#x27;s build did in a test, and what the proposed change gives.</desc>
+<defs><marker id="e-sync" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#121a15"/></marker><marker id="s-sync" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M10 0 L0 5 L10 10 z" fill="#121a15"/></marker><marker id="e-async" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#1f5a99"/></marker><marker id="s-async" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M10 0 L0 5 L10 10 z" fill="#1f5a99"/></marker><marker id="e-plan" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#7b897f"/></marker><marker id="s-plan" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M10 0 L0 5 L10 10 z" fill="#7b897f"/></marker><marker id="e-bad" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#c3231a"/></marker><marker id="s-bad" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M10 0 L0 5 L10 10 z" fill="#c3231a"/></marker><marker id="e-green" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#00663a"/></marker><marker id="s-green" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M10 0 L0 5 L10 10 z" fill="#00663a"/></marker></defs>
+<rect width="1280" height="1000" fill="#edf1ed"/>
+<text x="40" y="50" font-size="26" fill="#121a15" font-weight="700" text-anchor="start">Where the load lands, measured</text>
+<text x="40" y="76" font-size="15" fill="#526058" font-weight="400" text-anchor="start">12,000 trucks, 7.2 million positions, on one laptop on 25 December 2026. Figures are for comparing parts, not for sizing a server.</text>
+<text x="54" y="118" font-size="12.5" fill="#526058" font-weight="700" text-anchor="start">PART</text>
+<text x="300" y="118" font-size="12.5" fill="#526058" font-weight="700" text-anchor="start">NEEDED AT 20,000 DRIVERS</text>
+<text x="560" y="118" font-size="12.5" fill="#526058" font-weight="700" text-anchor="start">TODAY</text>
+<text x="860" y="118" font-size="12.5" fill="#526058" font-weight="700" text-anchor="start"></text>
+<text x="1010" y="118" font-size="12.5" fill="#526058" font-weight="700" text-anchor="start">AFTER THE CHANGE</text>
+<rect x="40" y="134" width="1200" height="96" rx="8" fill="#ffffff" stroke="#cfd8d1" stroke-width="1.5"/>
+<text x="54" y="166" font-size="16" fill="#121a15" font-weight="700" text-anchor="start">Photos, with Garage on</text>
+<text x="54" y="188" font-size="13" fill="#526058" font-weight="400" text-anchor="start">phone uploads to storage</text>
+<text x="300" y="166" font-size="13.5" fill="#121a15" font-weight="400" text-anchor="start" data-in="286,134,259,96">reach storage from</text>
+<text x="300" y="186" font-size="13.5" fill="#121a15" font-weight="400" text-anchor="start" data-in="286,134,259,96">the phone</text>
+<text x="560" y="166" font-size="13.5" fill="#121a15" font-weight="400" text-anchor="start" data-in="546,134,299,96">the phone is told to use</text>
+<text x="560" y="186" font-size="13.5" fill="#121a15" font-weight="400" text-anchor="start" data-in="546,134,299,96">http://garage:3900, which only</text>
+<text x="560" y="206" font-size="13.5" fill="#121a15" font-weight="400" text-anchor="start" data-in="546,134,299,96">the server&#x27;s containers can reach</text>
+<text x="1010" y="166" font-size="13.5" fill="#121a15" font-weight="400" text-anchor="start" data-in="996,134,234,96">files.kiflet.et, through</text>
+<text x="1010" y="186" font-size="13.5" fill="#121a15" font-weight="400" text-anchor="start" data-in="996,134,234,96">Caddy, and a test of it</text>
+<rect x="870" y="164" width="104" height="30" rx="15" fill="#c3231a" stroke="#c3231a" stroke-width="1.5"/>
+<text x="922" y="184" font-size="13.5" fill="#ffffff" font-weight="700" text-anchor="middle">Broken</text>
+<rect x="40" y="238" width="1200" height="96" rx="8" fill="#ffffff" stroke="#cfd8d1" stroke-width="1.5"/>
+<text x="54" y="270" font-size="16" fill="#121a15" font-weight="700" text-anchor="start">Driver sync</text>
+<text x="54" y="292" font-size="13" fill="#526058" font-weight="400" text-anchor="start">POST /api/v1/driver/sync</text>
+<text x="300" y="270" font-size="13.5" fill="#121a15" font-weight="400" text-anchor="start" data-in="286,238,259,96">200 a second; 95% within</text>
+<text x="300" y="290" font-size="13.5" fill="#121a15" font-weight="400" text-anchor="start" data-in="286,238,259,96">300 ms</text>
+<text x="560" y="270" font-size="13.5" fill="#121a15" font-weight="400" text-anchor="start" data-in="546,238,299,96">200 a second with one process.</text>
+<text x="560" y="290" font-size="13.5" fill="#121a15" font-weight="400" text-anchor="start" data-in="546,238,299,96">Half within 24 to 81 ms, but 95%</text>
+<text x="560" y="310" font-size="13.5" fill="#121a15" font-weight="400" text-anchor="start" data-in="546,238,299,96">within 0.6 s, 1.25 s in a burst</text>
+<text x="1010" y="270" font-size="13.5" fill="#121a15" font-weight="400" text-anchor="start" data-in="996,238,234,96">fewer reads and writes for</text>
+<text x="1010" y="290" font-size="13.5" fill="#121a15" font-weight="400" text-anchor="start" data-in="996,238,234,96">each sync; test on a server</text>
+<rect x="870" y="268" width="104" height="30" rx="15" fill="#fff2c7" stroke="#c79a1c" stroke-width="1.5"/>
+<text x="922" y="288" font-size="13.5" fill="#6e4b00" font-weight="700" text-anchor="middle">Watch</text>
+<rect x="40" y="342" width="1200" height="96" rx="8" fill="#ffffff" stroke="#cfd8d1" stroke-width="1.5"/>
+<text x="54" y="374" font-size="16" fill="#121a15" font-weight="700" text-anchor="start">Queue</text>
+<text x="54" y="396" font-size="13" fill="#526058" font-weight="400" text-anchor="start">RabbitMQ, tracking.ingest</text>
+<text x="300" y="374" font-size="13.5" fill="#121a15" font-weight="400" text-anchor="start" data-in="286,342,259,96">hold a burst while the</text>
+<text x="300" y="394" font-size="13.5" fill="#121a15" font-weight="400" text-anchor="start" data-in="286,342,259,96">worker catches up</text>
+<text x="560" y="374" font-size="13.5" fill="#121a15" font-weight="400" text-anchor="start" data-in="546,342,299,96">held 12,800 syncs; none refused</text>
+<text x="1010" y="374" font-size="13.5" fill="#121a15" font-weight="400" text-anchor="start" data-in="996,342,234,96">three nodes, later</text>
+<rect x="870" y="372" width="104" height="30" rx="15" fill="#dcece2" stroke="#00663a" stroke-width="1.5"/>
+<text x="922" y="392" font-size="13.5" fill="#00482a" font-weight="700" text-anchor="middle">Holds</text>
+<rect x="40" y="446" width="1200" height="96" rx="8" fill="#ffffff" stroke="#cfd8d1" stroke-width="1.5"/>
+<text x="54" y="478" font-size="16" fill="#121a15" font-weight="700" text-anchor="start">Storing positions</text>
+<text x="54" y="500" font-size="13" fill="#526058" font-weight="400" text-anchor="start">tracking worker</text>
+<text x="300" y="478" font-size="13.5" fill="#121a15" font-weight="400" text-anchor="start" data-in="286,446,259,96">200 syncs a second, and</text>
+<text x="300" y="498" font-size="13.5" fill="#121a15" font-weight="400" text-anchor="start" data-in="286,446,259,96">bursts of old positions</text>
+<text x="560" y="478" font-size="13.5" fill="#121a15" font-weight="400" text-anchor="start" data-in="546,446,299,96">17 a second on a busy, slow disk;</text>
+<text x="560" y="498" font-size="13.5" fill="#121a15" font-weight="400" text-anchor="start" data-in="546,446,299,96">209 if the disk took no time.</text>
+<text x="560" y="518" font-size="13.5" fill="#121a15" font-weight="400" text-anchor="start" data-in="546,446,299,96">Two commits for each sync</text>
+<text x="1010" y="478" font-size="13.5" fill="#121a15" font-weight="400" text-anchor="start" data-in="996,446,234,96">3,100 to 6,500 positions a</text>
+<text x="1010" y="498" font-size="13.5" fill="#121a15" font-weight="400" text-anchor="start" data-in="996,446,234,96">second, 500 in a batch</text>
+<rect x="870" y="476" width="104" height="30" rx="15" fill="#fce4e1" stroke="#c3231a" stroke-width="1.5"/>
+<text x="922" y="496" font-size="13.5" fill="#a81a12" font-weight="700" text-anchor="middle">Too slow</text>
+<rect x="40" y="550" width="1200" height="96" rx="8" fill="#ffffff" stroke="#cfd8d1" stroke-width="1.5"/>
+<text x="54" y="582" font-size="16" fill="#121a15" font-weight="700" text-anchor="start">Position table</text>
+<text x="54" y="604" font-size="13" fill="#526058" font-weight="400" text-anchor="start">tracking_events, 90 days</text>
+<text x="300" y="582" font-size="13.5" fill="#121a15" font-weight="400" text-anchor="start" data-in="286,550,259,96">planned: 150 bytes a row,</text>
+<text x="300" y="602" font-size="13.5" fill="#121a15" font-weight="400" text-anchor="start" data-in="286,550,259,96">80 GB</text>
+<text x="560" y="582" font-size="13.5" fill="#121a15" font-weight="400" text-anchor="start" data-in="546,550,299,96">526 bytes a row, half of it</text>
+<text x="560" y="602" font-size="13.5" fill="#121a15" font-weight="400" text-anchor="start" data-in="546,550,299,96">indexes: about 284 GB</text>
+<text x="1010" y="582" font-size="13.5" fill="#121a15" font-weight="400" text-anchor="start" data-in="996,550,234,96">241 bytes a row:</text>
+<text x="1010" y="602" font-size="13.5" fill="#121a15" font-weight="400" text-anchor="start" data-in="996,550,234,96">about 130 GB</text>
+<rect x="870" y="580" width="104" height="30" rx="15" fill="#fce4e1" stroke="#c3231a" stroke-width="1.5"/>
+<text x="922" y="600" font-size="13.5" fill="#a81a12" font-weight="700" text-anchor="middle">Too big</text>
+<rect x="40" y="654" width="1200" height="96" rx="8" fill="#ffffff" stroke="#cfd8d1" stroke-width="1.5"/>
+<text x="54" y="686" font-size="16" fill="#121a15" font-weight="700" text-anchor="start">Stops and routes</text>
+<text x="54" y="708" font-size="13" fill="#526058" font-weight="400" text-anchor="start">checked every minute</text>
+<text x="300" y="686" font-size="13.5" fill="#121a15" font-weight="400" text-anchor="start" data-in="286,654,259,96">well inside a minute</text>
+<text x="560" y="686" font-size="13.5" fill="#121a15" font-weight="400" text-anchor="start" data-in="546,654,299,96">5 s when quiet, 11 to 14 s under</text>
+<text x="560" y="706" font-size="13.5" fill="#121a15" font-weight="400" text-anchor="start" data-in="546,654,299,96">load, 39 s if every truck had</text>
+<text x="560" y="726" font-size="13.5" fill="#121a15" font-weight="400" text-anchor="start" data-in="546,654,299,96">been parked for 10 hours</text>
+<text x="1010" y="686" font-size="13.5" fill="#121a15" font-weight="400" text-anchor="start" data-in="996,654,234,96">worked out as positions</text>
+<text x="1010" y="706" font-size="13.5" fill="#121a15" font-weight="400" text-anchor="start" data-in="996,654,234,96">arrive: one row for a truck</text>
+<rect x="870" y="684" width="104" height="30" rx="15" fill="#fff2c7" stroke="#c79a1c" stroke-width="1.5"/>
+<text x="922" y="704" font-size="13.5" fill="#6e4b00" font-weight="700" text-anchor="middle">Watch</text>
+<rect x="40" y="758" width="1200" height="96" rx="8" fill="#ffffff" stroke="#cfd8d1" stroke-width="1.5"/>
+<text x="54" y="790" font-size="16" fill="#121a15" font-weight="700" text-anchor="start">Database connections</text>
+<text x="54" y="812" font-size="13" fill="#526058" font-weight="400" text-anchor="start">Postgres</text>
+<text x="300" y="790" font-size="13.5" fill="#121a15" font-weight="400" text-anchor="start" data-in="286,758,259,96">about 12 processes</text>
+<text x="560" y="790" font-size="13.5" fill="#121a15" font-weight="400" text-anchor="start" data-in="546,758,299,96">20 for each process, fixed in the</text>
+<text x="560" y="810" font-size="13.5" fill="#121a15" font-weight="400" text-anchor="start" data-in="546,758,299,96">code; Postgres allows 100: about</text>
+<text x="560" y="830" font-size="13.5" fill="#121a15" font-weight="400" text-anchor="start" data-in="546,758,299,96">four busy processes</text>
+<text x="1010" y="790" font-size="13.5" fill="#121a15" font-weight="400" text-anchor="start" data-in="996,758,234,96">a setting now; PgBouncer</text>
+<text x="1010" y="810" font-size="13.5" fill="#121a15" font-weight="400" text-anchor="start" data-in="996,758,234,96">when machines are added</text>
+<rect x="870" y="788" width="104" height="30" rx="15" fill="#fce4e1" stroke="#c3231a" stroke-width="1.5"/>
+<text x="922" y="808" font-size="13.5" fill="#a81a12" font-weight="700" text-anchor="middle">Too few</text>
+<rect x="40" y="862" width="1200" height="96" rx="8" fill="#ffffff" stroke="#cfd8d1" stroke-width="1.5"/>
+<text x="54" y="894" font-size="16" fill="#121a15" font-weight="700" text-anchor="start">Open dashboards</text>
+<text x="54" y="916" font-size="13" fill="#526058" font-weight="400" text-anchor="start">2,000 people in offices</text>
+<text x="300" y="894" font-size="13.5" fill="#121a15" font-weight="400" text-anchor="start" data-in="286,862,259,96">refresh only what changed</text>
+<text x="560" y="894" font-size="13.5" fill="#121a15" font-weight="400" text-anchor="start" data-in="546,862,299,96">20 queries and 225 KB for each</text>
+<text x="560" y="914" font-size="13.5" fill="#121a15" font-weight="400" text-anchor="start" data-in="546,862,299,96">open page, each time any of the</text>
+<text x="560" y="934" font-size="13.5" fill="#121a15" font-weight="400" text-anchor="start" data-in="546,862,299,96">company&#x27;s loads changes</text>
+<text x="1010" y="894" font-size="13.5" fill="#121a15" font-weight="400" text-anchor="start" data-in="996,862,234,96">Kiflet/web fetches the</text>
+<text x="1010" y="914" font-size="13.5" fill="#121a15" font-weight="400" text-anchor="start" data-in="996,862,234,96">changed part only</text>
+<rect x="870" y="892" width="104" height="30" rx="15" fill="#fce4e1" stroke="#c3231a" stroke-width="1.5"/>
+<text x="922" y="912" font-size="13.5" fill="#a81a12" font-weight="700" text-anchor="middle">Too costly</text>
+</svg>
