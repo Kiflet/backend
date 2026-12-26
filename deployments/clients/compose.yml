@@ -9,7 +9,13 @@
 # The demo logins are in README.md ("Run it locally"): demo@kiflet.et and
 # dispatch@kiflet.et with the password kiflet-demo, drivers 0912345601 to
 # 0912345605 with the PIN 2580. Texts the app sends land on the sandbox's
-# phones, where a test reads its codes (GET /api/phones/{number}).
+# phones, where a test reads its codes (GET /api/phones/{number}), and its
+# email in Mailpit at http://localhost:8025 (MAIL_PORT;
+# GET /api/v1/search?query=to:"{address}").
+#
+# A proxy in front of it, as a client's tests may run to give each person an
+# address of their own, is believed (X-Forwarded-For), so the limits on
+# signing in are counted for each. Without one nothing changes.
 #
 # KIFLET_TAG picks the build: `main` (the default, the newest merge),
 # `sha-<7 characters>` for one commit, or a release such as `v0.10.0`.
@@ -29,6 +35,10 @@ x-backend: &backend
     APP_SECRET: clients-test-secret-0123456789abcdef0123456789
     ALLOW_MOCK_PROVIDERS: "true"
     LOG_LEVEL: warn
+    TRUST_PROXY: "true"
+    MAIL_PROVIDER: smtp
+    MAIL_FROM: Kiflet <no-reply@kiflet.localhost>
+    SMTP_ADDR: mailpit:1025
     SMS_PROVIDER: ethiotelecom
     ETHIO_TELECOM_API_URL: http://sandbox:8091/ethiotelecom
     ETHIO_TELECOM_API_KEY: clients-ethio-telecom-key
@@ -95,6 +105,14 @@ services:
     depends_on:
       seed:
         condition: service_completed_successfully
+      mailpit:
+        condition: service_started
+
+  # Every address's inbox.
+  mailpit:
+    image: axllent/mailpit:v1.33
+    ports:
+      - "127.0.0.1:${MAIL_PORT:-8025}:8025"
 
   sandbox:
     image: ${KIFLET_SANDBOX_IMAGE:-ghcr.io/kiflet/sandbox}:${KIFLET_TAG:-main}

@@ -43,6 +43,7 @@ updates:
   - package-ecosystem: docker-compose
     directories:
       - /deployments
+      - /deployments/clients
       - /deployments/dev
       - /deployments/staging
     schedule:

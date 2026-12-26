@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Starts deployments/clients/compose.yml and checks it is what Kiflet/web's
 # and Kiflet/mobile's tests expect: the app ready, the demo company in it,
-# and texts reaching the sandbox's phones. The images workflow runs it on
+# texts reaching the sandbox's phones and email the mailbox. The images workflow runs it on
 # what it is about to push; KIFLET_BACKEND_IMAGE, KIFLET_SANDBOX_IMAGE and
 # KIFLET_TAG choose them, as for the compose file.
 #
@@ -12,6 +12,7 @@ set -euo pipefail
 compose=(docker compose -f "$(dirname "$0")/../deployments/clients/compose.yml")
 app=http://localhost:${KIFLET_PORT:-8080}
 sandbox=http://localhost:${SANDBOX_PORT:-8091}
+mail=http://localhost:${MAIL_PORT:-8025}
 
 cleanup() {
 	status=$?
@@ -49,4 +50,14 @@ for _ in $(seq 30); do
 done
 [ "$texts" -gt 0 ] || fail "the PIN reset's text didn't reach the sandbox"
 
-echo "clients-check: ready, the demo driver has $loads loads, and texts arrive"
+# A link to choose a new password reaches the mailbox.
+curl -fsS -o /dev/null -X POST "$app/api/v1/password/forgot" \
+	-H 'Content-Type: application/json' -d '{"identifier":"demo@kiflet.et"}' || fail "asking for a new password"
+for _ in $(seq 30); do
+	emails=$(curl -fsS "$mail/api/v1/messages" | jq '.messages | length')
+	[ "$emails" -gt 0 ] && break
+	sleep 1
+done
+[ "$emails" -gt 0 ] || fail "the password's email didn't reach the mailbox"
+
+echo "clients-check: ready, the demo driver has $loads loads, and texts and email arrive"
