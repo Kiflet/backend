@@ -31,6 +31,8 @@ const (
 	KindPaper        = "paper"       // a licence, insurance or inspection
 	KindPaperState   = "paper_state" // how long it still holds
 	KindRoleHelp     = "role_help"   // what a role can do
+	KindShipmentTab  = "shipment_tab"
+	KindCannotTake   = "cannot_take" // why a driver can't be given a load
 )
 
 // Label is a code's words for an audience, in lang: the audience's own

@@ -1322,6 +1322,198 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/shipments/board": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The shipments page
+         * @description What the list shows of each shipment: how far it has gone, its driver's phone, whether it is late. `GET /shipments`, for companies' own systems too, is the plain list.
+         */
+        get: operations["getShipmentBoard"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/shipments.csv": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The shipments page as a spreadsheet */
+        get: operations["downloadShipments"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/shipments/options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What the booking form chooses from */
+        get: operations["getShipmentOptions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/estimate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * How far and how long between two towns
+         * @description For the booking form's summary, as it is filled in. The arrival is what a booking without `estimated_delivery` would get.
+         */
+        get: operations["getEstimate"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/shipments/assign": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Give several shipments to one driver
+         * @description Each is assigned on its own, so one that can't be, because the driver then has the most loads allowed for instance, leaves the others assigned.
+         */
+        post: operations["assignShipments"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/shipments/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What an import file holds */
+        get: operations["getImportGuide"];
+        put?: never;
+        /**
+         * Check an import file
+         * @description Books nothing. 400 when the file can't be read at all; a row's own mistakes are in the row.
+         */
+        post: operations["checkImport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/shipments/import/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Book every shipment of an import file
+         * @description The same file that was checked. It is checked again, and all of it is booked or none: a row with a mistake is 400.
+         */
+        post: operations["confirmImport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/shipments/import/template.csv": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A file to start an import from */
+        get: operations["downloadImportTemplate"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/views": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** My saved views of the shipments page */
+        get: operations["listViews"];
+        put?: never;
+        /**
+         * Save a view under a name
+         * @description A name already used is replaced. At most 20 for each person.
+         */
+        post: operations["saveView"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/views/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Remove a saved view */
+        delete: operations["deleteView"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export interface webhooks {
     "shipment.created": {
@@ -2822,6 +3014,219 @@ export interface components {
             /** @description How many of them it went to by SMS as well. */
             by_sms: number;
         };
+        BoardPlace: {
+            town: string | null;
+            address: string;
+        };
+        BoardDriver: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            connection: components["schemas"]["CodeLabel"];
+            /**
+             * Format: date-time
+             * @description Null when they never signed in.
+             */
+            last_sync_at: string | null;
+        };
+        /** @description A shipment in the list. */
+        BoardShipment: {
+            /** Format: uuid */
+            id: string;
+            tracking_number: string;
+            status: components["schemas"]["CodeLabel"];
+            /** @description Why it is delayed or has a problem, or was cancelled. */
+            status_reason: components["schemas"]["CodeLabel"] | null;
+            priority: components["schemas"]["CodeLabel"];
+            origin: components["schemas"]["BoardPlace"];
+            destination: components["schemas"]["BoardPlace"];
+            customer: components["schemas"]["Party"];
+            /** @description Who takes delivery, when not the customer. */
+            receiver: components["schemas"]["Party"] | null;
+            /** @description Who has it. */
+            driver: components["schemas"]["BoardDriver"] | null;
+            /** @description The truck it is on. */
+            vehicle: components["schemas"]["VehicleRef"] | null;
+            cargo: components["schemas"]["BoardCargo"];
+            /** @description How far along the route, in percent; null before it leaves, and when nothing says. */
+            progress: number | null;
+            /** Format: date-time */
+            due: string | null;
+            /** @description Past its due time and not delivered. */
+            late: boolean;
+            /** Format: date-time */
+            delivered_at: string | null;
+            /** Format: date-time */
+            created_at: string;
+            /** @description The customer's page. */
+            tracking_url: string;
+            /** @description update, assign, unassign, cancel, reopen. */
+            actions: string[];
+        };
+        BoardCargo: {
+            description: string;
+            /** @description 0 when not given. */
+            weight_kg: number;
+            /** @description 0 when not counted. */
+            pieces: number;
+            /** @description What the pieces are. */
+            unit: string;
+        };
+        ShipmentBoard: {
+            /** @description Each with how many shipments it holds, whatever the filters. */
+            tabs: components["schemas"]["Tab"][];
+            shipments: components["schemas"]["BoardShipment"][];
+            page: number;
+            per_page: number;
+            /** @description How many match, on every page. */
+            total: number;
+            /** @description book, import, assign. */
+            actions: string[];
+        };
+        TownOption: {
+            name: string;
+            /** @description Names it is also known by. */
+            other_names: string[];
+            region: string;
+            lat: number;
+            lng: number;
+        };
+        DriverChoice: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            active_loads: number;
+            /**
+             * Format: uuid
+             * @description Their usual vehicle.
+             */
+            vehicle_id: string | null;
+            /** @description Why they can't be given a load. */
+            disabled_reason: components["schemas"]["CodeLabel"] | null;
+        };
+        VehicleChoice: {
+            /** Format: uuid */
+            id: string;
+            plate: string;
+            /** @description What kind it is. */
+            type: components["schemas"]["CodeLabel"] | null;
+            capacity_kg: number | null;
+        };
+        ShipmentOptions: {
+            towns: components["schemas"]["TownOption"][];
+            drivers: components["schemas"]["DriverChoice"][];
+            /** @description Those in service. */
+            vehicles: components["schemas"]["VehicleChoice"][];
+            priorities: components["schemas"]["CodeLabel"][];
+            /** @description The most loads a driver may have at a time; null for any number. */
+            most_loads: number | null;
+            /** @description The company's own, where most loads start. */
+            office_town: string;
+            /** @description The customer is texted the tracking link when a shipment is booked. */
+            texts_customer: boolean;
+        };
+        Estimate: {
+            road_km: number;
+            hours: number;
+            /** Format: date-time */
+            leaves_at: string;
+            /** Format: date-time */
+            arrives_at: string;
+            /** @description From the company's own trips on this route, rather than the distance. */
+            from_history: boolean;
+        };
+        AssignMany: {
+            shipment_ids: string[];
+            /** Format: uuid */
+            driver_id: string;
+            /**
+             * Format: uuid
+             * @description Without it, the driver's usual vehicle, when it can take the load.
+             */
+            vehicle_id?: string;
+        };
+        AssignedOne: {
+            /** Format: uuid */
+            id: string;
+            /** @description Null when the shipment isn't the company's. */
+            tracking_number: string | null;
+            /** @description Why it was not assigned; null when it was. */
+            error: components["schemas"]["AssignRefusal"] | null;
+        };
+        AssignRefusal: {
+            code: string;
+            message: string;
+        };
+        AssignedMany: {
+            /** @description How many were. */
+            assigned: number;
+            shipments: components["schemas"]["AssignedOne"][];
+        };
+        ImportColumn: {
+            name: string;
+            required: boolean;
+            help: string;
+        };
+        ImportGuide: {
+            /** @description In any order in the file; others in it are ignored. */
+            columns: components["schemas"]["ImportColumn"][];
+            max_rows: number;
+            /** @description Each customer and receiver is texted when their shipment is booked. */
+            texts_customer: boolean;
+        };
+        ImportProblem: {
+            /** @description The column at fault. */
+            column: string | null;
+            message: string;
+        };
+        ImportLine: {
+            /** @description In the file, whose headings are line 1. */
+            line: number;
+            origin: string;
+            destination: string;
+            destination_address: string;
+            customer: string;
+            customer_phone: string;
+            receiver: string;
+            receiver_phone: string;
+            cargo: string;
+            weight_kg: number;
+            /** Format: date-time */
+            planned_pickup: string | null;
+            /** @description Why it can't be booked; none when it can. */
+            problems: components["schemas"]["ImportProblem"][];
+        };
+        ImportCheck: {
+            rows: components["schemas"]["ImportLine"][];
+            /** @description How many rows have a problem. Nothing can be booked until none has. */
+            bad: number;
+            /** @description Those the import doesn't read. */
+            ignored_columns: string[];
+        };
+        ImportBooked: {
+            booked: number;
+            shipments: components["schemas"]["ShipmentRef"][];
+        };
+        ShipmentRef: {
+            /** Format: uuid */
+            id: string;
+            tracking_number: string;
+        };
+        SavedView: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** @description The page's query string: the same names as the operation's parameters. */
+            query: string;
+        };
+        SavedViews: {
+            views: components["schemas"]["SavedView"][];
+        };
+        NewView: {
+            name: string;
+            /** @description As `tab=active&driver=…`; names the page doesn't have are left out. */
+            query: string;
+        };
     };
     responses: {
         /** @description An error. 400: the request is wrong (validation_error). 401: no working key (unauthorized). 402: a plan limit (plan_limit), or no more codes by SMS for now, to this number (too_many_codes) or to any (codes_paused). 403: the company is suspended or read-only until an invoice is paid (forbidden). 404: no such shipment for this company (not_found). 409: the shipment is in a status that doesn't allow it (conflict). 403 tenant_suspended: the company is paused (a driver's app keeps everything and tries later). 413 too_large: the request is larger than the server takes (send less at a time). 429: too many requests (rate_limited). 409 also: the first request with this Idempotency-Key is still running (idempotency_key_in_flight). 412: the shipment changed since the If-Match (version_mismatch). 422: an Idempotency-Key sent again with another request (idempotency_key_reused). */
@@ -2950,6 +3355,27 @@ export interface components {
         /** @description From 1. */
         Page: number;
         PerPage: number;
+        /** @description One of the tabs' codes. Without it, all. `status` goes before it. */
+        ShipmentTab: string;
+        /** @description Searches the tracking number, the customer's and receiver's names and phones, and the driver's name. */
+        ShipmentSearch: string;
+        /** @description May be given more than once. */
+        ShipmentStatus: string[];
+        /** @description Only this driver's. */
+        ShipmentDriver: string;
+        /** @description Only this vehicle's. */
+        ShipmentVehicle: string;
+        /** @description Only of this priority. */
+        ShipmentPriority: components["schemas"]["Priority"];
+        /** @description Only from this town or address. */
+        ShipmentOrigin: string;
+        /** @description Only to this town or address. */
+        ShipmentDestination: string;
+        /** @description Only those booked from this day, in the company's time. */
+        ShipmentFrom: string;
+        /** @description Only those booked up to this day, included. */
+        ShipmentTo: string;
+        ShipmentSort: "created_desc" | "created_asc" | "updated_desc" | "eta_asc" | "eta_desc" | "status" | "status_desc" | "priority" | "customer" | "customer_desc" | "tracking" | "tracking_desc" | "driver" | "driver_desc" | "route" | "route_desc";
         /** @description The language of the words in the answer, chosen by the reader. */
         Lang: "en" | "am";
         /** @description The token in the link texted to the receiver, /c/{token}. */
@@ -5277,6 +5703,368 @@ export interface operations {
             403: components["responses"]["Error"];
             409: components["responses"]["Error"];
             422: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
+    getShipmentBoard: {
+        parameters: {
+            query?: {
+                /** @description One of the tabs' codes. Without it, all. `status` goes before it. */
+                tab?: components["parameters"]["ShipmentTab"];
+                /** @description Searches the tracking number, the customer's and receiver's names and phones, and the driver's name. */
+                q?: components["parameters"]["ShipmentSearch"];
+                /** @description May be given more than once. */
+                status?: components["parameters"]["ShipmentStatus"];
+                /** @description Only this driver's. */
+                driver?: components["parameters"]["ShipmentDriver"];
+                /** @description Only this vehicle's. */
+                vehicle?: components["parameters"]["ShipmentVehicle"];
+                /** @description Only of this priority. */
+                priority?: components["parameters"]["ShipmentPriority"];
+                /** @description Only from this town or address. */
+                origin?: components["parameters"]["ShipmentOrigin"];
+                /** @description Only to this town or address. */
+                destination?: components["parameters"]["ShipmentDestination"];
+                /** @description Only those booked from this day, in the company's time. */
+                from?: components["parameters"]["ShipmentFrom"];
+                /** @description Only those booked up to this day, included. */
+                to?: components["parameters"]["ShipmentTo"];
+                sort?: components["parameters"]["ShipmentSort"];
+                /** @description From 1. */
+                page?: components["parameters"]["Page"];
+                per_page?: components["parameters"]["PerPage"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of shipments, and the tabs */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShipmentBoard"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
+    downloadShipments: {
+        parameters: {
+            query?: {
+                /** @description One of the tabs' codes. Without it, all. `status` goes before it. */
+                tab?: components["parameters"]["ShipmentTab"];
+                /** @description Searches the tracking number, the customer's and receiver's names and phones, and the driver's name. */
+                q?: components["parameters"]["ShipmentSearch"];
+                /** @description May be given more than once. */
+                status?: components["parameters"]["ShipmentStatus"];
+                /** @description Only this driver's. */
+                driver?: components["parameters"]["ShipmentDriver"];
+                /** @description Only this vehicle's. */
+                vehicle?: components["parameters"]["ShipmentVehicle"];
+                /** @description Only of this priority. */
+                priority?: components["parameters"]["ShipmentPriority"];
+                /** @description Only from this town or address. */
+                origin?: components["parameters"]["ShipmentOrigin"];
+                /** @description Only to this town or address. */
+                destination?: components["parameters"]["ShipmentDestination"];
+                /** @description Only those booked from this day, in the company's time. */
+                from?: components["parameters"]["ShipmentFrom"];
+                /** @description Only those booked up to this day, included. */
+                to?: components["parameters"]["ShipmentTo"];
+                sort?: components["parameters"]["ShipmentSort"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Every shipment that matches, up to 10,000, in UTF-8 with a byte order mark for Excel */
+            200: {
+                headers: {
+                    /** @description The file's name. */
+                    "Content-Disposition"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
+    getShipmentOptions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The towns, drivers and vehicles */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShipmentOptions"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
+    getEstimate: {
+        parameters: {
+            query: {
+                /** @description A town, by any of its names. */
+                from: string;
+                to: string;
+                /** @description When it leaves. Without it, or when it has passed, now. */
+                pickup?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The estimate */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Estimate"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
+    assignShipments: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AssignMany"];
+            };
+        };
+        responses: {
+            /** @description What became of each */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssignedMany"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            402: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
+    getImportGuide: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Its columns */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportGuide"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
+    checkImport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The file itself, up to 512 KB. */
+        requestBody: {
+            content: {
+                "text/csv": string;
+            };
+        };
+        responses: {
+            /** @description What it would book */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportCheck"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            413: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
+    confirmImport: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description A key of the caller's choosing, one per booking. Sent again within 24 hours with the same request, it gets the first answer without booking again, marked Idempotent-Replayed: true; with another request, 422 idempotency_key_reused; while the first still runs, 409 idempotency_key_in_flight. Only a success is kept. */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The file itself, up to 512 KB. */
+        requestBody: {
+            content: {
+                "text/csv": string;
+            };
+        };
+        responses: {
+            /** @description Booked */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportBooked"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            402: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            413: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
+    downloadImportTemplate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The columns and an example row */
+            200: {
+                headers: {
+                    /** @description The file's name. */
+                    "Content-Disposition"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
+    listViews: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The views */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SavedViews"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
+    saveView: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewView"];
+            };
+        };
+        responses: {
+            /** @description Saved */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SavedView"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
+    deleteView: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["OK"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
             429: components["responses"]["Error"];
         };
     };

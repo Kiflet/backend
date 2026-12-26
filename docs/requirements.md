@@ -19,14 +19,14 @@ end-to-end test names one; unit tests may.
 | FR-003 Session Management | TestAccountAPI, TestDeactivatedDriverIsSignedOut, TestLiveFeedSessionCheck, TestMe, TestPasswordReset, TestPasswordResetAPI, TestSessionAPI |  |  |
 | FR-004 Role-Based Access Control | TestAPIKeysAreTheAdminsAlone, TestDriversAPI, TestLiveUpdatesByRole, TestStaffRoles, TestTeamAPI, TestTeamPage |  |  |
 | FR-005 Multi-Tenant Isolation | TestAnotherCompanysRowsAreRefused, TestCompaniesAreIsolated, TestLiveSocketForTheWeb, TestReferencesCarryTheTenant, TestTwoInstances, TestVehiclesAPI |  |  |
-| FR-006 Shipment Creation | TestAmharicNamesFit, TestBookingEstimate, TestCargoPieces, TestCargoValueInSantim, TestConsignee, TestDeliveryLifecycle, TestPlannedPickup, TestShipmentCharges | TestDelivery |  |
-| FR-007 Shipment Assignment | TestBulkAssign, TestDeliveryLifecycle, TestLoadLimitUnderALock, TestPushes, TestVehicleOnOneTripWithinCapacity | TestDelivery |  |
+| FR-006 Shipment Creation | TestAmharicNamesFit, TestBookingAPI, TestBookingEstimate, TestCargoPieces, TestCargoValueInSantim, TestConsignee, TestDeliveryLifecycle, TestPlannedPickup, TestShipmentCharges | TestDelivery |  |
+| FR-007 Shipment Assignment | TestAssignManyAPI, TestBulkAssign, TestDeliveryLifecycle, TestLoadLimitUnderALock, TestPushes, TestVehicleOnOneTripWithinCapacity | TestDelivery |  |
 | FR-008 Shipment Status Updates | TestDeliveryLifecycle |  |  |
-| FR-009 Shipment Search & Filtering | TestPhoneHealth, TestSavedViews, TestSearchByPhoneInAnyForm, TestShipmentSearch, TestSyncNamesTheTruck |  |  |
+| FR-009 Shipment Search & Filtering | TestPhoneHealth, TestSavedViews, TestSavedViewsAPI, TestSearchByPhoneInAnyForm, TestShipmentBoardAPI, TestShipmentSearch, TestSyncNamesTheTruck |  |  |
 | FR-010 Shipment Details View | TestShipmentDocuments |  |  |
-| FR-011 Shipment Editing | TestNewDestinationTextsTheDriver, TestPushes |  |  |
+| FR-011 Shipment Editing | TestBookingAPI, TestNewDestinationTextsTheDriver, TestPushes |  |  |
 | FR-012 Shipment Cancellation | TestCancelReasonsFollowTheRoad, TestPushes, TestReopenFollowsTheRules |  |  |
-| FR-013 Bulk Shipment Operations (in part not built: Appendix D) | TestBulkAssign, TestImportShipments |  |  |
+| FR-013 Bulk Shipment Operations (in part not built: Appendix D) | TestBulkAssign, TestImportAPI, TestImportShipments |  |  |
 | FR-014 Offline Data Storage |  | TestDriverApp, TestDriverAppInABrowser |  |
 | FR-015 Connectivity Detection & Handling |  | TestDriverAppInABrowser |  |
 | FR-016 Shipment List View (Driver) |  | TestDriverAppInABrowser |  |
@@ -42,7 +42,7 @@ end-to-end test names one; unit tests may.
 | FR-026 App Settings | TestDriverSettingsFollowTheDriver, TestLivePositions, TestPositionsInBatches |  |  |
 | FR-027 Dashboard Overview | TestLivePositions, TestLiveSocketForTheWeb, TestLiveUpdatesByRole, TestTwoInstances |  |  |
 | FR-028 Live Map View | TestFleetMapKeepsTheNewestPosition |  |  |
-| FR-029 Shipment List View (Dispatcher) | TestSavedViews |  |  |
+| FR-029 Shipment List View (Dispatcher) | TestSavedViews, TestShipmentBoardAPI |  |  |
 | FR-030 Shipment Detail View (Dispatcher) | TestALongTripEndsWhereTheTruckIs |  |  |
 | FR-031 Driver Management | TestAmharicNamesFit, TestDeactivatedDriverIsSignedOut, TestDriverLicence, TestPhoneTakenElsewhereIsExplained, TestRosterAPI, TestVehiclesAPI |  |  |
 | FR-032 Vehicle Management | TestVehicleOnOneTripWithinCapacity, TestVehiclePapers |  |  |

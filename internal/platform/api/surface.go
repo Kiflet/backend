@@ -42,6 +42,8 @@ func Document(spec *openapi3.T, tag string) ([]byte, error) {
 	for _, item := range spec.Paths.Map() {
 		for _, op := range item.Operations() {
 			op.Tags = nil
+			// It is for a caller with a key, as the whole file says.
+			op.Security = keyOnly(op.Security)
 		}
 	}
 	if err := prune(spec); err != nil {
@@ -52,6 +54,19 @@ func Document(spec *openapi3.T, tag string) ([]byte, error) {
 		return nil, err
 	}
 	return append(b, '\n'), nil
+}
+
+// keyOnly leaves out the dashboard's session where an operation takes it
+// beside another credential: with one left, the file's own default says it.
+func keyOnly(sec *openapi3.SecurityRequirements) *openapi3.SecurityRequirements {
+	if sec == nil || len(*sec) < 2 {
+		return sec
+	}
+	kept := slices.DeleteFunc(slices.Clone(*sec), func(r openapi3.SecurityRequirement) bool { _, ok := r["sessionCookie"]; return ok })
+	if len(kept) == 1 {
+		return nil
+	}
+	return &kept
 }
 
 // prune leaves out the components that nothing left in spec uses, directly

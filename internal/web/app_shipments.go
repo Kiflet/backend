@@ -13,22 +13,42 @@ import (
 
 	"github.com/kiflet/backend/internal/db"
 	"github.com/kiflet/backend/internal/model"
+	"github.com/kiflet/backend/internal/modules/shipments/domain"
 	"github.com/kiflet/backend/internal/platform/geo"
 	"github.com/kiflet/backend/internal/platform/phone"
+	"github.com/kiflet/backend/internal/platform/text"
 	"github.com/kiflet/backend/internal/service"
 )
 
-// shipmentTabs are the preset status groups above the shipment list.
-var shipmentTabs = []struct {
+// shipmentTab is a tab above the shipment list; the first, for all of
+// them, has no key.
+type shipmentTab struct {
 	Key, Label string
 	Statuses   []string
-}{
-	{"", "All", nil},
-	{"pending", "Unassigned", []string{model.StatusPending}},
-	{"active", "Active", model.ActiveStatuses},
-	{"attention", "Needs attention", []string{model.StatusDelayed, model.StatusIssue}},
-	{"delivered", "Delivered", []string{model.StatusDelivered}},
-	{"cancelled", "Cancelled", []string{model.StatusCancelled}},
+}
+
+var shipmentTabs = func() []shipmentTab {
+	out := make([]shipmentTab, len(domain.Tabs))
+	for i, code := range domain.Tabs {
+		out[i] = shipmentTab{Key: code, Label: text.Label(text.English, text.Office, text.KindShipmentTab, code), Statuses: domain.TabStatuses(code)}
+	}
+	out[0].Key = ""
+	return out
+}()
+
+// tabCounts are how many shipments each tab holds, from those in each
+// status.
+func tabCounts(statuses map[string]int64) map[string]int {
+	out := map[string]int{}
+	for _, n := range statuses {
+		out["all"] += int(n)
+	}
+	for _, code := range domain.Tabs {
+		for _, st := range domain.TabStatuses(code) {
+			out[code] += int(statuses[st])
+		}
+	}
+	return out
 }
 
 func (s *Server) parseDate(v string, endOfDay bool) *time.Time {
@@ -57,19 +77,15 @@ func (s *Server) shipmentFilter(q url.Values) service.ShipmentFilter {
 	}
 	f.Page, _ = strconv.Atoi(q.Get("page"))
 	f.PerPage = 25
-	if tab := q.Get("tab"); tab != "" && len(f.Statuses) == 0 {
-		for _, t := range shipmentTabs {
-			if t.Key == tab {
-				f.Statuses = t.Statuses
-			}
-		}
+	if len(f.Statuses) == 0 {
+		f.Statuses = domain.TabStatuses(q.Get("tab"))
 	}
 	return f
 }
 
 // listParams are the query parameters that make up a view of the shipment
 // list: what a saved view keeps.
-var listParams = []string{"tab", "q", "status", "driver", "priority", "origin", "destination", "from", "to", "sort"}
+var listParams = []string{"tab", "q", "status", "driver", "vehicle", "priority", "origin", "destination", "from", "to", "sort"}
 
 // viewQuery reduces a query string to the list's own parameters, without
 // empty ones, the page or the export format.
@@ -205,12 +221,6 @@ func (s *Server) shipmentList(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	tabCounts := map[string]int64{}
-	for _, t := range shipmentTabs {
-		for _, st := range t.Statuses {
-			tabCounts[t.Key] += counts[st]
-		}
-	}
 	progress, err := s.progress(r.Context(), p.TenantID, rows)
 	if err != nil {
 		s.fail(w, r, err)
@@ -226,7 +236,7 @@ func (s *Server) shipmentList(w http.ResponseWriter, r *http.Request) {
 		"Towns": geo.Places(), "Highlight": q.Get("highlight"), "Search": searchTerm(q.Get("q")),
 		"Columns": sortColumns(q), "Views": views, "ViewQuery": current, "Pending": pending,
 		"Vehicles": vehicles, "MaxActive": maxActive, "Back": r.URL.RequestURI(),
-		"TabCounts": tabCounts, "Progress": progress, "PerPage": f.PerPage,
+		"TabCounts": tabCounts(counts), "Progress": progress, "PerPage": f.PerPage,
 	})
 	s.render(w, r, http.StatusOK, "app/shipments", v)
 }

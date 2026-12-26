@@ -134,6 +134,9 @@ paths:
           $ref: '#/components/responses/Error'
         '429':
           $ref: '#/components/responses/Error'
+      security:
+      - apiKey: []
+      - sessionCookie: []
       tags:
       - public
     post:
@@ -174,6 +177,9 @@ paths:
           $ref: '#/components/responses/Error'
         '429':
           $ref: '#/components/responses/Error'
+      security:
+      - apiKey: []
+      - sessionCookie: []
       tags:
       - public
   /shipments/{ref}:
@@ -200,6 +206,9 @@ paths:
           $ref: '#/components/responses/Error'
         '429':
           $ref: '#/components/responses/Error'
+      security:
+      - apiKey: []
+      - sessionCookie: []
       tags:
       - public
     patch:
@@ -242,6 +251,9 @@ paths:
           $ref: '#/components/responses/ShipmentVersionMismatch'
         '429':
           $ref: '#/components/responses/Error'
+      security:
+      - apiKey: []
+      - sessionCookie: []
       tags:
       - public
   /shipments/{ref}/assign:
@@ -297,6 +309,9 @@ paths:
           $ref: '#/components/responses/ShipmentVersionMismatch'
         '429':
           $ref: '#/components/responses/Error'
+      security:
+      - apiKey: []
+      - sessionCookie: []
       tags:
       - public
   /shipments/{ref}/cancel:
@@ -360,6 +375,9 @@ paths:
           $ref: '#/components/responses/ShipmentVersionMismatch'
         '429':
           $ref: '#/components/responses/Error'
+      security:
+      - apiKey: []
+      - sessionCookie: []
       tags:
       - public
   /shipments/{ref}/events:
@@ -408,6 +426,9 @@ paths:
           $ref: '#/components/responses/Error'
         '429':
           $ref: '#/components/responses/Error'
+      security:
+      - apiKey: []
+      - sessionCookie: []
       tags:
       - public
   /drivers:
@@ -446,6 +467,9 @@ paths:
           $ref: '#/components/responses/Error'
         '429':
           $ref: '#/components/responses/Error'
+      security:
+      - apiKey: []
+      - sessionCookie: []
       tags:
       - public
     post:
@@ -2859,6 +2883,381 @@ paths:
           $ref: '#/components/responses/Error'
         '429':
           $ref: '#/components/responses/Error'
+  /shipments/board:
+    get:
+      operationId: getShipmentBoard
+      tags:
+      - app
+      summary: The shipments page
+      description: >-
+        What the list shows of each shipment: how far it has gone, its driver's phone, whether it is late. `GET /shipments`, for companies' own systems too, is the plain list.
+      security:
+      - sessionCookie: []
+      parameters:
+      - $ref: '#/components/parameters/ShipmentTab'
+      - $ref: '#/components/parameters/ShipmentSearch'
+      - $ref: '#/components/parameters/ShipmentStatus'
+      - $ref: '#/components/parameters/ShipmentDriver'
+      - $ref: '#/components/parameters/ShipmentVehicle'
+      - $ref: '#/components/parameters/ShipmentPriority'
+      - $ref: '#/components/parameters/ShipmentOrigin'
+      - $ref: '#/components/parameters/ShipmentDestination'
+      - $ref: '#/components/parameters/ShipmentFrom'
+      - $ref: '#/components/parameters/ShipmentTo'
+      - $ref: '#/components/parameters/ShipmentSort'
+      - $ref: '#/components/parameters/Page'
+      - $ref: '#/components/parameters/PerPage'
+      responses:
+        '200':
+          description: A page of shipments, and the tabs
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ShipmentBoard'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+  /shipments.csv:
+    get:
+      operationId: downloadShipments
+      tags:
+      - app
+      summary: The shipments page as a spreadsheet
+      security:
+      - sessionCookie: []
+      parameters:
+      - $ref: '#/components/parameters/ShipmentTab'
+      - $ref: '#/components/parameters/ShipmentSearch'
+      - $ref: '#/components/parameters/ShipmentStatus'
+      - $ref: '#/components/parameters/ShipmentDriver'
+      - $ref: '#/components/parameters/ShipmentVehicle'
+      - $ref: '#/components/parameters/ShipmentPriority'
+      - $ref: '#/components/parameters/ShipmentOrigin'
+      - $ref: '#/components/parameters/ShipmentDestination'
+      - $ref: '#/components/parameters/ShipmentFrom'
+      - $ref: '#/components/parameters/ShipmentTo'
+      - $ref: '#/components/parameters/ShipmentSort'
+      responses:
+        '200':
+          description: Every shipment that matches, up to 10,000, in UTF-8 with a byte order mark for Excel
+          headers:
+            Content-Disposition:
+              description: The file's name.
+              schema:
+                type: string
+          content:
+            text/csv:
+              schema:
+                type: string
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+  /shipments/options:
+    get:
+      operationId: getShipmentOptions
+      tags:
+      - app
+      summary: What the booking form chooses from
+      security:
+      - sessionCookie: []
+      responses:
+        '200':
+          description: The towns, drivers and vehicles
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ShipmentOptions'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+  /estimate:
+    get:
+      operationId: getEstimate
+      tags:
+      - app
+      summary: How far and how long between two towns
+      description: >-
+        For the booking form's summary, as it is filled in. The arrival is what a booking without `estimated_delivery` would get.
+      security:
+      - sessionCookie: []
+      parameters:
+      - name: from
+        in: query
+        required: true
+        description: A town, by any of its names.
+        schema:
+          type: string
+      - name: to
+        in: query
+        required: true
+        schema:
+          type: string
+      - name: pickup
+        in: query
+        description: When it leaves. Without it, or when it has passed, now.
+        schema:
+          type: string
+          format: date-time
+      responses:
+        '200':
+          description: The estimate
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Estimate'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+  /shipments/assign:
+    post:
+      operationId: assignShipments
+      tags:
+      - app
+      summary: Give several shipments to one driver
+      description: >-
+        Each is assigned on its own, so one that can't be, because the driver then has the most loads allowed for instance, leaves the others assigned.
+      security:
+      - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AssignMany'
+      responses:
+        '200':
+          description: What became of each
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AssignedMany'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '402':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+  /shipments/import:
+    get:
+      operationId: getImportGuide
+      tags:
+      - app
+      summary: What an import file holds
+      security:
+      - sessionCookie: []
+      responses:
+        '200':
+          description: Its columns
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ImportGuide'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+    post:
+      operationId: checkImport
+      tags:
+      - app
+      summary: Check an import file
+      description: >-
+        Books nothing. 400 when the file can't be read at all; a row's own mistakes are in the row.
+      security:
+      - sessionCookie: []
+      requestBody:
+        required: true
+        description: The file itself, up to 512 KB.
+        content:
+          text/csv:
+            schema:
+              type: string
+      responses:
+        '200':
+          description: What it would book
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ImportCheck'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '413':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+  /shipments/import/confirm:
+    post:
+      operationId: confirmImport
+      tags:
+      - app
+      summary: Book every shipment of an import file
+      description: >-
+        The same file that was checked. It is checked again, and all of it is booked or none: a row with a mistake is 400.
+      security:
+      - sessionCookie: []
+      parameters:
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        description: The file itself, up to 512 KB.
+        content:
+          text/csv:
+            schema:
+              type: string
+      responses:
+        '201':
+          description: Booked
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ImportBooked'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '402':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '413':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+  /shipments/import/template.csv:
+    get:
+      operationId: downloadImportTemplate
+      tags:
+      - app
+      summary: A file to start an import from
+      security:
+      - sessionCookie: []
+      responses:
+        '200':
+          description: The columns and an example row
+          headers:
+            Content-Disposition:
+              description: The file's name.
+              schema:
+                type: string
+          content:
+            text/csv:
+              schema:
+                type: string
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+  /views:
+    get:
+      operationId: listViews
+      tags:
+      - app
+      summary: My saved views of the shipments page
+      security:
+      - sessionCookie: []
+      responses:
+        '200':
+          description: The views
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SavedViews'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+    post:
+      operationId: saveView
+      tags:
+      - app
+      summary: Save a view under a name
+      description: >-
+        A name already used is replaced. At most 20 for each person.
+      security:
+      - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NewView'
+      responses:
+        '201':
+          description: Saved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SavedView'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+  /views/{id}:
+    parameters:
+    - name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    delete:
+      operationId: deleteView
+      tags:
+      - app
+      summary: Remove a saved view
+      security:
+      - sessionCookie: []
+      responses:
+        '200':
+          $ref: '#/components/responses/OK'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
 webhooks:
   shipment.created:
     post:
@@ -3028,6 +3427,95 @@ components:
         minimum: 1
         maximum: 100
         default: 50
+    ShipmentTab:
+      name: tab
+      in: query
+      description: One of the tabs' codes. Without it, all. `status` goes before it.
+      schema:
+        type: string
+    ShipmentSearch:
+      name: q
+      in: query
+      description: Searches the tracking number, the customer's and receiver's names and phones, and the driver's name.
+      schema:
+        type: string
+    ShipmentStatus:
+      name: status
+      in: query
+      description: May be given more than once.
+      schema:
+        type: array
+        items:
+          type: string
+    ShipmentDriver:
+      name: driver
+      in: query
+      description: Only this driver's.
+      schema:
+        type: string
+        format: uuid
+    ShipmentVehicle:
+      name: vehicle
+      in: query
+      description: Only this vehicle's.
+      schema:
+        type: string
+        format: uuid
+    ShipmentPriority:
+      name: priority
+      in: query
+      description: Only of this priority.
+      schema:
+        $ref: '#/components/schemas/Priority'
+    ShipmentOrigin:
+      name: origin
+      in: query
+      description: Only from this town or address.
+      schema:
+        type: string
+    ShipmentDestination:
+      name: destination
+      in: query
+      description: Only to this town or address.
+      schema:
+        type: string
+    ShipmentFrom:
+      name: from
+      in: query
+      description: Only those booked from this day, in the company's time.
+      schema:
+        type: string
+        format: date
+    ShipmentTo:
+      name: to
+      in: query
+      description: Only those booked up to this day, included.
+      schema:
+        type: string
+        format: date
+    ShipmentSort:
+      name: sort
+      in: query
+      schema:
+        type: string
+        enum:
+        - created_desc
+        - created_asc
+        - updated_desc
+        - eta_asc
+        - eta_desc
+        - status
+        - status_desc
+        - priority
+        - customer
+        - customer_desc
+        - tracking
+        - tracking_desc
+        - driver
+        - driver_desc
+        - route
+        - route_desc
+        default: created_desc
     Lang:
       name: lang
       in: query
@@ -6632,3 +7120,539 @@ components:
         by_sms:
           type: integer
           description: How many of them it went to by SMS as well.
+    BoardPlace:
+      type: object
+      required:
+      - town
+      - address
+      properties:
+        town:
+          type:
+          - string
+          - 'null'
+        address:
+          type: string
+    BoardDriver:
+      type: object
+      required:
+      - id
+      - name
+      - connection
+      - last_sync_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        connection:
+          $ref: '#/components/schemas/CodeLabel'
+        last_sync_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+          description: Null when they never signed in.
+    BoardShipment:
+      type: object
+      description: A shipment in the list.
+      required:
+      - id
+      - tracking_number
+      - status
+      - status_reason
+      - priority
+      - origin
+      - destination
+      - customer
+      - receiver
+      - driver
+      - vehicle
+      - cargo
+      - progress
+      - due
+      - late
+      - delivered_at
+      - created_at
+      - tracking_url
+      - actions
+      properties:
+        id:
+          type: string
+          format: uuid
+        tracking_number:
+          type: string
+        status:
+          $ref: '#/components/schemas/CodeLabel'
+        status_reason:
+          description: Why it is delayed or has a problem, or was cancelled.
+          oneOf:
+          - $ref: '#/components/schemas/CodeLabel'
+          - type: 'null'
+        priority:
+          $ref: '#/components/schemas/CodeLabel'
+        origin:
+          $ref: '#/components/schemas/BoardPlace'
+        destination:
+          $ref: '#/components/schemas/BoardPlace'
+        customer:
+          $ref: '#/components/schemas/Party'
+        receiver:
+          description: Who takes delivery, when not the customer.
+          oneOf:
+          - $ref: '#/components/schemas/Party'
+          - type: 'null'
+        driver:
+          description: Who has it.
+          oneOf:
+          - $ref: '#/components/schemas/BoardDriver'
+          - type: 'null'
+        vehicle:
+          description: The truck it is on.
+          oneOf:
+          - $ref: '#/components/schemas/VehicleRef'
+          - type: 'null'
+        cargo:
+          $ref: '#/components/schemas/BoardCargo'
+        progress:
+          type:
+          - integer
+          - 'null'
+          description: How far along the route, in percent; null before it leaves, and when nothing says.
+        due:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        late:
+          type: boolean
+          description: Past its due time and not delivered.
+        delivered_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        created_at:
+          type: string
+          format: date-time
+        tracking_url:
+          type: string
+          description: The customer's page.
+        actions:
+          type: array
+          description: update, assign, unassign, cancel, reopen.
+          items:
+            type: string
+    BoardCargo:
+      type: object
+      required:
+      - description
+      - weight_kg
+      - pieces
+      - unit
+      properties:
+        description:
+          type: string
+        weight_kg:
+          type: number
+          description: 0 when not given.
+        pieces:
+          type: integer
+          description: 0 when not counted.
+        unit:
+          type: string
+          description: What the pieces are.
+    ShipmentBoard:
+      type: object
+      required:
+      - tabs
+      - shipments
+      - page
+      - per_page
+      - total
+      - actions
+      properties:
+        tabs:
+          type: array
+          description: Each with how many shipments it holds, whatever the filters.
+          items:
+            $ref: '#/components/schemas/Tab'
+        shipments:
+          type: array
+          items:
+            $ref: '#/components/schemas/BoardShipment'
+        page:
+          type: integer
+        per_page:
+          type: integer
+        total:
+          type: integer
+          description: How many match, on every page.
+        actions:
+          type: array
+          description: book, import, assign.
+          items:
+            type: string
+    TownOption:
+      type: object
+      required:
+      - name
+      - other_names
+      - region
+      - lat
+      - lng
+      properties:
+        name:
+          type: string
+        other_names:
+          type: array
+          description: Names it is also known by.
+          items:
+            type: string
+        region:
+          type: string
+        lat:
+          type: number
+        lng:
+          type: number
+    DriverChoice:
+      type: object
+      required:
+      - id
+      - name
+      - active_loads
+      - vehicle_id
+      - disabled_reason
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        active_loads:
+          type: integer
+        vehicle_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+          description: Their usual vehicle.
+        disabled_reason:
+          description: Why they can't be given a load.
+          oneOf:
+          - $ref: '#/components/schemas/CodeLabel'
+          - type: 'null'
+    VehicleChoice:
+      type: object
+      required:
+      - id
+      - plate
+      - type
+      - capacity_kg
+      properties:
+        id:
+          type: string
+          format: uuid
+        plate:
+          type: string
+        type:
+          description: What kind it is.
+          oneOf:
+          - $ref: '#/components/schemas/CodeLabel'
+          - type: 'null'
+        capacity_kg:
+          type:
+          - number
+          - 'null'
+    ShipmentOptions:
+      type: object
+      required:
+      - towns
+      - drivers
+      - vehicles
+      - priorities
+      - most_loads
+      - office_town
+      - texts_customer
+      properties:
+        towns:
+          type: array
+          items:
+            $ref: '#/components/schemas/TownOption'
+        drivers:
+          type: array
+          items:
+            $ref: '#/components/schemas/DriverChoice'
+        vehicles:
+          type: array
+          description: Those in service.
+          items:
+            $ref: '#/components/schemas/VehicleChoice'
+        priorities:
+          type: array
+          items:
+            $ref: '#/components/schemas/CodeLabel'
+        most_loads:
+          type:
+          - integer
+          - 'null'
+          description: The most loads a driver may have at a time; null for any number.
+        office_town:
+          type: string
+          description: The company's own, where most loads start.
+        texts_customer:
+          type: boolean
+          description: The customer is texted the tracking link when a shipment is booked.
+    Estimate:
+      type: object
+      required:
+      - road_km
+      - hours
+      - leaves_at
+      - arrives_at
+      - from_history
+      properties:
+        road_km:
+          type: number
+        hours:
+          type: number
+        leaves_at:
+          type: string
+          format: date-time
+        arrives_at:
+          type: string
+          format: date-time
+        from_history:
+          type: boolean
+          description: From the company's own trips on this route, rather than the distance.
+    AssignMany:
+      type: object
+      required:
+      - shipment_ids
+      - driver_id
+      properties:
+        shipment_ids:
+          type: array
+          minItems: 1
+          maxItems: 50
+          items:
+            type: string
+            format: uuid
+        driver_id:
+          type: string
+          format: uuid
+        vehicle_id:
+          type: string
+          format: uuid
+          description: Without it, the driver's usual vehicle, when it can take the load.
+    AssignedOne:
+      type: object
+      required:
+      - id
+      - tracking_number
+      - error
+      properties:
+        id:
+          type: string
+          format: uuid
+        tracking_number:
+          type:
+          - string
+          - 'null'
+          description: Null when the shipment isn't the company's.
+        error:
+          description: Why it was not assigned; null when it was.
+          oneOf:
+          - $ref: '#/components/schemas/AssignRefusal'
+          - type: 'null'
+    AssignRefusal:
+      type: object
+      required:
+      - code
+      - message
+      properties:
+        code:
+          type: string
+        message:
+          type: string
+    AssignedMany:
+      type: object
+      required:
+      - assigned
+      - shipments
+      properties:
+        assigned:
+          type: integer
+          description: How many were.
+        shipments:
+          type: array
+          items:
+            $ref: '#/components/schemas/AssignedOne'
+    ImportColumn:
+      type: object
+      required:
+      - name
+      - required
+      - help
+      properties:
+        name:
+          type: string
+        required:
+          type: boolean
+        help:
+          type: string
+    ImportGuide:
+      type: object
+      required:
+      - columns
+      - max_rows
+      - texts_customer
+      properties:
+        columns:
+          type: array
+          description: In any order in the file; others in it are ignored.
+          items:
+            $ref: '#/components/schemas/ImportColumn'
+        max_rows:
+          type: integer
+        texts_customer:
+          type: boolean
+          description: Each customer and receiver is texted when their shipment is booked.
+    ImportProblem:
+      type: object
+      required:
+      - column
+      - message
+      properties:
+        column:
+          type:
+          - string
+          - 'null'
+          description: The column at fault.
+        message:
+          type: string
+    ImportLine:
+      type: object
+      required:
+      - line
+      - origin
+      - destination
+      - destination_address
+      - customer
+      - customer_phone
+      - receiver
+      - receiver_phone
+      - cargo
+      - weight_kg
+      - planned_pickup
+      - problems
+      properties:
+        line:
+          type: integer
+          description: In the file, whose headings are line 1.
+        origin:
+          type: string
+        destination:
+          type: string
+        destination_address:
+          type: string
+        customer:
+          type: string
+        customer_phone:
+          type: string
+        receiver:
+          type: string
+        receiver_phone:
+          type: string
+        cargo:
+          type: string
+        weight_kg:
+          type: number
+        planned_pickup:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        problems:
+          type: array
+          description: Why it can't be booked; none when it can.
+          items:
+            $ref: '#/components/schemas/ImportProblem'
+    ImportCheck:
+      type: object
+      required:
+      - rows
+      - bad
+      - ignored_columns
+      properties:
+        rows:
+          type: array
+          items:
+            $ref: '#/components/schemas/ImportLine'
+        bad:
+          type: integer
+          description: How many rows have a problem. Nothing can be booked until none has.
+        ignored_columns:
+          type: array
+          description: Those the import doesn't read.
+          items:
+            type: string
+    ImportBooked:
+      type: object
+      required:
+      - booked
+      - shipments
+      properties:
+        booked:
+          type: integer
+        shipments:
+          type: array
+          items:
+            $ref: '#/components/schemas/ShipmentRef'
+    ShipmentRef:
+      type: object
+      required:
+      - id
+      - tracking_number
+      properties:
+        id:
+          type: string
+          format: uuid
+        tracking_number:
+          type: string
+    SavedView:
+      type: object
+      required:
+      - id
+      - name
+      - query
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        query:
+          type: string
+          description: 'The page''s query string: the same names as the operation''s parameters.'
+    SavedViews:
+      type: object
+      required:
+      - views
+      properties:
+        views:
+          type: array
+          items:
+            $ref: '#/components/schemas/SavedView'
+    NewView:
+      type: object
+      required:
+      - name
+      - query
+      properties:
+        name:
+          type: string
+          maxLength: 40
+        query:
+          type: string
+          description: As `tab=active&driver=…`; names the page doesn't have are left out.

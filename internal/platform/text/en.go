@@ -272,6 +272,16 @@ var en = map[string]string{
 	"office.vehicle_group.out":       "Out of service",
 	"office.vehicle_group.papers":    "Papers due",
 
+	"office.shipment_tab.all":       "All",
+	"office.shipment_tab.pending":   "Unassigned",
+	"office.shipment_tab.active":    "Active",
+	"office.shipment_tab.attention": "Needs attention",
+	"office.shipment_tab.delivered": "Delivered",
+	"office.shipment_tab.cancelled": "Cancelled",
+
+	"office.cannot_take.licence_lapsed": "Licence ran out",
+	"office.cannot_take.load_limit":     "Has the most loads allowed",
+
 	"office.vehicle_type.pickup":       "Pickup",
 	"office.vehicle_type.light_truck":  "Light truck (up to 7 t)",
 	"office.vehicle_type.medium_truck": "Medium truck (7–15 t)",

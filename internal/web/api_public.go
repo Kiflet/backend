@@ -58,8 +58,7 @@ func (s *Server) mountPublicAPI(r chi.Router) {
 		return hex.EncodeToString(sum[:8]), nil
 	})
 	r.Group(func(r chi.Router) {
-		r.Use(perKey)
-		r.Use(s.requireAPIKey)
+		r.Use(s.requireCaller(perKey))
 		for _, route := range publicAPI {
 			r.Method(route.Method, route.Path, route.Handler(s))
 		}
@@ -317,9 +316,7 @@ func (s *Server) apiShipmentUpdate(w http.ResponseWriter, r *http.Request) {
 		s.apiError(w, r, err)
 		return
 	}
-	change := service.InputOf(sh)
-	in.apply(&change)
-	out, err := s.svc.Shipments.Update(ifMatch(r), apiActor(r), sh.ID, change)
+	out, err := s.svc.Shipments.Update(ifMatch(r), apiActor(r), sh.ID, in.apply)
 	if err != nil {
 		s.apiChangeError(w, r, sh.ID, err)
 		return

@@ -81,6 +81,14 @@ What changed in each release, newest first.
 
 ### Fixed
 
+- **The shipment list sorts by route and by driver**, and by status and
+  customer from the last: those headings quietly gave the newest first.
+- **A late shipment can be edited** when the office itself gave its due
+  time: any change to it was refused because that time had passed. A new
+  due time still can't be in the past.
+- **An import books every row or none.** When a booking was refused half
+  way through, the ones before it stayed booked. The check also names each
+  mistake in a row with its column, not only the first.
 - **A database that doesn't answer signs nobody out.** The dashboard took
   any failure to read a session for its end and cleared its cookie, so a
   few seconds without the database sent everyone at work to the sign-in
@@ -183,6 +191,18 @@ What changed in each release, newest first.
 - **The architecture audit's fix record** (`architecture/README.md`): what
   was done about each finding, and where it differs from what was proposed.
   Its diagrams of the system show it as it is now.
+- **The shipments page, booking and imports in the API**
+  (`docs/migration.md`, phase 4, the first part of wave 5), for
+  Kiflet/web: `GET /api/v1/shipments/board` with its tabs, filters, orders
+  and pages, and the same list as `/api/v1/shipments.csv`; a person's
+  saved views; `POST /api/v1/shipments/assign`, several at once with what
+  became of each; what the booking form chooses from, with why a driver
+  can't take a load, and `GET /api/v1/estimate`; and importing a file:
+  its columns, the check and the booking, once however often it is sent.
+- **The public API takes the dashboard's session too**, as
+  `docs/architecture.md` (section 11) has it: Kiflet/web books, edits,
+  assigns and cancels with the operations companies' systems use, as the
+  person signed in. Systems with an API key see no difference.
 - **Drivers, vehicles, the team and messages in the API**
   (`docs/migration.md`, phase 4, wave 4), for Kiflet/web:
   `GET /api/v1/drivers/roster` with its tabs, search and pages, a driver
