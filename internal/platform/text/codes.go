@@ -18,7 +18,7 @@ const (
 	KindHeld     = "held"    // why a delivery was held for review
 	KindInvoice  = "invoice" // an invoice's state, and overdue
 	KindPayment  = "payment"
-	KindMove     = "move"    // a driver's button for a status
+	KindMove     = "move"    // a driver's button for a status, and the office's
 	KindRefusal  = "refusal" // why the server refused a driver's item
 	KindRemoval  = "removal" // why a load was taken off a driver's phone
 	KindPriority = "priority"
@@ -33,6 +33,9 @@ const (
 	KindRoleHelp     = "role_help"   // what a role can do
 	KindShipmentTab  = "shipment_tab"
 	KindCannotTake   = "cannot_take" // why a driver can't be given a load
+	KindStage        = "stage"       // of a trip, by the status that begins it
+	KindSource       = "source"      // where a change was made
+	KindDocument     = "document"    // kinds of a shipment's documents
 )
 
 // Label is a code's words for an audience, in lang: the audience's own

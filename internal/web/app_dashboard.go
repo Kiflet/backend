@@ -14,6 +14,7 @@ import (
 	"github.com/kiflet/backend/internal/db"
 	"github.com/kiflet/backend/internal/model"
 	"github.com/kiflet/backend/internal/platform/geo"
+	"github.com/kiflet/backend/internal/platform/text"
 	"github.com/kiflet/backend/internal/service"
 	"github.com/kiflet/backend/pkg/websocket"
 )
@@ -313,18 +314,9 @@ type timelineItem struct {
 	Lat, Lng       *float64
 }
 
-var sourceLabels = map[string]string{
-	service.SourceDashboard: "Dashboard",
-	service.SourceApp:       "Driver app",
-	service.SourceSMS:       "SMS",
-	service.SourceSystem:    "System",
-	service.SourceCustomer:  "Customer",
-	service.SourceAPI:       "API",
-}
-
 func timelineFrom(e shipments.Event, names map[pgtype.UUID]string) timelineItem {
 	it := timelineItem{
-		Kind: e.EventType, Actor: e.ActorName, Source: sourceLabels[e.Source], At: e.OccurredAt.Time,
+		Kind: e.EventType, Actor: e.ActorName, Source: text.Label(text.English, text.Office, text.KindSource, e.Source), At: e.OccurredAt.Time,
 		Note: deref(e.Note), Lat: e.Latitude, Lng: e.Longitude,
 	}
 	name := func(id pgtype.UUID) string {

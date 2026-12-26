@@ -4,11 +4,13 @@ import (
 	"fmt"
 	"net/http"
 	"path"
+	"slices"
 	"strings"
 	"unicode"
 	"unicode/utf8"
 
 	"github.com/kiflet/backend/internal/platform/apperror"
+	"github.com/kiflet/backend/internal/platform/text"
 )
 
 // A shipment's documents and charges: the files the office keeps with a
@@ -18,17 +20,10 @@ import (
 // them.
 var DocumentKinds = []string{"waybill", "invoice", "customs", "delivery_note", "photo", "other"}
 
-var documentKindLabels = map[string]string{
-	"waybill": "Waybill", "invoice": "Invoice", "customs": "Customs papers",
-	"delivery_note": "Delivery note", "photo": "Photo", "other": "Other",
-}
-
-// DocumentKindLabel names a kind of document for people.
+// DocumentKindLabel names a kind of document for people, in English; the
+// words are in internal/platform/text.
 func DocumentKindLabel(kind string) string {
-	if l, ok := documentKindLabels[kind]; ok {
-		return l
-	}
-	return "Document"
+	return text.Label(text.English, text.Office, text.KindDocument, kind)
 }
 
 // Limits on a shipment's files and lines.
@@ -59,7 +54,7 @@ type File struct {
 // CheckDocument checks a file uploaded as a kind of document and names it.
 func CheckDocument(kind, name string, body []byte) (File, error) {
 	f := File{Kind: kind}
-	if _, ok := documentKindLabels[kind]; !ok {
+	if !slices.Contains(DocumentKinds, kind) {
 		return f, apperror.Invalid("kind", "Choose what the document is.")
 	}
 	if len(body) == 0 {

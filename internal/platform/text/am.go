@@ -277,6 +277,33 @@ var am = map[string]string{
 	"office.vehicle_group.out":       "ከአገልግሎት ውጭ",
 	"office.vehicle_group.papers":    "ሰነዳቸው የሚያበቃ",
 
+	"office.move.in_transit": "መነሳቱን መዝግብ",
+	"office.move.resume":     "ጉዞ ቀጥሏል",
+	"office.move.delayed":    "መዘግየት መዝግብ",
+	"office.move.arrived":    "መድረሱን መዝግብ",
+	"office.move.issue":      "ችግር መዝግብ",
+	"office.move.delivered":  "ርክክቡን አረጋግጥ",
+
+	"office.stage.pending":    "ተመዝግቧል",
+	"office.stage.assigned":   "ሹፌር ተመድቧል",
+	"office.stage.in_transit": "በጉዞ ላይ",
+	"office.stage.arrived":    "መድረሻ ደርሷል",
+	"office.stage.delivered":  "ተረክቧል",
+
+	"office.source.dashboard": "ዳሽቦርድ",
+	"office.source.app":       "የሹፌር መተግበሪያ",
+	"office.source.sms":       "ኤስኤምኤስ",
+	"office.source.system":    "ሲስተም",
+	"office.source.customer":  "ደንበኛ",
+	"office.source.api":       "ኤፒአይ",
+
+	"office.document.waybill":       "የጭነት ሰነድ",
+	"office.document.invoice":       "ደረሰኝ",
+	"office.document.customs":       "የጉምሩክ ሰነዶች",
+	"office.document.delivery_note": "የማስረከቢያ ሰነድ",
+	"office.document.photo":         "ፎቶ",
+	"office.document.other":         "ሌላ",
+
 	"office.shipment_tab.all":       "ሁሉም",
 	"office.shipment_tab.pending":   "ሹፌር ያልተመደበላቸው",
 	"office.shipment_tab.active":    "በሥራ ላይ",

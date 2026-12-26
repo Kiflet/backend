@@ -77,9 +77,9 @@ type Choice struct {
 	CannotTake string
 }
 
-// Choices are the company's active drivers, to choose from for a load, and
-// the most loads each may have at a time (0 is any number).
-func (s *ShipmentService) Choices(ctx context.Context, tenant db.Tenant) ([]Choice, error) {
+// Choices are the company's active drivers, to choose from for a load. keep
+// is the driver who has it already, if one does: they can stay.
+func (s *ShipmentService) Choices(ctx context.Context, tenant db.Tenant, keep pgtype.UUID) ([]Choice, error) {
 	rows, err := s.q.ListDriversWithStatus(ctx, db.ListDriversWithStatusParams{TenantID: tenant.ID, ActiveOnly: true})
 	if err != nil {
 		return nil, err
@@ -88,6 +88,7 @@ func (s *ShipmentService) Choices(ctx context.Context, tenant db.Tenant) ([]Choi
 	for i, d := range rows {
 		out[i] = Choice{ListDriversWithStatusRow: d}
 		switch {
+		case d.ID == keep:
 		case PaperState(d.LicenceExpiresOn, s.Today()) == PaperLapsed:
 			out[i].CannotTake = CannotTakeLicence
 		case tenant.MaxActivePerDriver > 0 && d.ActiveShipments >= int64(tenant.MaxActivePerDriver):

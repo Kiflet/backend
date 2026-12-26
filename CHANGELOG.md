@@ -81,6 +81,10 @@ What changed in each release, newest first.
 
 ### Fixed
 
+- **A shipment's page says when the database fails.** Its driver, truck or
+  proof of delivery that couldn't be read was shown as not there.
+- **A file too large sent with an `Idempotency-Key`** is refused as too
+  large (413), not as unreadable.
 - **The shipment list sorts by route and by driver**, and by status and
   customer from the last: those headings quietly gave the newest first.
 - **A late shipment can be edited** when the office itself gave its due
@@ -191,6 +195,16 @@ What changed in each release, newest first.
 - **The architecture audit's fix record** (`architecture/README.md`): what
   was done about each finding, and where it differs from what was proposed.
   Its diagrams of the system show it as it is now.
+- **A shipment's page in the API** (`docs/migration.md`, phase 4, the rest
+  of wave 5), for Kiflet/web: `GET /api/v1/shipments/{ref}/overview`, with
+  the trip's stages, who has the load, its proof of delivery, deliveries
+  held for review and what may be done now; its history in the office's
+  words, the trail with its holes, the last positions and all of them as a
+  spreadsheet, and the waybill; moving it on for its driver, reopening it,
+  writing to the driver, accepting or dismissing a held delivery; and its
+  documents and charges. The words for a trip's stages, the office's moves,
+  kinds of document and where a change was made are in the catalogue, in
+  both languages.
 - **The shipments page, booking and imports in the API**
   (`docs/migration.md`, phase 4, the first part of wave 5), for
   Kiflet/web: `GET /api/v1/shipments/board` with its tabs, filters, orders

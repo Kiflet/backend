@@ -32,9 +32,13 @@ func (b *browser) api(method, path string, headers map[string]string, body, out 
 	b.e.t.Helper()
 	var r io.Reader
 	kind := "application/json"
-	if f, ok := body.(csvFile); ok {
+	switch f := body.(type) {
+	case nil:
+	case csvFile:
 		kind, r = "text/csv", strings.NewReader(string(f))
-	} else if body != nil {
+	case []byte:
+		kind, r = http.DetectContentType(f), bytes.NewReader(f)
+	default:
 		buf, _ := json.Marshal(body)
 		r = bytes.NewReader(buf)
 	}

@@ -14,6 +14,7 @@ import (
 
 	"github.com/kiflet/backend/internal/db"
 	"github.com/kiflet/backend/internal/model"
+	"github.com/kiflet/backend/internal/modules/shipments"
 	"github.com/kiflet/backend/internal/modules/shipments/domain"
 	"github.com/kiflet/backend/internal/platform/api"
 	"github.com/kiflet/backend/internal/platform/geo"
@@ -130,26 +131,28 @@ func (s *Server) apiShipmentBoard(w http.ResponseWriter, r *http.Request) {
 		Tabs: tabs(text.KindShipmentTab, domain.Tabs, tabCounts(counts)), Shipments: make([]api.BoardShipment, len(rows)),
 		Page: f.Page, PerPage: f.PerPage, Total: int(total), Actions: []string{},
 	}
+	now := time.Now()
+	readOnly := service.StandingOf(p, now).ReadOnly()
 	for i, row := range rows {
-		out.Shipments[i] = s.boardShipment(row, progress[row.Shipment.ID.String()], time.Now())
+		out.Shipments[i] = s.boardShipment(row, progress[row.Shipment.ID.String()], readOnly, now)
 	}
 	// Read-only, a company books nothing and assigns no waiting load.
-	if !service.StandingOf(p, time.Now()).ReadOnly() {
+	if !readOnly {
 		out.Actions = append(out.Actions, "book", "import", "assign")
 	}
 	writeJSON(w, http.StatusOK, out)
 }
 
-func (s *Server) boardShipment(row db.ListShipmentsRow, progress *int, now time.Time) api.BoardShipment {
-	sh := row.Shipment
+func (s *Server) boardShipment(row db.ListShipmentsRow, progress *int, readOnly bool, now time.Time) api.BoardShipment {
+	sh := shipments.Shipment(row.Shipment)
 	out := api.BoardShipment{
 		Id: sh.ID.Bytes, TrackingNumber: sh.TrackingNumber, Status: officeCode(text.KindStatus, sh.Status), Priority: officeCode(text.KindPriority, sh.Priority),
 		Origin: api.BoardPlace{Town: sh.OriginCity, Address: sh.OriginAddress}, Destination: api.BoardPlace{Town: sh.DestinationCity, Address: sh.DestinationAddress},
 		Customer: api.Party{Name: sh.CustomerName, Phone: sh.CustomerPhone}, Vehicle: vehicleRef(sh.VehicleID, deref(row.VehiclePlate)),
 		Cargo:    api.BoardCargo{Description: deref(sh.CargoDescription), WeightKg: toFloat(sh.CargoWeight), Unit: deref(sh.CargoUnit)},
 		Progress: progress, Due: timeOf(sh.EstimatedDelivery), DeliveredAt: timeOf(sh.ActualDelivery), CreatedAt: sh.CreatedAt.Time.UTC(),
-		Late:        sh.EstimatedDelivery.Valid && !model.IsFinalStatus(sh.Status) && now.After(sh.EstimatedDelivery.Time),
-		TrackingUrl: s.cfg.PublicURL + "/track/" + sh.TrackingNumber, Actions: domain.Actions(sh.Status),
+		Late:        late(sh, now),
+		TrackingUrl: s.cfg.PublicURL + "/track/" + sh.TrackingNumber, Actions: officeActions(sh, readOnly),
 	}
 	if n := intOf(sh.CargoPieces); n != nil {
 		out.Cargo.Pieces = *n
@@ -184,7 +187,21 @@ func (s *Server) apiShipmentOptions(w http.ResponseWriter, r *http.Request) {
 		s.apiError(w, r, err)
 		return
 	}
-	drivers, err := s.svc.Shipments.Choices(r.Context(), tenant)
+	var keep pgtype.UUID // who has the shipment already
+	if v := r.URL.Query().Get("shipment"); v != "" {
+		id, err := parseID(v)
+		if err != nil {
+			s.apiError(w, r, &service.Error{Kind: service.KindInvalid, Field: "shipment", Message: "Send the shipment's ID."})
+			return
+		}
+		sh, err := s.svc.Shipments.Get(r.Context(), tenant.ID, id)
+		if err != nil {
+			s.apiError(w, r, err)
+			return
+		}
+		keep = sh.DriverID
+	}
+	drivers, err := s.svc.Shipments.Choices(r.Context(), tenant, keep)
 	if err != nil {
 		s.apiError(w, r, err)
 		return
@@ -196,13 +213,10 @@ func (s *Server) apiShipmentOptions(w http.ResponseWriter, r *http.Request) {
 	}
 	out := api.ShipmentOptions{
 		Drivers: make([]api.DriverChoice, len(drivers)), Vehicles: make([]api.VehicleChoice, len(vehicles)),
-		OfficeTown: tenant.RegionCity, TextsCustomer: tenant.SmsOnCreated,
+		Priorities: officeCodes(text.KindPriority, model.Priorities), OfficeTown: tenant.RegionCity, TextsCustomer: tenant.SmsOnCreated,
 	}
 	for _, p := range geo.Places() {
 		out.Towns = append(out.Towns, api.TownOption{Name: p.Name, OtherNames: geo.OtherNames(p.Name), Region: p.Region, Lat: p.Lat, Lng: p.Lng})
-	}
-	for _, p := range model.Priorities {
-		out.Priorities = append(out.Priorities, officeCode(text.KindPriority, p))
 	}
 	if n := int(tenant.MaxActivePerDriver); n > 0 {
 		out.MostLoads = &n

@@ -2970,6 +2970,13 @@ paths:
       summary: What the booking form chooses from
       security:
       - sessionCookie: []
+      parameters:
+      - name: shipment
+        in: query
+        description: The shipment to give to someone else, by its ID. Its own driver may keep it.
+        schema:
+          type: string
+          format: uuid
       responses:
         '200':
           description: The towns, drivers and vehicles
@@ -2977,9 +2984,13 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ShipmentOptions'
+        '400':
+          $ref: '#/components/responses/Error'
         '401':
           $ref: '#/components/responses/Error'
         '403':
+          $ref: '#/components/responses/Error'
+        '404':
           $ref: '#/components/responses/Error'
         '429':
           $ref: '#/components/responses/Error'
@@ -3245,6 +3256,644 @@ paths:
       tags:
       - app
       summary: Remove a saved view
+      security:
+      - sessionCookie: []
+      responses:
+        '200':
+          $ref: '#/components/responses/OK'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+  /shipments/{ref}/overview:
+    parameters:
+    - $ref: '#/components/parameters/Ref'
+    get:
+      operationId: getShipmentOverview
+      tags:
+      - app
+      summary: A shipment's page
+      description: >-
+        How far the trip has come, who has the load, its proof of delivery, and what may be done to it now. Ask again when a `shipment` message comes on the live socket. The trail and the lists have their own operations.
+      security:
+      - sessionCookie: []
+      responses:
+        '200':
+          description: Everything it shows but the lists under its tabs
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ShipmentOverview'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+  /shipments/{ref}/timeline:
+    parameters:
+    - $ref: '#/components/parameters/Ref'
+    get:
+      operationId: getShipmentTimeline
+      tags:
+      - app
+      summary: Everything that happened to a shipment
+      description: >-
+        In the office's words, with the drivers' names. `GET /shipments/{ref}/events` is the plain history, for companies' own systems too.
+      security:
+      - sessionCookie: []
+      responses:
+        '200':
+          description: The history, newest first
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ShipmentTimeline'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+  /shipments/{ref}/trail:
+    parameters:
+    - $ref: '#/components/parameters/Ref'
+    get:
+      operationId: getShipmentTrail
+      tags:
+      - app
+      summary: The road driven, for the map
+      description: >-
+        The newest 2,000 positions, oldest first, and the holes in them, to draw dashed rather than as road driven.
+      security:
+      - sessionCookie: []
+      responses:
+        '200':
+          description: The trail
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Trail'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+  /shipments/{ref}/positions:
+    parameters:
+    - $ref: '#/components/parameters/Ref'
+    get:
+      operationId: listShipmentPositions
+      tags:
+      - app
+      summary: The last positions of a trip
+      security:
+      - sessionCookie: []
+      responses:
+        '200':
+          description: The newest 200, newest first
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TripPositions'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+  /shipments/{ref}/positions.csv:
+    parameters:
+    - $ref: '#/components/parameters/Ref'
+    get:
+      operationId: downloadShipmentPositions
+      tags:
+      - app
+      summary: Every position of a trip as a spreadsheet
+      security:
+      - sessionCookie: []
+      responses:
+        '200':
+          description: Oldest first
+          headers:
+            Content-Disposition:
+              description: The file's name.
+              schema:
+                type: string
+          content:
+            text/csv:
+              schema:
+                type: string
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+  /shipments/{ref}/waybill:
+    parameters:
+    - $ref: '#/components/parameters/Ref'
+    get:
+      operationId: getWaybill
+      tags:
+      - app
+      summary: What the printed waybill says
+      security:
+      - sessionCookie: []
+      responses:
+        '200':
+          description: The load, its carrier and the company
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Waybill'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+  /shipments/{ref}/status:
+    parameters:
+    - $ref: '#/components/parameters/Ref'
+    post:
+      operationId: changeShipmentStatus
+      tags:
+      - app
+      summary: Move a shipment on, for its driver
+      description: >-
+        For what a driver reported by phone; the moves are the overview's `moves`. A delivery confirmed so has no signature or photo, and is marked so. To the status it already has, it changes the reason and note.
+      security:
+      - sessionCookie: []
+      parameters:
+      - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StatusMove'
+      responses:
+        '200':
+          description: The shipment as it is now
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Shipment'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '412':
+          $ref: '#/components/responses/ShipmentVersionMismatch'
+        '429':
+          $ref: '#/components/responses/Error'
+  /shipments/{ref}/reopen:
+    parameters:
+    - $ref: '#/components/parameters/Ref'
+    post:
+      operationId: reopenShipment
+      tags:
+      - app
+      summary: Bring back a cancelled shipment
+      description: >-
+        To its driver, if they could be given it now, or to wait for one.
+      security:
+      - sessionCookie: []
+      parameters:
+      - $ref: '#/components/parameters/IfMatch'
+      responses:
+        '200':
+          description: The shipment as it is now
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Shipment'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '402':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '412':
+          $ref: '#/components/responses/ShipmentVersionMismatch'
+        '429':
+          $ref: '#/components/responses/Error'
+  /shipments/{ref}/notes:
+    parameters:
+    - $ref: '#/components/parameters/Ref'
+    post:
+      operationId: addShipmentNote
+      tags:
+      - app
+      summary: Write to the driver, or note something for the office
+      description: >-
+        A message to a driver whose app hasn't synced for 15 minutes goes by SMS as well, asked for or not.
+      security:
+      - sessionCookie: []
+      parameters:
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NewNote'
+      responses:
+        '201':
+          description: Written
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NoteSent'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+  /shipments/{ref}/pods/{pod}/accept:
+    parameters:
+    - $ref: '#/components/parameters/Ref'
+    - name: pod
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    post:
+      operationId: acceptHeldDelivery
+      tags:
+      - app
+      summary: Accept a delivery held for review
+      description: >-
+        The shipment becomes delivered, by the driver who recorded it.
+      security:
+      - sessionCookie: []
+      responses:
+        '200':
+          description: The shipment as it is now
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Shipment'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+  /shipments/{ref}/pods/{pod}/dismiss:
+    parameters:
+    - $ref: '#/components/parameters/Ref'
+    - name: pod
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    post:
+      operationId: dismissHeldDelivery
+      tags:
+      - app
+      summary: Dismiss a delivery held for review
+      description: >-
+        The shipment stays as it is, and the record is kept.
+      security:
+      - sessionCookie: []
+      responses:
+        '200':
+          $ref: '#/components/responses/OK'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+  /shipments/{ref}/pods/{pod}/media/{n}:
+    parameters:
+    - $ref: '#/components/parameters/Ref'
+    - name: pod
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    - name: n
+      in: path
+      required: true
+      description: 0 is the signature, 1 and on the photos.
+      schema:
+        type: integer
+    get:
+      operationId: getDeliveryPicture
+      tags:
+      - app
+      summary: A picture of a delivery
+      security:
+      - sessionCookie: []
+      responses:
+        '200':
+          description: The picture
+          content:
+            image/*:
+              schema:
+                type: string
+                format: binary
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+  /shipments/{ref}/documents:
+    parameters:
+    - $ref: '#/components/parameters/Ref'
+    get:
+      operationId: listShipmentDocuments
+      tags:
+      - app
+      summary: The documents kept with a shipment
+      security:
+      - sessionCookie: []
+      responses:
+        '200':
+          description: Newest first
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ShipmentDocuments'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+    post:
+      operationId: addShipmentDocument
+      tags:
+      - app
+      summary: Keep a document with a shipment
+      description: >-
+        What the file is, is read from its content, not its name.
+      security:
+      - sessionCookie: []
+      parameters:
+      - name: kind
+        in: query
+        required: true
+        description: One of the kinds the list gives.
+        schema:
+          type: string
+      - name: name
+        in: query
+        description: The file's own name. Without it, it is named by its kind.
+        schema:
+          type: string
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        description: The file itself, up to 10 MB.
+        content:
+          '*/*':
+            schema:
+              type: string
+              format: binary
+              description: The file, as application/pdf, image/jpeg or image/png.
+      responses:
+        '201':
+          description: Kept
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ShipmentDocument'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '402':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '413':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+  /shipments/{ref}/documents/{document}:
+    parameters:
+    - $ref: '#/components/parameters/Ref'
+    - name: document
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    get:
+      operationId: getShipmentDocument
+      tags:
+      - app
+      summary: A document's file
+      security:
+      - sessionCookie: []
+      parameters:
+      - name: download
+        in: query
+        description: To save it rather than show it.
+        schema:
+          type: boolean
+      responses:
+        '200':
+          description: The file
+          headers:
+            Content-Disposition:
+              description: The file's name.
+              schema:
+                type: string
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+            image/png:
+              schema:
+                type: string
+                format: binary
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+    delete:
+      operationId: deleteShipmentDocument
+      tags:
+      - app
+      summary: Remove a document and its file
+      security:
+      - sessionCookie: []
+      responses:
+        '200':
+          $ref: '#/components/responses/OK'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+  /shipments/{ref}/charges:
+    parameters:
+    - $ref: '#/components/parameters/Ref'
+    get:
+      operationId: listShipmentCharges
+      tags:
+      - app
+      summary: What the customer is charged for a shipment
+      security:
+      - sessionCookie: []
+      responses:
+        '200':
+          description: The charges and their total
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ShipmentCharges'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+    post:
+      operationId: addShipmentCharge
+      tags:
+      - app
+      summary: Add a charge, or a discount
+      security:
+      - sessionCookie: []
+      parameters:
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NewCharge'
+      responses:
+        '201':
+          description: Added; every charge as it is now
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ShipmentCharges'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '402':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+  /shipments/{ref}/charges/{charge}:
+    parameters:
+    - $ref: '#/components/parameters/Ref'
+    - name: charge
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    delete:
+      operationId: deleteShipmentCharge
+      tags:
+      - app
+      summary: Remove a charge
       security:
       - sessionCookie: []
       responses:
@@ -7656,3 +8305,709 @@ components:
         query:
           type: string
           description: As `tab=active&driver=…`; names the page doesn't have are left out.
+    ShipmentOverview:
+      type: object
+      description: A shipment's page.
+      required:
+      - shipment
+      - origin_pinned
+      - destination_pinned
+      - due_by_office
+      - late
+      - on_time
+      - booked_by
+      - details_removed_at
+      - confirmation
+      - trip
+      - driver
+      - vehicle
+      - proof
+      - to_review
+      - actions
+      - moves
+      - cancel_reasons
+      - quick_messages
+      - event_count
+      - document_count
+      - charges_santim
+      properties:
+        shipment:
+          $ref: '#/components/schemas/Shipment'
+        origin_pinned:
+          type: boolean
+          description: The exact place was given, rather than the town's centre. For the edit form, and to book the same again.
+        destination_pinned:
+          type: boolean
+        due_by_office:
+          type: boolean
+          description: The office gave the due time; otherwise it is an estimate.
+        late:
+          type: boolean
+          description: Past its due time and not delivered.
+        on_time:
+          type:
+          - boolean
+          - 'null'
+          description: Whether it was delivered by its due time; null until it is.
+        booked_by:
+          type: string
+        details_removed_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+          description: When the customer's details, pictures and documents were removed, at the end of the keeping period.
+        confirmation:
+          description: What the receiver, or the customer when there is none, answered to the link sent after the delivery.
+          oneOf:
+          - $ref: '#/components/schemas/ReceiptAnswer'
+          - type: 'null'
+        trip:
+          $ref: '#/components/schemas/Trip'
+        driver:
+          description: Who has it.
+          oneOf:
+          - $ref: '#/components/schemas/TripDriver'
+          - type: 'null'
+        vehicle:
+          description: The truck it is on.
+          oneOf:
+          - $ref: '#/components/schemas/TripVehicle'
+          - type: 'null'
+        proof:
+          description: The proof of delivery.
+          oneOf:
+          - $ref: '#/components/schemas/DeliveryProof'
+          - type: 'null'
+        to_review:
+          type: array
+          description: 'Deliveries recorded after the shipment had changed: held for the office, or dismissed by it.'
+          items:
+            $ref: '#/components/schemas/DeliveryProof'
+        actions:
+          type: array
+          description: update, assign, unassign, cancel, reopen, message, note, add_document, add_charge.
+          items:
+            type: string
+        moves:
+          type: array
+          description: What the office may move it to for its driver.
+          items:
+            $ref: '#/components/schemas/StatusOption'
+        cancel_reasons:
+          type: array
+          items:
+            $ref: '#/components/schemas/CodeLabel'
+        quick_messages:
+          type: array
+          description: Messages often sent to drivers, to choose from.
+          items:
+            type: string
+        event_count:
+          type: integer
+        document_count:
+          type: integer
+        charges_santim:
+          type:
+          - integer
+          - 'null'
+          format: int64
+          description: What the customer is charged; null with no charges.
+    ReceiptAnswer:
+      type: object
+      required:
+      - at
+      - problem
+      properties:
+        at:
+          type: string
+          format: date-time
+        problem:
+          type:
+          - string
+          - 'null'
+          description: What they reported; null when all was well.
+    Trip:
+      type: object
+      required:
+      - stages
+      - progress
+      - total_km
+      - left_km
+      - last_seen
+      - tolerance_m
+      properties:
+        stages:
+          type: array
+          description: Booked, assigned, on the way, arrived, delivered.
+          items:
+            $ref: '#/components/schemas/TripStage'
+        progress:
+          type:
+          - integer
+          - 'null'
+          description: How far along the route, in percent; null before it leaves, and when nothing says.
+        total_km:
+          type:
+          - number
+          - 'null'
+          description: In a straight line from pickup to drop-off; null when a place is unknown.
+        left_km:
+          type:
+          - number
+          - 'null'
+        last_seen:
+          description: Where its driver's phone was last, while they have it.
+          oneOf:
+          - $ref: '#/components/schemas/LastSeen'
+          - type: 'null'
+        tolerance_m:
+          type: number
+          description: How near the drop-off a delivery counts as there; the circle on the map.
+    TripStage:
+      type: object
+      required:
+      - code
+      - label
+      - at
+      - done
+      - current
+      properties:
+        code:
+          type: string
+        label:
+          type: string
+        at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        done:
+          type: boolean
+        current:
+          type: boolean
+    LastSeen:
+      type: object
+      required:
+      - lat
+      - lng
+      - at
+      - near
+      - near_km
+      - speed_kph
+      - battery
+      properties:
+        lat:
+          type: number
+        lng:
+          type: number
+        at:
+          type: string
+          format: date-time
+        near:
+          type: string
+          description: The nearest town.
+        near_km:
+          type: number
+          description: How far from it.
+        speed_kph:
+          type:
+          - number
+          - 'null'
+          description: On the road, if it was within the half hour.
+        battery:
+          type:
+          - integer
+          - 'null'
+    TripDriver:
+      type: object
+      required:
+      - id
+      - name
+      - phone
+      - connection
+      - last_sync_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        phone:
+          type:
+          - string
+          - 'null'
+        connection:
+          $ref: '#/components/schemas/CodeLabel'
+        last_sync_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+    TripVehicle:
+      type: object
+      required:
+      - id
+      - plate
+      - type
+      properties:
+        id:
+          type: string
+          format: uuid
+        plate:
+          type: string
+        type:
+          description: What kind it is.
+          oneOf:
+          - $ref: '#/components/schemas/CodeLabel'
+          - type: 'null'
+    StatusOption:
+      type: object
+      required:
+      - status
+      - label
+      - reasons
+      - without_proof
+      properties:
+        status:
+          type: string
+          description: What to send.
+        label:
+          type: string
+          description: The button's words.
+        reasons:
+          type: array
+          description: One must be sent, when there are any.
+          items:
+            $ref: '#/components/schemas/CodeLabel'
+        without_proof:
+          type: boolean
+          description: 'A delivery confirmed so has no signature or photo: say so first.'
+    DeliveryProof:
+      type: object
+      description: A delivery as it was recorded.
+      required:
+      - id
+      - state
+      - held_reason
+      - received_by
+      - received_by_phone
+      - recorded_at
+      - synced_at
+      - driver
+      - notes
+      - location_verified
+      - distance_m
+      - location_reason
+      - lat
+      - lng
+      - media
+      - reviewed_at
+      - reviewed_by
+      - actions
+      properties:
+        id:
+          type: string
+          format: uuid
+        state:
+          type: string
+          description: accepted, held or dismissed.
+        held_reason:
+          description: Why it was held.
+          oneOf:
+          - $ref: '#/components/schemas/CodeLabel'
+          - type: 'null'
+        received_by:
+          type: string
+        received_by_phone:
+          type:
+          - string
+          - 'null'
+        recorded_at:
+          type: string
+          format: date-time
+        synced_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+          description: When it reached the server, for the shipment's proof.
+        driver:
+          type:
+          - string
+          - 'null'
+          description: Who recorded it; null when the office did.
+        notes:
+          type: string
+        location_verified:
+          type:
+          - boolean
+          - 'null'
+          description: Recorded near the drop-off; null when it was not checked, by SMS for instance.
+        distance_m:
+          type:
+          - number
+          - 'null'
+          description: From the drop-off; null without a GPS fix.
+        location_reason:
+          description: The driver's reason for being away from it.
+          oneOf:
+          - $ref: '#/components/schemas/CodeLabel'
+          - type: 'null'
+        lat:
+          type:
+          - number
+          - 'null'
+        lng:
+          type:
+          - number
+          - 'null'
+        media:
+          type: array
+          items:
+            $ref: '#/components/schemas/DeliveryPicture'
+        reviewed_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        reviewed_by:
+          type:
+          - string
+          - 'null'
+        actions:
+          type: array
+          description: accept, dismiss.
+          items:
+            type: string
+    DeliveryPicture:
+      type: object
+      required:
+      - kind
+      - url
+      properties:
+        kind:
+          type: string
+          description: signature or photo.
+        url:
+          type: string
+          description: Its address, on this host.
+    TimelineItem:
+      type: object
+      required:
+      - kind
+      - title
+      - detail
+      - note
+      - by
+      - source
+      - at
+      - status
+      - lat
+      - lng
+      properties:
+        kind:
+          type: string
+          description: 'What happened: created, edited, assigned, unassigned, status_changed, note, message, pod_recorded and others. For its icon.'
+        title:
+          type: string
+        detail:
+          type: string
+        note:
+          type: string
+        by:
+          type: string
+        source:
+          $ref: '#/components/schemas/CodeLabel'
+        at:
+          type: string
+          format: date-time
+        status:
+          type:
+          - string
+          - 'null'
+          description: The status it led to.
+        lat:
+          type:
+          - number
+          - 'null'
+        lng:
+          type:
+          - number
+          - 'null'
+    ShipmentTimeline:
+      type: object
+      required:
+      - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/TimelineItem'
+    TrailGap:
+      type: object
+      required:
+      - at
+      - minutes
+      properties:
+        at:
+          type: integer
+          description: The index of the first point after it.
+        minutes:
+          type: integer
+    Trail:
+      type: object
+      required:
+      - points
+      - gaps
+      - capped
+      properties:
+        points:
+          type: array
+          description: Each a latitude and a longitude.
+          items:
+            type: array
+            minItems: 2
+            maxItems: 2
+            items:
+              type: number
+        gaps:
+          type: array
+          items:
+            $ref: '#/components/schemas/TrailGap'
+        capped:
+          type: boolean
+          description: The trip has older positions than these.
+    TripPosition:
+      type: object
+      required:
+      - at
+      - lat
+      - lng
+      - accuracy_m
+      - speed_kph
+      - battery
+      properties:
+        at:
+          type: string
+          format: date-time
+        lat:
+          type: number
+        lng:
+          type: number
+        accuracy_m:
+          type:
+          - number
+          - 'null'
+        speed_kph:
+          type:
+          - number
+          - 'null'
+        battery:
+          type:
+          - integer
+          - 'null'
+    TripPositions:
+      type: object
+      required:
+      - positions
+      - total
+      - capped
+      properties:
+        positions:
+          type: array
+          items:
+            $ref: '#/components/schemas/TripPosition'
+        total:
+          type: integer
+          description: How many the trip has, up to 2,000.
+        capped:
+          type: boolean
+          description: It has more than that.
+    Waybill:
+      type: object
+      required:
+      - company
+      - shipment
+      - driver
+      - plate
+      properties:
+        company:
+          $ref: '#/components/schemas/WaybillCompany'
+        shipment:
+          $ref: '#/components/schemas/Shipment'
+        driver:
+          description: Who carries it.
+          oneOf:
+          - $ref: '#/components/schemas/WaybillDriver'
+          - type: 'null'
+        plate:
+          type:
+          - string
+          - 'null'
+    WaybillCompany:
+      type: object
+      required:
+      - name
+      - phone
+      - email
+      properties:
+        name:
+          type: string
+        phone:
+          type:
+          - string
+          - 'null'
+        email:
+          type:
+          - string
+          - 'null'
+    WaybillDriver:
+      type: object
+      required:
+      - name
+      - phone
+      properties:
+        name:
+          type: string
+        phone:
+          type:
+          - string
+          - 'null'
+    StatusMove:
+      type: object
+      required:
+      - status
+      properties:
+        status:
+          type: string
+        reason:
+          type: string
+          description: One of the move's.
+        note:
+          type: string
+          maxLength: 1000
+    NewNote:
+      type: object
+      required:
+      - text
+      - to
+      properties:
+        text:
+          type: string
+          maxLength: 1000
+        to:
+          type: string
+          enum:
+          - driver
+          - office
+        sms:
+          type: boolean
+          description: To the driver by SMS as well.
+    NoteSent:
+      type: object
+      required:
+      - texted
+      properties:
+        texted:
+          type: boolean
+          description: It went by SMS as well.
+    ShipmentDocument:
+      type: object
+      required:
+      - id
+      - name
+      - kind
+      - content_type
+      - size_bytes
+      - added_at
+      - added_by
+      - url
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        kind:
+          $ref: '#/components/schemas/CodeLabel'
+        content_type:
+          type: string
+        size_bytes:
+          type: integer
+        added_at:
+          type: string
+          format: date-time
+        added_by:
+          type: string
+        url:
+          type: string
+          description: Its address, on this host.
+    ShipmentDocuments:
+      type: object
+      required:
+      - documents
+      - kinds
+      - max_bytes
+      - most
+      properties:
+        documents:
+          type: array
+          items:
+            $ref: '#/components/schemas/ShipmentDocument'
+        kinds:
+          type: array
+          description: What a document can be.
+          items:
+            $ref: '#/components/schemas/CodeLabel'
+        max_bytes:
+          type: integer
+        most:
+          type: integer
+          description: How many a shipment may have.
+    ShipmentCharge:
+      type: object
+      required:
+      - id
+      - description
+      - amount_santim
+      - added_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        description:
+          type: string
+        amount_santim:
+          type: integer
+          format: int64
+          description: Negative for a discount.
+        added_at:
+          type: string
+          format: date-time
+    ShipmentCharges:
+      type: object
+      required:
+      - charges
+      - total_santim
+      properties:
+        charges:
+          type: array
+          items:
+            $ref: '#/components/schemas/ShipmentCharge'
+        total_santim:
+          type: integer
+          format: int64
+    NewCharge:
+      type: object
+      required:
+      - description
+      - amount_santim
+      properties:
+        description:
+          type: string
+          maxLength: 120
+        amount_santim:
+          type: integer
+          format: int64
+          description: Negative for a discount.

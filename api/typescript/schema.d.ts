@@ -1514,6 +1514,363 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/shipments/{ref}/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The shipment's tracking number or its id. */
+                ref: components["parameters"]["Ref"];
+            };
+            cookie?: never;
+        };
+        /**
+         * A shipment's page
+         * @description How far the trip has come, who has the load, its proof of delivery, and what may be done to it now. Ask again when a `shipment` message comes on the live socket. The trail and the lists have their own operations.
+         */
+        get: operations["getShipmentOverview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/shipments/{ref}/timeline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The shipment's tracking number or its id. */
+                ref: components["parameters"]["Ref"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Everything that happened to a shipment
+         * @description In the office's words, with the drivers' names. `GET /shipments/{ref}/events` is the plain history, for companies' own systems too.
+         */
+        get: operations["getShipmentTimeline"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/shipments/{ref}/trail": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The shipment's tracking number or its id. */
+                ref: components["parameters"]["Ref"];
+            };
+            cookie?: never;
+        };
+        /**
+         * The road driven, for the map
+         * @description The newest 2,000 positions, oldest first, and the holes in them, to draw dashed rather than as road driven.
+         */
+        get: operations["getShipmentTrail"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/shipments/{ref}/positions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The shipment's tracking number or its id. */
+                ref: components["parameters"]["Ref"];
+            };
+            cookie?: never;
+        };
+        /** The last positions of a trip */
+        get: operations["listShipmentPositions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/shipments/{ref}/positions.csv": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The shipment's tracking number or its id. */
+                ref: components["parameters"]["Ref"];
+            };
+            cookie?: never;
+        };
+        /** Every position of a trip as a spreadsheet */
+        get: operations["downloadShipmentPositions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/shipments/{ref}/waybill": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The shipment's tracking number or its id. */
+                ref: components["parameters"]["Ref"];
+            };
+            cookie?: never;
+        };
+        /** What the printed waybill says */
+        get: operations["getWaybill"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/shipments/{ref}/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The shipment's tracking number or its id. */
+                ref: components["parameters"]["Ref"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Move a shipment on, for its driver
+         * @description For what a driver reported by phone; the moves are the overview's `moves`. A delivery confirmed so has no signature or photo, and is marked so. To the status it already has, it changes the reason and note.
+         */
+        post: operations["changeShipmentStatus"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/shipments/{ref}/reopen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The shipment's tracking number or its id. */
+                ref: components["parameters"]["Ref"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Bring back a cancelled shipment
+         * @description To its driver, if they could be given it now, or to wait for one.
+         */
+        post: operations["reopenShipment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/shipments/{ref}/notes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The shipment's tracking number or its id. */
+                ref: components["parameters"]["Ref"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Write to the driver, or note something for the office
+         * @description A message to a driver whose app hasn't synced for 15 minutes goes by SMS as well, asked for or not.
+         */
+        post: operations["addShipmentNote"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/shipments/{ref}/pods/{pod}/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The shipment's tracking number or its id. */
+                ref: components["parameters"]["Ref"];
+                pod: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Accept a delivery held for review
+         * @description The shipment becomes delivered, by the driver who recorded it.
+         */
+        post: operations["acceptHeldDelivery"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/shipments/{ref}/pods/{pod}/dismiss": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The shipment's tracking number or its id. */
+                ref: components["parameters"]["Ref"];
+                pod: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Dismiss a delivery held for review
+         * @description The shipment stays as it is, and the record is kept.
+         */
+        post: operations["dismissHeldDelivery"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/shipments/{ref}/pods/{pod}/media/{n}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The shipment's tracking number or its id. */
+                ref: components["parameters"]["Ref"];
+                pod: string;
+                /** @description 0 is the signature, 1 and on the photos. */
+                n: number;
+            };
+            cookie?: never;
+        };
+        /** A picture of a delivery */
+        get: operations["getDeliveryPicture"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/shipments/{ref}/documents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The shipment's tracking number or its id. */
+                ref: components["parameters"]["Ref"];
+            };
+            cookie?: never;
+        };
+        /** The documents kept with a shipment */
+        get: operations["listShipmentDocuments"];
+        put?: never;
+        /**
+         * Keep a document with a shipment
+         * @description What the file is, is read from its content, not its name.
+         */
+        post: operations["addShipmentDocument"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/shipments/{ref}/documents/{document}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The shipment's tracking number or its id. */
+                ref: components["parameters"]["Ref"];
+                document: string;
+            };
+            cookie?: never;
+        };
+        /** A document's file */
+        get: operations["getShipmentDocument"];
+        put?: never;
+        post?: never;
+        /** Remove a document and its file */
+        delete: operations["deleteShipmentDocument"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/shipments/{ref}/charges": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The shipment's tracking number or its id. */
+                ref: components["parameters"]["Ref"];
+            };
+            cookie?: never;
+        };
+        /** What the customer is charged for a shipment */
+        get: operations["listShipmentCharges"];
+        put?: never;
+        /** Add a charge, or a discount */
+        post: operations["addShipmentCharge"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/shipments/{ref}/charges/{charge}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The shipment's tracking number or its id. */
+                ref: components["parameters"]["Ref"];
+                charge: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Remove a charge */
+        delete: operations["deleteShipmentCharge"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export interface webhooks {
     "shipment.created": {
@@ -3226,6 +3583,282 @@ export interface components {
             name: string;
             /** @description As `tab=active&driver=…`; names the page doesn't have are left out. */
             query: string;
+        };
+        /** @description A shipment's page. */
+        ShipmentOverview: {
+            shipment: components["schemas"]["Shipment"];
+            /** @description The exact place was given, rather than the town's centre. For the edit form, and to book the same again. */
+            origin_pinned: boolean;
+            destination_pinned: boolean;
+            /** @description The office gave the due time; otherwise it is an estimate. */
+            due_by_office: boolean;
+            /** @description Past its due time and not delivered. */
+            late: boolean;
+            /** @description Whether it was delivered by its due time; null until it is. */
+            on_time: boolean | null;
+            booked_by: string;
+            /**
+             * Format: date-time
+             * @description When the customer's details, pictures and documents were removed, at the end of the keeping period.
+             */
+            details_removed_at: string | null;
+            /** @description What the receiver, or the customer when there is none, answered to the link sent after the delivery. */
+            confirmation: components["schemas"]["ReceiptAnswer"] | null;
+            trip: components["schemas"]["Trip"];
+            /** @description Who has it. */
+            driver: components["schemas"]["TripDriver"] | null;
+            /** @description The truck it is on. */
+            vehicle: components["schemas"]["TripVehicle"] | null;
+            /** @description The proof of delivery. */
+            proof: components["schemas"]["DeliveryProof"] | null;
+            /** @description Deliveries recorded after the shipment had changed: held for the office, or dismissed by it. */
+            to_review: components["schemas"]["DeliveryProof"][];
+            /** @description update, assign, unassign, cancel, reopen, message, note, add_document, add_charge. */
+            actions: string[];
+            /** @description What the office may move it to for its driver. */
+            moves: components["schemas"]["StatusOption"][];
+            cancel_reasons: components["schemas"]["CodeLabel"][];
+            /** @description Messages often sent to drivers, to choose from. */
+            quick_messages: string[];
+            event_count: number;
+            document_count: number;
+            /**
+             * Format: int64
+             * @description What the customer is charged; null with no charges.
+             */
+            charges_santim: number | null;
+        };
+        ReceiptAnswer: {
+            /** Format: date-time */
+            at: string;
+            /** @description What they reported; null when all was well. */
+            problem: string | null;
+        };
+        Trip: {
+            /** @description Booked, assigned, on the way, arrived, delivered. */
+            stages: components["schemas"]["TripStage"][];
+            /** @description How far along the route, in percent; null before it leaves, and when nothing says. */
+            progress: number | null;
+            /** @description In a straight line from pickup to drop-off; null when a place is unknown. */
+            total_km: number | null;
+            left_km: number | null;
+            /** @description Where its driver's phone was last, while they have it. */
+            last_seen: components["schemas"]["LastSeen"] | null;
+            /** @description How near the drop-off a delivery counts as there; the circle on the map. */
+            tolerance_m: number;
+        };
+        TripStage: {
+            code: string;
+            label: string;
+            /** Format: date-time */
+            at: string | null;
+            done: boolean;
+            current: boolean;
+        };
+        LastSeen: {
+            lat: number;
+            lng: number;
+            /** Format: date-time */
+            at: string;
+            /** @description The nearest town. */
+            near: string;
+            /** @description How far from it. */
+            near_km: number;
+            /** @description On the road, if it was within the half hour. */
+            speed_kph: number | null;
+            battery: number | null;
+        };
+        TripDriver: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            phone: string | null;
+            connection: components["schemas"]["CodeLabel"];
+            /** Format: date-time */
+            last_sync_at: string | null;
+        };
+        TripVehicle: {
+            /** Format: uuid */
+            id: string;
+            plate: string;
+            /** @description What kind it is. */
+            type: components["schemas"]["CodeLabel"] | null;
+        };
+        StatusOption: {
+            /** @description What to send. */
+            status: string;
+            /** @description The button's words. */
+            label: string;
+            /** @description One must be sent, when there are any. */
+            reasons: components["schemas"]["CodeLabel"][];
+            /** @description A delivery confirmed so has no signature or photo: say so first. */
+            without_proof: boolean;
+        };
+        /** @description A delivery as it was recorded. */
+        DeliveryProof: {
+            /** Format: uuid */
+            id: string;
+            /** @description accepted, held or dismissed. */
+            state: string;
+            /** @description Why it was held. */
+            held_reason: components["schemas"]["CodeLabel"] | null;
+            received_by: string;
+            received_by_phone: string | null;
+            /** Format: date-time */
+            recorded_at: string;
+            /**
+             * Format: date-time
+             * @description When it reached the server, for the shipment's proof.
+             */
+            synced_at: string | null;
+            /** @description Who recorded it; null when the office did. */
+            driver: string | null;
+            notes: string;
+            /** @description Recorded near the drop-off; null when it was not checked, by SMS for instance. */
+            location_verified: boolean | null;
+            /** @description From the drop-off; null without a GPS fix. */
+            distance_m: number | null;
+            /** @description The driver's reason for being away from it. */
+            location_reason: components["schemas"]["CodeLabel"] | null;
+            lat: number | null;
+            lng: number | null;
+            media: components["schemas"]["DeliveryPicture"][];
+            /** Format: date-time */
+            reviewed_at: string | null;
+            reviewed_by: string | null;
+            /** @description accept, dismiss. */
+            actions: string[];
+        };
+        DeliveryPicture: {
+            /** @description signature or photo. */
+            kind: string;
+            /** @description Its address, on this host. */
+            url: string;
+        };
+        TimelineItem: {
+            /** @description What happened: created, edited, assigned, unassigned, status_changed, note, message, pod_recorded and others. For its icon. */
+            kind: string;
+            title: string;
+            detail: string;
+            note: string;
+            by: string;
+            source: components["schemas"]["CodeLabel"];
+            /** Format: date-time */
+            at: string;
+            /** @description The status it led to. */
+            status: string | null;
+            lat: number | null;
+            lng: number | null;
+        };
+        ShipmentTimeline: {
+            items: components["schemas"]["TimelineItem"][];
+        };
+        TrailGap: {
+            /** @description The index of the first point after it. */
+            at: number;
+            minutes: number;
+        };
+        Trail: {
+            /** @description Each a latitude and a longitude. */
+            points: number[][];
+            gaps: components["schemas"]["TrailGap"][];
+            /** @description The trip has older positions than these. */
+            capped: boolean;
+        };
+        TripPosition: {
+            /** Format: date-time */
+            at: string;
+            lat: number;
+            lng: number;
+            accuracy_m: number | null;
+            speed_kph: number | null;
+            battery: number | null;
+        };
+        TripPositions: {
+            positions: components["schemas"]["TripPosition"][];
+            /** @description How many the trip has, up to 2,000. */
+            total: number;
+            /** @description It has more than that. */
+            capped: boolean;
+        };
+        Waybill: {
+            company: components["schemas"]["WaybillCompany"];
+            shipment: components["schemas"]["Shipment"];
+            /** @description Who carries it. */
+            driver: components["schemas"]["WaybillDriver"] | null;
+            plate: string | null;
+        };
+        WaybillCompany: {
+            name: string;
+            phone: string | null;
+            email: string | null;
+        };
+        WaybillDriver: {
+            name: string;
+            phone: string | null;
+        };
+        StatusMove: {
+            status: string;
+            /** @description One of the move's. */
+            reason?: string;
+            note?: string;
+        };
+        NewNote: {
+            text: string;
+            /** @enum {string} */
+            to: "driver" | "office";
+            /** @description To the driver by SMS as well. */
+            sms?: boolean;
+        };
+        NoteSent: {
+            /** @description It went by SMS as well. */
+            texted: boolean;
+        };
+        ShipmentDocument: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            kind: components["schemas"]["CodeLabel"];
+            content_type: string;
+            size_bytes: number;
+            /** Format: date-time */
+            added_at: string;
+            added_by: string;
+            /** @description Its address, on this host. */
+            url: string;
+        };
+        ShipmentDocuments: {
+            documents: components["schemas"]["ShipmentDocument"][];
+            /** @description What a document can be. */
+            kinds: components["schemas"]["CodeLabel"][];
+            max_bytes: number;
+            /** @description How many a shipment may have. */
+            most: number;
+        };
+        ShipmentCharge: {
+            /** Format: uuid */
+            id: string;
+            description: string;
+            /**
+             * Format: int64
+             * @description Negative for a discount.
+             */
+            amount_santim: number;
+            /** Format: date-time */
+            added_at: string;
+        };
+        ShipmentCharges: {
+            charges: components["schemas"]["ShipmentCharge"][];
+            /** Format: int64 */
+            total_santim: number;
+        };
+        NewCharge: {
+            description: string;
+            /**
+             * Format: int64
+             * @description Negative for a discount.
+             */
+            amount_santim: number;
         };
     };
     responses: {
@@ -5805,7 +6438,10 @@ export interface operations {
     };
     getShipmentOptions: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description The shipment to give to someone else, by its ID. Its own driver may keep it. */
+                shipment?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -5821,8 +6457,10 @@ export interface operations {
                     "application/json": components["schemas"]["ShipmentOptions"];
                 };
             };
+            400: components["responses"]["Error"];
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
             429: components["responses"]["Error"];
         };
     };
@@ -6056,6 +6694,575 @@ export interface operations {
             header?: never;
             path: {
                 id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["OK"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
+    getShipmentOverview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The shipment's tracking number or its id. */
+                ref: components["parameters"]["Ref"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Everything it shows but the lists under its tabs */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShipmentOverview"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
+    getShipmentTimeline: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The shipment's tracking number or its id. */
+                ref: components["parameters"]["Ref"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The history, newest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShipmentTimeline"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
+    getShipmentTrail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The shipment's tracking number or its id. */
+                ref: components["parameters"]["Ref"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The trail */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Trail"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
+    listShipmentPositions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The shipment's tracking number or its id. */
+                ref: components["parameters"]["Ref"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The newest 200, newest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TripPositions"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
+    downloadShipmentPositions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The shipment's tracking number or its id. */
+                ref: components["parameters"]["Ref"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Oldest first */
+            200: {
+                headers: {
+                    /** @description The file's name. */
+                    "Content-Disposition"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
+    getWaybill: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The shipment's tracking number or its id. */
+                ref: components["parameters"]["Ref"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The load, its carrier and the company */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Waybill"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
+    changeShipmentStatus: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The ETag of the copy the change was made from. When the record has changed since, the change is refused 412 with the record as it is now. */
+                "If-Match"?: components["parameters"]["IfMatch"];
+            };
+            path: {
+                /** @description The shipment's tracking number or its id. */
+                ref: components["parameters"]["Ref"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StatusMove"];
+            };
+        };
+        responses: {
+            /** @description The shipment as it is now */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Shipment"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            412: components["responses"]["ShipmentVersionMismatch"];
+            429: components["responses"]["Error"];
+        };
+    };
+    reopenShipment: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The ETag of the copy the change was made from. When the record has changed since, the change is refused 412 with the record as it is now. */
+                "If-Match"?: components["parameters"]["IfMatch"];
+            };
+            path: {
+                /** @description The shipment's tracking number or its id. */
+                ref: components["parameters"]["Ref"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The shipment as it is now */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Shipment"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            402: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            412: components["responses"]["ShipmentVersionMismatch"];
+            429: components["responses"]["Error"];
+        };
+    };
+    addShipmentNote: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description A key of the caller's choosing, one per booking. Sent again within 24 hours with the same request, it gets the first answer without booking again, marked Idempotent-Replayed: true; with another request, 422 idempotency_key_reused; while the first still runs, 409 idempotency_key_in_flight. Only a success is kept. */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                /** @description The shipment's tracking number or its id. */
+                ref: components["parameters"]["Ref"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewNote"];
+            };
+        };
+        responses: {
+            /** @description Written */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NoteSent"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
+    acceptHeldDelivery: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The shipment's tracking number or its id. */
+                ref: components["parameters"]["Ref"];
+                pod: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The shipment as it is now */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Shipment"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
+    dismissHeldDelivery: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The shipment's tracking number or its id. */
+                ref: components["parameters"]["Ref"];
+                pod: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["OK"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
+    getDeliveryPicture: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The shipment's tracking number or its id. */
+                ref: components["parameters"]["Ref"];
+                pod: string;
+                /** @description 0 is the signature, 1 and on the photos. */
+                n: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The picture */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/*": string;
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
+    listShipmentDocuments: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The shipment's tracking number or its id. */
+                ref: components["parameters"]["Ref"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Newest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShipmentDocuments"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
+    addShipmentDocument: {
+        parameters: {
+            query: {
+                /** @description One of the kinds the list gives. */
+                kind: string;
+                /** @description The file's own name. Without it, it is named by its kind. */
+                name?: string;
+            };
+            header?: {
+                /** @description A key of the caller's choosing, one per booking. Sent again within 24 hours with the same request, it gets the first answer without booking again, marked Idempotent-Replayed: true; with another request, 422 idempotency_key_reused; while the first still runs, 409 idempotency_key_in_flight. Only a success is kept. */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                /** @description The shipment's tracking number or its id. */
+                ref: components["parameters"]["Ref"];
+            };
+            cookie?: never;
+        };
+        /** @description The file itself, up to 10 MB. */
+        requestBody: {
+            content: {
+                "*/*": string;
+            };
+        };
+        responses: {
+            /** @description Kept */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShipmentDocument"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            402: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            413: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
+    getShipmentDocument: {
+        parameters: {
+            query?: {
+                /** @description To save it rather than show it. */
+                download?: boolean;
+            };
+            header?: never;
+            path: {
+                /** @description The shipment's tracking number or its id. */
+                ref: components["parameters"]["Ref"];
+                document: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The file */
+            200: {
+                headers: {
+                    /** @description The file's name. */
+                    "Content-Disposition"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": string;
+                    "image/jpeg": string;
+                    "image/png": string;
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
+    deleteShipmentDocument: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The shipment's tracking number or its id. */
+                ref: components["parameters"]["Ref"];
+                document: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["OK"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
+    listShipmentCharges: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The shipment's tracking number or its id. */
+                ref: components["parameters"]["Ref"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The charges and their total */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShipmentCharges"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
+    addShipmentCharge: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description A key of the caller's choosing, one per booking. Sent again within 24 hours with the same request, it gets the first answer without booking again, marked Idempotent-Replayed: true; with another request, 422 idempotency_key_reused; while the first still runs, 409 idempotency_key_in_flight. Only a success is kept. */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                /** @description The shipment's tracking number or its id. */
+                ref: components["parameters"]["Ref"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewCharge"];
+            };
+        };
+        responses: {
+            /** @description Added; every charge as it is now */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShipmentCharges"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            402: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
+    deleteShipmentCharge: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The shipment's tracking number or its id. */
+                ref: components["parameters"]["Ref"];
+                charge: string;
             };
             cookie?: never;
         };

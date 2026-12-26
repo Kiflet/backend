@@ -272,6 +272,33 @@ var en = map[string]string{
 	"office.vehicle_group.out":       "Out of service",
 	"office.vehicle_group.papers":    "Papers due",
 
+	"office.move.in_transit": "Mark departed",
+	"office.move.resume":     "Back on the road",
+	"office.move.delayed":    "Mark delayed",
+	"office.move.arrived":    "Mark arrived",
+	"office.move.issue":      "Report a problem",
+	"office.move.delivered":  "Confirm delivered",
+
+	"office.stage.pending":    "Booked",
+	"office.stage.assigned":   "Driver assigned",
+	"office.stage.in_transit": "On the way",
+	"office.stage.arrived":    "Arrived",
+	"office.stage.delivered":  "Delivered",
+
+	"office.source.dashboard": "Dashboard",
+	"office.source.app":       "Driver app",
+	"office.source.sms":       "SMS",
+	"office.source.system":    "System",
+	"office.source.customer":  "Customer",
+	"office.source.api":       "API",
+
+	"office.document.waybill":       "Waybill",
+	"office.document.invoice":       "Invoice",
+	"office.document.customs":       "Customs papers",
+	"office.document.delivery_note": "Delivery note",
+	"office.document.photo":         "Photo",
+	"office.document.other":         "Other",
+
 	"office.shipment_tab.all":       "All",
 	"office.shipment_tab.pending":   "Unassigned",
 	"office.shipment_tab.active":    "Active",

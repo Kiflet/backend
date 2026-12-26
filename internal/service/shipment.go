@@ -892,6 +892,8 @@ func InputOf(sh shipments.Shipment) ShipmentInput {
 type ShipmentDetail struct {
 	Shipment shipments.Shipment
 	Driver   *db.User
+	// LastSync is when the driver's phone last synced.
+	LastSync pgtype.Timestamptz
 	Vehicle  *db.Vehicle
 	Events   []shipments.Event
 	POD      *db.GetPODByShipmentIDRow
@@ -912,6 +914,17 @@ const (
 
 // Detail assembles the shipment page.
 func (s *ShipmentService) Detail(ctx context.Context, tenantID, id pgtype.UUID) (*ShipmentDetail, error) {
+	return s.detail(ctx, tenantID, id, routePoints)
+}
+
+// Overview is Detail with only the last position of the trail, for a
+// client that draws the trail from Trail, once, and asks for the rest at
+// every change.
+func (s *ShipmentService) Overview(ctx context.Context, tenantID, id pgtype.UUID) (*ShipmentDetail, error) {
+	return s.detail(ctx, tenantID, id, 1)
+}
+
+func (s *ShipmentService) detail(ctx context.Context, tenantID, id pgtype.UUID, points int32) (*ShipmentDetail, error) {
 	sh, err := s.Get(ctx, tenantID, id)
 	if err != nil {
 		return nil, err
@@ -920,24 +933,40 @@ func (s *ShipmentService) Detail(ctx context.Context, tenantID, id pgtype.UUID) 
 	if sh.DriverID.Valid {
 		if u, err := s.user(ctx, s.q, tenantID, sh.DriverID); err == nil {
 			d.Driver = &u
+		} else if !IsNotFound(err) {
+			return nil, err
+		}
+		if m, err := s.q.GetSyncMetadata(ctx, sh.DriverID); err == nil {
+			d.LastSync = m.LastSyncAt
+		} else if !isNoRows(err) {
+			return nil, err
 		}
 	}
 	if sh.VehicleID.Valid {
 		if v, err := s.vehicle(ctx, s.q, tenantID, sh.VehicleID); err == nil {
 			d.Vehicle = &v
+		} else if !IsNotFound(err) {
+			return nil, err
 		}
 	}
-	if d.Events, err = s.shipmentData.Events(ctx, s.q.Conn(), shipments.EventsQuery{ShipmentID: id, TenantID: tenantID}); err != nil {
+	if d.Events, err = s.Events(ctx, tenantID, id); err != nil {
 		return nil, err
 	}
 	if pod, err := s.q.GetPODByShipmentID(ctx, db.GetPODByShipmentIDParams{ShipmentID: id, TenantID: tenantID}); err == nil {
 		d.POD = &pod
-	}
-	if d.Route, err = s.route(ctx, sh, routePoints); err != nil {
+	} else if !isNoRows(err) {
 		return nil, err
 	}
-	d.RouteCapped = len(d.Route) == routePoints
+	if d.Route, err = s.route(ctx, sh, points); err != nil {
+		return nil, err
+	}
+	d.RouteCapped = len(d.Route) == int(points)
 	return d, nil
+}
+
+// Events is a shipment's history, oldest first.
+func (s *ShipmentService) Events(ctx context.Context, tenantID, id pgtype.UUID) ([]shipments.Event, error) {
+	return s.shipmentData.Events(ctx, s.q.Conn(), shipments.EventsQuery{ShipmentID: id, TenantID: tenantID})
 }
 
 // Positions is every recorded position of a shipment's trip, oldest first, for
@@ -952,13 +981,15 @@ func (s *ShipmentService) Positions(ctx context.Context, tenantID, id pgtype.UUI
 }
 
 // Trail is the shipment's GPS trail as its page draws it (the newest
-// routePoints positions), for the overview's map.
-func (s *ShipmentService) Trail(ctx context.Context, tenantID, id pgtype.UUID) ([]db.ListShipmentRouteRow, error) {
+// routePoints positions, oldest first), and whether older ones were left
+// out.
+func (s *ShipmentService) Trail(ctx context.Context, tenantID, id pgtype.UUID) (pts []db.ListShipmentRouteRow, capped bool, err error) {
 	sh, err := s.Get(ctx, tenantID, id)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
-	return s.route(ctx, sh, routePoints)
+	pts, err = s.route(ctx, sh, routePoints)
+	return pts, len(pts) == routePoints, err
 }
 
 func (s *ShipmentService) route(ctx context.Context, sh shipments.Shipment, max int32) ([]db.ListShipmentRouteRow, error) {
