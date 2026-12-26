@@ -342,6 +342,57 @@ func TestBrokerRetries(t *testing.T) {
 	_, _ = ch.QueuePurge("test.flaky.dead", false)
 }
 
+// TestBrokerErrors (operations): a handler that names the messages that
+// failed has only those tried again.
+func TestBrokerErrors(t *testing.T) {
+	queue := broker.Queue{
+		Name: "test.each", Bindings: []broker.Binding{{Exchange: broker.Commands, Key: "test.each"}},
+		RetryAfter: 100 * time.Millisecond, MaxAttempts: 2,
+	}
+	broker.Topology = append(broker.Topology, queue)
+	t.Cleanup(func() { broker.Topology = broker.Topology[:len(broker.Topology)-1] })
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	b, err := broker.Dial(ctx, rabbitURL(t), zerolog.Nop())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer b.Close()
+	envs := make([]broker.Envelope, 6)
+	for i := range envs {
+		envs[i], _ = broker.NewEnvelope("test.each", "", i)
+		if err := b.Publish(ctx, broker.Message{Exchange: broker.Commands, RoutingKey: "test.each", Envelope: envs[i]}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var mu sync.Mutex
+	tries := map[string]int{}
+	go b.Consume(ctx, queue.Name, 10, func(_ context.Context, batch []broker.Delivery) error {
+		mu.Lock()
+		defer mu.Unlock()
+		errs := make(broker.Errors, len(batch))
+		for i, d := range batch {
+			tries[d.Envelope.ID]++
+			if d.Envelope.ID == envs[3].ID && d.Attempt == 1 {
+				errs[i] = errors.New("refused")
+			}
+		}
+		return errs.Err()
+	})
+	eventually(t, "the failed message tried again", func() bool {
+		mu.Lock()
+		defer mu.Unlock()
+		return tries[envs[3].ID] == 2
+	})
+	mu.Lock()
+	defer mu.Unlock()
+	for i, env := range envs {
+		if n := tries[env.ID]; i != 3 && n != 1 {
+			t.Errorf("message %d handled %d times, want once", i, n)
+		}
+	}
+}
+
 // TestParkedMessages (operations): once what parked them is fixed, a queue's
 // parked messages are put back and handled, each with all its attempts
 // again; one that still fails is parked again rather than going round.

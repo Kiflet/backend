@@ -400,9 +400,11 @@ on a busy day at 20,000 drivers (section 15).
   `(tenant_id, driver_id, recorded_at DESC)`, and BRIN on `recorded_at`.
   The GiST index on `coordinates` moves to `driver_positions` and the
   geofence tables, which are small.
-- **Written in batches:** the tracking worker writes with `COPY` or
-  multi-row `INSERT … ON CONFLICT (device_id, client_id) DO NOTHING`, a few
-  hundred positions per statement.
+- **Written in batches:** the tracking worker takes up to 500 syncs at a
+  time and writes them in one transaction, up to 5,000 positions with one
+  `INSERT … SELECT unnest(…) ON CONFLICT DO NOTHING` and each driver's
+  newest with another. A sync that can't be written is found by halving the
+  batch, and only it is tried again.
 - **Simplified after delivery:** 30 days after delivery a job keeps one
   position every 5 minutes plus every stop and turn (Douglas–Peucker), so
   the trail still draws but takes a fifth of the space.
@@ -541,7 +543,7 @@ flowchart LR
 
 | Queue | Kind | Consumers | Prefetch | On failure |
 |---|---|---|---|---|
-| `tracking.ingest` | quorum | tracking worker, 2–6 | 500 (batches) | 5 retries, then `tracking.ingest.dead` with an alert to the operator |
+| `tracking.ingest` | quorum | tracking worker, 2–6 | 500 (batches) | 30 retries over 5 minutes, each sync on its own, then `tracking.ingest.dead` with an alert to the operator |
 | `tracking.analyse` | quorum | tracking worker | 100 | retry; the next position re-evaluates anyway |
 | `alerts.evaluate` | quorum | jobs worker | 50 | retry ×5, dead letter |
 | `notify.sms` | quorum | notify worker | 20 (gateway rate) | delayed retries over 24 h, then marked failed in `sms_messages` |

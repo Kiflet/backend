@@ -1,8 +1,11 @@
 -- name: CreateTrackingEvents :exec
--- A batch of a driver's GPS fixes in one statement: a phone back from a day
--- without signal sends thousands. The arrays run in parallel, one element
--- a fix, with -1 standing for a missing number and '' for a missing client
--- ID, since an array here can't hold NULL.
+-- tenant: none, a batch holds many companies' fixes, each with its own
+-- tenant_id, checked when its phone synced.
+-- Many syncs' GPS fixes in one statement: a phone back from a day without
+-- signal sends thousands, and a tracking worker takes hundreds of phones'
+-- syncs at a time. The arrays run in parallel, one element a fix, with -1
+-- standing for a missing number and '' for a missing text, since an array
+-- here can't hold NULL.
 --
 -- client_id carries the offline client's own row identifier. Paired with
 -- device_id and the fix's time (a partitioned table's unique keys include
@@ -13,13 +16,16 @@ INSERT INTO tracking_events (
     coordinates, accuracy_meters, speed_kph, heading,
     event_type, recorded_at, synced_at, device_id, battery_level, client_id
 )
-SELECT sqlc.arg(tenant_id), p.shipment_id, sqlc.arg(driver_id),
+SELECT p.tenant_id, p.shipment_id, p.driver_id,
        ST_SetSRID(ST_MakePoint(p.longitude, p.latitude), 4326),
        NULLIF(p.accuracy_meters, -1), NULLIF(p.speed_kph, -1), NULLIF(p.heading, -1),
-       'gps_ping', p.recorded_at, NOW(), sqlc.narg(device_id), NULLIF(p.battery_level, -1), NULLIF(p.client_id, '')
+       'gps_ping', p.recorded_at, NOW(), NULLIF(p.device_id, ''), NULLIF(p.battery_level, -1), NULLIF(p.client_id, '')
 FROM (
     -- Set-returning functions side by side in one SELECT run in step.
-    SELECT unnest(sqlc.arg(shipment_ids)::uuid[]) AS shipment_id,
+    SELECT unnest(sqlc.arg(tenant_ids)::uuid[]) AS tenant_id,
+           unnest(sqlc.arg(driver_ids)::uuid[]) AS driver_id,
+           unnest(sqlc.arg(device_ids)::text[]) AS device_id,
+           unnest(sqlc.arg(shipment_ids)::uuid[]) AS shipment_id,
            unnest(sqlc.arg(longitudes)::float8[]) AS longitude,
            unnest(sqlc.arg(latitudes)::float8[]) AS latitude,
            unnest(sqlc.arg(accuracies)::float8[]) AS accuracy_meters,
@@ -29,17 +35,30 @@ FROM (
            unnest(sqlc.arg(recorded)::timestamptz[]) AS recorded_at,
            unnest(sqlc.arg(client_ids)::text[]) AS client_id
 ) p
+-- A driver's fixes side by side, as they are read; and two workers given
+-- the same sync wait for each other instead of deadlocking.
+ORDER BY p.driver_id, p.recorded_at, p.client_id
 ON CONFLICT (device_id, client_id, recorded_at) WHERE client_id IS NOT NULL AND device_id IS NOT NULL DO NOTHING;
 
--- name: SetDriverPosition :exec
--- Keeps the driver's newest position for the fleet map. An older fix,
--- from a phone sending what it saved while offline, changes nothing.
+-- name: SetDriverPositions :exec
+-- tenant: none, as CreateTrackingEvents.
+-- Keeps each driver's newest position for the fleet map. An older fix,
+-- from a phone sending what it saved while offline, changes nothing. A
+-- driver is in the arrays once; -1 stands for a missing number.
 INSERT INTO driver_positions (driver_id, tenant_id, coordinates, speed_kph, battery_level, recorded_at)
-VALUES (
-    sqlc.arg(driver_id), sqlc.arg(tenant_id),
-    ST_SetSRID(ST_MakePoint(sqlc.arg(longitude)::float8, sqlc.arg(latitude)::float8), 4326),
-    sqlc.narg(speed_kph), sqlc.narg(battery_level), sqlc.arg(recorded_at)
-)
+SELECT p.driver_id, p.tenant_id, ST_SetSRID(ST_MakePoint(p.longitude, p.latitude), 4326),
+       NULLIF(p.speed_kph, -1), NULLIF(p.battery_level, -1), p.recorded_at
+FROM (
+    SELECT unnest(sqlc.arg(driver_ids)::uuid[]) AS driver_id,
+           unnest(sqlc.arg(tenant_ids)::uuid[]) AS tenant_id,
+           unnest(sqlc.arg(longitudes)::float8[]) AS longitude,
+           unnest(sqlc.arg(latitudes)::float8[]) AS latitude,
+           unnest(sqlc.arg(speeds)::float8[]) AS speed_kph,
+           unnest(sqlc.arg(batteries)::int[]) AS battery_level,
+           unnest(sqlc.arg(recorded)::timestamptz[]) AS recorded_at
+) p
+-- In one order, so that two workers never wait for each other.
+ORDER BY p.driver_id
 ON CONFLICT (driver_id) DO UPDATE
 SET tenant_id = EXCLUDED.tenant_id, coordinates = EXCLUDED.coordinates, speed_kph = EXCLUDED.speed_kph,
     battery_level = EXCLUDED.battery_level, recorded_at = EXCLUDED.recorded_at

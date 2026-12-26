@@ -96,7 +96,9 @@ type Binding struct{ Exchange, Key string }
 var Topology = []Queue{
 	{
 		Name: "tracking.ingest", Bindings: []Binding{{Commands, "tracking.positions"}},
-		RetryAfter: 10 * time.Second, MaxAttempts: 5,
+		// Five minutes in all: the database may be away longer than a
+		// moment, and what is parked waits for a person.
+		RetryAfter: 10 * time.Second, MaxAttempts: 30,
 	},
 	// The senders. A message names rows in Postgres, which keep their own
 	// retry schedule: these retries are for the database being away.
@@ -292,8 +294,49 @@ type Delivery struct {
 }
 
 // Handler handles a batch of messages. Returning nil acknowledges them
-// all; an error sends them all to be tried again.
+// all; an error sends them all to be tried again, and Errors only those
+// that have one.
 type Handler func(ctx context.Context, batch []Delivery) error
+
+// Errors says how each message of a batch went, in the batch's order: nil
+// for one that is done.
+type Errors []error
+
+// Err is e as a Handler returns it: nil when every message is done.
+func (e Errors) Err() error {
+	if errors.Join(e...) == nil {
+		return nil
+	}
+	return e
+}
+
+func (e Errors) Error() string {
+	var first error
+	n := 0
+	for _, err := range e {
+		if err == nil {
+			continue
+		}
+		if n++; first == nil {
+			first = err
+		}
+	}
+	return fmt.Sprintf("%d of %d messages failed, the first with: %v", n, len(e), first)
+}
+
+func (e Errors) Unwrap() []error { return e }
+
+// of is what err, a Handler's, says of message i.
+func of(err error, i int) error {
+	if each, ok := err.(Errors); ok { //nolint:errorlint // returned as it is, never wrapped
+		if i < len(each) {
+			return each[i]
+		}
+		// Never acknowledged unless the handler said it was done.
+		return errors.New("the handler said nothing of this message")
+	}
+	return err
+}
 
 // Consume runs handler on queue until ctx ends, in batches of up to
 // prefetch messages (a batch is what arrives within a short wait),
@@ -406,12 +449,13 @@ func (b *Broker) handle(ctx context.Context, ch *amqp.Channel, q Queue, batch []
 		return
 	}
 	for i, d := range good {
+		failed := of(err, i)
 		switch {
-		case err == nil:
+		case failed == nil:
 			_ = d.Ack(false)
 			metrics.BrokerConsumed.WithLabelValues(q.Name, "ok").Inc()
 		case items[i].Attempt >= q.MaxAttempts:
-			b.park(ctx, ch, q, d, err.Error())
+			b.park(ctx, ch, q, d, failed.Error())
 		default:
 			// To the retry queue, which hands it back after the delay.
 			_ = d.Nack(false, false)

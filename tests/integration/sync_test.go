@@ -280,7 +280,7 @@ func TestFleetMapKeepsTheNewestPosition(t *testing.T) {
 	}
 
 	// A phone back from a day without signal: 2,500 fixes a minute apart,
-	// heading south-east, more than one statement's worth.
+	// heading south-east.
 	start := time.Now().Add(-2500 * time.Minute)
 	fixes := make([]service.SyncLocation, 2500)
 	battery := 61
