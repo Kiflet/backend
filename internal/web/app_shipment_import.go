@@ -65,12 +65,6 @@ func (s *Server) shipmentImport(w http.ResponseWriter, r *http.Request) {
 	}
 	booked, err := s.svc.Shipments.BookImport(r.Context(), actor(r), im)
 	if err != nil {
-		if _, ok := service.AsError(err); ok && len(booked) > 0 {
-			// Part of the file is booked: say so on the list, where it shows.
-			s.setFlash(w, "error", err.Error())
-			http.Redirect(w, r, "/app/shipments", http.StatusSeeOther)
-			return
-		}
 		fail(im, err)
 		return
 	}

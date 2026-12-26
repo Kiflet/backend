@@ -63,6 +63,40 @@ func (s *ShipmentService) AssignMany(ctx context.Context, a Actor, ids []pgtype.
 	return out, nil
 }
 
+// Why a driver can't be given another load (Choices). assignableDriver
+// refuses for the same reasons.
+const (
+	CannotTakeLicence = "licence_lapsed"
+	CannotTakeLimit   = "load_limit"
+)
+
+// Choice is a driver to choose for a load.
+type Choice struct {
+	db.ListDriversWithStatusRow
+	// CannotTake is why they can't be given another, or empty.
+	CannotTake string
+}
+
+// Choices are the company's active drivers, to choose from for a load, and
+// the most loads each may have at a time (0 is any number).
+func (s *ShipmentService) Choices(ctx context.Context, tenant db.Tenant) ([]Choice, error) {
+	rows, err := s.q.ListDriversWithStatus(ctx, db.ListDriversWithStatusParams{TenantID: tenant.ID, ActiveOnly: true})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]Choice, len(rows))
+	for i, d := range rows {
+		out[i] = Choice{ListDriversWithStatusRow: d}
+		switch {
+		case PaperState(d.LicenceExpiresOn, s.Today()) == PaperLapsed:
+			out[i].CannotTake = CannotTakeLicence
+		case tenant.MaxActivePerDriver > 0 && d.ActiveShipments >= int64(tenant.MaxActivePerDriver):
+			out[i].CannotTake = CannotTakeLimit
+		}
+	}
+	return out, nil
+}
+
 // ---------------------------------------------------------------------------
 // Saved views
 // ---------------------------------------------------------------------------

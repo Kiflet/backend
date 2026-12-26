@@ -99,39 +99,59 @@ var places = []Place{
 	{"Berbera", "Somaliland", 10.4396, 45.0143, true},
 }
 
+// aliases are common alternative names, so "Nazret" or "Debre Zeyit" still
+// resolve.
+var aliases = map[string]string{
+	"addis":         "Addis Ababa",
+	"finfinne":      "Addis Ababa",
+	"nazret":        "Adama",
+	"nazareth":      "Adama",
+	"debre zeyit":   "Bishoftu",
+	"modjo":         "Mojo",
+	"ziway":         "Batu",
+	"sodo":          "Wolaita Sodo",
+	"awassa":        "Hawassa",
+	"gonder":        "Gondar",
+	"mekele":        "Mekelle",
+	"axum":          "Aksum",
+	"inda selassie": "Shire",
+	"weldiya":       "Woldia",
+	"jigjiga":       "Jijiga",
+	"djibouti city": "Djibouti",
+	"assosa":        "Asosa",
+	"gambella":      "Gambela",
+	"hossana":       "Hosaena",
+	"kebridehar":    "Kebri Dahar",
+}
+
 var byName = func() map[string]Place {
 	m := make(map[string]Place, len(places))
 	for _, p := range places {
 		m[normalizeName(p.Name)] = p
-	}
-	// Common alternative names, so "Nazret" or "Debre Zeyit" still resolve.
-	aliases := map[string]string{
-		"addis":         "Addis Ababa",
-		"finfinne":      "Addis Ababa",
-		"nazret":        "Adama",
-		"nazareth":      "Adama",
-		"debre zeyit":   "Bishoftu",
-		"modjo":         "Mojo",
-		"ziway":         "Batu",
-		"sodo":          "Wolaita Sodo",
-		"awassa":        "Hawassa",
-		"gonder":        "Gondar",
-		"mekele":        "Mekelle",
-		"axum":          "Aksum",
-		"inda selassie": "Shire",
-		"weldiya":       "Woldia",
-		"jigjiga":       "Jijiga",
-		"djibouti city": "Djibouti",
-		"assosa":        "Asosa",
-		"gambella":      "Gambela",
-		"hossana":       "Hosaena",
-		"kebridehar":    "Kebri Dahar",
 	}
 	for alias, canonical := range aliases {
 		m[alias] = m[normalizeName(canonical)]
 	}
 	return m
 }()
+
+// OtherNames are a place's alternative names, sorted, for a picker that
+// finds it by any of them.
+func OtherNames(name string) []string {
+	out := []string{}
+	for alias, canonical := range aliases {
+		if canonical != name {
+			continue
+		}
+		words := strings.Fields(alias)
+		for i, w := range words {
+			words[i] = strings.ToUpper(w[:1]) + w[1:]
+		}
+		out = append(out, strings.Join(words, " "))
+	}
+	sort.Strings(out)
+	return out
+}
 
 func normalizeName(s string) string {
 	return strings.Join(strings.Fields(strings.ToLower(s)), " ")

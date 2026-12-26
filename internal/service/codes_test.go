@@ -53,6 +53,8 @@ func TestEveryCodeHasWords(t *testing.T) {
 		{text.Office, text.KindPaper, []string{"licence", "insurance", "inspection"}},
 		{text.Office, text.KindPaperState, []string{PaperValid, PaperDue, PaperLapsed}},
 		{text.Office, text.KindRoleHelp, model.StaffRoles},
+		{text.Office, text.KindShipmentTab, shipdomain.Tabs},
+		{text.Office, text.KindCannotTake, []string{CannotTakeLicence, CannotTakeLimit}},
 		{text.Driver, text.KindMove, moves},
 		{text.Driver, text.KindRefusal, driversync.Refusals},
 		{text.Driver, text.KindRemoval, []string{driversync.Reassigned, driversync.Unassigned, driversync.Cancelled}},

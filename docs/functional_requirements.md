@@ -1000,8 +1000,8 @@ the requirement, what Kiflet does instead, and why.
 
 - **FR-013 (P3)**: bulk status updates and the progress indicator
   (AC-013.3, AC-013.5) are not built. An import (AC-013.1) is at most 200
-  shipments, checked and booked within one request, so it has nothing to
-  show progress of. Bulk assignment (AC-013.2) is part of FR-007, and the
+  shipments, checked and booked within one request, all of them or none,
+  so it has nothing to show progress of. Bulk assignment (AC-013.2) is part of FR-007, and the
   shipment list exports to CSV with its filters applied (AC-013.4).
 - **FR-046 (P3)**: the public API is built, at `/api/v1` beside the driver
   app's, and described in `/api/v1/openapi.json`. Every plan has it, not

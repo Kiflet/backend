@@ -80,6 +80,10 @@ type ShipmentInput struct {
 	// which has its own assignment action.
 	DriverID  string
 	VehicleID string
+
+	// dueKept: EstimatedDelivery is the one the shipment had, which may
+	// have passed. A late load's other details can still be changed.
+	dueKept bool
 }
 
 type resolvedPlace struct {
@@ -260,7 +264,7 @@ func validateShipment(in ShipmentInput, now time.Time) (validShipment, error) {
 	}
 	if in.EstimatedDelivery != nil && !in.EstimatedDelivery.IsZero() {
 		switch {
-		case in.EstimatedDelivery.Before(now.Add(-24 * time.Hour)):
+		case !in.dueKept && in.EstimatedDelivery.Before(now.Add(-24*time.Hour)):
 			p.Add("estimated_delivery", "The estimated delivery is in the past.")
 		case v.pickup != nil && in.EstimatedDelivery.Before(*v.pickup):
 			p.Add("estimated_delivery", "The estimated delivery is before the pickup.")
@@ -343,100 +347,104 @@ func (s *ShipmentService) Create(ctx context.Context, a Actor, in ShipmentInput)
 		if err := s.requireWritable(ctx, q, tenant); err != nil {
 			return err
 		}
-
-		var driver *db.User
-		var vehicleID pgtype.UUID
-		status := model.StatusPending
-		if strings.TrimSpace(in.DriverID) != "" {
-			d, err := s.assignableDriver(ctx, q, tenant, in.DriverID, pgtype.UUID{})
-			if err != nil {
-				return err
-			}
-			driver = &d
-			if vehicleID, err = s.assignableVehicle(ctx, q, a.TenantID, in.VehicleID, d, pgtype.UUID{}, in.CargoWeightKg); err != nil {
-				return err
-			}
-			status = model.StatusAssigned
-		}
-
-		eta := v.etaManual
-		if eta == nil {
-			e := s.estimateArrival(ctx, q, a.TenantID, v.origin.City, v.dest.City, v.origin.Lat, v.origin.Lng, v.dest.Lat, v.dest.Lng, v.start(now))
-			eta = &e
-		}
-
-		params := shipments.NewShipment{
-			TenantID:            a.TenantID,
-			Priority:            v.priority,
-			OriginCity:          v.origin.City,
-			OriginAddress:       v.origin.Address,
-			OriginLat:           &v.origin.Lat,
-			OriginLng:           &v.origin.Lng,
-			DestinationCity:     v.dest.City,
-			DestinationAddress:  v.dest.Address,
-			DestinationLat:      &v.dest.Lat,
-			DestinationLng:      &v.dest.Lng,
-			DestinationPrecise:  v.dest.Precise,
-			CustomerName:        v.customerName,
-			CustomerPhone:       v.customerPhone,
-			ConsigneeName:       v.consigneeName,
-			ConsigneePhone:      v.consigneePhone,
-			CargoDescription:    v.cargo,
-			CargoWeight:         v.weight,
-			CargoValueSantim:    v.value,
-			CargoPieces:         v.pieces,
-			CargoUnit:           v.unit,
-			SpecialInstructions: v.instructions,
-			VehicleID:           vehicleID,
-			Status:              status,
-			EstimatedDelivery:   toTimestamp(*eta),
-			EtaManual:           v.etaManual != nil,
-			CreatedBy:           a.UserID,
-			PlannedPickupAt:     timestampPtr(v.pickup),
-		}
-		if driver != nil {
-			params.DriverID = driver.ID
-		}
-
-		// A collision is a 1-in-2^50 event, but retrying costs nothing.
-		for attempt := 0; ; attempt++ {
-			params.TrackingNumber = newTrackingNumber(now.In(s.cfg.Location))
-			out, err = s.shipmentData.Create(ctx, q.Conn(), params)
-			if c, dup := isUniqueViolation(err); dup && strings.Contains(c, "tracking") && attempt < 3 {
-				continue
-			}
-			if err != nil {
-				return err
-			}
-			break
-		}
-
-		s.event(ctx, q, after, a, out, shipments.Change{Type: "created", To: model.StatusPending, Public: true})
-		if driver != nil {
-			s.event(ctx, q, after, a, out, shipments.Change{Type: "assigned", To: model.StatusAssigned, DriverID: driver.ID, Public: true, NewDriver: true})
-		}
-		return nil
+		out, err = s.book(ctx, q, after, a, tenant, in, v, now)
+		return err
 	})
 	return out, err
 }
 
-// Update edits a shipment's details. Delivered and cancelled shipments are
-// records and stay as they were.
-func (s *ShipmentService) Update(ctx context.Context, a Actor, id pgtype.UUID, in ShipmentInput) (shipments.Shipment, error) {
-	now := s.now()
-	v, err := validateShipment(in, now)
-	if err != nil {
-		return shipments.Shipment{}, err
+// book books a shipment that has been checked (validateShipment), within
+// the caller's transaction.
+func (s *ShipmentService) book(ctx context.Context, q *db.Queries, after *afterCommit, a Actor, tenant db.Tenant, in ShipmentInput, v validShipment, now time.Time) (out shipments.Shipment, err error) {
+	var driver *db.User
+	var vehicleID pgtype.UUID
+	status := model.StatusPending
+	if strings.TrimSpace(in.DriverID) != "" {
+		d, err := s.assignableDriver(ctx, q, tenant, in.DriverID, pgtype.UUID{})
+		if err != nil {
+			return out, err
+		}
+		driver = &d
+		if vehicleID, err = s.assignableVehicle(ctx, q, a.TenantID, in.VehicleID, d, pgtype.UUID{}, in.CargoWeightKg); err != nil {
+			return out, err
+		}
+		status = model.StatusAssigned
 	}
 
+	eta := v.etaManual
+	if eta == nil {
+		e := s.estimateArrival(ctx, q, a.TenantID, v.origin.City, v.dest.City, v.origin.Lat, v.origin.Lng, v.dest.Lat, v.dest.Lng, v.start(now))
+		eta = &e
+	}
+
+	params := shipments.NewShipment{
+		TenantID:            a.TenantID,
+		Priority:            v.priority,
+		OriginCity:          v.origin.City,
+		OriginAddress:       v.origin.Address,
+		OriginLat:           &v.origin.Lat,
+		OriginLng:           &v.origin.Lng,
+		DestinationCity:     v.dest.City,
+		DestinationAddress:  v.dest.Address,
+		DestinationLat:      &v.dest.Lat,
+		DestinationLng:      &v.dest.Lng,
+		DestinationPrecise:  v.dest.Precise,
+		CustomerName:        v.customerName,
+		CustomerPhone:       v.customerPhone,
+		ConsigneeName:       v.consigneeName,
+		ConsigneePhone:      v.consigneePhone,
+		CargoDescription:    v.cargo,
+		CargoWeight:         v.weight,
+		CargoValueSantim:    v.value,
+		CargoPieces:         v.pieces,
+		CargoUnit:           v.unit,
+		SpecialInstructions: v.instructions,
+		VehicleID:           vehicleID,
+		Status:              status,
+		EstimatedDelivery:   toTimestamp(*eta),
+		EtaManual:           v.etaManual != nil,
+		CreatedBy:           a.UserID,
+		PlannedPickupAt:     timestampPtr(v.pickup),
+	}
+	if driver != nil {
+		params.DriverID = driver.ID
+	}
+	// Ten characters drawn at random: two the same on one day is a
+	// 1-in-2^50 event, refused by the table's unique key.
+	params.TrackingNumber = newTrackingNumber(now.In(s.cfg.Location))
+	if out, err = s.shipmentData.Create(ctx, q.Conn(), params); err != nil {
+		return out, err
+	}
+
+	s.event(ctx, q, after, a, out, shipments.Change{Type: "created", To: model.StatusPending, Public: true})
+	if driver != nil {
+		s.event(ctx, q, after, a, out, shipments.Change{Type: "assigned", To: model.StatusAssigned, DriverID: driver.ID, Public: true, NewDriver: true})
+	}
+	return out, nil
+}
+
+// Update edits a shipment's details: change is given them as they are, on
+// the locked shipment, and leaves them as they should be. Delivered and
+// cancelled shipments are records and stay as they were.
+func (s *ShipmentService) Update(ctx context.Context, a Actor, id pgtype.UUID, change func(*ShipmentInput)) (shipments.Shipment, error) {
+	now := s.now()
 	var out shipments.Shipment
-	err = s.tx(ctx, func(q *db.Queries, after *afterCommit) error {
+	err := s.tx(ctx, func(q *db.Queries, after *afterCommit) error {
 		cur, err := s.lock(ctx, q, a.TenantID, id)
 		if err != nil {
 			return err
 		}
 		if model.IsFinalStatus(cur.Status) {
 			return conflict(fmt.Sprintf("A %s shipment can't be edited.", strings.ToLower(model.StatusLabel(cur.Status))))
+		}
+		in := InputOf(cur)
+		change(&in)
+		// The form writes times to the minute.
+		in.dueKept = cur.EtaManual && in.EstimatedDelivery != nil &&
+			in.EstimatedDelivery.Truncate(time.Minute).Equal(cur.EstimatedDelivery.Time.Truncate(time.Minute))
+		v, err := validateShipment(in, now)
+		if err != nil {
+			return err
 		}
 
 		eta := v.etaManual
@@ -761,8 +769,12 @@ type ShipmentFilter struct {
 	PerPage     int
 }
 
-// ShipmentSorts are the accepted sort keys.
-var ShipmentSorts = []string{"created_desc", "created_asc", "updated_desc", "eta_asc", "eta_desc", "status", "priority", "customer", "tracking"}
+// ShipmentSorts are the accepted sort keys: those of ListShipments, and
+// created_desc, its order without one.
+var ShipmentSorts = []string{
+	"created_desc", "created_asc", "updated_desc", "eta_asc", "eta_desc", "status", "status_desc", "priority",
+	"customer", "customer_desc", "tracking", "tracking_desc", "driver", "driver_desc", "route", "route_desc",
+}
 
 // List returns a page of shipments and the total matching.
 func (s *ShipmentService) List(ctx context.Context, tenantID pgtype.UUID, f ShipmentFilter) ([]db.ListShipmentsRow, int64, error) {
@@ -847,7 +859,7 @@ func (s *ShipmentService) ByNumber(ctx context.Context, tenantID pgtype.UUID, nu
 }
 
 // InputOf is a shipment as the booking form would submit it unchanged, for
-// a caller that changes part of it: Update replaces every editable field.
+// Update's caller to change part of.
 // A place keeps its coordinates only where they were pinned, so that
 // changing a town moves the shipment to that town's centre.
 func InputOf(sh shipments.Shipment) ShipmentInput {

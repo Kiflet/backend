@@ -277,6 +277,16 @@ var am = map[string]string{
 	"office.vehicle_group.out":       "ከአገልግሎት ውጭ",
 	"office.vehicle_group.papers":    "ሰነዳቸው የሚያበቃ",
 
+	"office.shipment_tab.all":       "ሁሉም",
+	"office.shipment_tab.pending":   "ሹፌር ያልተመደበላቸው",
+	"office.shipment_tab.active":    "በሥራ ላይ",
+	"office.shipment_tab.attention": "ትኩረት የሚፈልጉ",
+	"office.shipment_tab.delivered": "የደረሱ",
+	"office.shipment_tab.cancelled": "የተሰረዙ",
+
+	"office.cannot_take.licence_lapsed": "መንጃ ፈቃዱ ጊዜው አልፏል",
+	"office.cannot_take.load_limit":     "የሚፈቀደውን ያህል ጭነት ይዟል",
+
 	"office.vehicle_type.pickup":       "ፒክአፕ",
 	"office.vehicle_type.light_truck":  "ቀላል የጭነት መኪና (እስከ 7 ቶን)",
 	"office.vehicle_type.medium_truck": "መካከለኛ የጭነት መኪና (ከ7–15 ቶን)",

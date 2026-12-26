@@ -6,12 +6,15 @@ import (
 	"encoding/csv"
 	"errors"
 	"fmt"
-	"github.com/kiflet/backend/internal/modules/shipments"
 	"io"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
 	"unicode"
+
+	"github.com/kiflet/backend/internal/db"
+	"github.com/kiflet/backend/internal/modules/shipments"
 )
 
 // Booking many shipments from a spreadsheet (FR-013 AC-013.1). The file is
@@ -31,6 +34,8 @@ type importColumn struct {
 	Name     string
 	Required bool
 	Help     string
+	// field is what the booking's check calls it (validateShipment).
+	field string
 	// aliases are other spellings, compared with letters and digits only.
 	aliases []string
 	set     func(in *ShipmentInput, v string, loc *time.Location) error
@@ -76,35 +81,35 @@ func moment(what string, set func(in *ShipmentInput, t time.Time)) func(*Shipmen
 // The first four are required; any other column in a file is ignored, so
 // the shipment list's own export can be edited and sent back.
 var ImportColumns = []importColumn{
-	{Name: "Origin", Required: true, Help: "A town from the list, as on the booking form", aliases: []string{"origincity", "from", "fromcity"},
+	{Name: "Origin", field: "origin_city", Required: true, Help: "A town from the list, as on the booking form", aliases: []string{"origincity", "from", "fromcity"},
 		set: words(func(in *ShipmentInput, v string) { in.OriginCity = v })},
 	{Name: "Origin address", Help: "Where in the town to collect", aliases: []string{"fromaddress"},
 		set: words(func(in *ShipmentInput, v string) { in.OriginAddress = v })},
-	{Name: "Destination", Required: true, Help: "A town from the list", aliases: []string{"destinationcity", "to", "tocity"},
+	{Name: "Destination", field: "destination_city", Required: true, Help: "A town from the list", aliases: []string{"destinationcity", "to", "tocity"},
 		set: words(func(in *ShipmentInput, v string) { in.DestinationCity = v })},
 	{Name: "Destination address", Help: "Where in the town to deliver", aliases: []string{"toaddress"},
 		set: words(func(in *ShipmentInput, v string) { in.DestinationAddress = v })},
-	{Name: "Customer", Required: true, Help: "Who booked the shipment", aliases: []string{"customername"},
+	{Name: "Customer", field: "customer_name", Required: true, Help: "Who booked the shipment", aliases: []string{"customername"},
 		set: words(func(in *ShipmentInput, v string) { in.CustomerName = v })},
-	{Name: "Customer phone", Required: true, Help: "09… or +251…",
+	{Name: "Customer phone", field: "customer_phone", Required: true, Help: "09… or +251…",
 		set: words(func(in *ShipmentInput, v string) { in.CustomerPhone = v })},
-	{Name: "Receiver", Help: "Who takes delivery, if not the customer", aliases: []string{"receivername", "consignee", "consigneename"},
+	{Name: "Receiver", field: "consignee_name", Help: "Who takes delivery, if not the customer", aliases: []string{"receivername", "consignee", "consigneename"},
 		set: words(func(in *ShipmentInput, v string) { in.ConsigneeName = v })},
-	{Name: "Receiver phone", Help: "Needed with a receiver", aliases: []string{"consigneephone"},
+	{Name: "Receiver phone", field: "consignee_phone", Help: "Needed with a receiver", aliases: []string{"consigneephone"},
 		set: words(func(in *ShipmentInput, v string) { in.ConsigneePhone = v })},
 	{Name: "Cargo", Help: "What is carried", aliases: []string{"cargodescription"},
 		set: words(func(in *ShipmentInput, v string) { in.CargoDescription = v })},
-	{Name: "Pieces", Help: "How many, and of what: 152 bales", aliases: []string{"piececount", "cargopieces", "quantity", "qty"},
+	{Name: "Pieces", field: "cargo_pieces", Help: "How many, and of what: 152 bales", aliases: []string{"piececount", "cargopieces", "quantity", "qty"},
 		set: words(func(in *ShipmentInput, v string) { in.CargoPiecesText = v })},
-	{Name: "Weight (kg)", aliases: []string{"weight", "cargoweight"},
+	{Name: "Weight (kg)", field: "cargo_weight", aliases: []string{"weight", "cargoweight"},
 		set: amount("The weight", func(in *ShipmentInput, f float64) { in.CargoWeightKg = f })},
-	{Name: "Value (ETB)", aliases: []string{"value", "cargovalue"},
+	{Name: "Value (ETB)", field: "cargo_value", aliases: []string{"value", "cargovalue"},
 		set: words(func(in *ShipmentInput, v string) { in.CargoValue = v })},
-	{Name: "Priority", Help: "normal, high or urgent; normal when empty",
+	{Name: "Priority", field: "priority", Help: "normal, high or urgent; normal when empty",
 		set: words(func(in *ShipmentInput, v string) { in.Priority = strings.ToLower(v) })},
-	{Name: "Pickup", Help: "When the load is collected, as 2026-11-20 08:00", aliases: []string{"plannedpickup"},
+	{Name: "Pickup", field: "planned_pickup", Help: "When the load is collected, as 2026-11-20 08:00", aliases: []string{"plannedpickup"},
 		set: moment("The pickup time", func(in *ShipmentInput, t time.Time) { in.PlannedPickup = &t })},
-	{Name: "Due", Help: "When it must arrive; estimated from the route when empty",
+	{Name: "Due", field: "estimated_delivery", Help: "When it must arrive; estimated from the route when empty",
 		set: moment("The due time", func(in *ShipmentInput, t time.Time) { in.EstimatedDelivery = &t })},
 	{Name: "Instructions", Help: "For the driver", aliases: []string{"specialinstructions"},
 		set: words(func(in *ShipmentInput, v string) { in.SpecialInstructions = v })},
@@ -151,8 +156,51 @@ type ImportRow struct {
 	// Line is its line in the file, counting the headings as line 1.
 	Line  int
 	Input ShipmentInput
-	// Error is why the row can't be booked, or empty.
-	Error string
+	// Error is the first reason the row can't be booked, or empty, and
+	// Problems are all of them.
+	Error    string
+	Problems []ImportProblem
+}
+
+// ImportProblem is one thing wrong with a row.
+type ImportProblem struct {
+	// Column is the column at fault, as ImportColumns name it.
+	Column  string
+	Message string
+}
+
+// fault adds a problem to the row.
+func (r *ImportRow) fault(column, message string) {
+	if r.Error == "" {
+		r.Error = message
+	}
+	r.Problems = append(r.Problems, ImportProblem{Column: column, Message: message})
+}
+
+// check checks the row as the booking form would. A cell that couldn't be
+// read is already at fault, and is not checked again.
+func (r *ImportRow) check(now time.Time) error {
+	_, err := validateShipment(r.Input, now)
+	if err == nil {
+		return nil
+	}
+	e, ok := AsError(err)
+	if !ok {
+		return err
+	}
+	faults := e.FieldMessages()
+	for i := range ImportColumns {
+		c := &ImportColumns[i]
+		m, bad := faults[c.field]
+		if bad && !slices.ContainsFunc(r.Problems, func(p ImportProblem) bool { return p.Column == c.Name }) {
+			r.fault(c.Name, m)
+		}
+		delete(faults, c.field)
+	}
+	for _, m := range faults { // of no column: none today
+		r.fault("", m)
+	}
+	return nil
 }
 
 // Import is an import file as read: its rows, checked.
@@ -238,17 +286,15 @@ func (s *ShipmentService) ReadImport(file []byte) (*Import, error) {
 				continue
 			}
 			empty = false
-			if err := cols[i].set(&row.Input, v, s.cfg.Location); err != nil && row.Error == "" {
-				row.Error = upperFirst(err.Error()) + "."
+			if err := cols[i].set(&row.Input, v, s.cfg.Location); err != nil {
+				row.fault(cols[i].Name, upperFirst(err.Error())+".")
 			}
 		}
 		if empty {
 			continue
 		}
-		if row.Error == "" {
-			if _, err := validateShipment(row.Input, now); err != nil {
-				row.Error = err.Error()
-			}
+		if err := row.check(now); err != nil {
+			return nil, err
 		}
 		if row.Error != "" {
 			out.Bad++
@@ -274,25 +320,38 @@ func upperFirst(s string) string {
 }
 
 // BookImport books every shipment of a checked import, in the file's
-// order. A file with a bad row books nothing. If a booking is refused all
-// the same (the account turned read-only meanwhile, say), it stops there
-// and returns what was booked before it with the error.
+// order and in one transaction: all of them, or none. A file with a bad
+// row books nothing.
 func (s *ShipmentService) BookImport(ctx context.Context, a Actor, im *Import) ([]shipments.Shipment, error) {
 	if im.Bad > 0 {
 		return nil, invalid("file", "Correct the rows marked below, then choose the file again.")
 	}
+	now := s.now()
 	booked := make([]shipments.Shipment, 0, len(im.Rows))
-	for _, row := range im.Rows {
-		sh, err := s.Create(ctx, a, row.Input)
+	err := s.tx(ctx, func(q *db.Queries, after *afterCommit) error {
+		tenant, err := s.tenantIn(ctx, q, after, a.TenantID)
 		if err != nil {
-			if de, ok := AsError(err); ok && len(booked) > 0 {
-				err = &Error{Kind: de.Kind, Message: fmt.Sprintf("Booked %d of %d shipments, then stopped at line %d: %s Remove the lines already booked before importing the rest.",
-					len(booked), len(im.Rows), row.Line, de.Message)}
-			}
-			return booked, err
+			return err
 		}
-		booked = append(booked, sh)
+		if err := s.requireWritable(ctx, q, tenant); err != nil {
+			return err
+		}
+		for _, row := range im.Rows {
+			v, err := validateShipment(row.Input, now)
+			if err != nil {
+				return err
+			}
+			sh, err := s.book(ctx, q, after, a, tenant, row.Input, v, now)
+			if err != nil {
+				return err
+			}
+			booked = append(booked, sh)
+		}
+		s.audit(ctx, q, a, "shipments_imported", "tenant", a.TenantID, nil, map[string]any{"shipments": len(booked)})
+		return nil
+	})
+	if err != nil {
+		return nil, err
 	}
-	s.audit(ctx, s.q, a, "shipments_imported", "tenant", a.TenantID, nil, map[string]any{"shipments": len(booked)})
 	return booked, nil
 }

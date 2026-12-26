@@ -154,6 +154,8 @@ driversync, proof, tracking, messaging, notify and the rest of identity.
 - [x] Wave 3: account, help, audit log, reports.
 - [x] Wave 4: drivers, vehicles, team, broadcasts.
 - [ ] Wave 5: shipments.
+  - [x] The list, booking and importing.
+  - [ ] A shipment's page.
 - [ ] Wave 6: the overview and the fleet map.
 - [ ] Wave 7: alerts, settings, data export, API keys, webhooks, SMS log,
       billing.

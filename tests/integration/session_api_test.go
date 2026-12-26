@@ -31,12 +31,15 @@ import (
 func (b *browser) api(method, path string, headers map[string]string, body, out any) (int, http.Header) {
 	b.e.t.Helper()
 	var r io.Reader
-	if body != nil {
+	kind := "application/json"
+	if f, ok := body.(csvFile); ok {
+		kind, r = "text/csv", strings.NewReader(string(f))
+	} else if body != nil {
 		buf, _ := json.Marshal(body)
 		r = bytes.NewReader(buf)
 	}
 	req, _ := http.NewRequest(method, b.e.srv.URL+path, r)
-	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Content-Type", kind)
 	for k, v := range headers {
 		req.Header.Set(k, v)
 	}

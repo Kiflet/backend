@@ -1,7 +1,6 @@
 package web
 
 import (
-	"github.com/kiflet/backend/internal/modules/shipments"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -9,6 +8,7 @@ import (
 	"time"
 
 	"github.com/kiflet/backend/internal/model"
+	"github.com/kiflet/backend/internal/modules/shipments"
 	"github.com/kiflet/backend/internal/platform/geo"
 	"github.com/kiflet/backend/internal/service"
 )
@@ -200,7 +200,7 @@ func (s *Server) shipmentUpdate(w http.ResponseWriter, r *http.Request) {
 		s.notFound(w, r)
 		return
 	}
-	sh, err := s.svc.Shipments.Update(r.Context(), actor(r), id, s.shipmentInput(r))
+	sh, err := s.svc.Shipments.Update(r.Context(), actor(r), id, func(in *service.ShipmentInput) { *in = s.shipmentInput(r) })
 	if err != nil {
 		cur, gerr := s.svc.Shipments.Get(r.Context(), principal(r).TenantID, id)
 		if gerr != nil {
