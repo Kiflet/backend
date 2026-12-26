@@ -30,6 +30,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/jackc/pgx/v5/stdlib"
 	"github.com/pressly/goose/v3"
@@ -563,6 +564,25 @@ func (d *driverApp) pod(p service.SyncPOD) service.SyncResult {
 func phoneNumber() string { return fmt.Sprintf("091%07d", rand.IntN(1e7)) }
 
 func clientID() string { return fmt.Sprintf("c-%d", rand.Int64()) }
+
+// position stores where a load's driver was, some time ago, as a tracking
+// worker does.
+func (e *env) position(shipmentID string, lat, lng float64, ago time.Duration) {
+	e.t.Helper()
+	b := service.PositionBatch{
+		TenantID: scalar[pgtype.UUID](e.t, `SELECT tenant_id FROM shipments WHERE id = $1`, shipmentID),
+		DriverID: scalar[pgtype.UUID](e.t, `SELECT driver_id FROM shipments WHERE id = $1`, shipmentID),
+		Pings: []service.Ping{{
+			ClientID: clientID(), ShipmentID: scalar[pgtype.UUID](e.t, `SELECT $1::uuid`, shipmentID),
+			Lat: lat, Lng: lng, RecordedAt: time.Now().Add(-ago),
+		}},
+	}
+	for _, err := range e.svc.Tracking.StorePositions(context.Background(), []service.PositionBatch{b}) {
+		if err != nil {
+			e.t.Fatal(err)
+		}
+	}
+}
 
 func scalar[T any](t *testing.T, sql string, args ...any) T {
 	t.Helper()

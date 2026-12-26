@@ -285,9 +285,8 @@ func TestTrackingPageDetails(t *testing.T) {
 		t.Fatalf("depart: %+v", r)
 	}
 	// Last seen near Batu, about 160 km by road from Hawassa.
-	exec(t, `INSERT INTO tracking_events (tenant_id, shipment_id, driver_id, coordinates, event_type, recorded_at)
-		SELECT tenant_id, id, driver_id, ST_SetSRID(ST_MakePoint(38.72, 7.93), 4326), 'gps_ping', NOW() - INTERVAL '5 minutes'
-		FROM shipments WHERE id = $1`, id)
+	exec(t, `UPDATE shipments SET picked_up_at = NOW() - INTERVAL '3 hours' WHERE id = $1`, id)
+	e.position(id, 7.93, 38.72, 5*time.Minute)
 
 	p := e.browser().get("/track/" + tracking)
 	m := regexp.MustCompile(`Distance left</dt><dd>(\d+) km`).FindStringSubmatch(p.Body)

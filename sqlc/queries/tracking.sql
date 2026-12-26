@@ -40,15 +40,29 @@ FROM (
 ORDER BY p.driver_id, p.recorded_at, p.client_id
 ON CONFLICT (device_id, client_id, recorded_at) WHERE client_id IS NOT NULL AND device_id IS NOT NULL DO NOTHING;
 
+-- name: LockDriverPositions :many
+-- tenant: none, as CreateTrackingEvents.
+-- What is known of where these drivers are, held until the transaction
+-- ends, so that two workers with positions of one driver take turns.
+SELECT driver_id, recorded_at,
+       COALESCE(ST_Y(standing_at), ST_Y(coordinates))::float8 AS standing_lat,
+       COALESCE(ST_X(standing_at), ST_X(coordinates))::float8 AS standing_lng,
+       COALESCE(standing_since, recorded_at)::timestamptz AS standing_since
+FROM driver_positions
+WHERE driver_id = ANY(sqlc.arg(driver_ids)::uuid[])
+ORDER BY driver_id
+FOR UPDATE;
+
 -- name: SetDriverPositions :many
 -- tenant: none, as CreateTrackingEvents.
--- Keeps each driver's newest position for the fleet map. An older fix,
--- from a phone sending what it saved while offline, changes nothing. A
--- driver is in the arrays once; -1 stands for a missing number. Returns the
--- drivers who moved.
-INSERT INTO driver_positions (driver_id, tenant_id, coordinates, speed_kph, battery_level, recorded_at)
+-- Keeps each driver's newest position for the fleet map, and since when
+-- they have been standing there. An older fix, from a phone sending what it
+-- saved while offline, changes nothing. A driver is in the arrays once; -1
+-- stands for a missing number. Returns the drivers who moved.
+INSERT INTO driver_positions (driver_id, tenant_id, coordinates, speed_kph, battery_level, recorded_at, standing_at, standing_since)
 SELECT p.driver_id, p.tenant_id, ST_SetSRID(ST_MakePoint(p.longitude, p.latitude), 4326),
-       NULLIF(p.speed_kph, -1), NULLIF(p.battery_level, -1), p.recorded_at
+       NULLIF(p.speed_kph, -1), NULLIF(p.battery_level, -1), p.recorded_at,
+       ST_SetSRID(ST_MakePoint(p.standing_lng, p.standing_lat), 4326), p.standing_since
 FROM (
     SELECT unnest(sqlc.arg(driver_ids)::uuid[]) AS driver_id,
            unnest(sqlc.arg(tenant_ids)::uuid[]) AS tenant_id,
@@ -56,13 +70,17 @@ FROM (
            unnest(sqlc.arg(latitudes)::float8[]) AS latitude,
            unnest(sqlc.arg(speeds)::float8[]) AS speed_kph,
            unnest(sqlc.arg(batteries)::int[]) AS battery_level,
-           unnest(sqlc.arg(recorded)::timestamptz[]) AS recorded_at
+           unnest(sqlc.arg(recorded)::timestamptz[]) AS recorded_at,
+           unnest(sqlc.arg(standing_lngs)::float8[]) AS standing_lng,
+           unnest(sqlc.arg(standing_lats)::float8[]) AS standing_lat,
+           unnest(sqlc.arg(standing_since)::timestamptz[]) AS standing_since
 ) p
 -- In one order, so that two workers never wait for each other.
 ORDER BY p.driver_id
 ON CONFLICT (driver_id) DO UPDATE
 SET tenant_id = EXCLUDED.tenant_id, coordinates = EXCLUDED.coordinates, speed_kph = EXCLUDED.speed_kph,
-    battery_level = EXCLUDED.battery_level, recorded_at = EXCLUDED.recorded_at
+    battery_level = EXCLUDED.battery_level, recorded_at = EXCLUDED.recorded_at,
+    standing_at = EXCLUDED.standing_at, standing_since = EXCLUDED.standing_since
 WHERE EXCLUDED.recorded_at > driver_positions.recorded_at
 RETURNING driver_id;
 
@@ -119,19 +137,26 @@ ORDER BY recorded_at DESC
 LIMIT 1;
 
 -- name: GetLatestShipmentPosition :one
--- Where the shipment was last seen, for the public tracking page.
-SELECT ST_Y(coordinates)::float8 AS latitude,
-       ST_X(coordinates)::float8 AS longitude,
-       recorded_at
-FROM tracking_events
-WHERE tenant_id = sqlc.arg(tenant_id)
-  AND (
-    shipment_id = sqlc.arg(shipment_id)
-    OR (sqlc.narg(driver_id)::uuid IS NOT NULL
-        AND driver_id = sqlc.narg(driver_id)::uuid
-        AND recorded_at >= sqlc.arg(window_start))
-  )
-ORDER BY recorded_at DESC
+-- Where a shipment on the road was last seen, for the public tracking page:
+-- its driver's newest position, or one sent for the shipment itself by a
+-- driver who had it before.
+SELECT ST_Y(p.coordinates)::float8 AS latitude,
+       ST_X(p.coordinates)::float8 AS longitude,
+       p.recorded_at
+FROM (
+    SELECT dp.coordinates, dp.recorded_at
+    FROM driver_positions dp
+    WHERE dp.tenant_id = sqlc.arg(tenant_id) AND dp.driver_id = sqlc.narg(driver_id)::uuid
+      AND dp.recorded_at >= sqlc.arg(window_start)
+    UNION ALL
+    (SELECT t.coordinates, t.recorded_at
+     FROM tracking_events t
+     WHERE t.tenant_id = sqlc.arg(tenant_id) AND t.shipment_id = sqlc.arg(shipment_id)
+       AND t.recorded_at >= sqlc.arg(window_start)
+     ORDER BY t.recorded_at DESC
+     LIMIT 1)
+) p
+ORDER BY p.recorded_at DESC
 LIMIT 1;
 
 -- name: CountTrackingEventsByShipment :one

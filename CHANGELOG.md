@@ -379,6 +379,11 @@ What changed in each release, newest first.
   With RabbitMQ, an instance is sent only the updates of companies with a
   dashboard open on it. Positions a phone saved while offline no longer move
   its truck back on an open map.
+- **Cheaper checks for long stops and wrong directions.** Each truck's row
+  in `driver_positions` now says where it has been standing and since when,
+  kept as positions are stored, so the minute's checks no longer read hours
+  of every truck's positions. A stop is measured from where the truck came
+  to stand. The public tracking page finds a load's place from the same row.
 - **The driver app's versions** (phase 3, for Kiflet/mobile's M6):
   `DRIVER_APP_MINIMUM` and `DRIVER_APP_RECOMMENDED`. An app older than the
   minimum is answered `426 app_too_old` wherever it signs in or sends, and

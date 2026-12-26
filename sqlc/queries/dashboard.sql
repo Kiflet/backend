@@ -92,47 +92,26 @@ WHERE tenant_id = sqlc.arg(tenant_id)
 
 -- name: ListLongStops :many
 -- Across tenants. Loads on the road whose truck has stood within 300 m of
--- where it is now for the company's stop_minutes (alert_rules) or longer,
--- going by fixes from the last 20 minutes. The stop began at the first fix
--- after the last one more than 300 m away; it is the episode, so each stop
--- is raised once. Whether it is in a town is decided by the caller.
-WITH latest AS (
-    SELECT DISTINCT ON (s.id)
-           s.id, s.tenant_id, s.tracking_number, s.driver_id, s.picked_up_at,
-           t.coordinates::geography AS here,
-           ST_Y(t.coordinates)::float8 AS latitude, ST_X(t.coordinates)::float8 AS longitude,
-           t.recorded_at,
-           COALESCE(r.stop_minutes, 45) AS stop_minutes
-    FROM shipments s
-    JOIN tracking_events t ON t.tenant_id = s.tenant_id AND t.driver_id = s.driver_id
-    LEFT JOIN alert_rules r ON r.tenant_id = s.tenant_id
-    WHERE s.status IN ('in_transit', 'delayed')
-      AND COALESCE(r.stop_on, true)
-      AND s.picked_up_at IS NOT NULL
-      AND t.recorded_at > NOW() - INTERVAL '20 minutes'
-      AND t.recorded_at > s.picked_up_at
-    ORDER BY s.id, t.recorded_at DESC
-), stops AS (
-    SELECT l.*,
-           (SELECT min(t.recorded_at) FROM tracking_events t
-            WHERE t.tenant_id = l.tenant_id AND t.driver_id = l.driver_id
-              AND t.recorded_at > l.picked_up_at
-              AND t.recorded_at > COALESCE(
-                  (SELECT max(m.recorded_at) FROM tracking_events m
-                   WHERE m.tenant_id = l.tenant_id AND m.driver_id = l.driver_id
-                     AND m.recorded_at > GREATEST(l.picked_up_at, NOW() - INTERVAL '24 hours')
-                     AND NOT ST_DWithin(m.coordinates::geography, l.here, 300)),
-                  l.picked_up_at)) AS since
-    FROM latest l
-)
-SELECT id, tenant_id, tracking_number, driver_id, latitude, longitude,
-       since::timestamptz AS stopped_since,
-       floor(extract(epoch FROM since))::bigint::text AS episode
-FROM stops
-WHERE since IS NOT NULL
-  AND recorded_at - since >= make_interval(mins => stop_minutes)
-ORDER BY since, id
-LIMIT 500;
+-- one place for the company's stop_minutes (alert_rules) or longer, going by
+-- a position from the last 20 minutes. The stop began when the truck came to
+-- stand there (driver_positions.standing_since), or when the load left; that
+-- is the episode, so each stop is raised once. Whether it is in a town is
+-- decided by the caller.
+SELECT s.id, s.tenant_id, s.tracking_number, s.driver_id,
+       ST_Y(p.coordinates)::float8 AS latitude, ST_X(p.coordinates)::float8 AS longitude,
+       GREATEST(p.standing_since, s.picked_up_at)::timestamptz AS stopped_since,
+       floor(extract(epoch FROM GREATEST(p.standing_since, s.picked_up_at)))::bigint::text AS episode
+FROM shipments s
+JOIN driver_positions p ON p.tenant_id = s.tenant_id AND p.driver_id = s.driver_id
+LEFT JOIN alert_rules r ON r.tenant_id = s.tenant_id
+WHERE s.status IN ('in_transit', 'delayed')
+  AND COALESCE(r.stop_on, true)
+  AND p.recorded_at > NOW() - INTERVAL '20 minutes'
+  AND p.recorded_at > s.picked_up_at
+  AND p.recorded_at - GREATEST(p.standing_since, s.picked_up_at) >= make_interval(mins => COALESCE(r.stop_minutes, 45))
+  -- Still there: a release before this one moves the truck and not this.
+  AND ST_DWithin(p.coordinates::geography, p.standing_at::geography, 300)
+ORDER BY stopped_since, s.id;
 
 -- name: SetAlertEmails :exec
 UPDATE users SET alert_emails = sqlc.arg(alert_types)::text[], updated_at = NOW()
@@ -145,36 +124,42 @@ WHERE id = sqlc.arg(id) AND tenant_id = sqlc.arg(tenant_id);
 -- fix from about an hour earlier. There is no road routing offline, so this is the deviation
 -- that can be told from GPS alone (FR-033). The episode, the six-hour
 -- window of the latest fix, raises at most one alert per load that often.
-WITH latest AS (
-    SELECT DISTINCT ON (s.id)
-           s.id, s.tenant_id, s.tracking_number, s.driver_id, s.destination_city, s.picked_up_at,
-           ST_SetSRID(ST_MakePoint(s.destination_lng, s.destination_lat), 4326)::geography AS dest,
-           t.coordinates::geography AS here, t.recorded_at,
-           COALESCE(r.route_km, 20) * 1000.0 AS min_gain
-    FROM shipments s
-    JOIN tracking_events t ON t.tenant_id = s.tenant_id AND t.driver_id = s.driver_id
-    LEFT JOIN alert_rules r ON r.tenant_id = s.tenant_id
-    WHERE s.status IN ('in_transit', 'delayed')
-      AND COALESCE(r.route_on, true)
-      AND s.destination_lat IS NOT NULL AND s.destination_lng IS NOT NULL
-      AND s.picked_up_at IS NOT NULL
-      AND t.recorded_at > NOW() - INTERVAL '30 minutes'
-      AND t.recorded_at > s.picked_up_at
-    ORDER BY s.id, t.recorded_at DESC
-)
 SELECT l.id, l.tenant_id, l.tracking_number, l.driver_id, l.destination_city,
        ST_Distance(l.here, l.dest)::float8 AS distance_now,
        ST_Distance(e.there, l.dest)::float8 AS distance_before,
        (floor(extract(epoch FROM l.recorded_at) / 21600))::bigint::text AS episode
-FROM latest l
+FROM (
+    SELECT s.id, s.tenant_id, s.tracking_number, s.driver_id, s.destination_city, s.picked_up_at,
+           ST_SetSRID(ST_MakePoint(s.destination_lng, s.destination_lat), 4326)::geography AS dest,
+           p.coordinates::geography AS here, p.recorded_at,
+           COALESCE(r.route_km, 20) * 1000.0 AS min_gain
+    FROM shipments s
+    JOIN driver_positions p ON p.tenant_id = s.tenant_id AND p.driver_id = s.driver_id
+    LEFT JOIN alert_rules r ON r.tenant_id = s.tenant_id
+    WHERE s.status IN ('in_transit', 'delayed')
+      AND COALESCE(r.route_on, true)
+      AND s.destination_lat IS NOT NULL AND s.destination_lng IS NOT NULL
+      AND p.recorded_at > NOW() - INTERVAL '30 minutes'
+      AND p.recorded_at > s.picked_up_at + INTERVAL '45 minutes'
+) l
 JOIN LATERAL (
-    SELECT t.coordinates::geography AS there
-    FROM tracking_events t
-    WHERE t.tenant_id = l.tenant_id AND t.driver_id = l.driver_id
-      AND t.recorded_at > l.picked_up_at
-      AND t.recorded_at BETWEEN l.recorded_at - INTERVAL '90 minutes' AND l.recorded_at - INTERVAL '45 minutes'
-    ORDER BY abs(extract(epoch FROM (t.recorded_at - (l.recorded_at - INTERVAL '60 minutes'))))
-    LIMIT 1
+    -- The last fix at least an hour before, or else the first since: one
+    -- step into the index each, in one or two days' partitions.
+    SELECT f.coordinates::geography AS there
+    FROM (
+        (SELECT t.coordinates, t.recorded_at FROM tracking_events t
+         WHERE t.tenant_id = l.tenant_id AND t.driver_id = l.driver_id AND t.recorded_at > l.picked_up_at
+           AND t.recorded_at > NOW() - INTERVAL '2 hours'
+           AND t.recorded_at BETWEEN l.recorded_at - INTERVAL '90 minutes' AND l.recorded_at - INTERVAL '60 minutes'
+         ORDER BY t.recorded_at DESC LIMIT 1)
+        UNION ALL
+        (SELECT t.coordinates, t.recorded_at FROM tracking_events t
+         WHERE t.tenant_id = l.tenant_id AND t.driver_id = l.driver_id AND t.recorded_at > l.picked_up_at
+           AND t.recorded_at > NOW() - INTERVAL '2 hours'
+           AND t.recorded_at BETWEEN l.recorded_at - INTERVAL '60 minutes' AND l.recorded_at - INTERVAL '45 minutes'
+         ORDER BY t.recorded_at LIMIT 1)
+    ) f
+    ORDER BY f.recorded_at LIMIT 1
 ) e ON true
 WHERE ST_Distance(l.here, l.dest) - ST_Distance(e.there, l.dest) > l.min_gain
 ORDER BY l.recorded_at DESC, l.id
