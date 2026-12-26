@@ -26,6 +26,9 @@ type Vehicle = store.Vehicle
 // VehicleForm is the add/edit vehicle form; Clean checks it.
 type VehicleForm = domain.VehicleForm
 
+// VehicleDriver is a driver whose usual vehicle it is.
+type VehicleDriver = store.ListVehicleDriversRow
+
 // ErrNoVehicle is a vehicle that isn't there, or isn't the company's.
 var ErrNoVehicle = apperror.NotFound("Vehicle not found.")
 
@@ -50,6 +53,12 @@ type Fleet interface {
 	// Vehicle finds one of a company's vehicles; one not there is
 	// ErrNoVehicle.
 	Vehicle(ctx context.Context, conn database.Conn, tenantID, id pgtype.UUID) (Vehicle, error)
+	// VehicleForUpdate is Vehicle, held until the transaction (conn) ends:
+	// what an edit starts from.
+	VehicleForUpdate(ctx context.Context, conn database.Conn, tenantID, id pgtype.UUID) (Vehicle, error)
+	// VehicleDrivers are the drivers whose usual vehicle it is, active
+	// first.
+	VehicleDrivers(ctx context.Context, conn database.Conn, tenantID, id pgtype.UUID) ([]VehicleDriver, error)
 	// ActiveVehicles are a company's vehicles in service, by plate.
 	ActiveVehicles(ctx context.Context, conn database.Conn, tenantID pgtype.UUID) ([]Vehicle, error)
 	// Plates are the plates of some of a company's vehicles, by ID.

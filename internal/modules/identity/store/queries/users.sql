@@ -6,6 +6,13 @@
 SELECT * FROM users
 WHERE id = $1 AND tenant_id = $2;
 
+-- name: GetUserForUpdate :one
+-- A person about to be edited, held until the transaction ends so that no
+-- other edit comes between reading them and writing them.
+SELECT * FROM users
+WHERE id = $1 AND tenant_id = $2
+FOR NO KEY UPDATE;
+
 -- name: GetUserByPhone :one
 -- tenant: none, signing in, before the company is known; a phone or email is one person's.
 SELECT * FROM users

@@ -2,6 +2,8 @@ package service
 
 import (
 	"context"
+	"time"
+
 	"github.com/kiflet/backend/internal/modules/fleet"
 	fleetdomain "github.com/kiflet/backend/internal/modules/fleet/domain"
 
@@ -42,6 +44,28 @@ func (s *VehicleService) Recent(ctx context.Context, tenantID, id pgtype.UUID) (
 	return s.q.ListRecentShipmentsByVehicle(ctx, db.ListRecentShipmentsByVehicleParams{VehicleID: id, TenantID: tenantID, Limit: 20})
 }
 
+// Drivers are the drivers whose usual vehicle it is, active first.
+func (s *VehicleService) Drivers(ctx context.Context, tenantID, id pgtype.UUID) ([]fleet.VehicleDriver, error) {
+	return s.fleet.VehicleDrivers(ctx, s.q.Conn(), tenantID, id)
+}
+
+// InputOfVehicle is a vehicle as its form holds it, for a change to some of
+// it.
+func InputOfVehicle(v db.Vehicle) VehicleInput {
+	return VehicleInput{
+		PlateNumber: v.PlateNumber, VehicleType: deref(v.VehicleType), CapacityKg: numericOr(v.CapacityKg), Active: v.IsActive,
+		InsuranceExpires: formDay(v.InsuranceExpiresOn), InspectionDue: formDay(v.InspectionDueOn),
+	}
+}
+
+// formDay is a date as a form holds it (2026-12-02); empty for none.
+func formDay(d pgtype.Date) string {
+	if !d.Valid {
+		return ""
+	}
+	return d.Time.Format(time.DateOnly)
+}
+
 // Create registers a vehicle.
 func (s *VehicleService) Create(ctx context.Context, p *Principal, in VehicleInput, ci ClientInfo) (db.Vehicle, error) {
 	if !p.CanManageFleet() {
@@ -67,18 +91,28 @@ func (s *VehicleService) Create(ctx context.Context, p *Principal, in VehicleInp
 	return v, nil
 }
 
-// Update edits a vehicle. Taking it out of service unlinks it from drivers
-// who had it as their usual truck.
-func (s *VehicleService) Update(ctx context.Context, p *Principal, id pgtype.UUID, in VehicleInput, ci ClientInfo) (db.Vehicle, error) {
+// Update edits a vehicle: change is given it as it is, held so that nobody
+// else changes it meanwhile, and says what it becomes. Taking it out of
+// service unlinks it from drivers who had it as their usual truck.
+func (s *VehicleService) Update(ctx context.Context, p *Principal, id pgtype.UUID, change func(*VehicleInput), ci ClientInfo) (db.Vehicle, error) {
 	if !p.CanManageFleet() {
 		return db.Vehicle{}, ErrUnauthorized
 	}
-	vehicle, err := in.Clean()
-	if err != nil {
-		return db.Vehicle{}, err
-	}
 	var out db.Vehicle
-	err = s.tx(ctx, func(q *db.Queries, after *afterCommit) error {
+	err := s.tx(ctx, func(q *db.Queries, after *afterCommit) error {
+		held, err := s.fleet.VehicleForUpdate(ctx, q.Conn(), p.TenantID, id)
+		if err != nil {
+			return err
+		}
+		if err := CheckVersion(ctx, held.Version); err != nil {
+			return err
+		}
+		in := InputOfVehicle(db.Vehicle(held))
+		change(&in)
+		vehicle, err := in.Clean()
+		if err != nil {
+			return err
+		}
 		was, now, err := s.fleet.UpdateVehicle(ctx, q.Conn(), p.TenantID, id, vehicle)
 		if err != nil {
 			return err

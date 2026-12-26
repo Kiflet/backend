@@ -259,6 +259,45 @@ var am = map[string]string{
 	"office.ticket.answered":  "መልስ ተሰጥቷል",
 	"office.ticket.closed":    "ተዘግቷል",
 
+	"office.connection.live":    "አሁን በመስመር ላይ",
+	"office.connection.stale":   "በቅርብ ጊዜ አልተገኘም",
+	"office.connection.offline": "ከ4 ሰዓት በላይ ከመስመር ውጭ",
+	"office.connection.never":   "ተገናኝቶ አያውቅም",
+
+	"office.driver_group.all":       "ሁሉም",
+	"office.driver_group.trip":      "ጉዞ ላይ",
+	"office.driver_group.available": "ዝግጁ",
+	"office.driver_group.off":       "ከሥራ ውጭ",
+	"office.driver_group.inactive":  "የታገደ",
+
+	"office.vehicle_group.all":       "ሁሉም",
+	"office.vehicle_group.road":      "መንገድ ላይ",
+	"office.vehicle_group.booked":    "ለመነሳት በመጠበቅ ላይ",
+	"office.vehicle_group.available": "ዝግጁ",
+	"office.vehicle_group.out":       "ከአገልግሎት ውጭ",
+	"office.vehicle_group.papers":    "ሰነዳቸው የሚያበቃ",
+
+	"office.vehicle_type.pickup":       "ፒክአፕ",
+	"office.vehicle_type.light_truck":  "ቀላል የጭነት መኪና (እስከ 7 ቶን)",
+	"office.vehicle_type.medium_truck": "መካከለኛ የጭነት መኪና (ከ7–15 ቶን)",
+	"office.vehicle_type.heavy_truck":  "ከባድ የጭነት መኪና (ከ15 ቶን በላይ)",
+	"office.vehicle_type.trailer":      "ተሳቢ ያለው መኪና",
+	"office.vehicle_type.tanker":       "ቦቴ",
+	"office.vehicle_type.refrigerated": "ማቀዝቀዣ ያለው",
+	"office.vehicle_type.van":          "ቫን",
+
+	"office.paper.licence":    "የመንጃ ፈቃድ",
+	"office.paper.insurance":  "ኢንሹራንስ",
+	"office.paper.inspection": "ዓመታዊ ምርመራ (ቦሎ)",
+
+	"office.paper_state.valid":  "የሚያገለግል",
+	"office.paper_state.due":    "በቅርቡ ያበቃል",
+	"office.paper_state.lapsed": "ጊዜው አልፏል",
+
+	"office.role_help.dispatcher":    "ጭነቶችን ይመዘግባል፣ ለሹፌር ይሰጣል፣ በካርታ ላይ ይከታተላል፣ ማንቂያዎችን ያስተናግዳል።",
+	"office.role_help.fleet_manager": "አስተባባሪ የሚሠራውን ሁሉ፣ በተጨማሪም ሹፌሮችንና ተሽከርካሪዎችን ያስተዳድራል።",
+	"office.role_help.admin":         "ሁሉንም፣ ሠራተኞችን፣ ክፍያን፣ ቅንብሮችን፣ የማንቂያ ደንቦችንና የሥራ መዝገብን ጨምሮ።",
+
 	"driver.move.in_transit": "ጉዞ ጀምር",
 	"driver.move.resume":     "ጉዞ ቀጥል",
 	"driver.move.arrived":    "ደርሻለሁ",

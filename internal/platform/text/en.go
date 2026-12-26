@@ -254,6 +254,45 @@ var en = map[string]string{
 	"office.ticket.answered":  "Answered",
 	"office.ticket.closed":    "Closed",
 
+	"office.connection.live":    "Online now",
+	"office.connection.stale":   "Not heard from recently",
+	"office.connection.offline": "Offline for over 4 hours",
+	"office.connection.never":   "Never connected",
+
+	"office.driver_group.all":       "All",
+	"office.driver_group.trip":      "On a trip",
+	"office.driver_group.available": "Available",
+	"office.driver_group.off":       "Off duty",
+	"office.driver_group.inactive":  "Deactivated",
+
+	"office.vehicle_group.all":       "All",
+	"office.vehicle_group.road":      "On the road",
+	"office.vehicle_group.booked":    "Waiting to leave",
+	"office.vehicle_group.available": "Available",
+	"office.vehicle_group.out":       "Out of service",
+	"office.vehicle_group.papers":    "Papers due",
+
+	"office.vehicle_type.pickup":       "Pickup",
+	"office.vehicle_type.light_truck":  "Light truck (up to 7 t)",
+	"office.vehicle_type.medium_truck": "Medium truck (7–15 t)",
+	"office.vehicle_type.heavy_truck":  "Heavy truck (over 15 t)",
+	"office.vehicle_type.trailer":      "Truck and trailer",
+	"office.vehicle_type.tanker":       "Tanker",
+	"office.vehicle_type.refrigerated": "Refrigerated",
+	"office.vehicle_type.van":          "Van",
+
+	"office.paper.licence":    "Driving licence",
+	"office.paper.insurance":  "Insurance",
+	"office.paper.inspection": "Annual inspection (ቦሎ)",
+
+	"office.paper_state.valid":  "Valid",
+	"office.paper_state.due":    "Runs out soon",
+	"office.paper_state.lapsed": "Run out",
+
+	"office.role_help.dispatcher":    "Books and assigns shipments, follows them on the map, deals with alerts.",
+	"office.role_help.fleet_manager": "Everything a dispatcher does, plus drivers and vehicles.",
+	"office.role_help.admin":         "Everything, including the team, billing, settings, alert rules and the audit log.",
+
 	"driver.move.in_transit": "Start trip",
 	"driver.move.resume":     "Back on the road",
 	"driver.move.arrived":    "I've arrived",

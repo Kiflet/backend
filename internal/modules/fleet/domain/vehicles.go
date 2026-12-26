@@ -3,6 +3,7 @@ package domain
 
 import (
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -11,28 +12,15 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/kiflet/backend/internal/platform/apperror"
+	"github.com/kiflet/backend/internal/platform/text"
 )
 
 // VehicleTypes are the kinds of vehicle a fleet registers.
-var VehicleTypes = []struct{ Code, Label string }{
-	{"pickup", "Pickup"},
-	{"light_truck", "Light truck (up to 7 t)"},
-	{"medium_truck", "Medium truck (7–15 t)"},
-	{"heavy_truck", "Heavy truck (over 15 t)"},
-	{"trailer", "Truck and trailer"},
-	{"tanker", "Tanker"},
-	{"refrigerated", "Refrigerated"},
-	{"van", "Van"},
-}
+var VehicleTypes = []string{"pickup", "light_truck", "medium_truck", "heavy_truck", "trailer", "tanker", "refrigerated", "van"}
 
 // VehicleTypeLabel is the display name of a vehicle type code.
 func VehicleTypeLabel(code string) string {
-	for _, t := range VehicleTypes {
-		if t.Code == code {
-			return t.Label
-		}
-	}
-	return code
+	return text.Label(text.English, text.Office, text.KindVehicleType, code)
 }
 
 // VehicleForm is the add/edit vehicle form.
@@ -63,28 +51,25 @@ func NormalisePlate(s string) string {
 	return strings.ToUpper(strings.Join(strings.Fields(s), " "))
 }
 
-// Clean checks a vehicle form.
+// Clean checks a vehicle form, answering with every field at fault.
 func (f VehicleForm) Clean() (Vehicle, error) {
 	v := Vehicle{Plate: NormalisePlate(f.PlateNumber), Active: f.Active}
-	if v.Plate == "" {
-		return v, apperror.Invalid("plate_number", "Enter the plate number.")
-	}
-	if utf8.RuneCountInString(v.Plate) > 20 {
-		return v, apperror.Invalid("plate_number", "That plate number is too long.")
+	var bad apperror.Problems
+	switch {
+	case v.Plate == "":
+		bad.Add("plate_number", "Enter the plate number.")
+	case utf8.RuneCountInString(v.Plate) > 20:
+		bad.Add("plate_number", "That plate number is too long.")
 	}
 	if f.VehicleType != "" {
-		found := false
-		for _, t := range VehicleTypes {
-			found = found || t.Code == f.VehicleType
-		}
-		if !found {
-			return v, apperror.Invalid("vehicle_type", "Choose a vehicle type.")
+		if !slices.Contains(VehicleTypes, f.VehicleType) {
+			bad.Add("vehicle_type", "Choose a vehicle type.")
 		}
 		vt := f.VehicleType
 		v.Type = &vt
 	}
 	if f.CapacityKg < 0 || f.CapacityKg > 100000 {
-		return v, apperror.Invalid("capacity_kg", "Enter a capacity between 0 and 100,000 kg.")
+		bad.Add("capacity_kg", "Enter a capacity between 0 and 100,000 kg.")
 	}
 	// None given is no capacity; so is a reading that isn't a number.
 	if f.CapacityKg != 0 && !math.IsNaN(f.CapacityKg) {
@@ -92,10 +77,12 @@ func (f VehicleForm) Clean() (Vehicle, error) {
 	}
 	var err error
 	if v.Insurance, err = ParseDay("insurance_expires_on", "the insurance runs out", f.InsuranceExpires); err != nil {
-		return v, err
+		bad.AddErr(err)
 	}
-	v.Inspection, err = ParseDay("inspection_due_on", "the inspection is due", f.InspectionDue)
-	return v, err
+	if v.Inspection, err = ParseDay("inspection_due_on", "the inspection is due", f.InspectionDue); err != nil {
+		bad.AddErr(err)
+	}
+	return v, bad.Err()
 }
 
 // ParseDay reads a date from a form (2026-12-02). Empty is no date; what

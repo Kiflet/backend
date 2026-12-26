@@ -33,6 +33,10 @@ func (Users) Get(ctx context.Context, conn database.Conn, tenantID, id pgtype.UU
 	return found(store.New(conn).GetUserByID(ctx, store.GetUserByIDParams{ID: id, TenantID: tenantID}))
 }
 
+func (Users) GetForUpdate(ctx context.Context, conn database.Conn, tenantID, id pgtype.UUID) (identity.User, error) {
+	return found(store.New(conn).GetUserForUpdate(ctx, store.GetUserForUpdateParams{ID: id, TenantID: tenantID}))
+}
+
 func (Users) ByPhone(ctx context.Context, conn database.Conn, phone string) (identity.User, error) {
 	return found(store.New(conn).GetUserByPhone(ctx, &phone))
 }

@@ -4,6 +4,19 @@
 SELECT * FROM vehicles
 WHERE id = $1 AND tenant_id = $2;
 
+-- name: GetVehicleForUpdate :one
+-- A vehicle about to be edited, held until the transaction ends so that no
+-- other edit comes between reading it and writing it.
+SELECT * FROM vehicles
+WHERE id = $1 AND tenant_id = $2
+FOR NO KEY UPDATE;
+
+-- name: ListVehicleDrivers :many
+-- The drivers who have a vehicle as their usual one.
+SELECT id, full_name, is_active FROM users
+WHERE vehicle_id = sqlc.arg(vehicle_id) AND tenant_id = sqlc.arg(tenant_id) AND role = 'driver'
+ORDER BY is_active DESC, full_name;
+
 -- name: ListActiveVehiclesByTenant :many
 SELECT * FROM vehicles
 WHERE tenant_id = $1 AND is_active

@@ -34,6 +34,18 @@ func (Service) Vehicle(ctx context.Context, conn database.Conn, tenantID, id pgt
 	return v, err
 }
 
+func (Service) VehicleForUpdate(ctx context.Context, conn database.Conn, tenantID, id pgtype.UUID) (fleet.Vehicle, error) {
+	v, err := store.New(conn).GetVehicleForUpdate(ctx, store.GetVehicleForUpdateParams{ID: id, TenantID: tenantID})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return v, fleet.ErrNoVehicle
+	}
+	return v, err
+}
+
+func (Service) VehicleDrivers(ctx context.Context, conn database.Conn, tenantID, id pgtype.UUID) ([]fleet.VehicleDriver, error) {
+	return store.New(conn).ListVehicleDrivers(ctx, store.ListVehicleDriversParams{VehicleID: id, TenantID: tenantID})
+}
+
 func (Service) ActiveVehicles(ctx context.Context, conn database.Conn, tenantID pgtype.UUID) ([]fleet.Vehicle, error) {
 	return store.New(conn).ListActiveVehiclesByTenant(ctx, tenantID)
 }

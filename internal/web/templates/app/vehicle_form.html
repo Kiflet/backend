@@ -15,7 +15,7 @@
     <select name="vehicle_type" {{if index $e "vehicle_type"}}aria-invalid="true"{{end}}>
       <option value="">Choose…</option>
       {{$t := field $f "vehicle_type" ""}}
-      {{range $d.Types}}<option value="{{.Code}}" {{if eq $t .Code}}selected{{end}}>{{.Label}}</option>{{end}}
+      {{range $d.Types}}<option value="{{.}}" {{if eq $t .}}selected{{end}}>{{vehicleType .}}</option>{{end}}
     </select>
     {{template "field-error" (index $e "vehicle_type")}}
   </label>
