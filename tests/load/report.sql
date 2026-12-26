@@ -10,10 +10,16 @@ SELECT count(*) AS live_positions,
        max(synced_at - recorded_at) AS longest_wait,
        CASE WHEN max(synced_at - recorded_at) < INTERVAL '2 minutes' THEN 'pass' ELSE 'FAIL' END AS target
 FROM tracking_events
-WHERE device_id LIKE 'load-%' AND client_id LIKE 'live-%'
+WHERE client_id::text LIKE '11fe0000-%' -- the live phones' (sync.js)
   AND recorded_at > NOW() - INTERVAL '1 day';
 
 SELECT count(*) AS reconnect_positions
 FROM tracking_events
-WHERE device_id LIKE 'load-%' AND client_id LIKE 'back-%'
+WHERE client_id::text LIKE 'bac20000-%'
   AND synced_at > NOW() - INTERVAL '1 day';
+
+-- What a position takes on disk, its indexes included: about 240 bytes.
+SELECT sum(pg_total_relation_size(i.inhrelid)) / nullif(sum(greatest(c.reltuples, 0)), 0) AS bytes_a_position
+FROM pg_inherits i
+JOIN pg_class c ON c.oid = i.inhrelid
+WHERE i.inhparent = 'tracking_events'::regclass;

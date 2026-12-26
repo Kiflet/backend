@@ -120,7 +120,6 @@ type Querier interface {
 	// A company's texts queued or sent since a time, in SMS parts, for its
 	// limits.
 	CountTenantSMSSegmentsSince(ctx context.Context, arg CountTenantSMSSegmentsSinceParams) (int64, error)
-	CountTrackingEventsByShipment(ctx context.Context, arg CountTrackingEventsByShipmentParams) (int64, error)
 	// One person's badge: open alerts raised since they last opened the list.
 	CountUnreadAlerts(ctx context.Context, arg CountUnreadAlertsParams) (int64, error)
 	// tenant: none, the platform's own page, for operators.
@@ -144,13 +143,16 @@ type Querier interface {
 	// Many syncs' GPS fixes in one statement: a phone back from a day without
 	// signal sends thousands, and a tracking worker takes hundreds of phones'
 	// syncs at a time. The arrays run in parallel, one element a fix, with -1
-	// standing for a missing number and '' for a missing text, since an array
-	// here can't hold NULL.
+	// standing for a missing number, since an array here can't hold NULL.
 	//
-	// client_id carries the offline client's own row identifier. Paired with
-	// device_id and the fix's time (a partitioned table's unique keys include
-	// its partition key) it is what a retried batch conflicts on, so replaying
-	// a batch whose response was lost cannot duplicate telemetry.
+	// client_id is the ID the phone gave the fix. A phone that never heard the
+	// answer sends the fix again, and its time comes out a moment apart from the
+	// first, the phone's clock being measured anew with each request: a fix of
+	// the driver's with the same ID within two minutes is the same one. Two
+	// workers given one sync at once have the same times, and the key stops the
+	// second.
+	// A look into the key for each fix (LIMIT keeps it one, whatever the
+	// planner thinks of the batch).
 	// A driver's fixes side by side, as they are read; and two workers given
 	// the same sync wait for each other instead of deadlocking.
 	CreateTrackingEvents(ctx context.Context, arg CreateTrackingEventsParams) error
@@ -383,7 +385,8 @@ type Querier interface {
 	// only one of them, so a shipment's route is the driver's track over the time
 	// the shipment was on board, plus anything explicitly tagged to it.
 	// The newest max_points positions, oldest first, so a long trip still ends
-	// where the truck is now.
+	// where the truck is now. None is from before the shipment was booked or
+	// on board (not_before), which spares looking in every day's partition.
 	ListShipmentRoute(ctx context.Context, arg ListShipmentRouteParams) ([]ListShipmentRouteRow, error)
 	// Shipments with what other modules know of them (who drives, which
 	// vehicle, positions, alert rules, proofs): read models for the lists,

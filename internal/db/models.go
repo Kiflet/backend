@@ -583,22 +583,18 @@ type Tenant struct {
 }
 
 type TrackingEvent struct {
-	ID             pgtype.UUID        `db:"id" json:"id"`
-	TenantID       pgtype.UUID        `db:"tenant_id" json:"tenant_id"`
-	ShipmentID     pgtype.UUID        `db:"shipment_id" json:"shipment_id"`
-	DriverID       pgtype.UUID        `db:"driver_id" json:"driver_id"`
-	Coordinates    interface{}        `db:"coordinates" json:"coordinates"`
-	AccuracyMeters pgtype.Numeric     `db:"accuracy_meters" json:"accuracy_meters"`
-	SpeedKph       pgtype.Numeric     `db:"speed_kph" json:"speed_kph"`
-	Heading        pgtype.Numeric     `db:"heading" json:"heading"`
-	EventType      string             `db:"event_type" json:"event_type"`
-	Status         *string            `db:"status" json:"status"`
-	Note           *string            `db:"note" json:"note"`
 	RecordedAt     pgtype.Timestamptz `db:"recorded_at" json:"recorded_at"`
 	SyncedAt       pgtype.Timestamptz `db:"synced_at" json:"synced_at"`
-	DeviceID       *string            `db:"device_id" json:"device_id"`
-	BatteryLevel   *int32             `db:"battery_level" json:"battery_level"`
-	ClientID       *string            `db:"client_id" json:"client_id"`
+	Latitude       float64            `db:"latitude" json:"latitude"`
+	Longitude      float64            `db:"longitude" json:"longitude"`
+	TenantID       pgtype.UUID        `db:"tenant_id" json:"tenant_id"`
+	DriverID       pgtype.UUID        `db:"driver_id" json:"driver_id"`
+	ShipmentID     pgtype.UUID        `db:"shipment_id" json:"shipment_id"`
+	ClientID       pgtype.UUID        `db:"client_id" json:"client_id"`
+	AccuracyMeters *float32           `db:"accuracy_meters" json:"accuracy_meters"`
+	SpeedKph       *float32           `db:"speed_kph" json:"speed_kph"`
+	Heading        *float32           `db:"heading" json:"heading"`
+	BatteryLevel   *int16             `db:"battery_level" json:"battery_level"`
 }
 
 type Upload struct {

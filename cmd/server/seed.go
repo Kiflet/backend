@@ -288,8 +288,8 @@ func seed(ctx context.Context, cfg *config.Config, pool *pgxpool.Pool, log zerol
 			lats[k], lngs[k] = pt[0], pt[1]
 			ats[k] = picked.Add(time.Duration(float64(delivered.Sub(picked)) * float64(k) / float64(steps)))
 		}
-		if _, err := pool.Exec(ctx, `INSERT INTO tracking_events (tenant_id, shipment_id, driver_id, coordinates, speed_kph, event_type, recorded_at, synced_at)
-		    SELECT $1, $2, $3, ST_SetSRID(ST_MakePoint(p.lng, p.lat), 4326), 40 + random() * 30, 'gps_ping', p.at, p.at
+		if _, err := pool.Exec(ctx, `INSERT INTO tracking_events (tenant_id, shipment_id, driver_id, client_id, latitude, longitude, speed_kph, recorded_at, synced_at)
+		    SELECT $1, $2, $3, gen_random_uuid(), p.lat, p.lng, 40 + random() * 30, p.at, p.at
 		    FROM unnest($4::float8[], $5::float8[], $6::timestamptz[]) AS p(lat, lng, at)`,
 			tenantID, sh.ID, drivers[dr].ID, lats, lngs, ats); err != nil {
 			return fmt.Errorf("history trail: %w", err)

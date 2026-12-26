@@ -274,7 +274,15 @@ func (s *Server) funcs() template.FuncMap {
 			}
 			return f.Float64
 		},
-		"hasNum": func(n pgtype.Numeric) bool { return n.Valid },
+		"hasNum": func(v any) bool {
+			switch n := v.(type) {
+			case pgtype.Numeric:
+				return n.Valid
+			case *float32:
+				return n != nil
+			}
+			return false
+		},
 		"int32": func(p *int32) string {
 			if p == nil {
 				return ""
@@ -577,6 +585,11 @@ func toFloat(v any) float64 {
 			return 0
 		}
 		return *n
+	case *float32: // a position's, kept to two places
+		if n == nil {
+			return 0
+		}
+		return math.Round(float64(*n)*100) / 100
 	case pgtype.Numeric:
 		f, err := n.Float64Value()
 		if err != nil || !f.Valid {

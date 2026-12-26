@@ -3,12 +3,14 @@ package service
 import (
 	"context"
 	"errors"
+	"fmt"
 	"maps"
 	"math"
 	"slices"
 	"strings"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
 
@@ -276,6 +278,23 @@ func isDataError(err error) bool {
 	return errors.As(err, &pg) && (strings.HasPrefix(pg.Code, "22") || strings.HasPrefix(pg.Code, "23"))
 }
 
+// pingIDs is the namespace of the IDs made for fixes whose own isn't a UUID.
+var pingIDs = uuid.MustParse("5b0c8f6e-3f5a-4c39-9a57-6c1d0e2f7a41")
+
+// id is the ID the phone gave the fix, a UUID from both apps. Any other
+// makes one, always the same; so does the place, for a fix with none.
+func (p *Ping) id() pgtype.UUID {
+	id, err := uuid.Parse(p.ClientID)
+	if err != nil {
+		name := p.ClientID
+		if name == "" {
+			name = fmt.Sprintf("%f,%f", p.Lat, p.Lng)
+		}
+		id = uuid.NewSHA1(pingIDs, []byte(name))
+	}
+	return pgtype.UUID{Bytes: id, Valid: true}
+}
+
 // orNone is a number for the batch inserts, which read -1 as "none".
 func orNone(v *float64) float64 {
 	if v == nil {
@@ -370,16 +389,15 @@ func insertFixes(ctx context.Context, q *db.Queries, syncs []PositionBatch) erro
 		for _, p := range b.Pings {
 			rows.TenantIds = append(rows.TenantIds, b.TenantID)
 			rows.DriverIds = append(rows.DriverIds, b.DriverID)
-			rows.DeviceIds = append(rows.DeviceIds, b.DeviceID)
 			rows.ShipmentIds = append(rows.ShipmentIds, p.ShipmentID)
 			rows.Longitudes = append(rows.Longitudes, p.Lng)
 			rows.Latitudes = append(rows.Latitudes, p.Lat)
-			rows.Accuracies = append(rows.Accuracies, orNone(p.Accuracy))
-			rows.Speeds = append(rows.Speeds, orNone(p.Speed))
-			rows.Headings = append(rows.Headings, orNone(p.Heading))
-			rows.Batteries = append(rows.Batteries, batteryOrNone(p.Battery))
+			rows.Accuracies = append(rows.Accuracies, float32(orNone(p.Accuracy)))
+			rows.Speeds = append(rows.Speeds, float32(orNone(p.Speed)))
+			rows.Headings = append(rows.Headings, float32(orNone(p.Heading)))
+			rows.Batteries = append(rows.Batteries, int16(batteryOrNone(p.Battery)))
 			rows.Recorded = append(rows.Recorded, toTimestamp(p.RecordedAt))
-			rows.ClientIds = append(rows.ClientIds, p.ClientID)
+			rows.ClientIds = append(rows.ClientIds, p.id())
 			if len(rows.ClientIds) == trackingBatch {
 				if err := flush(); err != nil {
 					return err

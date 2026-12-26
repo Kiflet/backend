@@ -396,10 +396,15 @@ on a busy day at 20,000 drivers (section 15).
   creates tomorrow's partition ahead of time. Retention drops whole
   partitions older than 90 days instead of deleting rows, which is instant
   and leaves no bloat.
-- **Indexes per partition:** `(shipment_id, recorded_at)`,
-  `(tenant_id, driver_id, recorded_at DESC)`, and BRIN on `recorded_at`.
-  The GiST index on `coordinates` moves to `driver_positions` and the
-  geofence tables, which are small.
+- **Two indexes:** the key, `(driver_id, recorded_at, client_id)`, which
+  keeps a driver's positions together in order of time, and
+  `(shipment_id, recorded_at)`. No GiST index: no query searches positions
+  by place. The columns are the narrowest that hold a GPS fix, widest
+  first, 244 bytes a row with both indexes.
+- **Stored once:** a phone that never heard the answer sends its positions
+  again, each a moment apart from the first time, since the phone's clock is
+  measured anew with each request. A position of the same driver with the
+  same `client_id` within two minutes is the same one.
 - **Written in batches:** the tracking worker takes up to 500 syncs at a
   time and writes them in one transaction, up to 5,000 positions with one
   `INSERT … SELECT unnest(…) ON CONFLICT DO NOTHING` and each driver's
@@ -642,7 +647,7 @@ sequenceDiagram
   API-->>App: results per item, positions accepted, what changed since the cursor, the new cursor
   App->>App: delete confirmed items from the outbox
   MQ->>TW: batch of positions
-  TW->>PG: COPY into tracking_events, update driver_positions
+  TW->>PG: many syncs in one transaction: tracking_events, driver_positions
   TW->>R: pos:<tenant>, online:<tenant>
   TW->>MQ: tracking.position_stored, stop / off-route if seen → events
   MQ->>RT: live.tenant.<id>: position, status
@@ -1234,7 +1239,7 @@ drivers on the road at once.
 | Positions a second, burst | 3,000 phones reconnecting with 2 hours each (120 positions) inside 5 minutes = **1,200/s** for 5 minutes, absorbed by the queue |
 | Sync requests a second | 12,000 phones every 60 s = **200/s**; each small (gzip, and only what changed) |
 | Positions a day | ~6 million (10 hours of driving each) |
-| `tracking_events` size | ~150 bytes a row with indexes → ~0.9 GB a day, **~80 GB** over 90 days before simplification, ~25 GB after |
+| `tracking_events` size | 244 bytes a row with indexes, as measured → ~1.5 GB a day, **~130 GB** over 90 days before simplification, ~45 GB after |
 | Dashboard users online | ~2,000 dispatchers, one WebSocket each |
 | Live messages | positions coalesced per tenant to one message every 5 s: under 1,000/s across all sockets |
 | SMS | ~10 texts per shipment; 10,000 shipments a day → **100,000 texts a day**, ~5/s at peak, limited by the gateway |
