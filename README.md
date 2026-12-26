@@ -320,6 +320,7 @@ connecting telebirr, CBE Birr and Ethio telecom.
 
 ## Documents
 
+- [`architecture/`](architecture/README.md): how every part communicates, in diagrams, and the audit of December 2026: whether it scales, and what to build next
 - [`docs/architecture.md`](docs/architecture.md): the target architecture: backend modules, RabbitMQ, Redis, the web and driver apps, deployment
 - [`docs/migration.md`](docs/migration.md): the phased plan from this codebase to that one, across the three repositories
 - [`docs/deploy.md`](docs/deploy.md): running it in production, backups, staging and connecting the providers
