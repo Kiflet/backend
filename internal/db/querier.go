@@ -551,6 +551,7 @@ type Querier interface {
 	ReportDeliveriesPerDay(ctx context.Context, arg ReportDeliveriesPerDayParams) ([]ReportDeliveriesPerDayRow, error)
 	// Every active driver, and any other who delivered in the period; with a
 	// route filter, only those who drove it.
+	// Counted once for the company, not again for each driver.
 	ReportDriverPerformance(ctx context.Context, arg ReportDriverPerformanceParams) ([]ReportDriverPerformanceRow, error)
 	ReportRoutes(ctx context.Context, arg ReportRoutesParams) ([]ReportRoutesRow, error)
 	ReportSummary(ctx context.Context, arg ReportSummaryParams) (ReportSummaryRow, error)

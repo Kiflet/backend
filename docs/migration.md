@@ -553,7 +553,7 @@ work. Before the pilot starts, the off-site backups (ROADMAP).
    restored in the end-to-end restore test; the files already stored copied
    in with `rclone copy --checksum`.
 2. **Row-level security** as a second wall behind the tenant scoping
-   (section 7).
+   (done: section 7, and architecture, section 12).
 3. **Redis caches:** sessions, driver tokens and API keys; latest positions
    and presence for the fleet map; tenant data, deleted on change. The rate
    limits are there already.
@@ -622,7 +622,7 @@ with the version deployed before them.
 | A smaller `tracking_events` | before the pilot | the rows copied into the new table in one migration: quick only while it is small, and the old release can't read or write positions until it is replaced (phones and RabbitMQ keep them) |
 | `tracking_events.mocked` | 3 | a nullable column on the partitioned table |
 | Module schemas (`shipments`, `tracking`…) | 4, at the end | `ALTER TABLE … SET SCHEMA` is instant; for one release `search_path` includes every schema so old and new code both find the tables; then names are qualified and the `search_path` change dropped |
-| Row-level security policies | 5 | policies added with `FORCE ROW LEVEL SECURITY` off, `app.tenant_id` set in every transaction, checked in staging that nothing is refused, then turned on table by table |
+| Row-level security policies | 5 | done: a policy on every table with a company, for the role `kiflet_company`, which a company's work takes on. The release before signs in as the tables' owner, whom policies don't hold back, so old and new run together |
 | Inline delivery data; `sync_metadata`'s replaced columns | 6 | after the last PWA driver |
 
 Done before the revision: `event_outbox` and `processed_messages`;

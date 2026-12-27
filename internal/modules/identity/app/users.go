@@ -37,11 +37,15 @@ func (Users) GetForUpdate(ctx context.Context, conn database.Conn, tenantID, id 
 	return found(store.New(conn).GetUserForUpdate(ctx, store.GetUserForUpdateParams{ID: id, TenantID: tenantID}))
 }
 
+// ByPhone and ByEmail look past the company whose work it is: a phone number
+// or an address is one account's among every company's.
 func (Users) ByPhone(ctx context.Context, conn database.Conn, phone string) (identity.User, error) {
+	ctx = database.ForEveryCompany(ctx)
 	return found(store.New(conn).GetUserByPhone(ctx, &phone))
 }
 
 func (Users) ByEmail(ctx context.Context, conn database.Conn, email string) (identity.User, error) {
+	ctx = database.ForEveryCompany(ctx)
 	return found(store.New(conn).GetUserByEmail(ctx, email))
 }
 

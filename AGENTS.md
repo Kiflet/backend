@@ -142,6 +142,16 @@ make lint                          # golangci-lint, node --check, gitleaks over 
   (tenant_id, id)`, and a `SET NULL` names its column.
   `TestReferencesCarryTheTenant` checks every reference; the few an
   operator makes across companies are listed there with the reason.
+- Behind that, Postgres shows a company's work that company's rows only
+  (`internal/platform/database/company.go`). Whose work it is comes with
+  the context, set where someone is authenticated; code with a context of
+  its own (`context.Background()`) says `database.ForCompany` or
+  `database.ForEveryCompany`, or its queries are refused. A query that must
+  look past the company inside its request says `ForEveryCompany` for that
+  query alone, with the reason. Name the company on every table a query
+  joins, not only the first: the plan is worse without. A new table with a
+  `tenant_id` needs `SELECT wall_off('<table>')` in its migration; one
+  without is listed in `noCompany` (`tests/integration/company_wall_test.go`).
 - A Go page, or the PWA, is deleted only once the flows its tests cover
   are tested through the modules and the API (`docs/migration.md`,
   section 8): a module's rules by unit tests, its queries by store tests

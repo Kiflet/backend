@@ -154,7 +154,7 @@ func TestRetentionRemovesOldCustomerDetails(t *testing.T) {
 	exec(t, `UPDATE shipments SET actual_delivery = NOW() - INTERVAL '400 days', status_changed_at = NOW() - INTERVAL '400 days',
 		updated_at = NOW() - INTERVAL '400 days' WHERE id = $1`, oldID)
 
-	if err := e.svc.Jobs.Retention(context.Background()); err != nil {
+	if err := e.svc.Jobs.Retention(everyone); err != nil {
 		t.Fatal(err)
 	}
 	if got := scalar[string](t, `SELECT customer_name || '|' || customer_phone || '|' || destination_address || '|' || destination_city || '|' || status
@@ -182,7 +182,7 @@ func TestRetentionRemovesOldCustomerDetails(t *testing.T) {
 	if p.Status != http.StatusOK || !strings.Contains(p.Body, "end of the keeping period") || strings.Contains(p.Body, "Abyssinia Traders") {
 		t.Errorf("old shipment's page: status %d, note shown %v", p.Status, strings.Contains(p.Body, "end of the keeping period"))
 	}
-	if n, err := e.svc.Data.AnonymiseFinished(context.Background(), time.Now().Add(-365*24*time.Hour)); err != nil || n != 0 {
+	if n, err := e.svc.Data.AnonymiseFinished(everyone, time.Now().Add(-365*24*time.Hour)); err != nil || n != 0 {
 		t.Errorf("second run: %d shipments, %v; want nothing left to do", n, err)
 	}
 }
@@ -478,7 +478,7 @@ func TestPlatformAuditAndHealth(t *testing.T) {
 	}
 
 	started := time.Now()
-	ctx, stop := context.WithCancel(context.Background())
+	ctx, stop := context.WithCancel(everyone)
 	go e.svc.Jobs.Run(ctx)
 	// The first round runs every job; retention is the last of them.
 	deadline := time.Now().Add(15 * time.Second)

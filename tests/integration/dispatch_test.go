@@ -256,7 +256,7 @@ func TestAlertEmails(t *testing.T) {
 // positions export as CSV for the company alone.
 func TestHeadingAwayFromTheDestination(t *testing.T) {
 	e := newEnv(t)
-	ctx := context.Background()
+	ctx := everyone
 	office := e.company("Deviation Lines")
 	driverID, phone, pin := office.addDriver("Kassa Worku")
 	shipmentID, _ := office.book("Addis Ababa", "Adama", driverID)
@@ -471,7 +471,7 @@ func TestSearchByPhoneInAnyForm(t *testing.T) {
 // flagged.
 func TestPlannedPickup(t *testing.T) {
 	e := newEnv(t)
-	ctx := context.Background()
+	ctx := everyone
 	office := e.company("Pickup Freight")
 	driverID, phone, pin := office.addDriver("Hana Girma")
 	tz, _ := time.LoadLocation("Africa/Addis_Ababa")
@@ -525,7 +525,7 @@ func TestPlannedPickup(t *testing.T) {
 // new situation and alerts again.
 func TestDismissedAlertsStayDismissed(t *testing.T) {
 	e := newEnv(t)
-	ctx := context.Background()
+	ctx := everyone
 	office := e.company("Episode Transport")
 	driverID, phone, pin := office.addDriver("Kebede Alemu")
 	shipmentID, _ := office.book("Addis Ababa", "Adama", driverID)

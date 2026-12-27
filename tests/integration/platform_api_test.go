@@ -247,7 +247,7 @@ func TestPlatformHealthAPI(t *testing.T) {
 	e := newEnv(t)
 	op := e.operator()
 	started := time.Now()
-	ctx, stop := context.WithCancel(context.Background())
+	ctx, stop := context.WithCancel(everyone)
 	defer stop()
 	go e.svc.Jobs.Run(ctx)
 	waitFor(t, "every job to run", func() bool {

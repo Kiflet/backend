@@ -103,6 +103,13 @@ compose stop "${writers[@]}"
 compose exec -T postgres psql -U logistics -d postgres -q -v ON_ERROR_STOP=1 \
   -c 'DROP DATABASE IF EXISTS logistics WITH (FORCE)' \
   -c 'CREATE DATABASE logistics OWNER logistics'
+# The dump grants a company's work its tables, but the role it grants them to
+# is the server's and not in it: a new server has none until the app has
+# migrated once.
+compose exec -T postgres psql -U logistics -d postgres -q -v ON_ERROR_STOP=1 <<'SQL'
+SELECT 'CREATE ROLE kiflet_company NOLOGIN'
+WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'kiflet_company') \gexec
+SQL
 compose exec -T postgres pg_restore -U logistics -d logistics --no-owner --exit-on-error <"$db"
 if [ -n "$files" ]; then
   # The app's own container has a read-only root; a one-off container of

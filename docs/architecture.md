@@ -1084,10 +1084,22 @@ delivery never thrown away, but held for review.
 
 ## 12. Security
 
-- **Tenant isolation:** every query is scoped by tenant (as today), and
-  Postgres row-level security on the module schemas is added as a second
-  wall: each request's transaction sets `app.tenant_id`, and policies check
-  it.
+- **Tenant isolation:** every query is scoped by tenant, and Postgres
+  row-level security is a second wall behind it, for the query that names
+  the wrong company or joins without it. A company's work runs as the
+  database role `kiflet_company`, with `kiflet.company` naming the company,
+  and a policy on each table shows that role that company's rows only.
+  Whose work it is comes with the context: `database.ForCompany` once a
+  session, a driver's token or an API key is authenticated, or a public
+  page has found its load; `database.ForEveryCompany` for signing in, the
+  queues, the timed jobs and the platform's own pages. A query whose
+  context says neither is refused (`internal/platform/database/company.go`).
+  The role and the company travel with the query in one message, so the
+  wall costs no round trip, and hold for its transaction only, so
+  PgBouncer's connections are clean for the next. The role has no login
+  and no password: the app's own takes it on. The app's own owns the
+  tables and isn't held back, so the wall is against our mistakes, not
+  against someone who holds the database's password.
 - **Staff:** email or phone and password, sessions in Postgres (cached in
   Redis), optional 2FA codes. Roles: dispatcher, fleet manager, admin,
   operator, as today.

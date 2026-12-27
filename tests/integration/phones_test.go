@@ -3,7 +3,6 @@
 package integration
 
 import (
-	"context"
 	"net/http"
 	"strings"
 	"testing"
@@ -32,7 +31,7 @@ func (d *driverApp) syncAs(headers map[string]string, req service.SyncRequest) {
 // when the driver has turned sharing off.
 func TestPhoneHealth(t *testing.T) {
 	e := newEnv(t)
-	ctx := context.Background()
+	ctx := everyone
 	office := e.company("Healthy Phones Freight")
 	driverID, phone, pin := office.addDriver("Hana Girma")
 	id, tracking := office.book("Addis Ababa", "Mekelle", driverID)
@@ -169,7 +168,7 @@ func TestDriverDiagnostics(t *testing.T) {
 		t.Errorf("%d reports kept, want 20", n)
 	}
 	exec(t, `UPDATE driver_diagnostics SET created_at = NOW() - INTERVAL '31 days' WHERE driver_id = $1`, driverID)
-	if err := e.svc.Jobs.Retention(context.Background()); err != nil {
+	if err := e.svc.Jobs.Retention(everyone); err != nil {
 		t.Fatal(err)
 	}
 	if n := count(); n != 0 {

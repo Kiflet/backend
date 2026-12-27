@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
-	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/rs/zerolog"
 
 	"github.com/kiflet/backend/internal/modules/driversync"
@@ -55,7 +54,7 @@ type Loads interface {
 
 // Deps are what the pushes need of the rest.
 type Deps struct {
-	Pool     *pgxpool.Pool
+	Pool     *database.Pool
 	Sender   push.Sender // nil sends none; the phones are still registered
 	Sessions Sessions
 	Users    Users
@@ -94,7 +93,8 @@ func (s *Pushes) Register(ctx context.Context, p notify.Phone) error {
 	if len(p.DeviceID) > 100 {
 		return apperror.Invalid("device_id", "A device's ID is at most 100 characters.")
 	}
-	return s.q.RegisterToken(ctx, store.RegisterTokenParams{
+	// The phone may have been another company's driver's until now.
+	return s.q.RegisterToken(database.ForEveryCompany(ctx), store.RegisterTokenParams{
 		Token: p.Token, TenantID: p.TenantID, DriverID: p.DriverID, SessionID: p.SessionID, DeviceID: p.DeviceID, Platform: p.Platform,
 	})
 }

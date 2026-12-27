@@ -3,7 +3,6 @@
 package integration
 
 import (
-	"context"
 	"fmt"
 	"github.com/kiflet/backend/internal/service"
 	"math/rand/v2"
@@ -229,7 +228,7 @@ func TestRetentionClearsAccountLinks(t *testing.T) {
 	exec(t, `INSERT INTO pending_signups (token_hash, company, city, full_name, email, phone, password_hash, expires_at)
 		VALUES ($1, 'Stale Co', 'Adama', 'Someone', $2, $3, 'x', NOW() - INTERVAL '1 minute')`, "stale-"+ph, ph+"@example.et", ph)
 
-	if err := e.svc.Jobs.Retention(context.Background()); err != nil {
+	if err := e.svc.Jobs.Retention(everyone); err != nil {
 		t.Fatal(err)
 	}
 	if n := scalar[int64](t, `SELECT COUNT(*) FROM email_tokens WHERE email = $1`, office.email); n != 0 {
@@ -460,7 +459,7 @@ func TestPhoneTakenElsewhereIsExplained(t *testing.T) {
 // or the company's suspension, and the feed is then closed.
 func TestLiveFeedSessionCheck(t *testing.T) {
 	e := newEnv(t)
-	ctx := context.Background()
+	ctx := everyone
 	office := e.company("Live Feed Logistics")
 	session := scalar[pgtype.UUID](t, `SELECT s.id FROM sessions s JOIN users u ON u.id = s.user_id
 		WHERE u.email = $1 AND s.revoked_at IS NULL ORDER BY s.created_at DESC LIMIT 1`, office.email)

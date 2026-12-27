@@ -67,7 +67,7 @@ type App struct {
 
 // New builds the app. It refuses stand-in providers in production unless
 // the settings allow them.
-func New(cfg *config.Config, pool *pgxpool.Pool, log zerolog.Logger, opts Options) (*App, error) {
+func New(cfg *config.Config, raw *pgxpool.Pool, log zerolog.Logger, opts Options) (*App, error) {
 	if mocked := cfg.MockedProviders(); cfg.IsProduction() && len(mocked) > 0 && !cfg.AllowMockProviders {
 		return nil, fmt.Errorf("%s would be stand-ins in production, sending nothing and taking no money: configure real providers, "+
 			"or set ALLOW_MOCK_PROVIDERS=true for a demo site", strings.Join(mocked, ", "))
@@ -111,12 +111,16 @@ func New(cfg *config.Config, pool *pgxpool.Pool, log zerolog.Logger, opts Option
 	}
 
 	metrics.WatchPool(func() float64 {
-		s := pool.Stat()
+		s := raw.Stat()
 		return float64(s.AcquiredConns()) / float64(s.MaxConns())
 	})
 
+	// Everything that works for companies goes through pool, which keeps each
+	// to its own rows. The raw connections are only for what carries messages
+	// between processes: the relay of events and the live updates.
+	pool := database.Guard(raw)
 	// What needs a session of its own goes past PgBouncer, when it is there.
-	direct, err := database.NewDirect(cfg.DatabaseDirectURL, pool)
+	direct, err := database.NewDirect(cfg.DatabaseDirectURL, raw)
 	if err != nil {
 		return nil, err
 	}
@@ -131,7 +135,7 @@ func New(cfg *config.Config, pool *pgxpool.Pool, log zerolog.Logger, opts Option
 			return nil, err
 		}
 		if roles.Has("relay") {
-			a.workers = append(a.workers, (&relay{pool: pool, direct: direct, broker: a.broker, log: log.With().Str("component", "relay").Logger()}).Run)
+			a.workers = append(a.workers, (&relay{pool: raw, direct: direct, broker: a.broker, log: log.With().Str("component", "relay").Logger()}).Run)
 		}
 	}
 	// Updates reach the hub through RabbitMQ or Postgres, so that every
@@ -146,7 +150,7 @@ func New(cfg *config.Config, pool *pgxpool.Pool, log zerolog.Logger, opts Option
 			a.workers = append(a.workers, bl.Run)
 		}
 	} else {
-		pl := &liveRelay{pool: pool, direct: direct, hub: hub, log: liveLog}
+		pl := &liveRelay{pool: raw, direct: direct, hub: hub, log: liveLog}
 		live = pl
 		if roles.Has("web") {
 			a.workers = append(a.workers, pl.Run)
@@ -286,6 +290,8 @@ func (a *App) Handler() http.Handler {
 // what it had in hand. Texts and email taken but not started are handed
 // back, for the next start to send at once.
 func (a *App) Run(ctx context.Context) {
+	// The queues and the timed jobs serve every company.
+	ctx = database.ForEveryCompany(ctx)
 	workers := a.workers
 	var wg sync.WaitGroup
 	for _, run := range workers {

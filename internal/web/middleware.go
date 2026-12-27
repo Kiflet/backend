@@ -21,6 +21,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	chimw "github.com/go-chi/chi/v5/middleware"
 
+	"github.com/kiflet/backend/internal/platform/database"
 	"github.com/kiflet/backend/internal/platform/text"
 	"github.com/kiflet/backend/internal/service"
 	"github.com/kiflet/backend/pkg/metrics"
@@ -41,8 +42,24 @@ func principal(r *http.Request) *service.Principal {
 	return p
 }
 
+// withPrincipal is the request of someone who has signed in. From here on it
+// sees their company's rows and no others, whatever its queries ask for; the
+// platform's own people work across companies.
 func withPrincipal(r *http.Request, p *service.Principal) *http.Request {
-	return r.WithContext(context.WithValue(r.Context(), ctxPrincipal, p))
+	ctx := context.WithValue(r.Context(), ctxPrincipal, p)
+	if !p.IsPlatformAdmin() {
+		ctx = database.ForCompany(ctx, p.TenantID)
+	}
+	return r.WithContext(ctx)
+}
+
+// everyCompany starts each request without a company, which nobody knows until
+// it is authenticated (withPrincipal, requireAPIKey). A public page's stays so:
+// it finds a load by its number or its link.
+func (s *Server) everyCompany(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		next.ServeHTTP(w, r.WithContext(database.ForEveryCompany(r.Context())))
+	})
 }
 
 func remoteIP(r *http.Request) string {
@@ -239,7 +256,8 @@ func (s *Server) optionalStaff(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if c, err := r.Cookie(sessionCookie); err == nil {
 			if p, err := s.svc.Auth.Authenticate(r.Context(), c.Value, service.SessionWeb); err == nil {
-				r = withPrincipal(r, p)
+				// Only who is reading: a public page shows any company's load.
+				r = r.WithContext(context.WithValue(r.Context(), ctxPrincipal, p))
 			}
 		}
 		next.ServeHTTP(w, r)

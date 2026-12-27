@@ -3,7 +3,6 @@
 package integration
 
 import (
-	"context"
 	"testing"
 )
 
@@ -13,7 +12,7 @@ import (
 // days past 90, and positions older than every partition with them.
 func TestTrackingPartitions(t *testing.T) {
 	e := newEnv(t)
-	ctx := context.Background()
+	ctx := everyone
 	office := e.company("Partitioned Freight")
 	driverID, _, _ := office.addDriver("Abebe Kebede")
 	id, _ := office.book("Addis Ababa", "Dire Dawa", driverID)

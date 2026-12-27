@@ -3,7 +3,6 @@
 package integration
 
 import (
-	"context"
 	"net/http"
 	"net/url"
 	"strings"
@@ -32,7 +31,7 @@ func rulesForm(over map[string]string) url.Values {
 // when; an administrator sets the rules, and the checks follow them.
 func TestAlertRules(t *testing.T) {
 	e := newEnv(t)
-	ctx := context.Background()
+	ctx := everyone
 	office := e.company("Rulebook Transport")
 	driverID, phone, pin := office.addDriver("Kebede Alemu")
 	id, _ := office.book("Addis Ababa", "Hawassa", driverID)
@@ -100,7 +99,7 @@ func TestAlertRules(t *testing.T) {
 // once per stop, and the alert resolves itself when the truck moves on.
 func TestLongStop(t *testing.T) {
 	e := newEnv(t)
-	ctx := context.Background()
+	ctx := everyone
 	office := e.company("Standstill Freight")
 	driverID, phone, pin := office.addDriver("Hana Girma")
 	id, _ := office.book("Addis Ababa", "Mekelle", driverID)
@@ -161,7 +160,7 @@ func TestLongStop(t *testing.T) {
 // what was done, and an administrator chooses who also gets alerts by SMS.
 func TestResolveAndRecipients(t *testing.T) {
 	e := newEnv(t)
-	ctx := context.Background()
+	ctx := everyone
 	office := e.company("Notified Logistics")
 	owner := scalar[string](t, `SELECT id::text FROM users WHERE phone = $1`, office.phone)
 	driverID, phone, pin := office.addDriver("Abebe Kebede")

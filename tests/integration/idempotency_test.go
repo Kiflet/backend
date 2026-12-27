@@ -3,7 +3,6 @@
 package integration
 
 import (
-	"context"
 	"errors"
 	"testing"
 
@@ -18,7 +17,7 @@ import (
 // back; a key past its 24 hours, or whose request died, is claimed afresh.
 func TestIdempotencyKeys(t *testing.T) {
 	e := newEnv(t)
-	ctx := context.Background()
+	ctx := everyone
 	idem := e.svc.Idempotency
 	uuidOf := func(sql string, args ...any) pgtype.UUID {
 		t.Helper()
