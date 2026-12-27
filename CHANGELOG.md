@@ -222,6 +222,10 @@ What changed in each release, newest first.
 
 ### Added
 
+- **The platform's own map** (`docs/deploy.md`, "The map"): with the `tiles`
+  profile, Ethiopia and Djibouti to the street at `/tiles/`, from a file that
+  `scripts/map.sh` fetches and replaces while it is served. Kiflet/web draws
+  it with `MAP_TILES=on`.
 - **Reports and exports read the copy of the database**, when there is one
   (`docs/deploy.md`, "A copy of the database"): the reports, the lists of
   shipments and positions as CSV, and everything a company downloads. A big

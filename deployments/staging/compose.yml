@@ -168,6 +168,12 @@ services:
       MP_MAX_MESSAGES: 5000
     <<: *hardened
 
+  # Production's tile server, with a small map (staging/map/README.md).
+  tiles:
+    profiles: !reset []
+    volumes: !override
+      - ./staging/map:/map:ro
+
   # Production's Garage, with its profile on.
   rabbitmq:
     profiles: !reset []

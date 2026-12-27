@@ -110,6 +110,26 @@
 		}
 	}
 
+	# The map's pieces, a day old at most in a browser, and nothing else the
+	# tile server has (docs/deploy.md, "The map").
+	@piece {
+		method GET HEAD
+		path_regexp piece ^/tiles/([0-9]+/[0-9]+/[0-9]+[.]mvt)$
+	}
+	handle @piece {
+		rewrite /kiflet/{re.piece.1}
+		reverse_proxy tiles:8080 {
+			@found status 2xx
+			handle_response @found {
+				header Cache-Control "public, max-age=86400"
+				copy_response
+			}
+		}
+	}
+	handle /tiles/* {
+		respond 404
+	}
+
 	# Everything else is the app's.
 	handle {
 		reverse_proxy {

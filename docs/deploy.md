@@ -406,8 +406,8 @@ app still answers what its own pages ask for (`/app/live`, `/app/api/*`), but a 
 sent from an old page to an address that has moved is refused, so turn it on when few
 people are working.
 
-Before it is on in production: `MAP_TILE_URL` names tiles that may be used there
-(OpenStreetMap's own servers may not), the pages have been walked through on staging
+Before it is on in production: the platform's own map is on (below), since
+OpenStreetMap's own servers may not be used there, the pages have been walked through on staging
 (Kiflet/web's `docs/migration.md`, section 9), and with more than one instance of the
 app, Redis counts the limits, since the web app's calls reach any of them.
 
@@ -419,6 +419,34 @@ COMPOSE_PROFILES="$(sed -n 's/^COMPOSE_PROFILES=//p' deployments/staging/staging
 ```
 
 The end-to-end tests still use the app's own pages, so they run with it off.
+
+## The map
+
+The web app can draw the platform's own map instead of asking OpenStreetMap's
+servers, which are not for production apps. It is one file of about 700 MB,
+Ethiopia and Djibouti to the street, served beside the app with the `tiles`
+profile at `https://DOMAIN/tiles/`: the same address as the pages, so it needs
+no DNS record and no certificate of its own.
+
+1. `scripts/map.sh` fetches it from [Protomaps](https://docs.protomaps.com/basemaps/downloads)'
+   newest daily build of OpenStreetMap into `deployments/map/`. It needs about
+   1.5 GB free, for the old map and the new one together.
+2. Add `tiles` to `COMPOSE_PROFILES`, and `MAP_TILES=on` in `.env`.
+3. `docker compose … up -d --wait`.
+
+New roads arrive when it is fetched again. Monthly, from cron:
+
+```
+0 1 5 * *  cd /opt/kiflet && scripts/map.sh >/dev/null
+```
+
+It replaces the map only with a whole one that it has checked, while the
+service runs; if anything fails it keeps the old one, and says so. Browsers
+keep a piece for a day. The backups leave the map out, since it can be fetched
+again. With two app machines, each has its own: do this on both.
+
+`MAP_TILES=off` and `up -d` go back to `MAP_TILE_URL`. The app's own pages and
+the driver PWA use that one either way: they can't draw this kind of map.
 
 ## Separate processes
 

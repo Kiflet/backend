@@ -168,7 +168,8 @@ only once its flows are tested through the API (T1).
 - [ ] Off-site backups, before the pilot (below).
 - [x] Garage on three nodes, replication factor 3 (G3), and RabbitMQ
       (`deployments/machines/store.yml`).
-- [ ] Map tiles at `tiles.kiflet.et`, before Kiflet/web's wave 5.
+- [x] The platform's own map at `/tiles/` (`scripts/map.sh`). Next, its
+      day and night styles in Kiflet/web.
 - [x] PgBouncer, with an address past it for locks and `LISTEN`.
 - [x] Deploys with no gap, from the images CI builds (`scripts/deploy.sh`).
 - [x] A compose file for each kind of machine, and the app on two

@@ -23,7 +23,7 @@
 <path d="M1097 162 L1097 206" fill="none" stroke="#121a15" stroke-width="1.8" marker-end="url(#e-sync)"/>
 <rect x="40" y="208" width="1200" height="64" rx="8" fill="#e3e9e4" stroke="#7b897f" stroke-width="1.5"/>
 <text x="54" y="233.5" font-size="16" fill="#121a15" font-weight="700" text-anchor="start" data-in="40,208,1200,64">Caddy, two of them</text>
-<text x="54" y="253.5" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="40,208,1200,64">TLS; health checks; least busy process, not the client&#x27;s address; files.kiflet.et goes to Garage, tiles.kiflet.et to the tile server</text>
+<text x="54" y="253.5" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="40,208,1200,64">TLS; health checks; least busy process, not the client&#x27;s address; files.kiflet.et goes to Garage, /tiles/ to the tile server</text>
 <rect x="40" y="316" width="1200" height="300" rx="12" fill="none" stroke="#cfd8d1" stroke-width="1.5"/>
 <text x="54" y="338" font-size="13" fill="#526058" font-weight="700" text-anchor="start"></text>
 <text x="212" y="338" font-size="13" fill="#526058" font-weight="700" text-anchor="start">THE APP&#x27;S ROLES, as many as needed</text>

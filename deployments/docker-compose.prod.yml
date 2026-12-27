@@ -102,6 +102,8 @@ services:
       API_INTERNAL_URL: http://app:8080
       MAP_TILE_URL: ${MAP_TILE_URL:-}
       MAP_TILE_ATTRIBUTION: ${MAP_TILE_ATTRIBUTION:-}
+      # "on": the platform's own map, below, instead of those.
+      MAP_TILES: ${MAP_TILES:-off}
     read_only: true
     tmpfs:
       - /tmp
@@ -111,6 +113,22 @@ services:
     depends_on:
       app:
         condition: service_healthy
+
+  # The map of Ethiopia and Djibouti (docs/deploy.md, "The map"), with
+  # COMPOSE_PROFILES=tiles: one file, which scripts/map.sh fetches and
+  # replaces while this runs. Caddy leads /tiles/ to it.
+  tiles:
+    image: protomaps/go-pmtiles:v1.31.2
+    profiles: [tiles]
+    restart: unless-stopped
+    command: ["serve", "/map"]
+    user: "65534:65534"
+    volumes:
+      - ./map:/map:ro
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    logging: *logging
 
   # Applies the migrations a release brings, and exits. scripts/deploy.sh
   # runs it once, before it replaces anything.
