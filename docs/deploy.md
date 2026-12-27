@@ -452,8 +452,8 @@ the driver PWA use that one either way: they can't draw this kind of map.
 
 A trace shows where the time of one request went: each query, each message, the
 worker that took it up and the provider it called, on one line of time. With the
-`traces` profile a collector takes them from the app and the workers, and Tempo
-keeps them for a week, for Grafana to show. In `.env`:
+`traces` profile a collector takes them from the web app, the app and the
+workers, and Tempo keeps them for a week, for Grafana to show. In `.env`:
 
 1. Add `traces` to `COMPOSE_PROFILES`, beside `monitoring`.
 2. `OTEL_EXPORTER_OTLP_ENDPOINT=http://collector:4318`.

@@ -183,8 +183,8 @@ only once its flows are tested through the API (T1).
 - [x] Row-level security (`internal/platform/database/company.go`).
 - [x] Redis caches: measured, and left out (`docs/architecture.md`,
       section 7).
-- [x] Traces, from a request through the queues to the workers
-      (`pkg/tracing`). Next, Kiflet/web's servers.
+- [x] Traces, from a page of Kiflet/web through the API and the queues to
+      the workers (`pkg/tracing`).
 - [x] The failure drills (`tests/e2e/failures_test.go`).
 - [ ] The load test at 20,000 drivers.
 
