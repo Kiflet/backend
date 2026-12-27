@@ -238,7 +238,9 @@ make lint                          # golangci-lint, node --check, gitleaks over 
   machines must share is asked for there (`${X:?…}`), so that one without it
   doesn't start. `scripts/machines-check.sh` runs four on one computer. Two
   database machines are a main one and its copy (`DB_PEER`): only
-  `scripts/database.sh` switches, and nothing may let both take writes. The
-  scripts choose their stack through `scripts/stack.sh`.
+  `scripts/database.sh` switches, and nothing may let both take writes.
+  `store.yml` adds a node of Garage and of RabbitMQ to three of them. What
+  waits for another machine needs a limit of its own: one that loses its
+  power closes nothing. The scripts choose their stack through `scripts/stack.sh`.
 - The Dockerfile and CI (`.github/workflows/ci.yml`) name the same Go
   release, the newest: change them together.

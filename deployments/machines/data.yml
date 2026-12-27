@@ -43,17 +43,18 @@ services:
     healthcheck:
       # Beside a copy it is well when it isn't running.
       test: ["CMD-SHELL", "[ -f /run/pgbouncer/copy ] || PGPASSWORD=$$DB_PASSWORD psql -h 127.0.0.1 -p 6432 -U logistics -d logistics -qAtc 'SELECT 1'"]
-    # Nothing else here waits for this job, and `up --wait` counts one that
-    # has exited, and that nothing waits for, as failed.
-    depends_on:
-      garage-setup:
-        condition: service_completed_successfully
-        required: false
     ports:
       - "${PRIVATE_ADDRESS}:6432:6432"
   redis:
     environment:
       REDISCLI_AUTH: ${REDIS_PASSWORD:?set REDIS_PASSWORD}
+    # Something must wait for this job: `up --wait` counts one that has
+    # exited, and that nothing waits for, as failed. Redis is what the app can
+    # best do without, if the job waits long for Garage on other machines.
+    depends_on:
+      garage-setup:
+        condition: service_completed_successfully
+        required: false
     ports:
       - "${PRIVATE_ADDRESS}:6379:6379"
   rabbitmq:
@@ -62,3 +63,4 @@ services:
   garage:
     ports:
       - "${PRIVATE_ADDRESS}:3900:3900"
+      - "${PRIVATE_ADDRESS}:3903:3903" # whether it is well, for Caddy

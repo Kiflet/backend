@@ -415,7 +415,7 @@ func TestLiveSubscriptions(t *testing.T) {
 }
 
 // TestBrokerErrors (operations): a handler that names the messages that
-// failed has only those tried again.
+// failed has only those tried again. One of the nodes it was given is away.
 func TestBrokerErrors(t *testing.T) {
 	queue := broker.Queue{
 		Name: "test.each", Bindings: []broker.Binding{{Exchange: broker.Commands, Key: "test.each"}},
@@ -425,7 +425,7 @@ func TestBrokerErrors(t *testing.T) {
 	t.Cleanup(func() { broker.Topology = broker.Topology[:len(broker.Topology)-1] })
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	b, err := broker.Dial(ctx, rabbitURL(t), zerolog.Nop())
+	b, err := broker.Dial(ctx, "amqp://kiflet:kiflet@127.0.0.1:1/,"+rabbitURL(t), zerolog.Nop())
 	if err != nil {
 		t.Fatal(err)
 	}

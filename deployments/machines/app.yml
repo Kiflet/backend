@@ -20,7 +20,8 @@ x-shared: &shared
     DATABASE_DIRECT_URL: postgres://logistics@${DB_DIRECT_ADDR:?set DB_DIRECT_ADDR to the data machine's Postgres, 10.0.0.5:5432}/logistics?sslmode=disable&target_session_attrs=read-write&connect_timeout=3
     REDIS_URL: ${REDIS_URL:?set REDIS_URL, which counts the request limits for every machine}
     STORAGE_TYPE: s3
-    S3_ENDPOINT: ${S3_ENDPOINT:?set S3_ENDPOINT to the data machine's Garage, http://10.0.0.5:3900}
+    # This machine's Caddy, which knows every Garage (GARAGE_ADDR).
+    S3_ENDPOINT: http://caddy:3900
   depends_on: !override
     app-data:
       condition: service_completed_successfully
@@ -46,7 +47,8 @@ services:
       APP_UPSTREAMS: app_both
       WEB_UPSTREAMS: web_both
       PEER_ADDRESS: ${PEER_ADDRESS:?set PEER_ADDRESS to the other app machine's private address}
-      GARAGE_ADDR: ${GARAGE_ADDR:?set GARAGE_ADDR to the data machine's Garage, 10.0.0.5:3900}
+      GARAGE_UPSTREAMS: garage_both
+      GARAGE_ADDR: ${GARAGE_ADDR:?set GARAGE_ADDR to the data machine's Garage, 10.0.0.5:3900, or to all three with spaces between them}
       ACME_CA: ${ACME_CA:-https://acme-v02.api.letsencrypt.org/directory}
     volumes:
       - ./machines/Caddyfile:/etc/caddy/Caddyfile:ro

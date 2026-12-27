@@ -15,6 +15,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -28,6 +29,10 @@ type Plan struct {
 	// made; a layout already made is left as it is (changing a running
 	// cluster's layout is an operator's decision).
 	Nodes int
+	// Peers are the addresses of every node's machine, when there are
+	// several: each is asked who it is, and told to the node set up here,
+	// which tells the rest.
+	Peers []string
 	Keys  []Key
 	// Buckets are made if missing; their grants, CORS and lifecycle rules
 	// are set every time.
@@ -101,6 +106,8 @@ type Client struct {
 	HTTP  *http.Client
 	// Log reports each step; nil logs nothing.
 	Log func(format string, args ...any)
+
+	peerTransport http.RoundTripper // the tests' other machines
 }
 
 var (
@@ -167,6 +174,7 @@ func (c *Client) call(ctx context.Context, method, path string, query url.Values
 type node struct {
 	ID            string  `json:"id"`
 	Hostname      *string `json:"hostname"`
+	Addr          *string `json:"addr"`
 	IsUp          bool    `json:"isUp"`
 	DataPartition *struct {
 		Total int64 `json:"total"`
@@ -219,7 +227,7 @@ func (c *Client) Apply(ctx context.Context, p Plan, wait time.Duration) error {
 	}
 	ctx, cancel := context.WithTimeout(ctx, wait)
 	defer cancel()
-	if err := c.ensureLayout(ctx, p.Nodes); err != nil {
+	if err := c.ensureLayout(ctx, p.Nodes, p.Peers); err != nil {
 		return fmt.Errorf("layout: %w", err)
 	}
 	for !c.Healthy(ctx) {
@@ -242,8 +250,11 @@ func (c *Client) Apply(ctx context.Context, p Plan, wait time.Duration) error {
 
 // ensureLayout gives every node a role, each in a zone of its own, once
 // the expected number are up. A layout with roles already is left alone.
-func (c *Client) ensureLayout(ctx context.Context, want int) error {
+func (c *Client) ensureLayout(ctx context.Context, want int, peers []string) error {
 	for {
+		// Nodes that have met find each other again by themselves, so one
+		// that is away is no reason to stop.
+		c.join(ctx, peers)
 		var l layout
 		if err := c.call(ctx, http.MethodGet, "/v2/GetClusterLayout", nil, nil, &l); err != nil {
 			if ctx.Err() != nil || errors.Is(err, ErrUnauthorized) {
@@ -260,7 +271,9 @@ func (c *Client) ensureLayout(ctx context.Context, want int) error {
 			}
 			var up []node
 			for _, n := range st.Nodes {
-				if n.IsUp {
+				// A node that has just joined takes a moment to say how big
+				// its disk is, which the layout records.
+				if n.IsUp && (want == 1 || n.DataPartition != nil) {
 					up = append(up, n)
 				}
 			}
@@ -275,12 +288,53 @@ func (c *Client) ensureLayout(ctx context.Context, want int) error {
 	}
 }
 
+// The ports of a node's admin API and of the nodes' own talk, the same on
+// every machine (deployments/machines/store.yml).
+const (
+	adminPort = "3903"
+	rpcPort   = "3901"
+)
+
+// join introduces the nodes at these addresses to the one set up here.
+func (c *Client) join(ctx context.Context, addresses []string) {
+	for _, a := range addresses {
+		peer := *c
+		peer.URL = "http://" + net.JoinHostPort(a, adminPort)
+		peer.HTTP = &http.Client{Timeout: 5 * time.Second, Transport: c.peerTransport}
+		var self struct {
+			Success map[string]json.RawMessage `json:"success"`
+		}
+		if err := peer.call(ctx, http.MethodGet, "/v2/GetNodeInfo", url.Values{"node": {"self"}}, nil, &self); err != nil {
+			c.logf("the node at %s doesn't answer yet: %v", a, err)
+			continue
+		}
+		for id := range self.Success {
+			var results []struct {
+				Success bool    `json:"success"`
+				Error   *string `json:"error"`
+			}
+			err := c.call(ctx, http.MethodPost, "/v2/ConnectClusterNodes", nil, []string{id + "@" + net.JoinHostPort(a, rpcPort)}, &results)
+			if err != nil {
+				c.logf("the node at %s: %v", a, err)
+			} else if len(results) == 1 && !results[0].Success && results[0].Error != nil {
+				c.logf("the node at %s: %s", a, *results[0].Error)
+			}
+		}
+	}
+}
+
 func (c *Client) makeLayout(ctx context.Context, version int64, nodes []node) error {
 	var roles []roleChange
 	for i, n := range nodes {
 		zone := fmt.Sprintf("zone%d", i+1)
 		if n.Hostname != nil && *n.Hostname != "" {
 			zone = *n.Hostname
+		}
+		// Of several, the machine's address, which outlives the container.
+		if len(nodes) > 1 && n.Addr != nil {
+			if host, _, err := net.SplitHostPort(*n.Addr); err == nil {
+				zone = host
+			}
 		}
 		// The disk's size: Garage spreads data in proportion to it.
 		capacity := int64(1) << 40

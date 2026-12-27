@@ -166,7 +166,8 @@ only once its flows are tested through the API (T1).
 ### Phase 5: production readiness
 
 - [ ] Off-site backups, before the pilot (below).
-- [ ] Garage on three nodes, replication factor 3 (G3).
+- [x] Garage on three nodes, replication factor 3 (G3), and RabbitMQ
+      (`deployments/machines/store.yml`).
 - [ ] Map tiles at `tiles.kiflet.et`, before Kiflet/web's wave 5.
 - [x] PgBouncer, with an address past it for locks and `LISTEN`.
 - [x] Deploys with no gap, from the images CI builds (`scripts/deploy.sh`).
