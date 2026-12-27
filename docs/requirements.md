@@ -86,6 +86,7 @@ None.
 | TestGarageSetup | integration |
 | TestLiveSubscriptions | integration |
 | TestManyClientsShareFewConnections | integration |
+| TestMap | end to end |
 | TestMetrics | integration |
 | TestMigrations | integration |
 | TestMonitoring | end to end |

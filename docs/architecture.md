@@ -160,8 +160,7 @@ flowchart TB
   EDGE -- "/api/*" --> API
   EDGE -- "/ws" --> RT
   EDGE -- "files.kiflet.et: presigned PUT and GET" --> S3
-  EDGE -- "tiles.kiflet.et" --> TIL["tiles<br/>go-pmtiles"]
-  TIL -- "the map extract" --> S3
+  EDGE -- "/tiles/*" --> TIL["tiles<br/>go-pmtiles, with the map extract"]
   NX -- "server-side REST" --> API
 
   API --> PGB --> PG
@@ -193,7 +192,7 @@ flowchart TB
 | `worker` | Kiflet/backend, `cmd/server`, role `worker` with its queues | Go | replicas per queue group | none |
 | `scheduler` | Kiflet/backend, `cmd/server`, role `scheduler` | Go | 2 instances, one leads (advisory lock) | none |
 | `relay` | Kiflet/backend, `cmd/server`, role `relay` | Go | 2 instances, one leads | none |
-| `tiles` | image `protomaps/go-pmtiles`, pinned | Go | 1–2 replicas | none (the extract is in Garage) |
+| `tiles` | image `protomaps/go-pmtiles`, pinned | Go | one on each app VM | the map extract, a file that can be fetched again |
 | PostgreSQL + PostGIS | image | | primary + replica; vertical first | source of truth |
 | PgBouncer | image | | 1 per database VM | none |
 | RabbitMQ | image | | 3-node cluster | durable queues |
@@ -881,7 +880,7 @@ flowchart LR
   everything a customer reads are in both languages from the first
   release, as now; the dashboard's Amharic waits for review (W1).
 - **Maps:** MapLibre GL with the platform's own vector tiles
-  (`tiles.kiflet.et`, section 13), in a day and a night style; the
+  (`/tiles/`, section 13), in a day and a night style; the
   trails and gaps drawn as on today's maps.
 - **Public pages are small:** tracking and confirmation pages are rendered
   on the server with almost no JavaScript, because customers open them on
@@ -1145,7 +1144,7 @@ VMs with Docker Compose. Each VM runs a compose file from this repository's
 
 ```mermaid
 flowchart TB
-  DNS["DNS: app, track, api, files and tiles<br/>.kiflet.et → edge VMs"]
+  DNS["DNS: app, track, api and files<br/>.kiflet.et → edge VMs"]
 
   subgraph E["edge-1, edge-2 (2 vCPU, 4 GB)"]
     CAD["Caddy: TLS, routing,<br/>health-checked upstreams"]
@@ -1219,11 +1218,15 @@ flowchart TB
   same image as production, as one node with replication factor 1 (the
   one place that is allowed).
 - **Map tiles:** an extract of Ethiopia and the Djibouti corridor in
-  Protomaps' PMTiles format, rebuilt monthly from OpenStreetMap, kept in
-  Garage and served at `tiles.kiflet.et` by go-pmtiles as `z/x/y` vector
-  tiles, cached a day by browsers and phones. The styles, day and night,
-  are built from `@kiflet/tokens`. Both clients use them, since
-  OpenStreetMap's own tile servers are not for production apps.
+  Protomaps' PMTiles format, fetched monthly from its build of
+  OpenStreetMap (`scripts/map.sh`) and served by go-pmtiles as `z/x/y`
+  vector tiles at `/tiles/` on the app's own address, kept a day by browsers
+  and phones. An address of its own would need a DNS record, a certificate
+  and cross-origin rules, and give nothing back. The extract is a file on
+  each app VM, not in Garage: it is the same everywhere, can be fetched
+  again, and maps then don't depend on the store. The styles, day and night,
+  are built from `@kiflet/tokens`. OpenStreetMap's own tile servers are not
+  for production apps.
 - **Built so far** (2026-12-27): two app machines, each with its own Caddy,
   and one data machine, from `deployments/machines/` (`docs/deploy.md`,
   "More than one machine"), a copy of Postgres that a person switches to

@@ -317,8 +317,8 @@ removes what the clients replaced.
 3. **Domains.** `app.kiflet.et` (the web app, with `/api/*` and `/ws` on
    the same host), `track.kiflet.et` or `kiflet.et/track` (the public pages;
    the short form matters in SMS), `api.kiflet.et` (the same API, for
-   companies' systems), `files.kiflet.et` (Garage), `tiles.kiflet.et` (map
-   tiles). Tracking links already sent by SMS keep working (redirects).
+   companies' systems), `files.kiflet.et` (Garage). Tracking links already
+   sent by SMS keep working (redirects).
 4. **Published for the clients** (done: `.github/workflows/images.yml`,
    `deployments/clients/compose.yml`): images to `ghcr.io/kiflet/backend` and
    `ghcr.io/kiflet/sandbox` on every merge to `main`, tagged with the
@@ -564,9 +564,10 @@ work. Before the pilot starts, the off-site backups (ROADMAP).
    the pages that kept them together are gone; alerts and audit written by
    consumers of the events, once their modules have moved.
 6. **Map tiles:** an extract of Ethiopia and the Djibouti corridor
-   (Protomaps) in Garage, served at `tiles.kiflet.et` with day and night
-   styles from `@kiflet/tokens`, for both clients; OpenStreetMap's public
-   servers are not for production apps. Needed by Kiflet/web's wave 5.
+   (Protomaps), served at `/tiles/` (done: `docs/deploy.md`, "The map"), with
+   day and night styles from `@kiflet/tokens`, in Kiflet/web first and then
+   for the driver app; OpenStreetMap's public servers are not for production
+   apps.
 7. **Traces:** an OpenTelemetry collector on the monitoring server, for the
    API, the workers and Kiflet/web's servers.
 8. **The load test at production's size** (`tests/load/`): 12,000 phones

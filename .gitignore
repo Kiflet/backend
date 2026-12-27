@@ -29,6 +29,10 @@ coverage.html
 deployments/secrets/*
 !deployments/secrets/README.md
 
+# The map (scripts/map.sh)
+deployments/map/*
+!deployments/map/README.md
+
 # The token Prometheus sends to /metrics: the same secret as METRICS_TOKEN
 deployments/prometheus/metrics_token
 

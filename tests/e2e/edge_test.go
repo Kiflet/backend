@@ -83,4 +83,38 @@ func TestEdge(t *testing.T) {
 	}
 }
 
+// TestMap (operations): the platform's own map comes from the app's address,
+// a piece at a time, compressed and kept for a day, and nothing else of the
+// tile server is reachable.
+func TestMap(t *testing.T) {
+	visitor := newBrowser(t)
+
+	p := visitor.get("/tiles/6/38/30.mvt")
+	if p.Status != http.StatusOK || len(p.Body) == 0 {
+		t.Fatalf("a piece of the map: status %d, %d bytes", p.Status, len(p.Body))
+	}
+	if cc := p.Header.Get("Cache-Control"); cc != "public, max-age=86400" {
+		t.Errorf("a piece of the map: Cache-Control %q, want it kept a day", cc)
+	}
+	if !strings.Contains(p.Body, "roads") {
+		t.Error("the piece around Addis Ababa has no roads")
+	}
+
+	for path, want := range map[string]int{
+		// Staging's map ends at zoom 6 (deployments/staging/map).
+		"/tiles/7/77/60.mvt":        http.StatusNotFound,
+		"/tiles/kiflet.json":        http.StatusNotFound,
+		"/tiles/kiflet/6/38/30.mvt": http.StatusNotFound,
+		"/tiles/":                   http.StatusNotFound,
+	} {
+		p := visitor.get(path)
+		if p.Status != want {
+			t.Errorf("GET %s: status %d, want %d", path, p.Status, want)
+		}
+		if cc := p.Header.Get("Cache-Control"); strings.Contains(cc, "max-age=86400") {
+			t.Errorf("GET %s: Cache-Control %q, want no refusal kept", path, cc)
+		}
+	}
+}
+
 var cssRe = regexp.MustCompile(`href="(/static/app\.css\?v=[^"]+)"`)
