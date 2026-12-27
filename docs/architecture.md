@@ -621,9 +621,10 @@ laptop:
 | All of those | | | 8% |
 | All Postgres did, storing the positions included | | | 84% |
 
-Asking Redis takes about as long as the session's one indexed read. And a
-copy that is wrong for five minutes leaves someone signed in who was signed
-out, or a paused company at work. If a read ever does cost too much, the copy
+Redis would tell who is asking 0.1 ms sooner (0.06 ms there and back, against
+0.17 ms), in a sync that takes about 40. And a copy that is wrong for five
+minutes leaves someone signed in who was signed out, or a paused company at
+work. If a read ever does cost too much, the copy
 of the database (section 5) can take it, as it does the reports.
 
 ---
