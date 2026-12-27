@@ -76,11 +76,9 @@
 <text x="54" y="789.5" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="40,690,285,180"></text>
 <text x="54" y="807.5" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="40,690,285,180">a queue lives on all three</text>
 <rect x="345" y="690" width="285" height="180" rx="8" fill="#e2ecf7" stroke="#1f5a99" stroke-width="1.5"/>
-<text x="359" y="715.5" font-size="16" fill="#121a15" font-weight="700" text-anchor="start" data-in="345,690,285,180">Redis, two nodes</text>
-<text x="359" y="735.5" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="345,690,285,180">rate limits, sessions,</text>
-<text x="359" y="753.5" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="345,690,285,180">latest positions, who is online</text>
-<text x="359" y="771.5" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="345,690,285,180"></text>
-<text x="359" y="789.5" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="345,690,285,180">nothing that can&#x27;t be rebuilt</text>
+<text x="359" y="715.5" font-size="16" fill="#121a15" font-weight="700" text-anchor="start" data-in="345,690,285,180">Redis</text>
+<text x="359" y="735.5" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="345,690,285,180">counts for rate limits only</text>
+<text x="359" y="753.5" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="345,690,285,180">nothing that can&#x27;t be rebuilt</text>
 <rect x="650" y="690" width="285" height="180" rx="8" fill="#e2ecf7" stroke="#1f5a99" stroke-width="1.5"/>
 <text x="664" y="715.5" font-size="16" fill="#121a15" font-weight="700" text-anchor="start" data-in="650,690,285,180">Postgres, two nodes</text>
 <text x="664" y="735.5" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="650,690,285,180">primary, and a streaming</text>
@@ -135,15 +133,13 @@
 <text x="947.5" y="580.5" font-size="12" fill="#6e4b00" font-weight="700" text-anchor="middle">split</text>
 <rect x="246" y="838" width="63" height="20" rx="10" fill="#fff2c7" stroke="#c79a1c"/>
 <text x="277.5" y="852.5" font-size="12" fill="#6e4b00" font-weight="700" text-anchor="middle">changed</text>
-<rect x="551" y="838" width="63" height="20" rx="10" fill="#fff2c7" stroke="#c79a1c"/>
-<text x="582.5" y="852.5" font-size="12" fill="#6e4b00" font-weight="700" text-anchor="middle">changed</text>
 <rect x="856" y="838" width="63" height="20" rx="10" fill="#fff2c7" stroke="#c79a1c"/>
 <text x="887.5" y="852.5" font-size="12" fill="#6e4b00" font-weight="700" text-anchor="middle">changed</text>
 <rect x="1161" y="838" width="63" height="20" rx="10" fill="#fff2c7" stroke="#c79a1c"/>
 <text x="1192.5" y="852.5" font-size="12" fill="#6e4b00" font-weight="700" text-anchor="middle">changed</text>
 <text x="182" y="646.0" font-size="12.5" fill="#1f5a99" text-anchor="middle" stroke="#edf1ed" stroke-width="6" stroke-linejoin="round" paint-order="stroke">commands, events,</text>
 <text x="182" y="661.5" font-size="12.5" fill="#1f5a99" text-anchor="middle" stroke="#edf1ed" stroke-width="6" stroke-linejoin="round" paint-order="stroke">live updates</text>
-<text x="487" y="646.0" font-size="12.5" fill="#121a15" text-anchor="middle" stroke="#edf1ed" stroke-width="6" stroke-linejoin="round" paint-order="stroke">counters, caches</text>
+<text x="487" y="646.0" font-size="12.5" fill="#121a15" text-anchor="middle" stroke="#edf1ed" stroke-width="6" stroke-linejoin="round" paint-order="stroke">counters</text>
 <text x="792" y="646.0" font-size="12.5" fill="#121a15" text-anchor="middle" stroke="#edf1ed" stroke-width="6" stroke-linejoin="round" paint-order="stroke">SQL</text>
 <text x="1097" y="646.0" font-size="12.5" fill="#121a15" text-anchor="middle" stroke="#edf1ed" stroke-width="6" stroke-linejoin="round" paint-order="stroke">files (S3 API)</text>
 <rect x="546" y="940" width="63" height="20" rx="10" fill="#fff2c7" stroke="#c79a1c"/>

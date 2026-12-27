@@ -140,6 +140,7 @@ In the order it will be met.
 | Step 4's failure drills | [#105](https://github.com/Kiflet/backend/pull/105) | Redis stopped, RabbitMQ stopped, a worker killed: nothing lost. A sync waited up to 16 seconds for a broker that was gone, and now half a second at most |
 | Step 4's one Prometheus | [#107](https://github.com/Kiflet/backend/pull/107) | each machine's reads what runs beside it, and one reads the others'; it says which machine is gone |
 | Step 4's reads from the copy | [#110](https://github.com/Kiflet/backend/pull/110) | reports and exports, about ten seconds old at most; the main database answers while the copy is away or behind |
+| Step 4's Redis caches | [#111](https://github.com/Kiflet/backend/pull/111) | left out: with 12,000 trucks, all they would answer costs Postgres 8% of a core ([section 7](../docs/architecture.md#7-redis)) |
 
 The load test of step 2 has not been run again on a server of the planned
 size: the figures in this table are from a laptop.

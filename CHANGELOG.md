@@ -695,6 +695,10 @@ What changed in each release, newest first.
 
 ### Changed
 
+- **No caches in Redis** (`docs/architecture.md`, section 7): the plan had
+  sessions, companies and positions kept there. Measured with 12,000 trucks,
+  they would save Postgres 8% of a core, and could be out of date. Redis
+  keeps the request limits.
 - **The drivers' report counts each driver's problems in one pass**, not by
   reading the company's history again for every driver. With a year of 5,000
   loads the reports page answers in 50 ms, from 120.

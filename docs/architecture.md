@@ -23,7 +23,7 @@ created in the Kiflet organization on 2026-11-19):
 | API | **One versioned API**, `/api/v1`, for every client: Kiflet/web with its session, Kiflet/mobile with its driver token, companies' systems with API keys; one OpenAPI specification, `api/openapi/v1.yaml` (decided 2026-11-19). The backend serves no pages |
 | Driver sync | The phone holds the driver's work; each sync sends what the phone recorded and brings back only what changed, from a **change feed per driver** (decided 2026-11-19) |
 | Broker | **RabbitMQ**: GPS positions, notifications, webhooks, domain events, live updates, scheduled jobs |
-| Cache | **Redis**: sessions, rate limits, latest positions, hot tenant data |
+| Shared counts | **Redis**: rate limits (not a cache: section 7) |
 | Files | **[Garage](https://garagehq.deuxfleurs.fr/)** (`dxflrs/garage`), S3-compatible, three nodes on our VMs: signatures, photos, documents, exports. Database backups still go to a bucket with another provider (decided 2026-11-19) |
 | Scale | Up to **20,000 drivers** in the next 2–3 years, hundreds of companies |
 | Hosting | **VMs with Docker Compose**, each part scaled by replicas |
@@ -146,7 +146,7 @@ flowchart TB
     PG[("PostgreSQL 17 + PostGIS<br/>primary")]
     PGR[("read replica<br/>reports, exports")]
     RMQ{{"RabbitMQ<br/>quorum queues"}}
-    RDS[("Redis<br/>cache, rate limits, presence")]
+    RDS[("Redis<br/>rate limits")]
     S3[("Garage, 3 nodes<br/>S3-compatible: PODs, documents, exports")]
   end
 
@@ -197,7 +197,7 @@ flowchart TB
 | PostgreSQL + PostGIS | image | | primary + replica; vertical first | source of truth |
 | PgBouncer | image | | 1 per database VM | none |
 | RabbitMQ | image | | 3-node cluster | durable queues |
-| Redis | image | | 1 primary + replica with Sentinel | can be lost |
+| Redis | image | | 1 | can be lost |
 | Garage | image `dxflrs/garage`, pinned (v2.5.0 on 2026-11-19) | | 3 nodes, replication factor 3; add nodes and disks | files |
 | Off-site bucket | another provider (still to choose) | | | encrypted backups, a copy of the files |
 | Driver app | Kiflet/mobile | TypeScript | phones | SQLite on the phone |
@@ -496,8 +496,7 @@ What Garage does not do, and what covers it:
 
 ### Redis holds nothing that can't be rebuilt
 
-Section 7. If Redis is emptied, everything still works, only slower until
-the cache fills again.
+Section 7. If Redis is emptied, the rate limits start counting again.
 
 ---
 
@@ -600,31 +599,33 @@ flowchart LR
 
 ## 7. Redis
 
-Redis speeds things up and coordinates replicas. It is never the only copy
-of anything.
+Redis counts what every instance must count together: requests, against the
+rate limits (`internal/web/limits.go`), by address and by account. It holds
+nothing else. Without it each instance counts by itself, and nothing is lost,
+so one node is enough.
 
-| Use | Keys | TTL | If Redis is gone |
+**It is not a cache.** Until 27 December 2026 this section planned to keep
+sessions, driver tokens, API keys, companies' settings, latest positions and
+the fleet map there. Measured first, they are not worth it. With 12,000
+trucks in 60 companies, 200 syncs a second, and 180 dashboards each asking
+again for the overview, the map and the shipments every 15 seconds, on a
+laptop:
+
+| Read | A second | Each | Of one core |
 |---|---|---|---|
-| Session lookup | `sess:<token-hash>` → user, tenant, role, expiry | 5 min, refreshed | Read `sessions` from Postgres |
-| Driver tokens | `dtok:<token-hash>` | 5 min | Postgres |
-| API keys | `key:<hash>` → tenant, scopes | 5 min | Postgres |
-| Rate limits | `rl:<route>:<ip or user>` sliding window (Lua) | window | Fall back to per-instance memory limits, with lower limits |
-| Latest driver positions | `pos:<tenant>` hash of driver → lat, lng, at, speed, battery | 7 days | Read `driver_positions` |
-| Presence | `online:<tenant>` sorted set, driver → last seen | 15 min | Use `sync_metadata.last_sync_at` |
-| Tenant data | `tenant:<id>` settings, plan, limits, standing | 10 min, deleted on change | Postgres |
-| Sync idempotency | `sync:<device>:<request-id>` → stored response | 10 min | Each item is idempotent by `client_id` anyway |
-| Fleet map payload | `fleetmap:<tenant>` | 15 s | Built from Postgres |
-| One-time codes, attempt counts | `otp:<phone>` | 10 min | Postgres (`verification_codes`) |
-| Leader lock (backup) | `lock:scheduler` | 30 s | The Postgres advisory lock is the real one |
+| Who is asking (session, person, company, debt) | 250 | 0.09 ms | 2.2% |
+| The company | 225 | 0.04 ms | 0.9% |
+| The driver | 200 | 0.03 ms | 0.7% |
+| A company's latest positions (200 trucks) | 24 | 1.39 ms | 3.4% |
+| A company's loads on the map | 12 | 0.82 ms | 1.0% |
+| All of those | | | 8% |
+| All Postgres did, storing the positions included | | | 84% |
 
-Cache entries are removed when their source changes: the module that
-changes a tenant's settings deletes `tenant:<id>` after the commit (and
-publishes `tenant.changed`, which other replicas use to clear their own
-memory caches).
-
-Redis runs with AOF persistence so a restart doesn't empty it, and with a
-replica and Sentinel so a VM failure doesn't take it down. With one VM's
-worth of data (a few GB at 20,000 drivers), one primary is enough.
+Redis would tell who is asking 0.1 ms sooner (0.06 ms there and back, against
+0.17 ms), in a sync that takes about 40. And a copy that is wrong for five
+minutes leaves someone signed in who was signed out, or a paused company at
+work. If a read ever does cost too much, the copy
+of the database (section 5) can take it, as it does the reports.
 
 ---
 
@@ -650,7 +651,8 @@ sequenceDiagram
   API-->>App: presigned PUT URLs
   App->>S3: PUT photo, signature (resumable, retried)
   App->>API: POST /api/v1/driver/sync {statuses, pods (keys), messages, positions, since}
-  API->>R: token, tenant, rate limit
+  API->>R: rate limit
+  API->>PG: token, tenant
   API->>PG: one transaction: statuses, POD, messages (idempotent by client_id), outbox events, feed entries
   API->>MQ: publish positions → tracking.ingest (confirm)
   API->>PG: read the feed after the cursor (one snapshot)
@@ -658,7 +660,6 @@ sequenceDiagram
   App->>App: delete confirmed items from the outbox
   MQ->>TW: batch of positions
   TW->>PG: many syncs in one transaction: tracking_events, driver_positions
-  TW->>R: pos:<tenant>, online:<tenant>
   TW->>MQ: tracking.position_stored, stop / off-route if seen → events
   MQ->>RT: live.tenant.<id>: position, status
   RT->>Web: WebSocket message
@@ -1110,8 +1111,8 @@ delivery never thrown away, but held for review.
   and no password: the app's own takes it on. The app's own owns the
   tables and isn't held back, so the wall is against our mistakes, not
   against someone who holds the database's password.
-- **Staff:** email or phone and password, sessions in Postgres (cached in
-  Redis), optional 2FA codes. Roles: dispatcher, fleet manager, admin,
+- **Staff:** email or phone and password, sessions in Postgres,
+  optional 2FA codes. Roles: dispatcher, fleet manager, admin,
   operator, as today.
 - **Drivers:** phone and PIN, one token per device, revocable from the
   dashboard; the token lives in the phone's SecureStore.
@@ -1161,7 +1162,7 @@ flowchart TB
 
   subgraph Q["queue-1, queue-2, queue-3 (4 vCPU, 8 GB)"]
     RMQA["RabbitMQ cluster node"]
-    RDSA["Redis + Sentinel<br/>(primary on queue-1, replica on queue-2)"]
+    RDSA["Redis<br/>(on queue-1)"]
   end
 
   subgraph DBV["db-1, db-2 (16 vCPU, 64 GB, NVMe)"]
@@ -1244,7 +1245,7 @@ flowchart TB
   errors per route; queue depth, age of the oldest message and consumer
   rate per queue; positions per second in and stored; sync failures by
   reason; outbox lag; SMS sent and failed; Postgres and PgBouncer pools;
-  Redis hit rate; Garage's own `/metrics` (on its admin port, with its
+  requests counted without Redis; Garage's own `/metrics` (on its admin port, with its
   metrics token): requests and errors, blocks waiting to sync, disk used
   per node.
 - **Logs:** JSON (zerolog), to Loki, with `request_id` and `trace_id`.
@@ -1316,8 +1317,8 @@ module boundary already allows.
 - **A separate database per module, Kafka, event sourcing.** Not needed at
   this scale: Postgres with schemas, RabbitMQ and the outbox do the job
   with fewer moving parts.
-- **Redis as a source of truth or as a queue.** RabbitMQ queues work;
-  Redis caches.
+- **Redis as a source of truth, a queue or a cache.** RabbitMQ queues work;
+  Redis counts requests (section 7).
 - **MinIO, SeaweedFS or a hosted S3 for the app's files.** Garage was
   chosen (2026-11-19): self-hosted, small, made for a few nodes on ordinary
   machines. MinIO no longer publishes images; SeaweedFS, which staging and

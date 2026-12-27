@@ -446,7 +446,7 @@ A process without the web role answers only `/healthz`, `/readyz` and
 ## Redis
 
 Redis (`docs/architecture.md`, section 7) runs beside the app with the
-`redis` profile. For now it holds the request limits (sign-in, codes,
+`redis` profile. It holds the request limits (sign-in, codes,
 lookups, each API key), counted for all the instances together rather
 than by each one. In `.env`:
 
