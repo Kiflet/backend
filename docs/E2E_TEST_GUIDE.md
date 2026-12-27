@@ -743,7 +743,7 @@ email in Mailpit (https://mail.kiflet.localhost:8443).
    texts and emails from the steps above.
 6. **Backup and restore**, as on a production machine, with staging's
    `backup.env`: encrypted with a key of your own and copied to a second
-   bucket in SeaweedFS. It needs age.
+   bucket in Garage. It needs age.
 
    ```bash
    age-keygen -o tmp/backup.key
@@ -753,13 +753,14 @@ email in Mailpit (https://mail.kiflet.localhost:8443).
    BACKUP_AGE_RECIPIENTS=$(age-keygen -y tmp/backup.key) BACKUP_DIR=tmp/backups scripts/backup.sh
    ```
 
-   It prints three files ending in `.age` and `Off-site: kiflet-backups`.
+   It prints four files ending in `.age` and `Off-site: kiflet-backups`, and
+   how many of the app's files are new. Run again, it says 0.
    Sign up another company, then fetch the backup into another folder, as a
    new machine would, and restore it with the key:
 
    ```bash
    BACKUP_DIR=tmp/fetched scripts/fetch-backup.sh
-   AGE_IDENTITY=tmp/backup.key scripts/restore.sh tmp/fetched/kiflet_<time>.dump.age tmp/fetched/kiflet_<time>_files.tar.gz.age
+   AGE_IDENTITY=tmp/backup.key scripts/restore.sh tmp/fetched/kiflet_<time>.dump.age tmp/fetched/kiflet_<time>_files.tar.gz.age tmp/fetched/kiflet_<time>_objects.list.gz.age
    ```
 
    Type `kiflet-staging`. The second company is gone, and the first is

@@ -110,6 +110,9 @@ the plan, not from those.
   carries what its subscribers read (a shipment's change carries its
   company, read once per transaction with `tenantIn`), so a subscriber
   doesn't look it up again inside the transaction.
+- `pkg/filebackup`: the app's bucket in a backup, each file stored once and
+  encrypted (`kiflet backup-files` and `restore-files`, which
+  `scripts/backup.sh` and `restore.sh` run).
 - `pkg/broker`: RabbitMQ (exchanges, queues, confirms, retries). The app
   works without RabbitMQ (`RABBITMQ_URL` empty), so keep that path working.
 

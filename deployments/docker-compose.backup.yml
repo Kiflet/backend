@@ -1,7 +1,8 @@
-# The container that copies backups to and from the bucket named in
-# backup.env: rclone, run by scripts/backup.sh and scripts/fetch-backup.sh.
-# It has a file of its own so that it runs without .env or the rest of the
-# stack, as on a new machine before anything is restored.
+# The containers of the backups: offsite copies them to and from the bucket
+# named in backup.env (rclone), for scripts/backup.sh and
+# scripts/fetch-backup.sh, and objects copies the app's bucket to a backup and
+# back. They have a file of their own so that offsite runs without .env or the
+# rest of the stack, as on a new machine before anything is restored.
 #
 # The settings come from the scripts' environment, which they read from
 # backup.env, so the app never sees the bucket's keys.
@@ -31,21 +32,19 @@ services:
         max-size: 10m
         max-file: "3"
 
-  # Reads and writes the app's own bucket (Garage, or any S3 store), for the
-  # objects archive: scripts/backup.sh and restore.sh pass the app's S3_*
-  # settings as STORE_*, and the stack's network, where the store is.
+  # Reads and writes the app's own bucket (Garage, or any S3 store): the
+  # app's image, as `backup-files` and `restore-files` (pkg/filebackup).
+  # scripts/objects.sh passes the app's S3_* settings as STORE_S3_*, and the
+  # stack's network, where the store is.
   objects:
-    image: rclone/rclone:1.76.0
+    image: ghcr.io/kiflet/backend:${KIFLET_TAG:-local}
     environment:
-      RCLONE_CONFIG: ""
-      RCLONE_CONFIG_STORE_TYPE: s3
-      RCLONE_CONFIG_STORE_PROVIDER: Other
-      RCLONE_CONFIG_STORE_ENDPOINT: ${STORE_S3_ENDPOINT:-}
-      RCLONE_CONFIG_STORE_REGION: ${STORE_S3_REGION:-}
-      RCLONE_CONFIG_STORE_ACCESS_KEY_ID: ${STORE_S3_ACCESS_KEY:-}
-      RCLONE_CONFIG_STORE_SECRET_ACCESS_KEY: ${STORE_S3_SECRET_KEY:-}
-      RCLONE_CONFIG_STORE_FORCE_PATH_STYLE: "true"
-      RCLONE_CONFIG_STORE_NO_CHECK_BUCKET: "true"
+      STORE_S3_ENDPOINT: ${STORE_S3_ENDPOINT:-}
+      STORE_S3_REGION: ${STORE_S3_REGION:-}
+      STORE_S3_BUCKET: ${STORE_S3_BUCKET:-}
+      STORE_S3_ACCESS_KEY: ${STORE_S3_ACCESS_KEY:-}
+      STORE_S3_SECRET_KEY: ${STORE_S3_SECRET_KEY:-}
+      BACKUP_AGE_RECIPIENTS: ${BACKUP_AGE_RECIPIENTS:-}
     networks: [stack]
     read_only: true
     cap_drop: [ALL]

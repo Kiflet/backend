@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"iter"
 	"strings"
 	"time"
 
@@ -163,6 +164,37 @@ func (s *S3Storage) Delete(ctx context.Context, path string) error {
 	}
 
 	return nil
+}
+
+// Object is a file in the bucket, as a listing has it.
+type Object struct {
+	Key  string
+	Size int64
+	// ETag changes with the content: its MD5, unless it was uploaded in
+	// parts.
+	ETag string
+}
+
+// List is every file in the bucket, in the order of their keys. An error is
+// the last of it.
+func (s *S3Storage) List(ctx context.Context) iter.Seq2[Object, error] {
+	return func(yield func(Object, error) bool) {
+		pages := s3.NewListObjectsV2Paginator(s.client, &s3.ListObjectsV2Input{Bucket: aws.String(s.bucket)})
+		for pages.HasMorePages() {
+			page, err := pages.NextPage(ctx)
+			if err != nil {
+				yield(Object{}, fmt.Errorf("failed to list S3: %w", err))
+				return
+			}
+			for _, o := range page.Contents {
+				if !yield(Object{
+					Key: aws.ToString(o.Key), Size: aws.ToInt64(o.Size), ETag: strings.Trim(aws.ToString(o.ETag), `"`),
+				}, nil) {
+					return
+				}
+			}
+		}
+	}
 }
 
 func (s *S3Storage) GetURL(ctx context.Context, path string) (string, error) {

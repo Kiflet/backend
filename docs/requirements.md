@@ -81,6 +81,7 @@ None.
 | TestDriverDiagnostics | integration |
 | TestDriverMapStyles | integration |
 | TestEdge | end to end |
+| TestFilesBackup | integration |
 | TestGarageSetup | integration |
 | TestLiveSubscriptions | integration |
 | TestManyClientsShareFewConnections | integration |

@@ -470,9 +470,11 @@ What Garage does not do, and what covers it:
 - **No versioning and no object lock.** A file deleted or overwritten (by a
   bug, a stolen key or a mistake) is gone from Garage, whatever the
   replication. Proof of delivery is evidence, so the nightly
-  `scripts/backup.sh` archives the bucket (rclone), encrypts it with age,
-  and copies it to the **off-site bucket** with another provider, which
-  keeps versions; `scripts/restore.sh` puts it back. The app
+  `scripts/backup.sh` copies each new file, encrypted with age, to the
+  **off-site bucket** with another provider, which keeps versions, along
+  with a list of the files there were that night (`pkg/filebackup`, since
+  2026-12-27). A file leaves the off-site bucket once no backup lists it.
+  `scripts/restore.sh` makes the app's bucket what a list says. The app
   never deletes a POD file except through retention and company deletion
   (`purgeTx`), and those are logged.
 - **Not a backup of itself.** Replication protects against a disk or a VM,
@@ -1176,8 +1178,8 @@ flowchart TB
 - **Backups:** continuous WAL archiving and nightly base backups to the
   off-site bucket with point-in-time restore (pgBackRest or WAL-G), a
   restore tested in CI as `tests/e2e`'s last test does today. RabbitMQ
-  definitions exported nightly; Redis needs none. Garage's files are copied
-  nightly to the same off-site provider (section 5); Garage's own metadata
+  definitions exported nightly; Redis needs none. Garage's new files are
+  copied nightly to the same off-site provider (section 5); Garage's own metadata
   snapshots cover a damaged node, and the setup job below makes its layout
   again on a new one.
 - **Garage's setup** is a one-off init container that, through the admin

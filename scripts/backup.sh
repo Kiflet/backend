@@ -8,9 +8,14 @@
 #                                   backup.env and deployments/secrets/
 #
 # when the app keeps its files in S3 (STORAGE_TYPE=s3: Garage, which keeps
-# no versions of its own), a fourth:
+# no versions of its own), a fourth, and a folder that every backup shares:
 #
-#   kiflet_<time>_objects.tar.gz    every object in the app's bucket
+#   kiflet_<time>_objects.list.gz   which files the app's bucket had
+#   objects/                        the files, each stored once, so a night
+#                                   adds only the new ones. One that the app
+#                                   no longer has is deleted once no backup
+#                                   lists it (objects-gone.txt says since
+#                                   when it is gone).
 #
 # and with WAL archiving on (WAL_ARCHIVE=on in .env), another:
 #
@@ -23,7 +28,8 @@
 # With backup.env (backup.env.example is the template), each is encrypted
 # with age as it is written, and named with .age at the end, then copied to a
 # bucket off the machine. A backup leaves the machine only encrypted. Two
-# weeks of backups stay here (KEEP_DAYS), 90 days in the bucket.
+# weeks of backups stay here (KEEP_DAYS), 90 days in the bucket. The app's
+# files are then in the bucket alone (scripts/fetch-backup.sh brings them).
 #
 #   scripts/backup.sh                       # e.g. nightly from cron
 #   BACKUP_DIR=/mnt/backups scripts/backup.sh
@@ -43,6 +49,8 @@ umask 077
 cd "$(dirname "$0")/.."
 # shellcheck source=scripts/stack.sh
 . scripts/stack.sh
+# shellcheck source=scripts/objects.sh
+. scripts/objects.sh
 BACKUP_DIR="${BACKUP_DIR:-/var/backups/kiflet}"
 KEEP_DAYS="${KEEP_DAYS:-14}"
 
@@ -76,22 +84,7 @@ seal() { if [ -n "$ext" ]; then age "${age_args[@]}"; else cat; fi; }
 
 mkdir -p "$BACKUP_DIR"
 BACKUP_DIR="$(cd "$BACKUP_DIR" && pwd)"
-# rclone in a container, with the backups at /backups, as their owner.
-offsite() {
-  COMPOSE_FILE="${BACKUP_COMPOSE_FILE:-deployments/docker-compose.backup.yml}" \
-    docker compose --progress quiet --env-file /dev/null run --rm --no-deps -T \
-    --user "$(id -u):$(id -g)" -v "$BACKUP_DIR:/backups" offsite "$@"
-}
-
-# The app's bucket, read with its own keys over the stack's network.
-store() {
-  COMPOSE_FILE="${BACKUP_COMPOSE_FILE:-deployments/docker-compose.backup.yml}" \
-    docker compose --progress quiet --env-file /dev/null run --rm --no-deps -T \
-    --user "$(id -u):$(id -g)" -v "$BACKUP_DIR:/backups" objects "$@"
-}
-# The app's settings: its own, or this machine's when it runs on others.
 app="$(here app)"
-app_env() { if [ -n "$app" ]; then compose exec -T app printenv "$1" 2>/dev/null || true; else setting "$1"; fi; }
 if [ -z "$app" ] && [ "$(app_env STORAGE_TYPE)" != s3 ]; then
   echo "backup.sh: the app runs on other machines, so its files are in S3, and $ENV_FILE doesn't say where. Set STORAGE_TYPE=s3 and the S3_* settings here too, or the backup would leave the files out." >&2
   exit 1
@@ -112,12 +105,8 @@ if [ -n "$app" ]; then files="$BACKUP_DIR/kiflet_${stamp}_files.tar.gz$ext"; fi
 settings="$BACKUP_DIR/kiflet_${stamp}_settings.tar.gz$ext"
 objects=""
 if [ "$(app_env STORAGE_TYPE)" = s3 ]; then
-  objects="$BACKUP_DIR/kiflet_${stamp}_objects.tar.gz$ext"
-  STORE_S3_ENDPOINT="$(app_env S3_ENDPOINT)" STORE_S3_REGION="$(app_env S3_REGION)"
-  STORE_S3_ACCESS_KEY="$(app_env S3_ACCESS_KEY)" STORE_S3_SECRET_KEY="$(app_env S3_SECRET_KEY)"
-  store_bucket="$(app_env S3_BUCKET)"
-  STACK_NETWORK="$(compose config | sed -n 's/^name: //p')_default"
-  export STORE_S3_ENDPOINT STORE_S3_REGION STORE_S3_ACCESS_KEY STORE_S3_SECRET_KEY STACK_NETWORK
+  objects="$BACKUP_DIR/kiflet_${stamp}_objects.list.gz$ext"
+  store_settings
 fi
 base=""
 if [ "$(compose exec -T postgres psql -U logistics -d logistics -tAc 'SHOW archive_mode')" = on ]; then
@@ -125,7 +114,9 @@ if [ "$(compose exec -T postgres psql -U logistics -d logistics -tAc 'SHOW archi
 fi
 # Written under a temporary name, so a failed run leaves nothing that looks
 # like a backup.
-trap 'rm -rf "$db.partial" "$settings.partial" ${files:+"$files.partial"} ${base:+"$base.partial"} ${objects:+"$objects.partial" "$BACKUP_DIR/.objects-$stamp"}' EXIT
+work="$(mktemp -d "$BACKUP_DIR/.work.XXXXXX")" # and at /backups/$at in the containers
+at="${work##*/}"
+trap 'rm -rf "$work" "$db.partial" "$settings.partial" ${files:+"$files.partial"} ${base:+"$base.partial"}' EXIT
 
 compose exec -T postgres pg_dump -U logistics -Fc logistics | seal >"$db.partial"
 mv "$db.partial" "$db"
@@ -139,19 +130,33 @@ tar -czf - "${keep[@]}" | seal >"$settings.partial"
 mv "$settings.partial" "$settings"
 incomplete=""
 if [ -n "$objects" ]; then
-  # Copied out plain into a folder only the owner reads, then archived and
-  # encrypted like the rest; the folder goes at once.
-  mkdir -m 700 "$BACKUP_DIR/.objects-$stamp"
-  if store copy "store:$store_bucket" "/backups/.objects-$stamp"; then
-    tar -C "$BACKUP_DIR/.objects-$stamp" -czf - . | seal >"$objects.partial"
-    mv "$objects.partial" "$objects"
+  # What is kept already, by the bucket's own account rather than by a note
+  # of what was sent: a file it has lost is sent again.
+  if [ -n "$bucket" ]; then
+    # (3 is rclone's "there is no such folder": the first time.)
+    if { offsite lsf --recursive --files-only "offsite:$bucket/objects" >"$work/kept" 2>"$work/said" || [ $? -eq 3 ]; } &&
+      offsite copy --include '/objects-gone.txt' "offsite:$bucket" "/backups/$at"; then
+      :
+    else
+      cat "$work/said" >&2
+      incomplete="which files $bucket has already can't be read"
+    fi
+    keep_files="${BACKUP_S3_KEEP_DAYS:-90}"
   else
-    # The rest is still worth keeping, and taking off the machine: the
-    # store may be gone with the machine it was on.
-    incomplete=yes
-    objects=""
+    mkdir -p "$BACKUP_DIR/objects"
+    find "$BACKUP_DIR/objects" -type f -printf '%P\n' >"$work/kept"
+    if [ -f "$BACKUP_DIR/objects-gone.txt" ]; then cp "$BACKUP_DIR/objects-gone.txt" "$work/"; fi
+    keep_files="$KEEP_DAYS"
   fi
-  rm -rf "$BACKUP_DIR/.objects-$stamp"
+  if [ -z "$incomplete" ]; then
+    echo "The app's files:"
+    store -v "$BACKUP_DIR:/backups" backup-files --dir=/backups --time="$stamp" --keep-days="$keep_files" \
+      --kept="/backups/$at/kept" --gone="/backups/$at/objects-gone.txt" --expired="/backups/$at/expired" ||
+      incomplete="some or all of the app's files couldn't be copied from $STORE_S3_ENDPOINT"
+  fi
+  # Without some, it is still worth keeping, and so is the rest without any:
+  # the store may be gone with the machine it was on.
+  [ -f "$objects" ] || objects=""
 fi
 if [ -n "$base" ]; then
   # One tar of the data directory with the WAL it needs to be consistent,
@@ -161,19 +166,45 @@ if [ -n "$base" ]; then
 fi
 
 if [ -n "$bucket" ]; then
-  # rclone checks each file's size and checksum once it is in the bucket.
+  # rclone checks each file's size and checksum once it is in the bucket. The
+  # app's files go first, so that a list never comes without them, and only
+  # what is encrypted goes: those from before there was a key stay here.
+  if [ -n "$objects" ] && [ -d "$BACKUP_DIR/objects" ]; then
+    offsite move --include '*.age' /backups/objects "offsite:$bucket/objects"
+  fi
   offsite copy --include "${db##*/}" ${files:+--include "${files##*/}"} --include "${settings##*/}" \
     ${base:+--include "${base##*/}"} ${objects:+--include "${objects##*/}"} /backups "offsite:$bucket"
   keep_days="${BACKUP_S3_KEEP_DAYS:-90}"
   if [ "$keep_days" != 0 ]; then
-    offsite delete --include 'kiflet_*' --min-age "${keep_days}d" "offsite:$bucket"
+    offsite delete --include '/kiflet_*' --min-age "${keep_days}d" "offsite:$bucket"
   fi
 fi
-find "$BACKUP_DIR" -name 'kiflet_*' -mtime "+${KEEP_DAYS}" -delete
+find "$BACKUP_DIR" -maxdepth 1 -name 'kiflet_*' -mtime "+${KEEP_DAYS}" -delete
+
+# The app's files that only backups deleted by now had: the last thing done,
+# with this backup safe.
+if [ -n "$objects" ] && [ -z "$incomplete" ]; then
+  if [ -n "$bucket" ]; then
+    if [ -s "$work/expired" ]; then offsite delete --files-from "/backups/$at/expired" "offsite:$bucket/objects"; fi
+    offsite copy --include '/objects-gone.txt' "/backups/$at" "offsite:$bucket"
+    # Those from before there was a bucket, once no list here needs them.
+    if [ -d "$BACKUP_DIR/objects" ] && [ -z "$(find "$BACKUP_DIR" -maxdepth 1 -name 'kiflet_*_objects.list.gz' -print -quit)" ]; then
+      find "$BACKUP_DIR/objects" -type f ! -name '*.age' -delete
+    fi
+  else
+    (cd "$BACKUP_DIR/objects" && xargs -r -d '\n' rm -f --) <"$work/expired"
+    mv "$work/objects-gone.txt" "$BACKUP_DIR/objects-gone.txt"
+  fi
+fi
+if [ -d "$BACKUP_DIR/objects" ]; then
+  # What a run that was cut short left half written.
+  find "$BACKUP_DIR/objects" -name '.partial-*' -mmin +1440 -delete
+  find "$BACKUP_DIR/objects" -mindepth 1 -type d -empty -delete
+fi
 
 if [ -n "$incomplete" ]; then
   echo "Database: $db"
-  echo "backup.sh: the app's files couldn't be read from ${STORE_S3_ENDPOINT}, so this backup has none of them. The database and the settings are backed up${bucket:+, off the machine too}." >&2
+  echo "backup.sh: $incomplete, so this backup lacks them. The database and the settings are backed up${bucket:+, off the machine too}." >&2
   exit 1
 fi
 
