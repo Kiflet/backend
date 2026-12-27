@@ -210,6 +210,11 @@ What changed in each release, newest first.
 
 ### Added
 
+- **One Prometheus for every machine** (`docs/deploy.md`, "Watching every
+  machine"): each machine's Prometheus reads what runs beside it, and the one
+  with `MONITOR_MACHINES` reads the others', so one Grafana shows them all and
+  emails when a machine is gone. The new `metrics` profile is Prometheus
+  without Grafana, for the others.
 - **Failure drills** (`docs/migration.md`, phase 5): the end-to-end tests stop
   Redis, stop RabbitMQ, and kill a worker with positions and texts in its
   hands, while drivers sync and the office books loads. Nothing is lost, no

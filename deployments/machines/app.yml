@@ -54,6 +54,17 @@ services:
       - ./machines/Caddyfile:/etc/caddy/Caddyfile:ro
       - ./Caddyfile:/etc/caddy/production.caddy:ro
 
+  # With the monitoring or metrics profile. It has no password: the private
+  # address is what keeps others off it.
+  prometheus:
+    entrypoint: ["/etc/kiflet/prometheus.sh"]
+    environment:
+      MONITOR_MACHINES: ${MONITOR_MACHINES:-}
+    volumes:
+      - ./machines/prometheus.sh:/etc/kiflet/prometheus.sh:ro
+    ports:
+      - "${PRIVATE_ADDRESS}:9090:9090"
+
   postgres: *elsewhere
   wal-archive: *elsewhere
   pgbouncer: *elsewhere
