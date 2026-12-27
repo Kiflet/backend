@@ -9,6 +9,8 @@ import (
 	"time"
 
 	amqp "github.com/rabbitmq/amqp091-go"
+
+	"github.com/kiflet/backend/pkg/retry"
 )
 
 // liveTTL is how long a live update waits for a dashboard's instance to
@@ -51,20 +53,10 @@ type Watched interface {
 // ctx ends, through a queue of this instance's own that goes when the
 // instance does. Updates sent while it is reconnecting are missed.
 func (b *Broker) SubscribeLive(ctx context.Context, watched Watched, fn func(tenantID string, body []byte)) {
-	delay := time.Second
-	for ctx.Err() == nil {
-		err := b.subscribeLive(ctx, watched, fn)
-		if ctx.Err() != nil {
-			return
-		}
-		b.log.Warn().Err(err).Dur("retry_in", delay).Msg("rabbitmq: live updates lost")
-		select {
-		case <-ctx.Done():
-			return
-		case <-time.After(delay):
-		}
-		delay = min(delay*2, 30*time.Second)
-	}
+	retry.Keep(ctx, func(ctx context.Context) error { return b.subscribeLive(ctx, watched, fn) },
+		func(err error, wait time.Duration) {
+			b.log.Warn().Err(err).Dur("retry_in", wait).Msg("rabbitmq: live updates lost")
+		})
 }
 
 func (b *Broker) subscribeLive(ctx context.Context, watched Watched, fn func(tenantID string, body []byte)) error {
