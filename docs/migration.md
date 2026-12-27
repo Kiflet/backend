@@ -255,8 +255,8 @@ What moving audit, tenancy, identity, fleet and part of shipments taught:
   their own code moves, not all at once.
 - **Reads kept across modules on purpose:** the session look-up
   (`GetSessionPrincipal`) joins `users`, `tenants` and `invoices`, as every
-  request runs it; it stays one query until the session is cached in Redis
-  (phase 5).
+  request runs it; it stays one query, and is not cached (architecture,
+  section 7).
 - **A check that needs another module's data is passed in:**
   `identity.Codes.Issue` takes the daily SMS budget, which counts
   messaging's texts, as a function it runs where it ran before.
@@ -554,9 +554,9 @@ work. Before the pilot starts, the off-site backups (ROADMAP).
    in with `rclone copy --checksum`.
 2. **Row-level security** as a second wall behind the tenant scoping
    (done: section 7, and architecture, section 12).
-3. **Redis caches:** sessions, driver tokens and API keys; latest positions
-   and presence for the fleet map; tenant data, deleted on change. The rate
-   limits are there already.
+3. **Redis caches:** measured, and left out (architecture, section 7):
+   everything they would answer costs Postgres 8% of a core with 12,000
+   trucks. The rate limits are there already.
 4. **PgBouncer** in front of Postgres in transaction mode (done, with the
    `pgbouncer` profile: `docs/deploy.md`), and a read replica for reports and
    exports (done: the copy of the database, `docs/deploy.md`).

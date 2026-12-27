@@ -180,7 +180,8 @@ only once its flows are tested through the API (T1).
 - [x] The reports and exports read from the copy
       (`internal/platform/database/copy.go`).
 - [x] Row-level security (`internal/platform/database/company.go`).
-- [ ] Redis caches.
+- [x] Redis caches: measured, and left out (`docs/architecture.md`,
+      section 7).
 - [ ] The OpenTelemetry collector.
 - [x] The failure drills (`tests/e2e/failures_test.go`).
 - [ ] The load test at 20,000 drivers.
