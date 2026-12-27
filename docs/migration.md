@@ -526,10 +526,11 @@ the pages do.
 
 What else this repository does in phase 4:
 
-1. **Routing in Caddy.** `deployments/Caddyfile` sends each page's paths to
-   Kiflet/web once the page passes its parity checks, and everything else
-   to the Go app. One pull request per wave, so a wave can be moved back by
-   reverting it.
+1. **Routing in Caddy** (done 2026-12-27, off). `deployments/Caddyfile` sends
+   the pages to Kiflet/web when `WEB_PAGES` is on, and everything else to the
+   Go app (`docs/deploy.md`, "The web app"). The plan was a pull request for
+   each wave. All nine were built before any was served, so one switch moves
+   them together, and back without a deploy.
 2. **One session for both.** The cookie the backend sets works on the Go
    pages and Kiflet/web's alike; a test here checks it.
 3. **Each Go page deleted** a week after Kiflet/web serves it with no

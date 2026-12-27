@@ -4,7 +4,7 @@
 <defs><marker id="e-sync" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#121a15"/></marker><marker id="s-sync" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M10 0 L0 5 L10 10 z" fill="#121a15"/></marker><marker id="e-async" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#1f5a99"/></marker><marker id="s-async" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M10 0 L0 5 L10 10 z" fill="#1f5a99"/></marker><marker id="e-plan" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#7b897f"/></marker><marker id="s-plan" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M10 0 L0 5 L10 10 z" fill="#7b897f"/></marker><marker id="e-bad" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#c3231a"/></marker><marker id="s-bad" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M10 0 L0 5 L10 10 z" fill="#c3231a"/></marker><marker id="e-green" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#00663a"/></marker><marker id="s-green" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M10 0 L0 5 L10 10 z" fill="#00663a"/></marker></defs>
 <rect width="1280" height="1040" fill="#edf1ed"/>
 <text x="40" y="50" font-size="26" fill="#121a15" font-weight="700" text-anchor="start">Every connection, as it runs today</text>
-<text x="40" y="76" font-size="15" fill="#526058" font-weight="400" text-anchor="start">deployments/docker-compose.prod.yml on one server, with every profile on (workers, garage, rabbitmq, redis, monitoring).</text>
+<text x="40" y="76" font-size="15" fill="#526058" font-weight="400" text-anchor="start">deployments/docker-compose.prod.yml on one server, with every profile on (workers, web, garage, rabbitmq, redis, monitoring).</text>
 <rect x="300" y="96" width="940" height="820" rx="12" fill="none" stroke="#cfd8d1" stroke-width="1.5"/>
 <text x="314" y="118" font-size="13" fill="#526058" font-weight="700" text-anchor="start">One server</text>
 <rect x="40" y="140" width="215" height="62" rx="8" fill="#ffffff" stroke="#7b897f" stroke-width="1.5"/>
@@ -33,16 +33,23 @@
 <text x="338" y="247.5" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="324,130,120,338">always to the</text>
 <text x="338" y="265.5" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="324,130,120,338">same process</text>
 <text x="338" y="283.5" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="324,130,120,338">(ip_hash)</text>
-<rect x="570" y="130" width="260" height="220" rx="8" fill="#00663a" stroke="#00482a" stroke-width="1.5"/>
-<text x="584" y="157.0" font-size="18" fill="#ffffff" font-weight="700" text-anchor="start" data-in="570,130,260,220">app  (role: web)</text>
-<text x="584" y="178.0" font-size="14" fill="#ffffff" font-weight="400" text-anchor="start" data-in="570,130,260,220">1 or 2 (APP_REPLICAS)</text>
-<text x="584" y="197.0" font-size="14" fill="#ffffff" font-weight="400" text-anchor="start" data-in="570,130,260,220"></text>
-<text x="584" y="216.0" font-size="14" fill="#ffffff" font-weight="400" text-anchor="start" data-in="570,130,260,220">pages, API, driver sync,</text>
-<text x="584" y="235.0" font-size="14" fill="#ffffff" font-weight="400" text-anchor="start" data-in="570,130,260,220">callbacks, WebSocket hub</text>
-<text x="584" y="254.0" font-size="14" fill="#ffffff" font-weight="400" text-anchor="start" data-in="570,130,260,220"></text>
-<text x="584" y="273.0" font-size="14" fill="#ffffff" font-weight="400" text-anchor="start" data-in="570,130,260,220">DB_MAX_CONNS database</text>
-<text x="584" y="292.0" font-size="14" fill="#ffffff" font-weight="400" text-anchor="start" data-in="570,130,260,220">connections each (20)</text>
-<path d="M446 240 L568 240" fill="none" stroke="#121a15" stroke-width="1.8" marker-end="url(#e-sync)"/>
+<rect x="610" y="130" width="220" height="220" rx="8" fill="#00663a" stroke="#00482a" stroke-width="1.5"/>
+<text x="624" y="157.0" font-size="18" fill="#ffffff" font-weight="700" text-anchor="start" data-in="610,130,220,220">app  (role: web)</text>
+<text x="624" y="178.0" font-size="14" fill="#ffffff" font-weight="400" text-anchor="start" data-in="610,130,220,220">1 or 2 (APP_REPLICAS)</text>
+<text x="624" y="197.0" font-size="14" fill="#ffffff" font-weight="400" text-anchor="start" data-in="610,130,220,220"></text>
+<text x="624" y="216.0" font-size="14" fill="#ffffff" font-weight="400" text-anchor="start" data-in="610,130,220,220">pages, API, driver sync,</text>
+<text x="624" y="235.0" font-size="14" fill="#ffffff" font-weight="400" text-anchor="start" data-in="610,130,220,220">callbacks, WebSocket hub</text>
+<text x="624" y="254.0" font-size="14" fill="#ffffff" font-weight="400" text-anchor="start" data-in="610,130,220,220"></text>
+<text x="624" y="273.0" font-size="14" fill="#ffffff" font-weight="400" text-anchor="start" data-in="610,130,220,220">DB_MAX_CONNS database</text>
+<text x="624" y="292.0" font-size="14" fill="#ffffff" font-weight="400" text-anchor="start" data-in="610,130,220,220">connections each (20)</text>
+<rect x="476" y="130" width="104" height="82" rx="8" fill="#ffffff" stroke="#7b897f" stroke-width="1.5"/>
+<text x="487" y="153" font-size="15" fill="#121a15" font-weight="700" text-anchor="start" data-in="476,130,104,82">web</text>
+<text x="487" y="171" font-size="12" fill="#526058" font-weight="400" text-anchor="start" data-in="476,130,104,82">pages, when</text>
+<text x="487" y="186" font-size="12" fill="#526058" font-weight="400" text-anchor="start" data-in="476,130,104,82">WEB_PAGES</text>
+<text x="487" y="201" font-size="12" fill="#526058" font-weight="400" text-anchor="start" data-in="476,130,104,82">is on</text>
+<path d="M446 171 L474 171" fill="none" stroke="#121a15" stroke-width="1.8" marker-end="url(#e-sync)"/>
+<path d="M582 171 L608 171" fill="none" stroke="#121a15" stroke-width="1.8" marker-end="url(#e-sync)"/>
+<path d="M446 240 L608 240" fill="none" stroke="#121a15" stroke-width="1.8" marker-end="url(#e-sync)"/>
 <rect x="570" y="450" width="260" height="92" rx="8" fill="#ffffff" stroke="#1f5a99" stroke-width="1.5"/>
 <text x="584" y="475.5" font-size="16" fill="#121a15" font-weight="700" text-anchor="start" data-in="570,450,260,92">RabbitMQ 4</text>
 <text x="584" y="495.5" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="570,450,260,92">7 work queues; live updates;</text>
@@ -106,7 +113,7 @@
 <text x="338" y="832.8" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="324,770,170,100">whole bucket, kept</text>
 <text x="338" y="850.8" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="324,770,170,100">on this disk</text>
 <path d="M409 638 L409 602" fill="none" stroke="#121a15" stroke-width="1.8" marker-end="url(#e-sync)"/>
-<path d="M496 545 L530 545 L530 320 L568 320" fill="none" stroke="#121a15" stroke-width="1.8" marker-end="url(#e-sync)"/>
+<path d="M496 545 L530 545 L530 320 L608 320" fill="none" stroke="#121a15" stroke-width="1.8" marker-end="url(#e-sync)"/>
 <path d="M530 545 L530 745 L568 745" fill="none" stroke="#121a15" stroke-width="1.8" marker-end="url(#e-sync)"/>
 <path d="M496 855 L520 855 L520 896 L1232 896 L1232 700 L1222 700" fill="none" stroke="#121a15" stroke-width="1.8" marker-end="url(#e-sync)"/>
 <path d="M1232 830 L1222 830" fill="none" stroke="#121a15" stroke-width="1.8" marker-end="url(#e-sync)"/>
@@ -130,7 +137,7 @@
 <text x="90" y="1028" font-size="13" fill="#526058" font-weight="400" text-anchor="start">asked and answered at once</text>
 <path d="M297.4 1024 L335.4 1024" stroke="#1f5a99" stroke-width="1.8" stroke-dasharray="7 4" marker-end="url(#e-async)"/>
 <text x="347.4" y="1028" font-size="13" fill="#526058" font-weight="400" text-anchor="start">through a queue</text>
-<text x="507" y="230.0" font-size="12.5" fill="#121a15" text-anchor="middle" stroke="#edf1ed" stroke-width="6" stroke-linejoin="round" paint-order="stroke">HTTP, WebSocket</text>
+<text x="527" y="230.0" font-size="12.5" fill="#121a15" text-anchor="middle" stroke="#edf1ed" stroke-width="6" stroke-linejoin="round" paint-order="stroke">HTTP, WebSocket</text>
 <text x="640" y="392.0" font-size="12.5" fill="#1f5a99" text-anchor="middle" stroke="#edf1ed" stroke-width="6" stroke-linejoin="round" paint-order="stroke">positions, texts,</text>
 <text x="640" y="407.5" font-size="12.5" fill="#1f5a99" text-anchor="middle" stroke="#edf1ed" stroke-width="6" stroke-linejoin="round" paint-order="stroke">email, webhooks</text>
 <text x="780" y="392.0" font-size="12.5" fill="#1f5a99" text-anchor="middle" stroke="#edf1ed" stroke-width="6" stroke-linejoin="round" paint-order="stroke">live</text>

@@ -316,6 +316,42 @@ RabbitMQ keeps its queues in the `rabbitmq-data` volume. The backups
 leave it out: what is in it is either in the database already or on its
 way there.
 
+## The web app
+
+[Kiflet/web](https://github.com/Kiflet/web) has every page of the dashboard, the
+operator's pages, tracking, confirming and the front page. It runs beside the app
+with the `web` profile, and people keep getting the app's own pages until
+`WEB_PAGES` is on. In `.env`:
+
+1. Sign Docker in to `ghcr.io` with a token that may read the organization's
+   packages: the image is private.
+2. Add `web` to `COMPOSE_PROFILES`, and set `WEB_TAG` to the commit of Kiflet/web's
+   `main` to run (its CI publishes `ghcr.io/kiflet/web:<commit>`).
+3. `docker compose … up -d --wait`. Nothing changes for anyone yet.
+4. `WEB_PAGES=on`, and `up -d` again: Caddy sends the pages named in
+   `deployments/Caddyfile` to it. The API, the live sockets, the driver app and the
+   providers' callbacks stay the app's.
+
+`WEB_PAGES=off` and `up -d` take it back at once: the session is the same cookie for
+both, so nobody signs in again either way. A page left open keeps working, since the
+app still answers what its own pages ask for (`/app/live`, `/app/api/*`), but a form
+sent from an old page to an address that has moved is refused, so turn it on when few
+people are working.
+
+Before it is on in production: `MAP_TILE_URL` names tiles that may be used there
+(OpenStreetMap's own servers may not), the pages have been walked through on staging
+(Kiflet/web's `docs/migration.md`, section 9), and with more than one instance of the
+app, Redis counts the limits, since the web app's calls reach any of them.
+
+Staging starts it the same way, with the profiles it has:
+
+```bash
+COMPOSE_PROFILES="$(sed -n 's/^COMPOSE_PROFILES=//p' deployments/staging/staging.env),web" \
+  WEB_TAG=<commit> WEB_PAGES=on make staging-up
+```
+
+The end-to-end tests still use the app's own pages, so they run with it off.
+
 ## Separate processes
 
 By default each instance of the app does everything. The same program can
