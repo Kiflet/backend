@@ -277,6 +277,9 @@ func TestPlansAPI(t *testing.T) {
 	if out.TrialDays == 0 || out.VatPercent != 15 || len(out.Plans) != 3 {
 		t.Fatalf("the plans: %+v", out)
 	}
+	if out.SupportEmail == "" {
+		t.Error("nowhere to ask for the plan that is agreed with Kiflet")
+	}
 	if p := out.Plans[1]; p.Code != "business" || !p.SelfServe || *p.MonthlySantim != 900000 || *p.AnnualSantim != 9000000 {
 		t.Errorf("business: %+v", p)
 	}
