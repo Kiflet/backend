@@ -2,7 +2,6 @@
 # address of this computer, is the machine's address, public and private.
 x-env: &env
   env_file: !override
-    - ./staging/staging.env
     - ${CHECK_DIR:?run scripts/machines-check.sh}/${MACHINE}.env
 
 services:

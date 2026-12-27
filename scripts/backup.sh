@@ -97,6 +97,11 @@ if [ -z "$app" ] && [ "$(app_env STORAGE_TYPE)" != s3 ]; then
   exit 1
 fi
 
+if [ "$(compose exec -T postgres psql -U logistics -d postgres -qtAc 'SELECT pg_is_in_recovery()')" = t ]; then
+  echo "This machine has a copy of the database: the machine with the main one makes the backups."
+  exit
+fi
+
 stamp="$(date +%Y%m%d_%H%M%S)"
 started=$SECONDS
 db="$BACKUP_DIR/kiflet_${stamp}.dump$ext"
@@ -132,14 +137,21 @@ keep=("$ENV_FILE" deployments/secrets)
 if [ -f "$settings_file" ]; then keep+=("$settings_file"); fi
 tar -czf - "${keep[@]}" | seal >"$settings.partial"
 mv "$settings.partial" "$settings"
+incomplete=""
 if [ -n "$objects" ]; then
   # Copied out plain into a folder only the owner reads, then archived and
   # encrypted like the rest; the folder goes at once.
   mkdir -m 700 "$BACKUP_DIR/.objects-$stamp"
-  store copy "store:$store_bucket" "/backups/.objects-$stamp"
-  tar -C "$BACKUP_DIR/.objects-$stamp" -czf - . | seal >"$objects.partial"
+  if store copy "store:$store_bucket" "/backups/.objects-$stamp"; then
+    tar -C "$BACKUP_DIR/.objects-$stamp" -czf - . | seal >"$objects.partial"
+    mv "$objects.partial" "$objects"
+  else
+    # The rest is still worth keeping, and taking off the machine: the
+    # store may be gone with the machine it was on.
+    incomplete=yes
+    objects=""
+  fi
   rm -rf "$BACKUP_DIR/.objects-$stamp"
-  mv "$objects.partial" "$objects"
 fi
 if [ -n "$base" ]; then
   # One tar of the data directory with the WAL it needs to be consistent,
@@ -158,6 +170,12 @@ if [ -n "$bucket" ]; then
   fi
 fi
 find "$BACKUP_DIR" -name 'kiflet_*' -mtime "+${KEEP_DAYS}" -delete
+
+if [ -n "$incomplete" ]; then
+  echo "Database: $db"
+  echo "backup.sh: the app's files couldn't be read from ${STORE_S3_ENDPOINT}, so this backup has none of them. The database and the settings are backed up${bucket:+, off the machine too}." >&2
+  exit 1
+fi
 
 # Said to the app, which alerts when the last backup is too old
 # (kiflet_backup_last_success_timestamp_seconds): only once it is all done,

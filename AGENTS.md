@@ -236,7 +236,9 @@ make lint                          # golangci-lint, node --check, gitleaks over 
 - More than one machine is the same production file with
   `deployments/machines/app.yml` or `data.yml` on top. A setting that the
   machines must share is asked for there (`${X:?…}`), so that one without it
-  doesn't start. `scripts/machines-check.sh` runs three on one computer. The
+  doesn't start. `scripts/machines-check.sh` runs four on one computer. Two
+  database machines are a main one and its copy (`DB_PEER`): only
+  `scripts/database.sh` switches, and nothing may let both take writes. The
   scripts choose their stack through `scripts/stack.sh`.
 - The Dockerfile and CI (`.github/workflows/ci.yml`) name the same Go
   release, the newest: change them together.

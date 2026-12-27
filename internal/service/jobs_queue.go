@@ -118,7 +118,10 @@ func (j *Jobs) lead(ctx context.Context, publish func(ctx context.Context, name 
 	for {
 		// The lock lives as long as the connection: one that has gone
 		// means another scheduler may lead.
-		if err := conn.Ping(ctx); err != nil {
+		alive, cancel := context.WithTimeout(ctx, 10*time.Second)
+		err := conn.Ping(alive)
+		cancel()
+		if err != nil {
 			return err
 		}
 		runs, err := j.q.ListJobRuns(ctx)

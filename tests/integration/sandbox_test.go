@@ -366,9 +366,10 @@ func TestTextsThroughTheGateway(t *testing.T) {
 	within(t, 5*time.Second, "the code reported delivered", func() bool {
 		return scalar[bool](t, `SELECT COUNT(*) > 0 AND COALESCE(bool_and(delivery = 'delivered'), false) FROM sms_messages WHERE phone = $1 AND direction = 'outbound'`, office.phone)
 	})
-	if n := scalar[int64](t, `SELECT COUNT(*) FROM sms_messages WHERE phone = $1 AND direction = 'outbound'
-		AND NOT (status = 'sent' AND provider = 'ethiotelecom' AND provider_message_id LIKE 'ET%')`, office.phone); n != 0 {
-		t.Errorf("%d texts aren't recorded as sent through Ethio telecom with the gateway's message ID", n)
+	if others := scalar[string](t, `SELECT COALESCE(string_agg(concat_ws(' ', purpose, status, provider, provider_message_id, delivery, tenant_id, created_at), '; '), '')
+		FROM sms_messages WHERE phone = $1 AND direction = 'outbound'
+		AND NOT (status = 'sent' AND provider = 'ethiotelecom' AND provider_message_id LIKE 'ET%')`, office.phone); others != "" {
+		t.Errorf("texts not recorded as sent through Ethio telecom with the gateway's message ID: %s", others)
 	}
 	within(t, 5*time.Second, "the gateway learning the report was taken", func() bool {
 		tx := p.phone(office.phone).from(senderID)

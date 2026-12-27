@@ -173,7 +173,9 @@ only once its flows are tested through the API (T1).
 - [x] A compose file for each kind of machine, and the app on two
       (`deployments/machines/`).
 - [ ] Prometheus reading every machine from one.
-- [ ] A copy of Postgres to fail over to, which also serves the reports.
+- [x] A copy of Postgres to switch to with one command
+      (`scripts/database.sh`).
+- [ ] The reports read from the copy.
 - [ ] Row-level security; Redis caches.
 - [ ] The OpenTelemetry collector.
 - [ ] The load test at 20,000 drivers, and the failure drills.

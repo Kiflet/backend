@@ -41,6 +41,7 @@ func NewDirect(url string, pool *pgxpool.Pool) (*Direct, error) {
 	if err != nil {
 		return nil, fmt.Errorf("DATABASE_DIRECT_URL: %w", err)
 	}
+	watch(config)
 	return &Direct{config: config}, nil
 }
 
@@ -65,6 +66,16 @@ func (d *Direct) Open(ctx context.Context) (*pgx.Conn, error) {
 		return nil, err
 	}
 	return conn, nil
+}
+
+// Copies is how many copies of the database there should be: the addresses
+// beside the main one's.
+func (d *Direct) Copies() int {
+	hosts := map[string]bool{d.config.Host: true}
+	for _, f := range d.config.Fallbacks {
+		hosts[f.Host] = true
+	}
+	return len(hosts) - 1
 }
 
 // DB is the same address for goose, which works on a database/sql handle.

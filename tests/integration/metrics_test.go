@@ -78,6 +78,10 @@ func TestMetrics(t *testing.T) {
 	if !strings.Contains(body, "kiflet_backup_last_success_timestamp_seconds 1.798e+09\n") {
 		t.Error("/metrics doesn't say when the last backup finished")
 	}
+	// One database, and no address of a copy: none is missing.
+	if !strings.Contains(body, "kiflet_database_copies_missing 0\n") {
+		t.Error("/metrics misses a copy of the database that nothing says there is")
+	}
 	for _, name := range []string{"kiflet_database_connections_ratio", "kiflet_database_pool_used_ratio"} {
 		m := regexp.MustCompile(`(?m)^` + name + ` (\S+)$`).FindStringSubmatch(body)
 		if m == nil {

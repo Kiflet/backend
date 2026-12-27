@@ -122,9 +122,9 @@ func newLogger(cfg *config.Config) zerolog.Logger {
 // connect opens the database pool, waiting for the database to come up so
 // the app and database can start together.
 func connect(ctx context.Context, cfg *config.Config, log zerolog.Logger) (*pgxpool.Pool, error) {
-	pc, err := pgxpool.ParseConfig(cfg.DatabaseURL)
+	pc, err := database.PoolConfig(cfg.DatabaseURL)
 	if err != nil {
-		return nil, fmt.Errorf("DATABASE_URL: %w", err)
+		return nil, err
 	}
 	pc.MaxConns = int32(cfg.DatabaseConns) //nolint:gosec // G115: 5 to 1000 (config)
 	pc.MaxConnIdleTime = 5 * time.Minute
