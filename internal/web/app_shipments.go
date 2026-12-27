@@ -336,10 +336,12 @@ func (s *Server) shipmentCSV(w http.ResponseWriter, r *http.Request, f service.S
 	}
 	f.PerPage = 200
 	for f.Page = 1; f.Page <= 50; f.Page++ {
-		rows, _, err := s.svc.Shipments.List(r.Context(), p.TenantID, f)
+		rows, err := s.svc.Shipments.Exported(r.Context(), p.TenantID, f)
 		if err != nil {
+			// The download has started: cut off, it fails in the browser
+			// rather than passing for every shipment.
 			s.log.Error().Err(err).Msg("csv export")
-			break
+			panic(http.ErrAbortHandler)
 		}
 		for _, row := range rows {
 			sh := row.Shipment

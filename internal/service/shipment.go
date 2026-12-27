@@ -776,6 +776,16 @@ var ShipmentSorts = []string{
 	"customer", "customer_desc", "tracking", "tracking_desc", "driver", "driver_desc", "route", "route_desc",
 }
 
+// Exported is a page of shipments for a file of them all, from the copy of
+// the database when there is one.
+func (s *ShipmentService) Exported(ctx context.Context, tenantID pgtype.UUID, f ShipmentFilter) (rows []db.ListShipmentsRow, err error) {
+	err = s.pool.FromCopy(ctx, func(ctx context.Context) error {
+		rows, _, err = s.List(ctx, tenantID, f)
+		return err
+	})
+	return rows, err
+}
+
 // List returns a page of shipments and the total matching.
 func (s *ShipmentService) List(ctx context.Context, tenantID pgtype.UUID, f ShipmentFilter) ([]db.ListShipmentsRow, int64, error) {
 	limit, offset := pageBounds(f.Page, f.PerPage)
@@ -970,13 +980,16 @@ func (s *ShipmentService) Events(ctx context.Context, tenantID, id pgtype.UUID) 
 }
 
 // Positions is every recorded position of a shipment's trip, oldest first, for
-// the location export (AC-030.7).
-func (s *ShipmentService) Positions(ctx context.Context, tenantID, id pgtype.UUID) (shipments.Shipment, []db.ListShipmentRouteRow, error) {
-	sh, err := s.Get(ctx, tenantID, id)
-	if err != nil {
-		return shipments.Shipment{}, nil, err
-	}
-	pts, err := s.route(ctx, sh, exportPoints)
+// the location export (AC-030.7), from the copy of the database when there is
+// one.
+func (s *ShipmentService) Positions(ctx context.Context, tenantID, id pgtype.UUID) (sh shipments.Shipment, pts []db.ListShipmentRouteRow, err error) {
+	err = s.pool.FromCopy(ctx, func(ctx context.Context) error {
+		if sh, err = s.Get(ctx, tenantID, id); err != nil {
+			return err
+		}
+		pts, err = s.route(ctx, sh, exportPoints)
+		return err
+	})
 	return sh, pts, err
 }
 

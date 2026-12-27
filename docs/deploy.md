@@ -666,6 +666,12 @@ switching for the wrong reason makes two main databases.
 far behind the copy is. Alerts are sent when no copy follows, and when it is
 over a minute behind.
 
+**Reports and exports read the copy**, once the app machines name both, so
+that a big one never slows dispatching. What they show may be some ten
+seconds old. While the copy is away, or further behind than that, they read the
+main database again, by themselves. `kiflet_database_copy_reads_total` says
+which of the two answers.
+
 **When the main database is lost**, on the machine with the copy:
 
 ```bash

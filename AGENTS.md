@@ -144,6 +144,9 @@ make lint                          # golangci-lint, node --check, gitleaks over 
   (tenant_id, id)`, and a `SET NULL` names its column.
   `TestReferencesCarryTheTenant` checks every reference; the few an
   operator makes across companies are listed there with the reason.
+- What reads a lot and may miss the last seconds' changes (a report, an
+  export) does it inside `Pool.FromCopy`, which asks the copy of the
+  database when there is one. It may run twice, so it only reads.
 - Behind that, Postgres shows a company's work that company's rows only
   (`internal/platform/database/company.go`). Whose work it is comes with
   the context, set where someone is authenticated; code with a context of

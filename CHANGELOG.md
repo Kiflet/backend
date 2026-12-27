@@ -219,6 +219,12 @@ What changed in each release, newest first.
 
 ### Added
 
+- **Reports and exports read the copy of the database**, when there is one
+  (`docs/deploy.md`, "A copy of the database"): the reports, the lists of
+  shipments and positions as CSV, and everything a company downloads. A big
+  one no longer slows dispatching. While the copy is away or behind, the main
+  database answers. A list of shipments that fails halfway is now a failed
+  download, not a shorter file.
 - **One Prometheus for every machine** (`docs/deploy.md`, "Watching every
   machine"): each machine's Prometheus reads what runs beside it, and the one
   with `MONITOR_MACHINES` reads the others', so one Grafana shows them all and

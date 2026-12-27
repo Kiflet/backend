@@ -153,7 +153,7 @@ func TestAForgottenCompany(t *testing.T) {
 }
 
 func forgets(t *testing.T, raw *pgxpool.Pool, us, them pgtype.UUID, mine string) {
-	p, ctx := database.Guard(raw), context.Background()
+	p, ctx := database.Guard(raw, nil), context.Background()
 	our, every := database.ForCompany(ctx, us), database.ForEveryCompany(ctx)
 	number := func(conn database.Conn, ctx context.Context, sql string, args ...any) int {
 		t.Helper()

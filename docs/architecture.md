@@ -367,7 +367,12 @@ its own database without untangling joins.
   single primary handles.
 - **Read replica:** reports, CSV and PDF exports, and the company data
   export read from a streaming replica, so a large report never slows
-  dispatch.
+  dispatch. It is the copy that takes over when the main database is lost,
+  found in `DATABASE_DIRECT_URL`. A service that only reads, and may miss
+  the last seconds' changes, does it inside `database.Pool.FromCopy`. Every
+  five seconds each web process checks that the copy has all the main
+  database had at the check before. When it hasn't, or a read fails there,
+  the main database answers.
 - **Append-only tables:** `shipment_events` and `audit_logs` keep their
   triggers that reject UPDATE, DELETE and TRUNCATE. Purges run in
   `purgeTx`, as today.

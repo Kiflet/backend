@@ -89,8 +89,17 @@ func Town(name string) string {
 	return name
 }
 
-// Build computes every section of the report.
-func (s *ReportService) Build(ctx context.Context, tenantID pgtype.UUID, rf ReportFilter) (*Report, error) {
+// Build computes every section of the report, from the copy of the database
+// when there is one.
+func (s *ReportService) Build(ctx context.Context, tenantID pgtype.UUID, rf ReportFilter) (r *Report, err error) {
+	err = s.pool.FromCopy(ctx, func(ctx context.Context) error {
+		r, err = s.build(ctx, tenantID, rf)
+		return err
+	})
+	return r, err
+}
+
+func (s *ReportService) build(ctx context.Context, tenantID pgtype.UUID, rf ReportFilter) (*Report, error) {
 	from, to := rf.From, rf.To
 	r := &Report{From: from, To: to, Filter: rf}
 	f, t := toTimestamp(from), toTimestamp(to)

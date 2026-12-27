@@ -559,7 +559,7 @@ work. Before the pilot starts, the off-site backups (ROADMAP).
    limits are there already.
 4. **PgBouncer** in front of Postgres in transaction mode (done, with the
    `pgbouncer` profile: `docs/deploy.md`), and a read replica for reports and
-   exports.
+   exports (done: the copy of the database, `docs/deploy.md`).
 5. **Processes:** the HTTP and WebSocket parts of the `web` role split, once
    the pages that kept them together are gone; alerts and audit written by
    consumers of the events, once their modules have moved.

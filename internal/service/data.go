@@ -49,12 +49,27 @@ type Export struct {
 	Charges   []db.ExportChargesRow
 }
 
-// Export reads the company's data in one snapshot, so the files agree with
-// each other.
-func (s *DataService) Export(ctx context.Context, p *Principal, ci ClientInfo) (*Export, error) {
+// Export reads the company's data, from the copy of the database when there is
+// one.
+func (s *DataService) Export(ctx context.Context, p *Principal, ci ClientInfo) (out *Export, err error) {
 	if !p.CanManageCompany() || p.IsPlatformAdmin() {
 		return nil, ErrUnauthorized
 	}
+	err = s.pool.FromCopy(ctx, func(ctx context.Context) error {
+		out, err = s.export(ctx, p)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	s.audit(ctx, s.q, p.Actor(SourceDashboard, ci.IP, ci.UserAgent), "data_exported", "tenant", p.TenantID, nil,
+		map[string]any{"shipments": len(out.Shipments), "deliveries": len(out.PODs), "people": len(out.People)})
+	return out, nil
+}
+
+// export reads everything in one snapshot, so the files agree with each
+// other.
+func (s *DataService) export(ctx context.Context, p *Principal) (*Export, error) {
 	tx, err := s.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
 	if err != nil {
 		return nil, err
@@ -86,8 +101,6 @@ func (s *DataService) Export(ctx context.Context, p *Principal, ci ClientInfo) (
 	if out.Charges, err = q.ExportCharges(ctx, p.TenantID); err != nil {
 		return nil, err
 	}
-	s.audit(ctx, s.q, p.Actor(SourceDashboard, ci.IP, ci.UserAgent), "data_exported", "tenant", p.TenantID, nil,
-		map[string]any{"shipments": len(out.Shipments), "deliveries": len(out.PODs), "people": len(out.People)})
 	return out, nil
 }
 

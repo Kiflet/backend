@@ -60,10 +60,12 @@ func ForEveryCompany(ctx context.Context) context.Context {
 // company its context names.
 type Pool struct {
 	pool *pgxpool.Pool
+	copy *Copy
 }
 
-// Guard confines a pool's queries.
-func Guard(pool *pgxpool.Pool) *Pool { return &Pool{pool: pool} }
+// Guard confines a pool's queries, and those of the copy of the database
+// (Pool.FromCopy), which is nil when there is none.
+func Guard(pool *pgxpool.Pool, copied *Copy) *Pool { return &Pool{pool: pool, copy: copied} }
 
 // enter confines what follows it in the transaction. A role of 'none' is the
 // one the connection signed in as.
@@ -93,7 +95,7 @@ func (p *Pool) Exec(ctx context.Context, sql string, args ...any) (pgconn.Comman
 	if s.every {
 		return p.pool.Exec(ctx, sql, args...)
 	}
-	sent, err := p.send(ctx, s, sql, args)
+	sent, err := p.send(ctx, p.pool, s, sql, args)
 	if err != nil {
 		return pgconn.CommandTag{}, err
 	}
@@ -108,9 +110,9 @@ func (p *Pool) Query(ctx context.Context, sql string, args ...any) (pgx.Rows, er
 		return nil, refuse(sql)
 	}
 	if s.every {
-		return p.pool.Query(ctx, sql, args...)
+		return p.reading(ctx).Query(ctx, sql, args...)
 	}
-	sent, err := p.send(ctx, s, sql, args)
+	sent, err := p.send(ctx, p.reading(ctx), s, sql, args)
 	if err != nil {
 		return nil, err
 	}
@@ -126,7 +128,7 @@ func (p *Pool) Query(ctx context.Context, sql string, args ...any) (pgx.Rows, er
 // QueryRow runs a query for one row.
 func (p *Pool) QueryRow(ctx context.Context, sql string, args ...any) pgx.Row {
 	if scopeOf(ctx).every {
-		return p.pool.QueryRow(ctx, sql, args...)
+		return p.reading(ctx).QueryRow(ctx, sql, args...)
 	}
 	rows, err := p.Query(ctx, sql, args...)
 	return sentRow{rows: rows, err: err}
@@ -136,11 +138,11 @@ func (p *Pool) QueryRow(ctx context.Context, sql string, args ...any) pgx.Row {
 // Postgres runs them as one transaction, whose end takes the role off the
 // connection again, and neither waits for the other's answer. A transaction
 // around each query would cost two more round trips.
-func (p *Pool) send(ctx context.Context, s scope, sql string, args []any) (pgx.BatchResults, error) {
+func (p *Pool) send(ctx context.Context, on *pgxpool.Pool, s scope, sql string, args []any) (pgx.BatchResults, error) {
 	b := &pgx.Batch{}
 	b.Queue(enter, s.args()...)
 	b.Queue(sql, args...)
-	sent := p.pool.SendBatch(ctx, b)
+	sent := on.SendBatch(ctx, b)
 	if _, err := sent.Exec(); err != nil {
 		_ = sent.Close()
 		return nil, err
@@ -216,7 +218,7 @@ func (p *Pool) BeginTx(ctx context.Context, opts pgx.TxOptions) (pgx.Tx, error) 
 		// needs no quoting.
 		opts.BeginQuery = begin(opts) + "; SET LOCAL ROLE " + companyRole + "; SET LOCAL kiflet.company = '" + s.company.String() + "'"
 	}
-	t, err := p.pool.BeginTx(ctx, opts)
+	t, err := p.beginning(ctx, opts).BeginTx(ctx, opts)
 	if err != nil {
 		return nil, err
 	}

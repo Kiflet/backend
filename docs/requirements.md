@@ -89,6 +89,7 @@ None.
 | TestMetrics | integration |
 | TestMigrations | integration |
 | TestMonitoring | end to end |
+| TestNoCopyToRead | integration |
 | TestOneSchedulerLeadsBehindPgBouncer | integration |
 | TestParkedMessages | integration |
 | TestPointInTimeRestore | end to end |
