@@ -163,6 +163,14 @@ func (j *Jobs) observeDatabase(ctx context.Context) error {
 		return err
 	}
 	metrics.DatabaseConnections.Set(used)
+	var following int
+	var lag float64
+	if err := j.pool.QueryRow(ctx, `SELECT count(DISTINCT client_addr), COALESCE(max(EXTRACT(EPOCH FROM replay_lag)), 0)::float8
+		FROM pg_stat_replication WHERE state = 'streaming' AND application_name = 'walreceiver'`).Scan(&following, &lag); err != nil {
+		return err
+	}
+	metrics.DatabaseCopiesMissing.Set(float64(max(j.direct.Copies()-following, 0)))
+	metrics.DatabaseCopyLag.Set(lag)
 	last, err := j.q.LastBackup(ctx)
 	if err != nil && !isNoRows(err) {
 		return err

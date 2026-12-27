@@ -1201,7 +1201,8 @@ flowchart TB
   OpenStreetMap's own tile servers are not for production apps.
 - **Built so far** (2026-12-27): two app machines, each with its own Caddy,
   and one data machine, from `deployments/machines/` (`docs/deploy.md`,
-  "More than one machine"). DNS names both app machines, so neither needs an
+  "More than one machine"), and a copy of Postgres that a person switches to
+  with one command ("A copy of the database"). DNS names both app machines, so neither needs an
   edge VM in front of it.
 - **Smaller to start:** below 2,000 drivers everything fits on three VMs
   (edge+app, queue+db, monitor) with the same compose files, with one

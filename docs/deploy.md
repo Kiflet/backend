@@ -520,11 +520,11 @@ flowchart LR
 ```
 
 Each Caddy sends a request to the least busy instance on either machine,
-and asks each every two seconds whether it is up. The data machine is still
-one: while it is down, so is Kiflet. A copy of Postgres to switch to comes
-next (`ROADMAP.md`).
+and asks each every two seconds whether it is up. The data machine is one:
+while it is down, so is Kiflet. A fourth machine can keep a copy of the
+database to switch to (below).
 
-All three are the same checkout, each with an `.env` that says which part it
+All are the same checkout, each with an `.env` that says which part it
 is. They need a private network between them. What crosses it isn't
 encrypted, so where the provider shares it with other customers, put
 WireGuard under it. Only the app machines' ports 80 and 443 may be reached
@@ -581,8 +581,77 @@ out meanwhile and carry on by themselves.
 Prometheus finds only what runs on its own machine, so for now each needs
 the `monitoring` profile to be watched.
 
-`scripts/machines-check.sh` runs all three on one computer and takes parts
-of them away; CI runs it.
+`scripts/machines-check.sh` runs four on one computer and takes parts of
+them away; CI runs it.
+
+## A copy of the database
+
+A second database machine follows every change of the main one, usually
+within a second, and becomes the main one with a command. It takes a person
+to give it: two machines can't tell a lost one from a cut cable, and
+switching for the wrong reason makes two main databases.
+
+**To set it up**, on a machine like the data machine:
+
+1. Its `.env` is the data machine's, with `PRIVATE_ADDRESS` its own,
+   `DB_PEER` the data machine's address, `COMPOSE_PROFILES=` empty and
+   `S3_ENDPOINT` the data machine's Garage (`http://10.0.0.5:3900`).
+2. On the data machine, add `DB_PEER=` with the new machine's address, and
+   `docker compose --env-file .env up -d --wait`. Postgres restarts.
+3. The same command on the new machine. It copies the database, which takes
+   as long as reading it over the network, then follows it.
+4. On each app machine, name both, and deploy:
+
+   ```bash
+   DB_ADDR=10.0.0.5:6432,10.0.0.6:6432
+   DB_DIRECT_ADDR=10.0.0.5:5432,10.0.0.6:5432
+   ```
+
+5. Cron for `backup.sh` and `ship-wal.sh` on the new machine too. The backup
+   does nothing while the machine has the copy.
+
+`scripts/database.sh`, on either, says which has the main database and how
+far behind the copy is. Alerts are sent when no copy follows, and when it is
+over a minute behind.
+
+**When the main database is lost**, on the machine with the copy:
+
+```bash
+scripts/database.sh switch
+```
+
+It refuses while the main one still answers, says when the copy's last
+change is from, and asks. The app finds it by itself, within seconds.
+Changes the main database had taken and not yet passed on, about the last
+second's, are lost. Then run `backup.sh` there: an earlier base backup may
+not reach past the switch. While Garage is away with the other machine, it
+backs up the database, says that the files are missing, and fails.
+
+**When the other machine is back**, its database notices it was replaced and
+doesn't start. Make it the copy: `scripts/database.sh copy`, on it, deletes
+its database and copies the main one.
+
+**To work on the main machine**, stop its database first and nothing is
+lost: `docker compose --env-file .env stop pgbouncer postgres`, then
+`switch` on the other.
+
+How two main databases are kept from happening:
+
+- The app only uses a database that takes writes, and PgBouncer runs only
+  beside the main one.
+- One that was replaced doesn't start while the other answers. If both run,
+  as when a cut network heals, the older stops taking writes within
+  seconds. What it took since the switch isn't in the new one.
+- A new copy that can't reach the main database waits. It never makes an
+  empty database.
+
+What it doesn't cover: Redis, RabbitMQ and Garage are still on the data
+machine alone. While that machine is gone, photos and signatures can't be
+stored or shown, and work waiting in RabbitMQ waits. After
+`restore-pitr.sh` on the main database, make the copy again
+(`scripts/database.sh copy`); after `restore.sh` it follows by itself. A copy
+that was away for more than 4 GB of changes (`DB_WAL_KEEP`) has to be made
+again too.
 
 ## Upgrading PostgreSQL
 

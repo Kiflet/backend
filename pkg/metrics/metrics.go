@@ -124,6 +124,16 @@ var (
 		Help: "Share of the connections Postgres allows (max_connections) that are open, by every process.",
 	})
 
+	DatabaseCopiesMissing = promauto.NewGauge(prometheus.GaugeOpts{
+		Name: "kiflet_database_copies_missing",
+		Help: "Copies of the database that DATABASE_DIRECT_URL names and that aren't following the main one.",
+	})
+
+	DatabaseCopyLag = promauto.NewGauge(prometheus.GaugeOpts{
+		Name: "kiflet_database_copy_lag_seconds",
+		Help: "How long after the main database the copy furthest behind has a change.",
+	})
+
 	BackupLastSuccess = promauto.NewGauge(prometheus.GaugeOpts{
 		Name: "kiflet_backup_last_success_timestamp_seconds",
 		Help: "When scripts/backup.sh last finished, the copy off the machine included; 0 if it never has.",

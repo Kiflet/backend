@@ -1,8 +1,7 @@
-# The data machine of scripts/machines-check.sh (app.yml says how).
+# A database machine of scripts/machines-check.sh (app.yml says how).
 services:
   garage-setup:
     env_file: !override
-      - ./staging/staging.env
       - ${CHECK_DIR:?run scripts/machines-check.sh}/${MACHINE}.env
 
 networks:

@@ -202,6 +202,14 @@ What changed in each release, newest first.
 
 ### Added
 
+- **A copy of the database to switch to** (the architecture audit, finding 14): a second
+  database machine follows the main one, and `scripts/database.sh switch` makes it the
+  main one. The app has both addresses and finds the one that takes writes within
+  seconds. A database that was replaced doesn't start beside the new one, or stops
+  taking writes if it is already running. The app gives up on a database machine that
+  says nothing after 15 seconds, and alerts when no copy follows or it is behind
+  (`docs/deploy.md`, "A copy of the database"). `backup.sh` keeps the database's backup,
+  and says so, when the files can't be reached.
 - **The app on two machines** (the architecture audit, findings 13 and 14):
   `deployments/machines/` runs Caddy, the app and its workers on each of two, with
   Postgres, Redis, RabbitMQ and Garage on a third, over a private network. Requests go

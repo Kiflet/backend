@@ -14,8 +14,10 @@ x-elsewhere: &elsewhere
 x-shared: &shared
   environment:
     APP_SECRET: ${APP_SECRET:?set APP_SECRET, the same on every app machine}
-    DATABASE_URL: postgres://logistics@${DB_ADDR:?set DB_ADDR to the data machine's PgBouncer, 10.0.0.5:6432}/logistics?sslmode=disable
-    DATABASE_DIRECT_URL: postgres://logistics@${DB_DIRECT_ADDR:?set DB_DIRECT_ADDR to the data machine's Postgres, 10.0.0.5:5432}/logistics?sslmode=disable
+    # With a copy of the database, the addresses of both, with a comma: the
+    # app uses the one that takes writes.
+    DATABASE_URL: postgres://logistics@${DB_ADDR:?set DB_ADDR to the data machine's PgBouncer, 10.0.0.5:6432}/logistics?sslmode=disable&target_session_attrs=read-write&connect_timeout=3
+    DATABASE_DIRECT_URL: postgres://logistics@${DB_DIRECT_ADDR:?set DB_DIRECT_ADDR to the data machine's Postgres, 10.0.0.5:5432}/logistics?sslmode=disable&target_session_attrs=read-write&connect_timeout=3
     REDIS_URL: ${REDIS_URL:?set REDIS_URL, which counts the request limits for every machine}
     STORAGE_TYPE: s3
     S3_ENDPOINT: ${S3_ENDPOINT:?set S3_ENDPOINT to the data machine's Garage, http://10.0.0.5:3900}

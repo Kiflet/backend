@@ -4,6 +4,9 @@
 # On top of production's file, in .env:
 #
 #   COMPOSE_FILE=deployments/docker-compose.prod.yml:deployments/machines/data.yml
+#
+# A second machine with the same file, and DB_PEER on both, keeps a copy of
+# the database to switch to (postgres.sh, pgbouncer.sh, scripts/database.sh).
 x-elsewhere: &elsewhere
   profiles: !override [elsewhere]
 
@@ -16,12 +19,30 @@ services:
   caddy: *elsewhere
 
   postgres:
+    entrypoint: ["/etc/kiflet/postgres.sh"]
+    environment:
+      DB_PEER: ${DB_PEER:-}
+      DB_WAL_KEEP: ${DB_WAL_KEEP:-4GB}
+    volumes:
+      - ./machines/postgres.sh:/etc/kiflet/postgres.sh:ro
+      - ./machines/pg_hba.conf:/etc/kiflet/pg_hba.conf:ro
+    healthcheck:
+      # Copying a big database takes hours, and isn't a failure.
+      start_period: 24h
     ports:
       - "${PRIVATE_ADDRESS:?set PRIVATE_ADDRESS to this machine's address on the private network}:5432:5432"
   # Always, not only with its profile: two machines of processes don't fit
   # in Postgres's own connections.
   pgbouncer:
     profiles: !reset []
+    entrypoint: ["/etc/pgbouncer/machine.sh"]
+    environment:
+      DB_PEER: ${DB_PEER:-}
+    volumes:
+      - ./machines/pgbouncer.sh:/etc/pgbouncer/machine.sh:ro
+    healthcheck:
+      # Beside a copy it is well when it isn't running.
+      test: ["CMD-SHELL", "[ -f /run/pgbouncer/copy ] || PGPASSWORD=$$DB_PASSWORD psql -h 127.0.0.1 -p 6432 -U logistics -d logistics -qAtc 'SELECT 1'"]
     # Nothing else here waits for this job, and `up --wait` counts one that
     # has exited, and that nothing waits for, as failed.
     depends_on:
