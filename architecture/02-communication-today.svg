@@ -91,6 +91,9 @@
 <text x="1014" y="583.5" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="1000,304,220,436">set in the compose file:</text>
 <text x="1014" y="601.5" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="1000,304,220,436">200 connections,</text>
 <text x="1014" y="619.5" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="1000,304,220,436">512 MB of shared buffers</text>
+<text x="1014" y="655.5" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="1000,304,220,436">on more machines: a copy</text>
+<text x="1014" y="673.5" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="1000,304,220,436">the app reads for reports</text>
+<text x="1014" y="691.5" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="1000,304,220,436">and exports</text>
 <rect x="1000" y="766" width="220" height="90" rx="8" fill="#e2ecf7" stroke="#1f5a99" stroke-width="1.5"/>
 <text x="1014" y="791.5" font-size="16" fill="#121a15" font-weight="700" text-anchor="start" data-in="1000,766,220,90">Garage (S3)</text>
 <text x="1014" y="811.5" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="1000,766,220,90">photos, signatures,</text>

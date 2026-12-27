@@ -134,6 +134,11 @@ var (
 		Help: "How long after the main database the copy furthest behind has a change.",
 	})
 
+	CopyReads = promauto.NewCounterVec(prometheus.CounterOpts{
+		Name: "kiflet_database_copy_reads_total",
+		Help: "Reads for reports and exports, by the database that answered: its copy, or the main one when there is no copy or it is behind.",
+	}, []string{"database"}) // copy, main
+
 	BackupLastSuccess = promauto.NewGauge(prometheus.GaugeOpts{
 		Name: "kiflet_backup_last_success_timestamp_seconds",
 		Help: "When scripts/backup.sh last finished, the copy off the machine included; 0 if it never has.",

@@ -58,5 +58,7 @@ if [ -n "$peer" ]; then
 	fi
 fi
 
-# What the copy may miss while it is down before it has to be made again.
-exec docker-entrypoint.sh "$@" -c hba_file=/etc/kiflet/pg_hba.conf -c wal_keep_size="${DB_WAL_KEEP:-4GB}"
+# What the copy may miss while it is down before it has to be made again; and
+# the main one keeps the rows a report on the copy still reads, or the report
+# would be cut short.
+exec docker-entrypoint.sh "$@" -c hba_file=/etc/kiflet/pg_hba.conf -c wal_keep_size="${DB_WAL_KEEP:-4GB}" -c hot_standby_feedback=on

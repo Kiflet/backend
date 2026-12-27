@@ -177,7 +177,8 @@ only once its flows are tested through the API (T1).
 - [x] A copy of Postgres to switch to with one command
       (`scripts/database.sh`).
 - [x] Backups that copy only the app's new files (`pkg/filebackup`).
-- [ ] The reports read from the copy.
+- [x] The reports and exports read from the copy
+      (`internal/platform/database/copy.go`).
 - [x] Row-level security (`internal/platform/database/company.go`).
 - [ ] Redis caches.
 - [ ] The OpenTelemetry collector.

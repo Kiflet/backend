@@ -257,6 +257,49 @@ here garage
 here rabbitmq
 here rabbitmq-queues"
 
+# The demo company's reports, by someone signed in through machine 2.
+web() {
+  curl -fsS --max-time 30 --cacert "$CHECK_DIR/root.pem" --resolve "kiflet.test:443:$CHECK_NET.2.1" \
+    --cookie "$CHECK_DIR/jar" --cookie-jar "$CHECK_DIR/jar" --header "Origin: https://kiflet.test" "$@"
+}
+report() { web --output "$1" "https://kiflet.test/app/reports?format=csv&section=drivers"; }
+# reads <copy|main>: how many reads for reports it has answered.
+reads() {
+  local n
+  for n in 1 2; do
+    # shellcheck disable=SC2016 # the container's own
+    on "$n" exec -T app sh -c 'wget -qO- --header "Authorization: Bearer $METRICS_TOKEN" http://127.0.0.1:8080/metrics'
+  done | sed -n "s/^kiflet_database_copy_reads_total{database=\"$1\"} //p" | awk '{n += $1} END {print n + 0}'
+}
+# reported <what> <copy|main>: that database answers the reports, with what
+# they said before.
+reported() {
+  local before
+  for _ in $(seq 40); do
+    before="$(reads "$2")"
+    report "$CHECK_DIR/report" || fail "$1: no report"
+    cmp "$CHECK_DIR/report" "$CHECK_DIR/report-main" || fail "$1: another report"
+    if [ "$(reads "$2")" -gt "$before" ]; then say "$1"; return 0; fi
+    sleep 1
+  done
+  fail "$1: the $2 database doesn't answer it"
+}
+on 4 stop postgres
+on 2 exec -T app kiflet seed >/dev/null
+web --output /dev/null --data-urlencode "identifier=demo@kiflet.et" --data-urlencode "password=kiflet-demo" https://kiflet.test/login
+report "$CHECK_DIR/report-main"
+[ "$(wc -l <"$CHECK_DIR/report-main")" -gt 3 ] || fail "the report has no drivers"
+reported "without a copy of the database, the main one answers a report" main
+on 4 up --detach --wait postgres
+reported "the copy answers it, once it has caught up" copy
+on 4 pause postgres
+frozen=$SECONDS
+report "$CHECK_DIR/report"
+[ $((SECONDS - frozen)) -lt 15 ] || fail "a report waits $((SECONDS - frozen)) seconds for a silent copy"
+reported "the copy silent, the main one answers it, the first in $((SECONDS - frozen)) seconds" main
+on 4 unpause postgres
+reported "the copy answers it again" copy
+
 on 2 stop app
 all "the second machine's app stopped, asking the first" 1
 on 2 start app
@@ -325,4 +368,5 @@ copying 3
 status 3
 together 3 3
 all "the data machine back, its database a copy" 2
+reported "the copy, now on the data machine, answers a report" copy
 say "machines-check: passed"

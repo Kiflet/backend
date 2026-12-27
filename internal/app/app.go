@@ -115,20 +115,31 @@ func New(cfg *config.Config, raw *pgxpool.Pool, log zerolog.Logger, opts Options
 		return float64(s.AcquiredConns()) / float64(s.MaxConns())
 	})
 
-	// Everything that works for companies goes through pool, which keeps each
-	// to its own rows. The raw connections are only for what carries messages
-	// between processes: the relay of events and the live updates.
-	pool := database.Guard(raw)
 	// What needs a session of its own goes past PgBouncer, when it is there.
 	direct, err := database.NewDirect(cfg.DatabaseDirectURL, raw)
 	if err != nil {
 		return nil, err
 	}
+	// The reports and the exports are the web processes'.
+	var copied *database.Copy
+	if cfg.Roles.Has("web") {
+		copied, err = direct.Copy(context.Background(), raw, log.With().Str("component", "copy").Logger())
+		if err != nil {
+			return nil, err
+		}
+	}
+	// Everything that works for companies goes through pool, which keeps each
+	// to its own rows. The raw connections are only for what carries messages
+	// between processes: the relay of events and the live updates.
+	pool := database.Guard(raw, copied)
 
 	hub := websocket.NewHub(log.With().Str("component", "live").Logger())
 	go hub.Run()
 	roles := cfg.Roles
 	a := &App{roles: roles}
+	if copied != nil {
+		a.workers = append(a.workers, copied.Watch)
+	}
 	if cfg.RabbitMQURL != "" {
 		a.broker, err = broker.Dial(context.Background(), cfg.RabbitMQURL, log.With().Str("component", "broker").Logger())
 		if err != nil {
