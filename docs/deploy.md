@@ -21,10 +21,11 @@ photos go to the `app-data` volume, or to Garage beside the app (below,
 
 Each container has a read-only root filesystem where it can, no Linux
 capabilities beyond what it needs and no privilege escalation, and its logs
-rotate. When the app is stopped or replaced, it stops taking requests and
-gives those in progress, and the text or email being sent, 30 seconds to
-finish. Messages it hadn't started are left for the next start to send at
-once.
+rotate. When the app is stopped or replaced, it refuses new connections,
+goes on answering for 5 seconds on those Caddy has open, closing each with
+its answer, and then gives the requests in progress, and the text or email
+being sent, 30 seconds to finish. Messages it hadn't started are left for
+the next start to send at once.
 
 `APP_REPLICAS=2` runs two instances of the app, so that one carries on
 while the other restarts or is busy; staging runs two. Caddy finds them by
@@ -36,8 +37,8 @@ instances through Postgres (`LISTEN`/`NOTIFY`), so a dashboard sees every
 change whichever instance made it. Instances starting together take turns
 at the migrations, and the background jobs take a Postgres advisory lock,
 so they never run twice. Each instance holds up to 20 database
-connections. `docker compose up -d` still replaces every instance at once,
-so a deploy has the same short gap as with one.
+connections. `docker compose up -d` still replaces every instance at once;
+`scripts/deploy.sh` (below) replaces them one at a time.
 
 Add `--profile monitoring` for Prometheus and Grafana: set `METRICS_TOKEN`, and
 put the same value in `deployments/prometheus/metrics_token`. Grafana listens
@@ -59,6 +60,44 @@ reports), with `SMS_INBOUND_SECRET` in an `X-Webhook-Secret` header or a
 `secret` parameter.
 
 Health checks: `/healthz` (process up) and `/readyz` (database reachable).
+
+## Deploys
+
+A new release reaches a running server without anyone noticing:
+
+```bash
+git pull                  # the compose file and Caddy's settings
+# In .env: KIFLET_TAG=sha-1234567, and WEB_TAG if the web app is on.
+scripts/deploy.sh
+```
+
+`KIFLET_TAG` names an image CI built and tested: `sha-` and the first seven
+characters of a commit on `main`, or a release (`v0.10.0`). They are
+private, so sign Docker in to `ghcr.io` once, with a token that may read
+the organization's packages. Without `KIFLET_TAG`, the script builds the
+image from this checkout.
+
+`deploy.sh` fetches the images, applies the migrations once, and then
+replaces the workers, the app and the web app, one instance at a time: the
+new one starts beside the old, must be healthy within two minutes
+(`HEALTHY_WITHIN`), and Caddy has found it (`SETTLE`, 7 seconds) before the
+old one is told to stop. With `APP_REPLICAS=1` two run for that moment, so
+leave the memory for it. It takes about 20 seconds an instance.
+
+- **A release that doesn't start** is taken away again and the old one
+  carries on; the script prints its last words and fails. What was
+  replaced before it stays replaced.
+- **To go back**, put the last tag in `.env` and run it again. Every
+  migration works with the version before it (`docs/migration.md`), so
+  there is nothing to undo in the database for one release back.
+- **On more than one machine**, run it on each in turn. Only the first
+  finds migrations to apply.
+
+It leaves the database, the queue, the files and Caddy alone. After a
+change to those, and for the first start, use `docker compose … up -d
+--wait`, which replaces everything that changed at once.
+`TestDeployLeavesNoGap` runs it on staging while clients keep sending
+requests, and none may fail.
 
 ## Backups
 

@@ -169,6 +169,8 @@ only once its flows are tested through the API (T1).
 - [ ] Garage on three nodes, replication factor 3 (G3).
 - [ ] Map tiles at `tiles.kiflet.et`, before Kiflet/web's wave 5.
 - [x] PgBouncer, with an address past it for locks and `LISTEN`.
+- [x] Deploys with no gap, from the images CI builds (`scripts/deploy.sh`).
+- [ ] A compose file for each kind of machine, and the app on two.
 - [ ] A copy of Postgres to fail over to, which also serves the reports.
 - [ ] Row-level security; Redis caches.
 - [ ] The OpenTelemetry collector.

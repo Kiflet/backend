@@ -314,6 +314,9 @@ cp .env.example .env    # set DOMAIN, DB_PASSWORD, SMS_* and SMTP_* settings, BI
 docker compose -f deployments/docker-compose.prod.yml --env-file .env up -d --build --wait
 ```
 
+After that, `scripts/deploy.sh` brings in each new release with no gap: the
+migrations once, then one instance at a time.
+
 [`docs/deploy.md`](docs/deploy.md) has the rest: what production refuses to
 start without, monitoring, backups and restoring them, staging, and
 connecting telebirr, CBE Birr and Ethio telecom.

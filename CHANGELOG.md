@@ -189,6 +189,12 @@ What changed in each release, newest first.
   now counts each driver's requests instead (300 a minute, by token), and
   an address's only to bound requests without a good sign-in
   (`DRIVER_API_PER_ADDRESS`, 12,000 a minute).
+- **Requests lost when the app stopped.** One sent on a connection just as the app
+  closed it got a 502, and since it may have been acted on, Caddy couldn't send it
+  again. The app now refuses new connections first, which Caddy may try elsewhere, and
+  ends the ones it has with their next answer. And Caddy passed over an instance for 30
+  seconds after it had refused a connection, even once it was back, so when the other
+  one stopped meanwhile, requests got a 503; it is now 5 seconds.
 - **The overview's numbers on a laptop.** At 1280 pixels wide, the five
   numbers at the top of the overview (and of the platform's health page)
   wrapped onto two rows; they now stay on one, and go three, then two, to
@@ -196,6 +202,12 @@ What changed in each release, newest first.
 
 ### Added
 
+- **Deploys nobody notices** (the architecture audit, finding 14): `scripts/deploy.sh`
+  applies the migrations once, then replaces one instance at a time, each new one
+  healthy before the old one stops, and leaves the old one running when it isn't.
+  Production can run the images CI builds and tests (`KIFLET_TAG`) in place of building
+  its own (`docs/deploy.md`, "Deploys"). An end-to-end test deploys staging while
+  clients keep sending requests.
 - **PgBouncer** (the architecture audit, finding 11), with the `pgbouncer` profile and
   `DB_ADDR`: however many processes there are, they share a fixed number of connections
   to Postgres (`docs/deploy.md`, "PgBouncer"). The locks that choose a leader, `LISTEN`

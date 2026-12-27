@@ -76,6 +76,7 @@ None.
 | TestBackupAndRestore | end to end |
 | TestBrokerErrors | integration |
 | TestBrokerRetries | integration |
+| TestDeployLeavesNoGap | end to end |
 | TestDirectAddressIsPostgres | integration |
 | TestDriverDiagnostics | integration |
 | TestDriverMapStyles | integration |

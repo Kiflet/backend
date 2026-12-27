@@ -1169,9 +1169,10 @@ flowchart TB
   the internet. Postgres, Redis and RabbitMQ listen only on the private
   network.
 - **Deploys:** CI builds images tagged with the commit; a deploy runs
-  `migrate`, then replaces API and worker containers one VM at a time
-  (Caddy's health checks take a VM out while it restarts). Next.js deploys
-  the same way from Kiflet/web's CI.
+  `migrate`, then replaces the worker, API and Next.js containers one at a
+  time (`scripts/deploy.sh`, since 2026-12-27), on one VM after another. A
+  stopping process refuses new connections, so Caddy tries another, and
+  ends the ones it has with their next answer, so nothing sent is lost.
 - **Backups:** continuous WAL archiving and nightly base backups to the
   off-site bucket with point-in-time restore (pgBackRest or WAL-G), a
   restore tested in CI as `tests/e2e`'s last test does today. RabbitMQ
