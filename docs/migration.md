@@ -575,7 +575,11 @@ work. Before the pilot starts, the off-site backups (ROADMAP).
    API's p95 under 300 ms.
 9. **Failure drills** in staging: Redis stopped, a RabbitMQ node stopped, a
    consumer killed mid-batch, a Garage node stopped for an hour; nothing
-   lost, nothing sent twice, no upload refused.
+   lost, nothing sent twice, no upload refused. (Done, in CI:
+   `tests/e2e/failures_test.go`, and `scripts/machines-check.sh` for the
+   nodes, stopped for minutes rather than an hour. One text can go out
+   twice: the one a killed worker was sending, when the gateway had taken
+   it but its answer wasn't recorded.)
 
 Done when: production runs on three Garage nodes with the off-site copy;
 the load test passes at size; every drill passes in staging.

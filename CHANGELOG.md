@@ -81,6 +81,14 @@ What changed in each release, newest first.
 
 ### Fixed
 
+- **Nobody waits for Redis or RabbitMQ to come back.** With Redis stopped, a
+  driver's sync took ten seconds: the client tries a lost connection five
+  times, whatever its retries are set to. With RabbitMQ stopped it took up
+  to sixteen, as whoever publishes next made the connection again and the
+  others queued behind. Now Redis gets one try of 0.3 seconds before each
+  instance counts the limits by itself, and RabbitMQ is reconnected to in
+  the background: callers wait half a second at most, then store positions
+  in Postgres themselves, as they were meant to.
 - **A wrong phone number is answered in a full sentence** beside its field,
   on every form and in the API: it began with a small letter.
 - **The audit log names two more changes**, to when a company is alerted
@@ -202,6 +210,10 @@ What changed in each release, newest first.
 
 ### Added
 
+- **Failure drills** (`docs/migration.md`, phase 5): the end-to-end tests stop
+  Redis, stop RabbitMQ, and kill a worker with positions and texts in its
+  hands, while drivers sync and the office books loads. Nothing is lost, no
+  position is stored twice, and every text goes out.
 - **A second wall between companies** (the architecture audit, step 4):
   every query names its company, and now Postgres checks it. Work done for a
   company runs as the database role `kiflet_company`, which row-level
