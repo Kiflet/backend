@@ -28,6 +28,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -116,7 +117,15 @@ func within(t *testing.T, d time.Duration, what string, cond func() bool) {
 	}
 }
 
-func phoneNumber() string { return fmt.Sprintf("091%07d", rand.IntN(1e7)) }
+// phoneNumber is a number no other call returns: one belongs to one account
+// only, and of the hundreds a run takes at random, two would now and then be
+// the same.
+func phoneNumber() string { return fmt.Sprintf("091%07d", (firstPhone+phones.Add(1))%1e7) }
+
+var (
+	firstPhone = rand.Int64N(1e7)
+	phones     atomic.Int64
+)
 
 func clientID() string { return fmt.Sprintf("e2e-%d", rand.Int64()) }
 
