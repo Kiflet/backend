@@ -8,6 +8,7 @@ import (
 
 	"github.com/kiflet/backend/internal/platform/database"
 	"github.com/kiflet/backend/internal/service"
+	"github.com/kiflet/backend/pkg/retry"
 )
 
 // workListener wakes this worker's senders when a process without them
@@ -20,20 +21,9 @@ type workListener struct {
 }
 
 func (w *workListener) Run(ctx context.Context) {
-	delay := time.Second
-	for ctx.Err() == nil {
-		err := w.listen(ctx)
-		if ctx.Err() != nil {
-			return
-		}
-		w.log.Warn().Err(err).Dur("retry_in", delay).Msg("work wake-ups: listener lost")
-		select {
-		case <-ctx.Done():
-			return
-		case <-time.After(delay):
-		}
-		delay = min(delay*2, 30*time.Second)
-	}
+	retry.Keep(ctx, w.listen, func(err error, wait time.Duration) {
+		w.log.Warn().Err(err).Dur("retry_in", wait).Msg("work wake-ups: listener lost")
+	})
 }
 
 func (w *workListener) listen(ctx context.Context) error {

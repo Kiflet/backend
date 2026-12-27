@@ -241,6 +241,7 @@ type liveMessage struct {
 	Data struct {
 		ID     string `json:"id"`
 		Status string `json:"status"`
+		Change string `json:"change"`
 	} `json:"data"`
 }
 
@@ -278,6 +279,25 @@ func listen(t *testing.T, b *browser, path string) *liveUpdates {
 		}
 	}()
 	return l
+}
+
+// heard says whether a live update about a kind of change to a load comes
+// within d.
+func (l *liveUpdates) heard(id, change string, d time.Duration) bool {
+	timeout := time.After(d)
+	for {
+		select {
+		case m, ok := <-l.messages:
+			if !ok {
+				return false
+			}
+			if m.Type == "shipment" && m.Data.ID == id && m.Data.Change == change {
+				return true
+			}
+		case <-timeout:
+			return false
+		}
+	}
 }
 
 // waitFor waits for a live update about a record, in a status.

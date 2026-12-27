@@ -15,6 +15,7 @@ import (
 	"github.com/kiflet/backend/internal/platform/database"
 	"github.com/kiflet/backend/pkg/broker"
 	"github.com/kiflet/backend/pkg/metrics"
+	"github.com/kiflet/backend/pkg/retry"
 )
 
 // relayLock is the advisory lock that makes one relay the leader, so
@@ -44,24 +45,21 @@ type relay struct {
 // Run relays until ctx ends. Every instance runs one; the one holding the
 // lock works, and the others wait to take over.
 func (r *relay) Run(ctx context.Context) {
-	delay := time.Second
-	for ctx.Err() == nil {
-		err := r.lead(ctx)
-		if ctx.Err() != nil {
-			return
+	retry.Keep(ctx, func(ctx context.Context) error {
+		for {
+			if err := r.lead(ctx); err != nil || ctx.Err() != nil {
+				return err
+			}
+			// Another has the lock.
+			select {
+			case <-ctx.Done():
+				return nil
+			case <-time.After(time.Second):
+			}
 		}
-		if err != nil {
-			r.log.Warn().Err(err).Dur("retry_in", delay).Msg("outbox relay stopped")
-			delay = min(delay*2, 30*time.Second)
-		} else {
-			delay = time.Second
-		}
-		select {
-		case <-ctx.Done():
-			return
-		case <-time.After(delay):
-		}
-	}
+	}, func(err error, wait time.Duration) {
+		r.log.Warn().Err(err).Dur("retry_in", wait).Msg("outbox relay stopped")
+	})
 }
 
 // lead takes the lock and relays while it holds it. It returns nil when

@@ -180,6 +180,7 @@ func TestWithoutRabbitMQ(t *testing.T) {
 	for _, d := range f.drivers {
 		f.told(t, d, 1)
 	}
+	live := listen(t, f.office, "/ws") // open all along
 	start := stop(t, "rabbitmq")
 
 	var slowest time.Duration
@@ -209,12 +210,13 @@ func TestWithoutRabbitMQ(t *testing.T) {
 	within(t, time.Minute, "every event to leave the database", func() bool {
 		return db(t, `SELECT count(*) FROM event_outbox WHERE sent_at IS NULL`) == "0"
 	})
-	live := listen(t, f.office, "/ws")
-	d := f.drivers[0]
-	d.sync(t, map[string]any{"statuses": []map[string]any{{
-		"client_id": clientID(), "shipment_id": d.load, "status": "arrived", "recorded_at": time.Now(),
-	}}})
-	live.waitFor(t, "shipment", d.load, "arrived")
+	// The app listens again a moment later, and says nothing of what changed
+	// meanwhile, so one change alone may be too early.
+	load := f.drivers[0].load
+	within(t, time.Minute, "the open dashboard to hear of a change again", func() bool {
+		f.office.mustPost("/app/shipments/"+load+"/note", url.Values{"to": {"driver"}, "note": {"Are you on the way?"}})
+		return live.heard(load, "message", 2*time.Second)
+	})
 }
 
 // TestAWorkerKilled (operations): the worker is killed, not stopped, with
