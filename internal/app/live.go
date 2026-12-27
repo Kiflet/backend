@@ -9,6 +9,7 @@ import (
 	"github.com/rs/zerolog"
 
 	"github.com/kiflet/backend/internal/platform/database"
+	"github.com/kiflet/backend/pkg/retry"
 )
 
 // liveChannel is the Postgres channel live updates cross between
@@ -64,20 +65,9 @@ func (l *liveRelay) BroadcastToTenant(tenantID string, message []byte) {
 // are missed: an open page catches up at its next change, or when its own
 // WebSocket reconnects.
 func (l *liveRelay) Run(ctx context.Context) {
-	delay := time.Second
-	for ctx.Err() == nil {
-		err := l.listen(ctx)
-		if ctx.Err() != nil {
-			return
-		}
-		l.log.Warn().Err(err).Dur("retry_in", delay).Msg("live updates: listener lost")
-		select {
-		case <-ctx.Done():
-			return
-		case <-time.After(delay):
-		}
-		delay = min(delay*2, 30*time.Second)
-	}
+	retry.Keep(ctx, l.listen, func(err error, wait time.Duration) {
+		l.log.Warn().Err(err).Dur("retry_in", wait).Msg("live updates: listener lost")
+	})
 }
 
 func (l *liveRelay) listen(ctx context.Context) error {

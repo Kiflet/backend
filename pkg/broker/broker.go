@@ -25,6 +25,7 @@ import (
 	"github.com/rs/zerolog"
 
 	"github.com/kiflet/backend/pkg/metrics"
+	"github.com/kiflet/backend/pkg/retry"
 )
 
 // The exchanges.
@@ -435,20 +436,10 @@ func (b *Broker) Consume(ctx context.Context, queue string, prefetch int, handle
 		b.log.Error().Str("queue", queue).Msg("rabbitmq: no such queue in the topology")
 		return
 	}
-	delay := time.Second
-	for ctx.Err() == nil {
-		err := b.consume(ctx, q, prefetch, handler)
-		if ctx.Err() != nil {
-			return
-		}
-		b.log.Warn().Err(err).Str("queue", queue).Dur("retry_in", delay).Msg("rabbitmq: consumer lost")
-		select {
-		case <-ctx.Done():
-			return
-		case <-time.After(delay):
-		}
-		delay = min(delay*2, 30*time.Second)
-	}
+	retry.Keep(ctx, func(ctx context.Context) error { return b.consume(ctx, q, prefetch, handler) },
+		func(err error, wait time.Duration) {
+			b.log.Warn().Err(err).Str("queue", queue).Dur("retry_in", wait).Msg("rabbitmq: consumer lost")
+		})
 }
 
 func lookup(name string) (Queue, bool) {
