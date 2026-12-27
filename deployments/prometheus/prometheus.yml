@@ -56,3 +56,20 @@ scrape_configs:
         type: A
         port: 15692
         refresh_interval: 30s
+  # With more than one machine, on the one that watches the others
+  # (deployments/machines/prometheus.sh writes the file): what each of their
+  # Prometheuses found, with the machine's address as its label. Only what it
+  # found itself, so two may watch each other. A machine that is lost doesn't
+  # answer, which is an alert, and its figures end there.
+  - job_name: prometheus
+    metrics_path: /federate
+    params:
+      "match[]": ['{job=~".+", machine=""}']
+    honor_labels: true
+    track_timestamps_staleness: true
+    file_sd_configs:
+      - files: [/prometheus/machines.yml]
+    relabel_configs:
+      - source_labels: [__address__]
+        regex: (.+):\d+
+        target_label: machine

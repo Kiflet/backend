@@ -374,7 +374,9 @@ services:
   prometheus:
     image: prom/prometheus:v3.16.0
     restart: unless-stopped
-    profiles: [monitoring]
+    # metrics is Prometheus alone, for a machine that another one watches
+    # (docs/deploy.md, "Watching every machine").
+    profiles: [monitoring, metrics]
     volumes:
       - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
       # The same value as METRICS_TOKEN, on one line.

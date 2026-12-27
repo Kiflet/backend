@@ -1056,7 +1056,7 @@
             "uid": "prometheus"
           },
           "expr": "process_resident_memory_bytes{job=\"kiflet\"}",
-          "legendFormat": "resident {{instance}}",
+          "legendFormat": "resident {{machine}} {{instance}}",
           "refId": "A"
         },
         {
@@ -1065,7 +1065,7 @@
             "uid": "prometheus"
           },
           "expr": "go_memstats_heap_inuse_bytes{job=\"kiflet\"}",
-          "legendFormat": "heap in use {{instance}}",
+          "legendFormat": "heap in use {{machine}} {{instance}}",
           "refId": "B"
         }
       ],
@@ -1125,7 +1125,7 @@
             "uid": "prometheus"
           },
           "expr": "go_goroutines{job=\"kiflet\"}",
-          "legendFormat": "{{instance}}",
+          "legendFormat": "{{machine}} {{instance}}",
           "refId": "A"
         }
       ],

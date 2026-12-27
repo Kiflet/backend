@@ -64,3 +64,13 @@ services:
     ports:
       - "${PRIVATE_ADDRESS}:3900:3900"
       - "${PRIVATE_ADDRESS}:3903:3903" # whether it is well, for Caddy
+  # With the monitoring or metrics profile. It has no password: the private
+  # address is what keeps others off it.
+  prometheus:
+    entrypoint: ["/etc/kiflet/prometheus.sh"]
+    environment:
+      MONITOR_MACHINES: ${MONITOR_MACHINES:-}
+    volumes:
+      - ./machines/prometheus.sh:/etc/kiflet/prometheus.sh:ro
+    ports:
+      - "${PRIVATE_ADDRESS}:9090:9090"

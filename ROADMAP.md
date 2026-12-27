@@ -173,7 +173,7 @@ only once its flows are tested through the API (T1).
 - [x] Deploys with no gap, from the images CI builds (`scripts/deploy.sh`).
 - [x] A compose file for each kind of machine, and the app on two
       (`deployments/machines/`).
-- [ ] Prometheus reading every machine from one.
+- [x] Prometheus reading every machine from one (`MONITOR_MACHINES`).
 - [x] A copy of Postgres to switch to with one command
       (`scripts/database.sh`).
 - [x] Backups that copy only the app's new files (`pkg/filebackup`).

@@ -105,19 +105,20 @@
 <path d="M446 440 L548 440 L548 622 L978 622 L978 774 L998 774" fill="none" stroke="#121a15" stroke-width="1.8" marker-end="url(#e-sync)"/>
 <text x="338" y="319.5" font-size="13" fill="#526058" font-weight="400" text-anchor="start">files.DOMAIN</text>
 <text x="338" y="337.5" font-size="13" fill="#526058" font-weight="400" text-anchor="start">goes to Garage</text>
-<rect x="324" y="520" width="170" height="80" rx="8" fill="#e3e9e4" stroke="#7b897f" stroke-width="1.5"/>
-<text x="338" y="544.8" font-size="15" fill="#121a15" font-weight="700" text-anchor="start" data-in="324,520,170,80">Prometheus</text>
-<text x="338" y="564.8" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="324,520,170,80">reads /metrics of app,</text>
-<text x="338" y="582.8" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="324,520,170,80">worker, RabbitMQ</text>
+<rect x="324" y="520" width="170" height="98" rx="8" fill="#e3e9e4" stroke="#7b897f" stroke-width="1.5"/>
+<text x="338" y="544.8" font-size="15" fill="#121a15" font-weight="700" text-anchor="start" data-in="324,520,170,98">Prometheus</text>
+<text x="338" y="564.8" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="324,520,170,98">reads /metrics of app,</text>
+<text x="338" y="582.8" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="324,520,170,98">worker, RabbitMQ, and</text>
+<text x="338" y="600.8" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="324,520,170,98">of other machines</text>
 <rect x="324" y="640" width="170" height="66" rx="8" fill="#e3e9e4" stroke="#7b897f" stroke-width="1.5"/>
 <text x="338" y="664.8" font-size="15" fill="#121a15" font-weight="700" text-anchor="start" data-in="324,640,170,66">Grafana</text>
-<text x="338" y="684.8" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="324,640,170,66">14 alert rules, by email</text>
+<text x="338" y="684.8" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="324,640,170,66">18 alert rules, by email</text>
 <rect x="324" y="770" width="170" height="100" rx="8" fill="#fff2c7" stroke="#c79a1c" stroke-width="1.5"/>
 <text x="338" y="794.8" font-size="15" fill="#121a15" font-weight="700" text-anchor="start" data-in="324,770,170,100">Nightly backup</text>
 <text x="338" y="814.8" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="324,770,170,100">pg_dump and the</text>
-<text x="338" y="832.8" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="324,770,170,100">whole bucket, kept</text>
+<text x="338" y="832.8" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="324,770,170,100">new files, kept</text>
 <text x="338" y="850.8" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="324,770,170,100">on this disk</text>
-<path d="M409 638 L409 602" fill="none" stroke="#121a15" stroke-width="1.8" marker-end="url(#e-sync)"/>
+<path d="M409 638 L409 620" fill="none" stroke="#121a15" stroke-width="1.8" marker-end="url(#e-sync)"/>
 <path d="M496 545 L530 545 L530 320 L608 320" fill="none" stroke="#121a15" stroke-width="1.8" marker-end="url(#e-sync)"/>
 <path d="M530 545 L530 745 L568 745" fill="none" stroke="#121a15" stroke-width="1.8" marker-end="url(#e-sync)"/>
 <path d="M496 855 L520 855 L520 896 L1232 896 L1232 700 L1222 700" fill="none" stroke="#121a15" stroke-width="1.8" marker-end="url(#e-sync)"/>

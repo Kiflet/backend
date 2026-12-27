@@ -607,11 +607,33 @@ has no `APP_SECRET`: keep the app machines' `.env` with the private keys.
 `restore.sh` and `restore-pitr.sh` run there too; the app machines are shut
 out meanwhile and carry on by themselves.
 
-Prometheus finds only what runs on its own machine, so for now each needs
-the `monitoring` profile to be watched.
-
 `scripts/machines-check.sh` runs four on one computer and takes parts of
 them away; CI runs it.
+
+### Watching every machine
+
+Each machine has a Prometheus that reads what runs beside it, and one of them
+reads the others' and has Grafana. Choose one that isn't an app machine or the
+data machine, so that it is still there to say they are gone: the copy's
+machine, if there is one.
+
+1. On every machine, set `METRICS_TOKEN` to the same value, and put it in
+   `deployments/prometheus/metrics_token`.
+2. On the others, add `metrics` to `COMPOSE_PROFILES`.
+3. On the one that watches, add `monitoring` instead, with the `GRAFANA_*`
+   settings, and name the others, with spaces between them:
+
+   ```bash
+   MONITOR_MACHINES=10.0.0.3 10.0.0.4 10.0.0.5
+   ```
+
+4. `docker compose --env-file .env up -d --wait` on each, the others first.
+
+The dashboard adds up all machines, and an alert is sent when one hasn't
+answered for five minutes. Port 9090 has no password and is on the private
+address only; it tells how much is going on, never whose. Nothing watches the
+machine that watches: to have two do it, give a second one `monitoring` and
+`MONITOR_MACHINES` too. Both then send every alert.
 
 ## A copy of the database
 

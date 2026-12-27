@@ -499,8 +499,8 @@ groups:
         labels:
           severity: critical
         annotations:
-          summary: '{{ .Labels.job }} hasn''t answered Prometheus for 5 minutes.'
-          description: 'It is down, or refuses the metrics token. Until it is back, its other alerts are silent.'
+          summary: '{{ .Labels.job }}{{ with .Labels.machine }} on {{ . }}{{ end }} hasn''t answered Prometheus for 5 minutes.'
+          description: 'It is down, or refuses the metrics token. If it is another machine''s prometheus, the machine may be lost. Until it is back, its other alerts are silent.'
         data:
           - refId: A
             relativeTimeRange: { from: 600, to: 0 }
@@ -508,7 +508,7 @@ groups:
             model:
               refId: A
               instant: true
-              expr: 'min by (job) (up)'
+              expr: 'min by (job, machine) (up)'
           - refId: C
             datasourceUid: __expr__
             model:
