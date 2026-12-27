@@ -84,7 +84,7 @@ func main() {
 			if err := migrate(ctx, cfg, pool, log); err != nil {
 				return err
 			}
-			err := seed(ctx, cfg, pool, log)
+			err := seed(database.ForEveryCompany(ctx), cfg, pool, log)
 			// --if-empty: a database already seeded is left as it is, so a
 			// stack that seeds on start can be started again.
 			if errors.Is(err, errSeeded) && slices.Contains(os.Args[2:], "--if-empty") {
@@ -98,7 +98,7 @@ func main() {
 			if err := migrate(ctx, cfg, pool, log); err != nil {
 				return err
 			}
-			return seedLoad(ctx, cfg, pool, log, os.Args[2:])
+			return seedLoad(database.ForEveryCompany(ctx), cfg, pool, log, os.Args[2:])
 		})
 	case "parked":
 		err = parked(ctx, cfg, log, os.Args[2:], os.Stdout)

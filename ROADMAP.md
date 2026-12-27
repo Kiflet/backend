@@ -178,7 +178,8 @@ only once its flows are tested through the API (T1).
       (`scripts/database.sh`).
 - [x] Backups that copy only the app's new files (`pkg/filebackup`).
 - [ ] The reports read from the copy.
-- [ ] Row-level security; Redis caches.
+- [x] Row-level security (`internal/platform/database/company.go`).
+- [ ] Redis caches.
 - [ ] The OpenTelemetry collector.
 - [ ] The load test at 20,000 drivers, and the failure drills.
 

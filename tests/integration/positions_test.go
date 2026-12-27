@@ -20,7 +20,7 @@ import (
 // and trying them all again adds nothing.
 func TestPositionsInBatches(t *testing.T) {
 	e := newEnv(t)
-	ctx := context.Background()
+	ctx := everyone
 	tracking := e.svc.Tracking
 
 	type truck struct{ tenant, driver, shipment pgtype.UUID }

@@ -17,6 +17,7 @@ import (
 	"github.com/kiflet/backend/internal/model"
 	"github.com/kiflet/backend/internal/modules/identity"
 	"github.com/kiflet/backend/internal/modules/shipments"
+	"github.com/kiflet/backend/internal/platform/database"
 	"github.com/kiflet/backend/internal/platform/phone"
 	"github.com/kiflet/backend/pkg/metrics"
 )
@@ -314,7 +315,7 @@ func (s *SMSService) release(batch []db.SmsMessage) {
 	for i, m := range batch {
 		ids[i] = m.ID
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(database.ForEveryCompany(context.Background()), 5*time.Second)
 	defer cancel()
 	if err := s.q.ReleaseSMS(ctx, ids); err != nil {
 		s.log.Warn().Err(err).Int("messages", len(ids)).Msg("hand back claimed sms")
@@ -588,6 +589,8 @@ const maxRepliesPerHour = 10
 // registered drivers, so a stranger cannot make the platform spend money,
 // and only so many an hour.
 func (s *SMSService) Inbound(ctx context.Context, in InboundSMS) (InboundResult, error) {
+	// The number says whose driver it is, if anyone's.
+	ctx = database.ForEveryCompany(ctx)
 	local, err := phone.Normalize(in.From)
 	if err != nil {
 		// Not a number we could ever reply to.
@@ -603,7 +606,8 @@ func (s *SMSService) Inbound(ctx context.Context, in InboundSMS) (InboundResult,
 		return InboundResult{}, err
 	}
 	file := func(tenantID, shipmentID pgtype.UUID) {
-		if err := s.q.SetInboundSubject(ctx, db.SetInboundSubjectParams{ID: logged.ID, TenantID: tenantID, ShipmentID: shipmentID}); err != nil {
+		// Logged without a company, so it is no company's until now.
+		if err := s.q.SetInboundSubject(database.ForEveryCompany(ctx), db.SetInboundSubjectParams{ID: logged.ID, TenantID: tenantID, ShipmentID: shipmentID}); err != nil {
 			s.log.Error().Err(err).Msg("file inbound sms")
 		}
 	}
@@ -624,6 +628,7 @@ func (s *SMSService) Inbound(ctx context.Context, in InboundSMS) (InboundResult,
 			Detail: local + " is not an active driver's number, so the message was logged and not answered."}, nil
 	}
 	file(user.TenantID, pgtype.UUID{})
+	ctx = database.ForCompany(ctx, user.TenantID)
 
 	reply := func(shipmentID pgtype.UUID, outcome, detail, text string) (InboundResult, error) {
 		recent, err := s.q.CountSMSToPhoneSince(ctx, db.CountSMSToPhoneSinceParams{

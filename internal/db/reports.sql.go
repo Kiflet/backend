@@ -214,18 +214,21 @@ SELECT u.id AS driver_id, u.full_name AS driver_name,
        COUNT(s.id) FILTER (WHERE s.status = 'delivered' AND s.estimated_delivery IS NOT NULL)::bigint AS with_eta,
        COALESCE(AVG(EXTRACT(EPOCH FROM (s.actual_delivery - COALESCE(s.picked_up_at, s.created_at))) / 3600.0)
            FILTER (WHERE s.status = 'delivered'), 0)::float8 AS avg_transit_hours,
-       (SELECT COUNT(DISTINCT e.shipment_id) FROM shipment_events e JOIN shipments c ON c.id = e.shipment_id
-        WHERE e.tenant_id = $1 AND e.event_type = 'status_changed' AND e.to_status = 'issue'
-          AND e.actor_id = u.id
-          AND e.occurred_at >= $2 AND e.occurred_at < $3
-          AND ($4::text IS NULL OR lower(c.origin_city) = lower($4::text))
-          AND ($5::text IS NULL OR lower(c.destination_city) = lower($5::text))
-       )::bigint AS issues
+       COALESCE(MAX(i.issues), 0)::bigint AS issues
 FROM users u
-LEFT JOIN shipments s ON s.driver_id = u.id
+LEFT JOIN shipments s ON s.driver_id = u.id AND s.tenant_id = $1
      AND s.actual_delivery >= $2 AND s.actual_delivery < $3
      AND ($4::text IS NULL OR lower(s.origin_city) = lower($4::text))
      AND ($5::text IS NULL OR lower(s.destination_city) = lower($5::text))
+LEFT JOIN (
+    SELECT e.actor_id, COUNT(DISTINCT e.shipment_id) AS issues
+    FROM shipment_events e JOIN shipments c ON c.id = e.shipment_id AND c.tenant_id = $1
+    WHERE e.tenant_id = $1 AND e.event_type = 'status_changed' AND e.to_status = 'issue'
+      AND e.occurred_at >= $2 AND e.occurred_at < $3
+      AND ($4::text IS NULL OR lower(c.origin_city) = lower($4::text))
+      AND ($5::text IS NULL OR lower(c.destination_city) = lower($5::text))
+    GROUP BY e.actor_id
+) i ON i.actor_id = u.id
 WHERE u.tenant_id = $1 AND u.role = 'driver'
   AND ($6::uuid IS NULL OR u.id = $6::uuid)
 GROUP BY u.id, u.full_name, u.is_active
@@ -255,6 +258,7 @@ type ReportDriverPerformanceRow struct {
 
 // Every active driver, and any other who delivered in the period; with a
 // route filter, only those who drove it.
+// Counted once for the company, not again for each driver.
 func (q *Queries) ReportDriverPerformance(ctx context.Context, arg ReportDriverPerformanceParams) ([]ReportDriverPerformanceRow, error) {
 	rows, err := q.db.Query(ctx, reportDriverPerformance,
 		arg.TenantID,
@@ -376,7 +380,7 @@ SELECT
     COUNT(*) FILTER (WHERE status = 'delivered' AND estimated_delivery IS NOT NULL)::bigint AS with_eta,
     COALESCE(AVG(EXTRACT(EPOCH FROM (actual_delivery - COALESCE(picked_up_at, created_at))) / 3600.0)
         FILTER (WHERE status = 'delivered'), 0)::float8 AS avg_transit_hours,
-    (SELECT COUNT(DISTINCT e.shipment_id) FROM shipment_events e JOIN shipments c ON c.id = e.shipment_id
+    (SELECT COUNT(DISTINCT e.shipment_id) FROM shipment_events e JOIN shipments c ON c.id = e.shipment_id AND c.tenant_id = $1
      WHERE e.tenant_id = $1 AND e.event_type = 'status_changed' AND e.to_status = 'issue'
        AND e.occurred_at >= $2 AND e.occurred_at < $3
        AND ($4::uuid IS NULL OR c.driver_id = $4::uuid)
@@ -388,7 +392,7 @@ SELECT
        AND ($4::uuid IS NULL OR c.driver_id = $4::uuid)
        AND ($5::text IS NULL OR lower(c.origin_city) = lower($5::text))
        AND ($6::text IS NULL OR lower(c.destination_city) = lower($6::text)))::bigint AS cancelled,
-    (SELECT COUNT(*) FROM proof_of_deliveries p JOIN shipments c ON c.id = p.shipment_id
+    (SELECT COUNT(*) FROM proof_of_deliveries p JOIN shipments c ON c.id = p.shipment_id AND c.tenant_id = $1
      WHERE p.tenant_id = $1 AND p.status = 'accepted'
        AND p.recorded_at >= $2 AND p.recorded_at < $3
        AND ($4::uuid IS NULL OR c.driver_id = $4::uuid)

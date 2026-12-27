@@ -18,7 +18,7 @@ end-to-end test names one; unit tests may.
 | FR-002 User Authentication | TestAccountAPI, TestCodeBudget, TestDriverPINReset, TestDriversBehindOneAddress, TestExpiredCodesAreNotSent, TestLockoutStartsAgainAfterExpiry, TestPasswordReset, TestPasswordResetAPI, TestRateLimits, TestSessionAPI, TestStaffResetByPhone, TestUnconfirmedStaffEmailGetsNoReset, TestWrongAppNeedsTheRightCredential | TestDriverAppInABrowser |  |
 | FR-003 Session Management | TestAccountAPI, TestDeactivatedDriverIsSignedOut, TestLiveFeedSessionCheck, TestMe, TestPasswordReset, TestPasswordResetAPI, TestSessionAPI |  |  |
 | FR-004 Role-Based Access Control | TestAPIKeysAreTheAdminsAlone, TestDriversAPI, TestLiveUpdatesByRole, TestStaffRoles, TestTeamAPI, TestTeamPage |  |  |
-| FR-005 Multi-Tenant Isolation | TestAnotherCompanysRowsAreRefused, TestCompaniesAreIsolated, TestLiveSocketForTheWeb, TestReferencesCarryTheTenant, TestTwoInstances, TestVehiclesAPI |  |  |
+| FR-005 Multi-Tenant Isolation | TestAForgottenCompany, TestAnotherCompanysRowsAreRefused, TestCompaniesAreIsolated, TestEveryTableIsWalledOff, TestLiveSocketForTheWeb, TestReferencesCarryTheTenant, TestTwoInstances, TestVehiclesAPI |  |  |
 | FR-006 Shipment Creation | TestAmharicNamesFit, TestBookingAPI, TestBookingEstimate, TestCargoPieces, TestCargoValueInSantim, TestConsignee, TestDeliveryLifecycle, TestPlannedPickup, TestShipmentCharges | TestDelivery |  |
 | FR-007 Shipment Assignment | TestAssignManyAPI, TestBulkAssign, TestDeliveryLifecycle, TestLoadLimitUnderALock, TestPushes, TestVehicleOnOneTripWithinCapacity | TestDelivery |  |
 | FR-008 Shipment Status Updates | TestDeliveryLifecycle, TestShipmentMovesAPI |  |  |

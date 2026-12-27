@@ -5,7 +5,6 @@ package integration
 import (
 	"archive/zip"
 	"bytes"
-	"context"
 	"io"
 	"mime/multipart"
 	"net/http"
@@ -114,7 +113,7 @@ func TestShipmentDocuments(t *testing.T) {
 	// The keeping period removes documents and their files.
 	office.uploadDocument(id, "invoice.pdf", "invoice", pdf)
 	exec(t, `UPDATE shipments SET status = 'cancelled', status_changed_at = NOW() - INTERVAL '400 days', updated_at = NOW() - INTERVAL '400 days' WHERE id = $1`, id)
-	if err := e.svc.Jobs.Retention(context.Background()); err != nil {
+	if err := e.svc.Jobs.Retention(everyone); err != nil {
 		t.Fatal(err)
 	}
 	if count() != 0 || len(storedFiles(t, e.files)) != before {

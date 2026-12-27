@@ -14,6 +14,7 @@ import (
 	"github.com/kiflet/backend/internal/model"
 	"github.com/kiflet/backend/internal/modules/shipments"
 	"github.com/kiflet/backend/internal/modules/shipments/domain"
+	"github.com/kiflet/backend/internal/platform/database"
 	"github.com/kiflet/backend/internal/platform/geo"
 	"github.com/kiflet/backend/internal/platform/text"
 	"github.com/kiflet/backend/internal/service"
@@ -291,7 +292,7 @@ func (s *Server) watchSession(c *websocket.Client, session pgtype.UUID) {
 		case <-c.Done():
 			return
 		case <-t.C:
-			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			ctx, cancel := context.WithTimeout(database.ForEveryCompany(context.Background()), 5*time.Second)
 			ok, err := s.svc.Auth.SessionActive(ctx, session)
 			cancel()
 			if err == nil && !ok {

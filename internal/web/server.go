@@ -15,11 +15,11 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	gorillaws "github.com/gorilla/websocket"
-	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 	"github.com/rs/zerolog"
 
 	"github.com/kiflet/backend/internal/platform/config"
+	"github.com/kiflet/backend/internal/platform/database"
 	"github.com/kiflet/backend/internal/service"
 	"github.com/kiflet/backend/pkg/metrics"
 	"github.com/kiflet/backend/pkg/payments"
@@ -39,7 +39,7 @@ type Server struct {
 	svc     *service.Services
 	log     zerolog.Logger
 	hub     *websocket.Hub
-	pool    *pgxpool.Pool
+	pool    *database.Pool
 	views   *renderer
 	assets  fs.FS
 	version string
@@ -61,7 +61,7 @@ type Server struct {
 
 // New builds the server.
 // rdb, when not nil, shares the request limits between instances.
-func New(cfg *config.Config, svc *service.Services, pool *pgxpool.Pool, hub *websocket.Hub, rdb redis.UniversalClient, log zerolog.Logger) (*Server, error) {
+func New(cfg *config.Config, svc *service.Services, pool *database.Pool, hub *websocket.Hub, rdb redis.UniversalClient, log zerolog.Logger) (*Server, error) {
 	var root fs.FS = embedded
 	if cfg.DevReload {
 		root = os.DirFS("internal/web")
@@ -128,6 +128,7 @@ func (s *Server) OpsHandler() http.Handler {
 func (s *Server) Handler() http.Handler {
 	r := chi.NewRouter()
 	r.Use(s.clientIP)
+	r.Use(s.everyCompany)
 	r.Use(requestID)
 	r.Use(s.recoverer)
 	r.Use(s.logRequests)

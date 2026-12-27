@@ -11,7 +11,6 @@ package integration
 
 import (
 	"bytes"
-	"context"
 	"crypto/rsa"
 	"encoding/json"
 	"fmt"
@@ -591,7 +590,7 @@ func TestTelebirrNotificationFaults(t *testing.T) {
 	// about payments a minute old.
 	office, invoiceID, _ = paid("Gone Payer Freight")
 	exec(t, `UPDATE payments SET created_at = NOW() - INTERVAL '2 minutes' WHERE invoice_id = $1`, invoiceID)
-	if err := e.svc.Billing.Run(context.Background()); err != nil {
+	if err := e.svc.Billing.Run(everyone); err != nil {
 		t.Fatal(err)
 	}
 	if st := invoice(invoiceID); st != "paid" {

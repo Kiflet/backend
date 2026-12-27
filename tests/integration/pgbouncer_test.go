@@ -131,7 +131,7 @@ func TestOneSchedulerLeadsBehindPgBouncer(t *testing.T) {
 	var stop [2]context.CancelFunc
 	for i := range named {
 		e := newEnv(t, through)
-		ctx, cancel := context.WithCancel(context.Background())
+		ctx, cancel := context.WithCancel(everyone)
 		stop[i] = cancel
 		var done sync.WaitGroup
 		done.Go(func() {

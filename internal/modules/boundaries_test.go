@@ -20,7 +20,9 @@ const module = "github.com/kiflet/backend/"
 // and other modules' root packages, which are their interfaces, and
 // nothing else of this repository: not another module's app or store, and
 // not the code the modules are being moved out of (internal/service,
-// internal/db, internal/model, internal/web, internal/app).
+// internal/db, internal/model, internal/web, internal/app). Nor may it
+// import pgxpool, whose connections see every company's rows: a module's
+// are a database.Conn, or a database.Pool.
 func TestModulesKeepToTheirBoundaries(t *testing.T) {
 	entries, err := os.ReadDir(".")
 	if err != nil {
@@ -60,6 +62,9 @@ func TestModulesKeepToTheirBoundaries(t *testing.T) {
 
 // allowed says whether module name may import path.
 func allowed(name, path string) bool {
+	if path == "github.com/jackc/pgx/v5/pgxpool" {
+		return false
+	}
 	rest, ours := strings.CutPrefix(path, module)
 	if !ours {
 		return true // the standard library and third parties
@@ -78,6 +83,7 @@ func TestAllowed(t *testing.T) {
 	for path, want := range map[string]bool{
 		"context":                               true,
 		"github.com/jackc/pgx/v5":               true,
+		"github.com/jackc/pgx/v5/pgxpool":       false,
 		module + "internal/platform/database":   true,
 		module + "pkg/metrics":                  true,
 		module + "internal/modules/audit":       true,

@@ -9,6 +9,7 @@ import (
 
 	"github.com/kiflet/backend/internal/db"
 	"github.com/kiflet/backend/internal/platform/apperror"
+	"github.com/kiflet/backend/internal/platform/database"
 )
 
 // SupportService carries questions from companies to the people running
@@ -224,6 +225,8 @@ func (s *SupportService) Waiting(ctx context.Context) (int64, error) {
 }
 
 func (s *SupportService) tellPlatform(ctx context.Context, q *db.Queries, after *afterCommit, id pgtype.UUID, number int64, subject string, p *Principal, body string, opened bool) error {
+	// The platform's own people and their mail are no company's.
+	ctx = database.ForEveryCompany(ctx)
 	admins, err := q.ListPlatformAdmins(ctx)
 	if err != nil {
 		return err

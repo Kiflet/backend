@@ -81,6 +81,8 @@ func (s *Service) Track(ctx context.Context, number, lang string) (*customer.Tra
 	if err != nil {
 		return nil, err
 	}
+	// Found, it is its company's: the rest is read as that company.
+	ctx = database.ForCompany(ctx, sh.TenantID)
 	company, err := s.Companies.Get(ctx, s.Conn, sh.TenantID)
 	if err != nil {
 		return nil, err
@@ -321,6 +323,7 @@ func (s *Service) Delivery(ctx context.Context, token string) (*customer.Deliver
 	if err != nil {
 		return nil, err
 	}
+	ctx = database.ForCompany(ctx, sh.TenantID)
 	company, err := s.Companies.Get(ctx, s.Conn, sh.TenantID)
 	if err != nil {
 		return nil, err
@@ -345,6 +348,7 @@ func (s *Service) Answer(ctx context.Context, token string, received bool, note 
 	if !received && note == "" {
 		return customer.ErrNoteRequired
 	}
+	ctx = database.ForCompany(ctx, found.TenantID)
 	return s.InTx(ctx, func(tx events.Tx) error {
 		sh, err := s.Shipments.GetForUpdate(ctx, tx.Conn, found.TenantID, found.ID)
 		if err != nil {
@@ -385,7 +389,7 @@ func (s *Service) ProofFile(ctx context.Context, token string, n int) (string, e
 	if err != nil {
 		return "", err
 	}
-	key, err := s.Deps.ProofFile(ctx, sh, n)
+	key, err := s.Deps.ProofFile(database.ForCompany(ctx, sh.TenantID), sh, n)
 	if apperror.IsNotFound(err) || err == nil && key == "" {
 		return "", customer.ErrNoFile
 	}

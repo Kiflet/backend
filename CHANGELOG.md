@@ -202,6 +202,17 @@ What changed in each release, newest first.
 
 ### Added
 
+- **A second wall between companies** (the architecture audit, step 4):
+  every query names its company, and now Postgres checks it. Work done for a
+  company runs as the database role `kiflet_company`, which row-level
+  security shows that company's rows and no others, so a query that names
+  the wrong company, or forgets to, finds nothing of another's. The company
+  comes from whoever was authenticated (a session, a driver's token, an API
+  key) or from the load a public page has found, and a query for no one is
+  refused. It travels with the query, so there is no round trip more.
+  Nothing to set: the migration makes the role, which can't sign in, and
+  `scripts/restore.sh` makes it on a new server. The migration waits five
+  seconds at most for a table: during a backup it stops, and is run again.
 - **Backups store each of the app's files once** (the architecture audit,
   finding 15): with the files in S3, `scripts/backup.sh` made an archive of
   all of them every night. Now it copies only the new ones, each encrypted
@@ -644,6 +655,9 @@ What changed in each release, newest first.
 
 ### Changed
 
+- **The drivers' report counts each driver's problems in one pass**, not by
+  reading the company's history again for every driver. With a year of 5,000
+  loads the reports page answers in 50 ms, from 120.
 - **Too many codes has a code of its own.** When a number has asked for too
   many codes, or the day's budget of them is spent, the API's error code is
   now `too_many_codes` or `codes_paused`, not `plan_limit`, which is about

@@ -48,6 +48,10 @@ import (
 
 var pool *pgxpool.Pool
 
+// everyone is the context of a test that calls a service itself, as the
+// background work does: for no one company.
+var everyone = database.ForEveryCompany(context.Background())
+
 func TestMain(m *testing.M) {
 	ctx := context.Background()
 	dsn, cleanup, err := testDatabase(ctx)
@@ -600,7 +604,7 @@ func (e *env) position(shipmentID string, lat, lng float64, ago time.Duration) {
 			Lat: lat, Lng: lng, RecordedAt: time.Now().Add(-ago),
 		}},
 	}
-	for _, err := range e.svc.Tracking.StorePositions(context.Background(), []service.PositionBatch{b}) {
+	for _, err := range e.svc.Tracking.StorePositions(everyone, []service.PositionBatch{b}) {
 		if err != nil {
 			e.t.Fatal(err)
 		}

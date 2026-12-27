@@ -3,7 +3,6 @@
 package integration
 
 import (
-	"context"
 	"net/url"
 	"strings"
 	"testing"
@@ -18,7 +17,7 @@ func inDays(n int) string { return time.Now().AddDate(0, 0, n).Format("2006-01-0
 // clears it all.
 func TestDriverLicence(t *testing.T) {
 	e := newEnv(t)
-	ctx := context.Background()
+	ctx := everyone
 	office := e.company("Licensed Haulage")
 	driverID, phone, _ := office.addDriver("Birhanu Tadesse")
 	edit := func(licence string) page {
@@ -96,7 +95,7 @@ func TestDriverLicence(t *testing.T) {
 // dates, and their reminders, which are about the vehicle and link to it.
 func TestVehiclePapers(t *testing.T) {
 	e := newEnv(t)
-	ctx := context.Background()
+	ctx := everyone
 	office := e.company("Inspected Freight")
 	form := func(insurance, inspection string) url.Values {
 		return url.Values{"plate_number": {"3-B21876 AA"}, "vehicle_type": {"light_truck"}, "capacity_kg": {"3500"}, "active": {"on"},

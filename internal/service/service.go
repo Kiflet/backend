@@ -26,7 +26,6 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
-	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/rs/zerolog"
 
 	"github.com/kiflet/backend/internal/db"
@@ -79,7 +78,7 @@ type PositionQueue interface {
 
 // Deps is everything the services share.
 type Deps struct {
-	Pool *pgxpool.Pool
+	Pool *database.Pool
 	// Direct opens connections past PgBouncer, for the scheduler's lock.
 	Direct *database.Direct
 	// Audit, Tenancy and the identity module's parts are modules
@@ -212,7 +211,7 @@ func New(d Deps) *Services {
 
 // core is the state every service embeds.
 type core struct {
-	pool     *pgxpool.Pool
+	pool     *database.Pool
 	direct   *database.Direct
 	q        *db.Queries
 	log      zerolog.Logger
@@ -257,7 +256,7 @@ func (c *core) wakeWorkers(kind string) {
 	if !c.remoteWorkers {
 		return
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	ctx, cancel := context.WithTimeout(database.ForEveryCompany(context.Background()), 2*time.Second)
 	defer cancel()
 	if _, err := c.pool.Exec(ctx, "SELECT pg_notify($1, $2)", WorkChannel, kind); err != nil {
 		c.log.Warn().Err(err).Str("sender", kind).Msg("wake the workers")

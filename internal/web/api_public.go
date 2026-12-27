@@ -16,6 +16,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/kiflet/backend/internal/model"
+	"github.com/kiflet/backend/internal/platform/database"
 	"github.com/kiflet/backend/internal/platform/text"
 	"github.com/kiflet/backend/internal/service"
 )
@@ -88,7 +89,7 @@ func (s *Server) requireAPIKey(next http.Handler) http.Handler {
 			s.apiError(w, r, err)
 			return
 		}
-		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), apiActorKey{}, a)))
+		next.ServeHTTP(w, r.WithContext(database.ForCompany(context.WithValue(r.Context(), apiActorKey{}, a), a.TenantID)))
 	})
 }
 

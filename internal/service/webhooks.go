@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/kiflet/backend/internal/modules/shipments"
+	"github.com/kiflet/backend/internal/platform/database"
 	"github.com/kiflet/backend/internal/platform/events"
 	"github.com/kiflet/backend/internal/platform/text"
 	"io"
@@ -561,7 +562,7 @@ func (s *WebhookService) release(batch []db.WebhookDelivery) {
 	for i, m := range batch {
 		ids[i] = m.ID
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(database.ForEveryCompany(context.Background()), 5*time.Second)
 	defer cancel()
 	if err := s.q.ReleaseWebhooks(ctx, ids); err != nil {
 		s.log.Warn().Err(err).Int("webhooks", len(ids)).Msg("hand back claimed webhooks")
