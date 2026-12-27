@@ -216,6 +216,9 @@ What changed in each release, newest first.
   numbers at the top of the overview (and of the platform's health page)
   wrapped onto two rows; they now stay on one, and go three, then two, to
   a row on narrower screens.
+- **The tests never give two people the same phone number.** A run of the
+  integration tests takes about 800, at random until now: about one run in
+  thirty got one twice, and a test failed for it.
 
 ### Added
 
