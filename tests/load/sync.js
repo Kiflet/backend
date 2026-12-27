@@ -32,6 +32,9 @@ const FIX_EVERY = 30 * 1000;
 const reconnectDuration = new Trend("reconnect_duration", true);
 
 export const options = {
+  // 12,000 first downloads: on a database that has just started, more than
+  // the minute k6 gives them.
+  setupTimeout: "5m",
   // Staging's certificates are from Caddy's own authority.
   insecureSkipTLSVerify: __ENV.INSECURE === "1",
   discardResponseBodies: false,

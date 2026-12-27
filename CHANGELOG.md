@@ -81,6 +81,9 @@ What changed in each release, newest first.
 
 ### Fixed
 
+- The load test gives its phones five minutes to download their first loads: on a
+  database that had just started, 12,000 took longer than the minute k6 allows,
+  and the test stopped before it began.
 - **A lost connection is made again within seconds, however often one was
   lost before.** The wait before trying again doubled with every loss and
   never went back, so after a few short outages, weeks apart, a worker took
