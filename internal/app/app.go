@@ -320,7 +320,9 @@ func connectRedis(url string, log zerolog.Logger) (redis.UniversalClient, error)
 		return nil, fmt.Errorf("REDIS_URL: %w", err)
 	}
 	opts.ClientName = "kiflet"
-	opts.DialTimeout = time.Second
+	opts.DialTimeout = 300 * time.Millisecond
+	// One try: the library makes five otherwise, MaxRetries or not.
+	opts.DialerRetries = 1
 	opts.ReadTimeout = 200 * time.Millisecond
 	opts.WriteTimeout = 200 * time.Millisecond
 	opts.MaxRetries = -1

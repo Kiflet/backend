@@ -72,6 +72,7 @@ None.
 
 | Test | Suite |
 |:--|:--|
+| TestAWorkerKilled | end to end |
 | TestAppVersions | integration |
 | TestBackupAndRestore | end to end |
 | TestBrokerErrors | integration |
@@ -101,3 +102,5 @@ None.
 | TestSeparateProcesses | integration |
 | TestSharedRateLimits | integration |
 | TestStoppingWhileSending | integration |
+| TestWithoutRabbitMQ | end to end |
+| TestWithoutRedis | end to end |

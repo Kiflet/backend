@@ -15,8 +15,8 @@ import (
 
 // limit allows n requests a minute for each key. With Redis the count is
 // every instance's together, so the limit holds however a client's
-// requests are spread; if Redis doesn't answer within 100 ms, each
-// instance counts on its own until it does.
+// requests are spread; if Redis doesn't answer in a moment (connectRedis's
+// timeouts), each instance counts on its own until it does.
 func (s *Server) limit(name string, n int, key httprate.KeyFunc) func(http.Handler) http.Handler {
 	opts := []httprate.Option{httprate.WithLimitHandler(s.tooManyRequests)}
 	if s.redis != nil {

@@ -142,13 +142,25 @@ type Broker struct {
 	urls []string // the nodes of one cluster
 	log  zerolog.Logger
 
-	// dial is held while reconnecting, so that only one does.
-	dial   sync.Mutex
 	mu     sync.Mutex
 	conn   *amqp.Connection
 	pub    *amqp.Channel // in confirm mode
 	closed bool
+	// again is the reconnection under way, if one is.
+	again *reconnection
 }
+
+// reconnection is one try to connect again.
+type reconnection struct {
+	since time.Time
+	done  chan struct{} // closed when it has ended
+	err   error         // set by then
+}
+
+// patience is how long a caller waits for a reconnection. Whoever publishes
+// has another way or tries again later, and may have a person waiting: the
+// reconnection goes on without them.
+const patience = 500 * time.Millisecond
 
 // Dial connects and declares the exchanges and queues. The address may be
 // several, with commas between them: the nodes of a cluster, any of which
@@ -187,8 +199,8 @@ func addresses(list string) []string {
 	return urls
 }
 
-// nodeTimeout is how long one node of several has to answer before the
-// next is tried: a machine that is gone says nothing at all.
+// nodeTimeout is how long a node has to answer before the next is tried, or
+// the same again: a machine that is gone says nothing at all.
 const nodeTimeout = 3 * time.Second
 
 // open connects to a node, whichever answers first in an order of chance
@@ -196,9 +208,9 @@ const nodeTimeout = 3 * time.Second
 // queues there: a node cut off from the others takes a connection, but
 // can't do that.
 func (b *Broker) open(name string) (*amqp.Connection, *amqp.Channel, error) {
-	cfg := amqp.Config{Heartbeat: 10 * time.Second, Properties: amqp.Table{"connection_name": name}}
-	if len(b.urls) > 1 {
-		cfg.Dial = amqp.DefaultDial(nodeTimeout)
+	cfg := amqp.Config{
+		Heartbeat: 10 * time.Second, Properties: amqp.Table{"connection_name": name},
+		Dial: amqp.DefaultDial(nodeTimeout),
 	}
 	var errs []error
 	for _, i := range mathrand.Perm(len(b.urls)) { //nolint:gosec // G404: only spreads the connections
@@ -230,10 +242,16 @@ func (b *Broker) connect() error {
 		return err
 	}
 	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.closed {
+		_ = conn.Close()
+		return errClosed
+	}
 	b.conn, b.pub = conn, ch
-	b.mu.Unlock()
 	return nil
 }
+
+var errClosed = errors.New("rabbitmq: closed")
 
 // declare makes the exchanges and queues; declaring what exists with the
 // same settings changes nothing.
@@ -273,27 +291,43 @@ func declare(ch *amqp.Channel) error {
 	return nil
 }
 
-// channel is the publishing channel, reconnecting when it was lost.
+// channel is the publishing channel. When it was lost, the first caller has
+// it made again in the background, and callers wait for that for as long as
+// their patience lasts from when it began: with RabbitMQ gone, they are told
+// so at once.
 func (b *Broker) channel() (*amqp.Channel, error) {
 	b.mu.Lock()
-	closed, ch := b.closed, b.pub
+	if b.closed {
+		b.mu.Unlock()
+		return nil, errClosed
+	}
+	if b.pub != nil && !b.pub.IsClosed() {
+		defer b.mu.Unlock()
+		return b.pub, nil
+	}
+	r := b.again
+	if r == nil {
+		r = &reconnection{since: time.Now(), done: make(chan struct{})}
+		b.again = r
+		go func() {
+			r.err = b.connect()
+			b.mu.Lock()
+			b.again = nil
+			b.mu.Unlock()
+			close(r.done)
+		}()
+	}
 	b.mu.Unlock()
-	if closed {
-		return nil, errors.New("rabbitmq: closed")
+
+	wait := time.NewTimer(patience - time.Since(r.since))
+	defer wait.Stop()
+	select {
+	case <-r.done:
+	case <-wait.C:
+		return nil, errors.New("rabbitmq: the connection is lost, and being made again")
 	}
-	if ch != nil && !ch.IsClosed() {
-		return ch, nil
-	}
-	b.dial.Lock()
-	defer b.dial.Unlock()
-	b.mu.Lock()
-	ch = b.pub
-	b.mu.Unlock()
-	if ch != nil && !ch.IsClosed() {
-		return ch, nil // another caller reconnected meanwhile
-	}
-	if err := b.connect(); err != nil {
-		return nil, fmt.Errorf("rabbitmq: %w", err)
+	if r.err != nil {
+		return nil, fmt.Errorf("rabbitmq: %w", r.err)
 	}
 	b.mu.Lock()
 	defer b.mu.Unlock()

@@ -181,7 +181,8 @@ only once its flows are tested through the API (T1).
 - [x] Row-level security (`internal/platform/database/company.go`).
 - [ ] Redis caches.
 - [ ] The OpenTelemetry collector.
-- [ ] The load test at 20,000 drivers, and the failure drills.
+- [x] The failure drills (`tests/e2e/failures_test.go`).
+- [ ] The load test at 20,000 drivers.
 
 ### Phase 6: removing the old
 
