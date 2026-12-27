@@ -233,5 +233,10 @@ make lint                          # golangci-lint, node --check, gitleaks over 
   the outside world (the sandbox, Mailpit, SeaweedFS, Caddy's own CA). Change
   production's file and staging follows. `tests/e2e` runs against it; its
   last test restores a backup over staging's data.
+- More than one machine is the same production file with
+  `deployments/machines/app.yml` or `data.yml` on top. A setting that the
+  machines must share is asked for there (`${X:?…}`), so that one without it
+  doesn't start. `scripts/machines-check.sh` runs three on one computer. The
+  scripts choose their stack through `scripts/stack.sh`.
 - The Dockerfile and CI (`.github/workflows/ci.yml`) name the same Go
   release, the newest: change them together.

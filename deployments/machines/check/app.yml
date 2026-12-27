@@ -1,0 +1,28 @@
+# An app machine of scripts/machines-check.sh: a network whose gateway, an
+# address of this computer, is the machine's address, public and private.
+x-env: &env
+  env_file: !override
+    - ./staging/staging.env
+    - ${CHECK_DIR:?run scripts/machines-check.sh}/${MACHINE}.env
+
+services:
+  app: *env
+  worker: *env
+  migrate: *env
+  caddy:
+    environment:
+      SSL_CERT_FILE: /ca.pem
+    ports: !override
+      - "${PRIVATE_ADDRESS}:80:80"
+      - "${PRIVATE_ADDRESS}:443:443"
+    extra_hosts:
+      - "pebble:${CHECK_NET}.9.1"
+    volumes:
+      - ${CHECK_DIR}/ca.pem:/ca.pem:ro
+
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: ${CHECK_NET}.${MACHINE}.0/24
+          gateway: ${PRIVATE_ADDRESS}

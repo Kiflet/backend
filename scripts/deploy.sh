@@ -16,22 +16,22 @@
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
-export COMPOSE_FILE="${COMPOSE_FILE:-deployments/docker-compose.prod.yml}"
-ENV_FILE="${ENV_FILE:-.env}"
+# shellcheck source=scripts/stack.sh
+. scripts/stack.sh
 # How long a new instance may take to be healthy, and how long Caddy may
 # take to find it before the old one goes: it looks every 5 seconds, and
 # leaves an address that refused it alone for 5 (deployments/Caddyfile).
 HEALTHY_WITHIN="${HEALTHY_WITHIN:-120}"
 SETTLE="${SETTLE:-7}"
-compose() { docker compose --env-file "$ENV_FILE" --progress quiet "$@"; }
+export COMPOSE_PROGRESS=quiet
 say() { echo "$(date +%H:%M:%S) $*"; }
 running() { compose ps --quiet --status running "$1" | sort; }
 
-services="$(compose config --services)"
-deployed=()
-for s in worker app web; do
-  if grep -qx "$s" <<<"$services"; then deployed+=("$s"); fi
-done
+mapfile -t deployed < <(here worker app web)
+if [ ${#deployed[@]} -eq 0 ]; then
+  say "this machine has no part of the app: nothing to deploy"
+  exit
+fi
 
 # The images first: nothing changes if one can't be had. The app and the
 # workers are one image.

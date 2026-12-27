@@ -1,0 +1,13 @@
+# The data machine of scripts/machines-check.sh (app.yml says how).
+services:
+  garage-setup:
+    env_file: !override
+      - ./staging/staging.env
+      - ${CHECK_DIR:?run scripts/machines-check.sh}/${MACHINE}.env
+
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: ${CHECK_NET}.${MACHINE}.0/24
+          gateway: ${PRIVATE_ADDRESS}

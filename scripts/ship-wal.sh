@@ -19,11 +19,10 @@ set -euo pipefail
 umask 077
 
 cd "$(dirname "$0")/.."
-export COMPOSE_FILE="${COMPOSE_FILE:-deployments/docker-compose.prod.yml}"
-ENV_FILE="${ENV_FILE:-.env}"
+# shellcheck source=scripts/stack.sh
+. scripts/stack.sh
 BACKUP_DIR="${BACKUP_DIR:-/var/backups/kiflet}"
 KEEP_DAYS="${KEEP_DAYS:-14}"
-compose() { docker compose --env-file "$ENV_FILE" "$@"; }
 
 settings_file="${BACKUP_ENV_FILE:-backup.env}"
 if [ -n "${BACKUP_ENV_FILE:-}" ] || [ -f "$settings_file" ]; then

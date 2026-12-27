@@ -202,6 +202,13 @@ What changed in each release, newest first.
 
 ### Added
 
+- **The app on two machines** (the architecture audit, findings 13 and 14):
+  `deployments/machines/` runs Caddy, the app and its workers on each of two, with
+  Postgres, Redis, RabbitMQ and Garage on a third, over a private network. Requests go
+  to the least busy instance on either machine, and one machine, or the app on it, can
+  be lost. A machine without a setting they must share doesn't start. The backup and
+  restore scripts work from the data machine (`docs/deploy.md`, "More than one
+  machine"). CI runs all three on one computer and takes parts of them away.
 - **Deploys nobody notices** (the architecture audit, finding 14): `scripts/deploy.sh`
   applies the migrations once, then replaces one instance at a time, each new one
   healthy before the old one stops, and leaves the old one running when it isn't.

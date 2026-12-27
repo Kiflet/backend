@@ -1,0 +1,43 @@
+# The data machine beside two or more app machines (app.yml): Postgres and
+# PgBouncer, and with their profiles RabbitMQ, Redis and Garage, on this
+# machine's private address only (docs/deploy.md, "More than one machine").
+# On top of production's file, in .env:
+#
+#   COMPOSE_FILE=deployments/docker-compose.prod.yml:deployments/machines/data.yml
+x-elsewhere: &elsewhere
+  profiles: !override [elsewhere]
+
+services:
+  app: *elsewhere
+  worker: *elsewhere
+  web: *elsewhere
+  migrate: *elsewhere
+  app-data: *elsewhere
+  caddy: *elsewhere
+
+  postgres:
+    ports:
+      - "${PRIVATE_ADDRESS:?set PRIVATE_ADDRESS to this machine's address on the private network}:5432:5432"
+  # Always, not only with its profile: two machines of processes don't fit
+  # in Postgres's own connections.
+  pgbouncer:
+    profiles: !reset []
+    # Nothing else here waits for this job, and `up --wait` counts one that
+    # has exited, and that nothing waits for, as failed.
+    depends_on:
+      garage-setup:
+        condition: service_completed_successfully
+        required: false
+    ports:
+      - "${PRIVATE_ADDRESS}:6432:6432"
+  redis:
+    environment:
+      REDISCLI_AUTH: ${REDIS_PASSWORD:?set REDIS_PASSWORD}
+    ports:
+      - "${PRIVATE_ADDRESS}:6379:6379"
+  rabbitmq:
+    ports:
+      - "${PRIVATE_ADDRESS}:5672:5672"
+  garage:
+    ports:
+      - "${PRIVATE_ADDRESS}:3900:3900"

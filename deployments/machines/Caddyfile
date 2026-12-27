@@ -1,0 +1,31 @@
+# An app machine's Caddy: production's site as it is, with a certificate for
+# each of the two machines that answer to its name
+# (deployments/machines/app.yml).
+{
+	# Each machine has a certificate of its own. DNS names both machines, so
+	# the authority may ask either for the proof the other is waiting to
+	# give: over HTTP it can be passed on (below), over TLS it can't.
+	cert_issuer acme {
+		dir {$ACME_CA}
+		disable_tlsalpn_challenge
+	}
+}
+
+import /etc/caddy/production.caddy
+
+http://{$DOMAIN}, http://files.{$DOMAIN} {
+	# A proof this machine isn't waiting to give is the other's. Once: one
+	# that neither knows would go round for ever.
+	@theirs {
+		path /.well-known/acme-challenge/*
+		not header X-Kiflet-Relayed *
+	}
+	handle @theirs {
+		reverse_proxy {$PEER_ADDRESS}:80 {
+			header_up X-Kiflet-Relayed 1
+		}
+	}
+	handle {
+		redir https://{host}{uri} 308
+	}
+}

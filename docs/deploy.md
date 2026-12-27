@@ -90,8 +90,8 @@ leave the memory for it. It takes about 20 seconds an instance.
 - **To go back**, put the last tag in `.env` and run it again. Every
   migration works with the version before it (`docs/migration.md`), so
   there is nothing to undo in the database for one release back.
-- **On more than one machine**, run it on each in turn. Only the first
-  finds migrations to apply.
+- **On more than one machine** (below), run it on each app machine in
+  turn. Only the first finds migrations to apply.
 
 It leaves the database, the queue, the files and Caddy alone. After a
 change to those, and for the first start, use `docker compose … up -d
@@ -489,6 +489,100 @@ failing. To see who is waiting (`cl_waiting`) and what is in use:
 docker compose … exec pgbouncer sh -c \
   'PGPASSWORD=$DB_PASSWORD psql -h 127.0.0.1 -p 6432 -U logistics pgbouncer -c "SHOW POOLS"'
 ```
+
+## More than one machine
+
+With the app on two machines, one can be lost, or restarted, and people
+carry on through the other. What they share is on a third:
+
+```mermaid
+flowchart LR
+  DNS["DNS: DOMAIN and files.DOMAIN,<br/>an address for each app machine"]
+  subgraph A1["app machine 1"]
+    C1["Caddy"] --> P1["app, web app"]
+    W1["workers"]
+  end
+  subgraph A2["app machine 2"]
+    C2["Caddy"] --> P2["app, web app"]
+    W2["workers"]
+  end
+  subgraph D["data machine"]
+    PB["PgBouncer :6432"] --> PG["Postgres :5432"]
+    R["Redis :6379"]
+    Q["RabbitMQ :5672"]
+    G["Garage :3900"]
+  end
+  DNS --> C1 & C2
+  C1 -- "8081-8084, 3001-3002" --> P2
+  C2 -- "8081-8084, 3001-3002" --> P1
+  P1 & W1 & P2 & W2 --> D
+  C1 & C2 -- files --> G
+```
+
+Each Caddy sends a request to the least busy instance on either machine,
+and asks each every two seconds whether it is up. The data machine is still
+one: while it is down, so is Kiflet. A copy of Postgres to switch to comes
+next (`ROADMAP.md`).
+
+All three are the same checkout, each with an `.env` that says which part it
+is. They need a private network between them. What crosses it isn't
+encrypted, so where the provider shares it with other customers, put
+WireGuard under it. Only the app machines' ports 80 and 443 may be reached
+from the internet. Docker opens a port past `ufw`, so it is
+`PRIVATE_ADDRESS` that keeps the others off it: never a public address.
+
+**The data machine's `.env`** has what one machine's has, and:
+
+```bash
+COMPOSE_FILE=deployments/docker-compose.prod.yml:deployments/machines/data.yml
+PRIVATE_ADDRESS=10.0.0.5
+COMPOSE_PROFILES=garage,rabbitmq,redis
+STORAGE_TYPE=s3
+S3_ENDPOINT=http://garage:3900      # the S3_* settings, for the backups
+```
+
+**Each app machine's `.env`** has the same settings as the other's, but for
+the two addresses:
+
+```bash
+COMPOSE_FILE=deployments/docker-compose.prod.yml:deployments/machines/app.yml
+PRIVATE_ADDRESS=10.0.0.3            # this machine
+PEER_ADDRESS=10.0.0.4               # the other app machine
+COMPOSE_PROFILES=workers            # and web
+APP_ROLES=web
+APP_SECRET=…                        # the same on both
+DB_ADDR=10.0.0.5:6432
+DB_DIRECT_ADDR=10.0.0.5:5432
+REDIS_URL=redis://:<REDIS_PASSWORD>@10.0.0.5:6379/0
+RABBITMQ_URL=amqp://kiflet:<RABBITMQ_PASSWORD>@10.0.0.5:5672/
+S3_ENDPOINT=http://10.0.0.5:3900
+GARAGE_ADDR=10.0.0.5:3900
+```
+
+A machine that lacks one of these doesn't start, and says which. **Coming
+from one machine, `APP_SECRET` is what `/data/keys/app_secret` holds
+there**: another would end every code and link already sent. Files kept on
+that machine's disk go to Garage first ("Files in Garage").
+
+1. Start the data machine: `docker compose --env-file .env up -d --wait`.
+   With `COMPOSE_FILE` in `.env`, no `-f` is needed.
+2. Start the first app machine the same way, with DNS naming only it.
+3. Start the second. Its certificate needs a proof that Let's Encrypt asks
+   the first machine for, which passes it on.
+4. Add the second machine's address to both DNS names.
+
+Browsers and phones try the other address when one doesn't answer.
+`scripts/deploy.sh` runs on each app machine in turn, and `APP_REPLICAS` may
+be up to 3 on each. Backups run on the data machine, whose settings archive
+has no `APP_SECRET`: keep the app machines' `.env` with the private keys.
+`restore.sh` and `restore-pitr.sh` run there too; the app machines are shut
+out meanwhile and carry on by themselves.
+
+Prometheus finds only what runs on its own machine, so for now each needs
+the `monitoring` profile to be watched.
+
+`scripts/machines-check.sh` runs all three on one computer and takes parts
+of them away; CI runs it.
 
 ## Upgrading PostgreSQL
 

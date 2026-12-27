@@ -36,9 +36,8 @@ for f in "$db" ${files:+"$files"} ${objects:+"$objects"}; do
   [ -r "$f" ] || { echo "cannot read $f" >&2; exit 1; }
   case "$f" in *.age) encrypted=yes ;; esac
 done
-export COMPOSE_FILE="${COMPOSE_FILE:-deployments/docker-compose.prod.yml}"
-ENV_FILE="${ENV_FILE:-.env}"
-compose() { docker compose --env-file "$ENV_FILE" "$@"; }
+# shellcheck source=scripts/stack.sh
+. scripts/stack.sh
 
 if [ -n "$encrypted" ]; then
   [ -n "${AGE_IDENTITY:-}" ] || { echo "The backup is encrypted: set AGE_IDENTITY to the file holding its private key." >&2; exit 2; }
@@ -64,7 +63,8 @@ fi
 
 if [ -n "$objects" ]; then
   # The bucket the app uses, from its own settings, read while it runs.
-  app_env() { compose exec -T app printenv "$1" 2>/dev/null || true; }
+  app="$(here app)"
+  app_env() { if [ -n "$app" ]; then compose exec -T app printenv "$1" 2>/dev/null || true; else setting "$1"; fi; }
   [ "$(app_env STORAGE_TYPE)" = s3 ] || { echo "The app isn't running with STORAGE_TYPE=s3, so there is no bucket to restore $3 to. Nothing changed." >&2; exit 1; }
   STORE_S3_ENDPOINT="$(app_env S3_ENDPOINT)" STORE_S3_REGION="$(app_env S3_REGION)"
   STORE_S3_ACCESS_KEY="$(app_env S3_ACCESS_KEY)" STORE_S3_SECRET_KEY="$(app_env S3_SECRET_KEY)"
@@ -87,8 +87,11 @@ if [ "${CONFIRM:-}" != yes ]; then
   [ "$answer" = "$name" ] || { echo "Nothing changed."; exit 1; }
 fi
 
-# The workers too, with the workers profile: nothing may write meanwhile.
-compose stop app worker
+# Nothing may write meanwhile: the app and its workers stop, and PgBouncer,
+# the only way in for those on other machines, which carry on once it is
+# back.
+mapfile -t writers < <(here app worker pgbouncer)
+compose stop "${writers[@]}"
 # Into a new database, so nothing of the current one stays behind.
 compose exec -T postgres psql -U logistics -d postgres -q -v ON_ERROR_STOP=1 \
   -c 'DROP DATABASE IF EXISTS logistics WITH (FORCE)' \
@@ -105,5 +108,7 @@ if [ -n "$objects" ]; then
     docker compose --progress quiet --env-file /dev/null run --rm --no-deps -T \
     --user "$(id -u):$(id -g)" -v "$unpacked:/objects:ro" objects sync /objects "store:$store_bucket"
 fi
-compose start app worker
+# PgBouncer first, for the app to find.
+if [ -n "$(here pgbouncer)" ]; then compose up -d --no-deps --no-recreate --wait pgbouncer; fi
+compose start "${writers[@]}"
 echo "Restored. The app is starting again: \`docker compose ps\` shows it healthy once it is."

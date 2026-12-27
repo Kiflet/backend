@@ -196,6 +196,9 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends age
       - run: make staging-up
       - run: make test-e2e
+      # The same image, as two app machines and a data machine.
+      - name: More than one machine
+        run: scripts/machines-check.sh
       - name: Staging's logs
         if: failure()
         run: docker compose -p kiflet-staging logs --no-color --timestamps
