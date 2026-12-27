@@ -196,6 +196,10 @@ What changed in each release, newest first.
 
 ### Added
 
+- **The web app can be served** (phase 4): a `web` profile runs Kiflet/web's image
+  beside the app, and `WEB_PAGES=on` has Caddy send people its pages in place of the
+  app's own. Off unless it is set, and turned back the same way (`docs/deploy.md`,
+  "The web app").
 - **Kiflet's support address** with an invoice (`GET /invoices/{id}`), whose sheet it
   stands on, and with the plans (`GET /plans`), for the landing page's offer to agree a
   plan (phase 4, waves 7 and 9).

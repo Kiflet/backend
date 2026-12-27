@@ -82,6 +82,26 @@ services:
     deploy:
       replicas: ${WORKER_REPLICAS:-1}
 
+  # The web app, Kiflet/web's image (docs/deploy.md, "The web app"). Caddy
+  # sends people to it once WEB_PAGES is on.
+  web:
+    image: ghcr.io/kiflet/web:${WEB_TAG:-set-WEB_TAG}
+    profiles: [web]
+    restart: unless-stopped
+    environment:
+      API_INTERNAL_URL: http://app:8080
+      MAP_TILE_URL: ${MAP_TILE_URL:-}
+      MAP_TILE_ATTRIBUTION: ${MAP_TILE_ATTRIBUTION:-}
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    logging: *logging
+    depends_on:
+      app:
+        condition: service_healthy
+
   # Mounts the app's volume once, before any instance does: Docker fills a
   # new volume from the image (its folders, owned by the app's user), and
   # two instances doing that at once collide.
@@ -278,6 +298,7 @@ services:
       - "443:443/udp" # HTTP/3
     environment:
       DOMAIN: ${DOMAIN}
+      WEB_PAGES: ${WEB_PAGES:-off}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy-data:/data
