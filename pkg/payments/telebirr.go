@@ -24,6 +24,8 @@ import (
 	"sync"
 	"time"
 	"unicode"
+
+	"github.com/kiflet/backend/pkg/tracing"
 )
 
 // ErrMalformed means a provider's call could not be read.
@@ -113,7 +115,7 @@ func NewTelebirr(c TelebirrConfig) (*Telebirr, error) {
 		t.checkout = c.CheckoutURL + "&"
 	}
 	if t.client == nil {
-		t.client = &http.Client{Timeout: 20 * time.Second}
+		t.client = &http.Client{Timeout: 20 * time.Second, Transport: tracing.Transport("telebirr", nil)}
 	}
 	return t, nil
 }

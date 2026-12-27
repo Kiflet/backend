@@ -40,6 +40,7 @@ import (
 	"github.com/kiflet/backend/pkg/payments"
 	"github.com/kiflet/backend/pkg/sms"
 	"github.com/kiflet/backend/pkg/storage"
+	"github.com/kiflet/backend/pkg/tracing"
 	"github.com/kiflet/backend/pkg/websocket"
 )
 
@@ -403,7 +404,9 @@ type smsSender struct{ p sms.SMSProvider }
 
 func (s smsSender) Name() string { return s.p.Name() }
 func (s smsSender) Send(ctx context.Context, to, body string) (string, error) {
+	ctx, span := tracing.Start(ctx, "send a text")
 	id, err := s.p.Send(ctx, to, body, sms.MessageTypeNotification)
+	tracing.End(span, err)
 	if errors.Is(err, sms.ErrRejected) {
 		err = fmt.Errorf("%w: %w", service.ErrSMSRejected, err)
 	}
@@ -415,7 +418,10 @@ type mailSender struct{ s mail.Sender }
 
 func (m mailSender) Name() string { return m.s.Name() }
 func (m mailSender) Send(ctx context.Context, to, subject, body string) error {
-	return m.s.Send(ctx, mail.Message{To: to, Subject: subject, Text: body})
+	ctx, span := tracing.Start(ctx, "send an email")
+	err := m.s.Send(ctx, mail.Message{To: to, Subject: subject, Text: body})
+	tracing.End(span, err)
+	return err
 }
 
 // smsLog routes the provider's logging into ours.

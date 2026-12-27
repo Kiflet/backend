@@ -183,7 +183,8 @@ only once its flows are tested through the API (T1).
 - [x] Row-level security (`internal/platform/database/company.go`).
 - [x] Redis caches: measured, and left out (`docs/architecture.md`,
       section 7).
-- [ ] The OpenTelemetry collector.
+- [x] Traces, from a request through the queues to the workers
+      (`pkg/tracing`). Next, Kiflet/web's servers.
 - [x] The failure drills (`tests/e2e/failures_test.go`).
 - [ ] The load test at 20,000 drivers.
 

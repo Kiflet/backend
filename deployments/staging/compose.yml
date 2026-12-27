@@ -212,6 +212,12 @@ services:
     volumes:
       - ./staging/metrics_token:/etc/prometheus/metrics_token:ro
 
+  collector:
+    profiles: !reset []
+
+  tempo:
+    profiles: !reset []
+
   grafana:
     profiles: !reset []
     ports: !reset []

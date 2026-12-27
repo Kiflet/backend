@@ -1,0 +1,9 @@
+# The traces, with the traces profile (docs/deploy.md, "Traces").
+apiVersion: 1
+datasources:
+  - name: Tempo
+    uid: tempo
+    type: tempo
+    access: proxy
+    url: http://tempo:3200
+    editable: false

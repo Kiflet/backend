@@ -23,9 +23,11 @@ import (
 
 	amqp "github.com/rabbitmq/amqp091-go"
 	"github.com/rs/zerolog"
+	"go.opentelemetry.io/otel/trace"
 
 	"github.com/kiflet/backend/pkg/metrics"
 	"github.com/kiflet/backend/pkg/retry"
+	"github.com/kiflet/backend/pkg/tracing"
 )
 
 // The exchanges.
@@ -43,13 +45,14 @@ const (
 // Envelope is every message's shape. Consumers ignore versions they don't
 // know.
 type Envelope struct {
-	ID         string          `json:"id"`
-	Type       string          `json:"type"`
-	Version    int             `json:"version"`
-	TenantID   string          `json:"tenant_id,omitempty"`
-	OccurredAt time.Time       `json:"occurred_at"`
-	TraceID    string          `json:"trace_id,omitempty"`
-	Payload    json.RawMessage `json:"payload"`
+	ID         string    `json:"id"`
+	Type       string    `json:"type"`
+	Version    int       `json:"version"`
+	TenantID   string    `json:"tenant_id,omitempty"`
+	OccurredAt time.Time `json:"occurred_at"`
+	// TraceID is where its sender was in which trace (tracing.Carrier).
+	TraceID string          `json:"trace_id,omitempty"`
+	Payload json.RawMessage `json:"payload"`
 }
 
 // NewEnvelope wraps a payload with a new ID.
@@ -338,7 +341,16 @@ func (b *Broker) channel() (*amqp.Channel, error) {
 // Publish sends messages and returns once RabbitMQ has confirmed it holds
 // every one, or with an error: then any of them may or may not be held, and
 // the caller sends them again (consumers are idempotent).
-func (b *Broker) Publish(ctx context.Context, msgs ...Message) error {
+func (b *Broker) Publish(ctx context.Context, msgs ...Message) (err error) {
+	if len(msgs) == 0 {
+		return nil
+	}
+	if tracing.ID(ctx) != "" {
+		var span trace.Span
+		ctx, span = tracing.Start(ctx, "publish "+msgs[0].RoutingKey)
+		defer func() { tracing.End(span, err) }()
+	}
+	here := tracing.Carrier(ctx)
 	ch, err := b.channel()
 	if err != nil {
 		return err
@@ -347,6 +359,10 @@ func (b *Broker) Publish(ctx context.Context, msgs ...Message) error {
 	// may publish on it at once; each waits for its own messages' confirms.
 	confirms := make([]*amqp.DeferredConfirmation, 0, len(msgs))
 	for _, m := range msgs {
+		// An event from the outbox has where it was written.
+		if m.Envelope.TraceID == "" {
+			m.Envelope.TraceID = here
+		}
 		body, err := json.Marshal(m.Envelope)
 		if err != nil {
 			return err
@@ -513,7 +529,13 @@ func (b *Broker) handle(ctx context.Context, ch *amqp.Channel, q Queue, batch []
 	if len(good) == 0 {
 		return
 	}
-	err := handler(ctx, items)
+	carriers := make([]string, len(items))
+	for i, d := range items {
+		carriers[i] = d.Envelope.TraceID
+	}
+	within, span := tracing.Consume(ctx, q.Name, carriers)
+	err := handler(within, items)
+	tracing.End(span, err)
 	if err != nil && ctx.Err() != nil {
 		// Stopping: left unacknowledged, the messages go back to the queue
 		// as the connection closes, for another consumer at once. What the

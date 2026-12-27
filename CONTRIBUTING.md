@@ -175,6 +175,12 @@ the Go release, in CI and the Dockerfile, move by hand.
 
 - Metrics live in `pkg/metrics`. Label them by route pattern or another
   short fixed list, never by company, user or shipment.
+- Traces live in `pkg/tracing`. A span is named after the kind of work (a
+  route, a query's name, a queue, a provider), never after whose it was, and
+  is ended with `tracing.End`, which keeps the error's words out: they can
+  hold a phone number. Pass the request's `ctx` on, with
+  `context.WithoutCancel` where the work must outlive the request;
+  `context.Background()` loses the trace.
 - The Dockerfile and `.github/workflows/ci.yml` name the same Go release,
   the newest. Change them together.
 - `CHANGELOG.md` is the only file that may say what the product was called

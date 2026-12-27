@@ -26,6 +26,7 @@ import (
 	"github.com/rs/zerolog"
 
 	"github.com/kiflet/backend/internal/platform/database"
+	"github.com/kiflet/backend/pkg/tracing"
 )
 
 // Event is a change others may react to.
@@ -219,9 +220,9 @@ func (b *InProcess) write(ctx context.Context, conn database.Conn, e Event) erro
 	if err != nil {
 		return fmt.Errorf("event %s: %w", e.Type, err)
 	}
-	_, err = conn.Exec(ctx, `INSERT INTO event_outbox (id, tenant_id, type, version, exchange, routing_key, payload, created_at)
-		VALUES ($1, $2, $3, 1, 'kiflet.events', $3, $4, $5)`,
-		pgtype.UUID{Bytes: uuid.New(), Valid: true}, e.TenantID, e.Type, raw, pgtype.Timestamptz{Time: b.now(), Valid: true})
+	_, err = conn.Exec(ctx, `INSERT INTO event_outbox (id, tenant_id, type, version, exchange, routing_key, payload, created_at, trace_id)
+		VALUES ($1, $2, $3, 1, 'kiflet.events', $3, $4, $5, NULLIF($6, ''))`,
+		pgtype.UUID{Bytes: uuid.New(), Valid: true}, e.TenantID, e.Type, raw, pgtype.Timestamptz{Time: b.now(), Valid: true}, tracing.Carrier(ctx))
 	if err != nil {
 		return fmt.Errorf("write event %s to the outbox: %w", e.Type, err)
 	}

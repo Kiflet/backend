@@ -10,6 +10,11 @@ import (
 	"github.com/go-chi/chi/v5"
 	chimw "github.com/go-chi/chi/v5/middleware"
 	"github.com/rs/zerolog"
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/codes"
+	sdktrace "go.opentelemetry.io/otel/sdk/trace"
+	"go.opentelemetry.io/otel/sdk/trace/tracetest"
+	"go.opentelemetry.io/otel/trace/noop"
 
 	"github.com/kiflet/backend/internal/service"
 
@@ -76,6 +81,61 @@ func TestLinksStayOutOfTheLog(t *testing.T) {
 		h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, path, nil))
 		if got := log.String(); !strings.Contains(got, `"path":"`+want+`"`) || strings.Contains(got, "s3cret") {
 			t.Errorf("%s is logged as %s, want the path %s", path, got, want)
+		}
+	}
+}
+
+// A request's span is named by its route, and the log has its trace to look it
+// up by. One that panics has failed. The checks that a machine is well, and
+// the files every page loads, aren't traced.
+func TestRequestsAreTraced(t *testing.T) {
+	spans := tracetest.NewSpanRecorder()
+	otel.SetTracerProvider(sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(spans)))
+	defer otel.SetTracerProvider(noop.NewTracerProvider())
+	var log bytes.Buffer
+	s := &Server{cfg: &config.Config{}, log: zerolog.New(&log)}
+	h := chi.NewRouter()
+	h.Use(s.recoverer, s.logRequests) // as routes() has them
+	ok := func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("ok")) }
+	for _, path := range []string{"/track/{number}", "/healthz", "/readyz", "/metrics", "/static/app.css", "/ws"} {
+		h.Get(path, ok)
+	}
+	h.Get("/c/{token}/media/{n}", func(http.ResponseWriter, *http.Request) { panic("no such file") })
+	for path, want := range map[string]string{
+		"/track/ET-20261225-7K3M9QX2PA": "GET /track/{number}",
+		"/c/s3cret-t0ken/media/1":       "GET /c/{token}/media/{n}",
+		"/nowhere/s3cret-t0ken":         "GET unmatched",
+		"/healthz":                      "",
+		"/readyz":                       "",
+		"/metrics":                      "",
+		"/static/app.css":               "",
+		"/ws":                           "",
+	} {
+		log.Reset()
+		spans.Reset()
+		r := httptest.NewRequest(http.MethodGet, path, nil)
+		if path == "/ws" {
+			r.Header.Set("Upgrade", "websocket")
+		}
+		h.ServeHTTP(httptest.NewRecorder(), r)
+		ended := spans.Ended()
+		if want == "" {
+			if len(ended) != 0 {
+				t.Errorf("%s has the span %q, want none", path, ended[0].Name())
+			}
+			continue
+		}
+		if len(ended) != 1 || ended[0].Name() != want {
+			t.Errorf("%s: spans %v, want one, %q", path, ended, want)
+			continue
+		}
+		failed := strings.HasPrefix(path, "/c/")
+		if got := ended[0].Status().Code == codes.Error; got != failed {
+			t.Errorf("%s: failed is %v, want %v", path, got, failed)
+		}
+		// A panic is logged by recoverer, without the request's line.
+		if id := ended[0].SpanContext().TraceID().String(); !failed && !strings.Contains(log.String(), `"trace_id":"`+id+`"`) {
+			t.Errorf("%s: the log doesn't have the trace %s: %s", path, id, log.String())
 		}
 	}
 }

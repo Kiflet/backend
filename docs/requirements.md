@@ -104,5 +104,6 @@ None.
 | TestSeparateProcesses | integration |
 | TestSharedRateLimits | integration |
 | TestStoppingWhileSending | integration |
+| TestTraces | end to end |
 | TestWithoutRabbitMQ | end to end |
 | TestWithoutRedis | end to end |

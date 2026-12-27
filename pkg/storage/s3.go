@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"iter"
+	"net/http"
 	"strings"
 	"time"
 
@@ -16,6 +17,8 @@ import (
 	"github.com/aws/aws-sdk-go-v2/credentials"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
 	"github.com/aws/aws-sdk-go-v2/service/s3/types"
+
+	"github.com/kiflet/backend/pkg/tracing"
 )
 
 type S3Storage struct {
@@ -46,6 +49,17 @@ type S3Config struct {
 	PublicEndpoint string
 }
 
+// traced makes a span of each call to the store.
+type traced struct{ next s3.HTTPClient }
+
+func (t traced) Do(r *http.Request) (*http.Response, error) {
+	return tracing.Transport("files", via(t.next.Do)).RoundTrip(r)
+}
+
+type via func(*http.Request) (*http.Response, error)
+
+func (v via) RoundTrip(r *http.Request) (*http.Response, error) { return v(r) }
+
 // NewS3Storage connects to a bucket; nothing is sent until the first call.
 func NewS3Storage(c S3Config) (*S3Storage, error) {
 	if c.Bucket == "" {
@@ -71,6 +85,7 @@ func NewS3Storage(c S3Config) (*S3Storage, error) {
 	clientFor := func(endpoint string) *s3.Client {
 		return s3.NewFromConfig(cfg, func(o *s3.Options) {
 			o.Region = c.Region
+			o.HTTPClient = traced{o.HTTPClient}
 			if endpoint == "" {
 				return
 			}

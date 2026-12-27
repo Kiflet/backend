@@ -104,6 +104,7 @@ services:
       MAP_TILE_ATTRIBUTION: ${MAP_TILE_ATTRIBUTION:-}
       # "on": the platform's own map, below, instead of those.
       MAP_TILES: ${MAP_TILES:-off}
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
     read_only: true
     tmpfs:
       - /tmp
@@ -436,6 +437,40 @@ services:
     depends_on:
       - prometheus
 
+  # Where a request's time went (docs/deploy.md, "Traces"), with
+  # COMPOSE_PROFILES=traces and OTEL_EXPORTER_OTLP_ENDPOINT in .env: the
+  # collector, which keeps the traces worth reading, and Tempo, which stores
+  # them for Grafana.
+  collector:
+    image: otel/opentelemetry-collector-contrib:0.167.0
+    restart: unless-stopped
+    profiles: [traces]
+    environment:
+      TRACES_KEEP_PERCENT: ${TRACES_KEEP_PERCENT:-5}
+    volumes:
+      - ./tracing/collector.yml:/etc/otelcol-contrib/config.yaml:ro
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    logging: *logging
+    depends_on:
+      - tempo
+
+  tempo:
+    image: grafana/tempo:3.1.2
+    restart: unless-stopped
+    profiles: [traces]
+    command: ["-config.file=/etc/tempo.yml"]
+    volumes:
+      - ./tracing/tempo.yml:/etc/tempo.yml:ro
+      - tempo-data:/var/tempo
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    logging: *logging
+
 volumes:
   app-data:
   postgres17-data:
@@ -448,3 +483,4 @@ volumes:
   caddy-config:
   prometheus-data:
   grafana-data:
+  tempo-data:

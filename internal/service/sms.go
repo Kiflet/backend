@@ -137,7 +137,7 @@ func (c *core) enqueueSMS(ctx context.Context, q *db.Queries, after *afterCommit
 		return
 	}
 	kind := smsKind(m.Purpose)
-	c.handOff(after.fn(), kind, []pgtype.UUID{row.ID}, func() { c.sms.kick(kind) })
+	c.handOff(ctx, after.fn(), kind, []pgtype.UUID{row.ID}, func() { c.sms.kick(kind) })
 }
 
 // smsRefusal says why a company's text must not be sent, or "" if it may.
