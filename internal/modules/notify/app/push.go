@@ -290,6 +290,9 @@ func (s *Pushes) signedIn(ctx context.Context, rows []store.TokensOfRow) (map[pe
 // the load having moved on since.
 func (s *Pushes) words(ctx context.Context, tenantID pgtype.UUID, n Notice) (push.Message, bool, error) {
 	var none push.Message
+	// The event was handled with other companies': what it says is read as
+	// its own company's work.
+	ctx = database.ForCompany(ctx, tenantID)
 	driver := parse(n.DriverID)
 	u, err := s.Users.Get(ctx, s.Pool, tenantID, driver)
 	if errors.Is(err, identity.ErrNoUser) {

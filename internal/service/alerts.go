@@ -12,6 +12,7 @@ import (
 	"github.com/kiflet/backend/internal/db"
 	"github.com/kiflet/backend/internal/model"
 	"github.com/kiflet/backend/internal/modules/shipments"
+	"github.com/kiflet/backend/internal/platform/database"
 	"github.com/kiflet/backend/internal/platform/events"
 	"github.com/kiflet/backend/internal/platform/text"
 )
@@ -224,6 +225,9 @@ func (c *core) alertsFor(ctx context.Context, tx events.Tx, ev events.Event) err
 // dashboards after commit. An identical open alert, or an earlier alert of
 // the same episode, makes this a no-op.
 func (c *core) raise(ctx context.Context, q *db.Queries, after *afterCommit, a newAlert) {
+	// The timed checks raise many companies' alerts in one transaction: each
+	// is written, and its people found, as its company's work.
+	ctx = database.ForCompany(ctx, a.TenantID)
 	if !c.ruleAllows(ctx, q, a.TenantID, a.Type) {
 		return
 	}

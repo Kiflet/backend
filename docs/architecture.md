@@ -1092,7 +1092,12 @@ delivery never thrown away, but held for review.
   Whose work it is comes with the context: `database.ForCompany` once a
   session, a driver's token or an API key is authenticated, or a public
   page has found its load; `database.ForEveryCompany` for signing in, the
-  queues, the timed jobs and the platform's own pages. A query whose
+  queues, the timed jobs and the platform's own pages. The queues and the
+  jobs find their work across companies, and do it as the company it is
+  for: a webhook's address and secret, what a push says, a payment and
+  what it pays for, renewals, billing reminders and alerts. What stays
+  across companies is claiming and marking rows by ID, storing batches of
+  positions, and retention. A query whose
   context says neither is refused (`internal/platform/database/company.go`).
   The role and the company travel with the query in one message, so the
   wall costs no round trip, and hold for its transaction only, so

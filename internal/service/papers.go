@@ -10,6 +10,7 @@ import (
 
 	"github.com/kiflet/backend/internal/db"
 	"github.com/kiflet/backend/internal/model"
+	"github.com/kiflet/backend/internal/platform/database"
 )
 
 // The papers and their states are the fleet module's (fleet/domain).
@@ -86,6 +87,7 @@ func (j *Jobs) CheckPapers(ctx context.Context) error {
 		return err
 	}
 	for _, r := range rows {
+		ctx := database.ForCompany(ctx, r.TenantID)
 		lapsed := PaperState(r.DueOn, today) == PaperLapsed
 		episode, severity := r.DueOn.Time.Format("2006-01-02"), SeverityWarning
 		if lapsed {

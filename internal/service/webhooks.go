@@ -571,7 +571,9 @@ func (s *WebhookService) release(batch []db.WebhookDelivery) {
 
 // deliver sends one message and records how it went (AC-047.4).
 func (s *WebhookService) deliver(ctx context.Context, m db.WebhookDelivery) {
-	ctx = context.WithoutCancel(ctx)
+	// Claimed with every company's, and sent as its own company's work: to
+	// no other's address, signed with no other's secret.
+	ctx = database.ForCompany(context.WithoutCancel(ctx), m.TenantID)
 	target, err := s.q.GetWebhookTarget(ctx, m.EndpointID)
 	if err != nil {
 		s.log.Error().Err(err).Msg("read webhook endpoint")
