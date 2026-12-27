@@ -63,7 +63,7 @@ func TestBillingAPI(t *testing.T) {
 		return out
 	}
 	inv := read()
-	if inv.SubtotalSantim != 900000 || inv.VatSantim != 135000 || len(inv.Lines) != 1 || inv.Lines[0].AmountSantim != 900000 || inv.BilledTo.Name != "Billing API" || inv.Plan.Label != "Business" || inv.Texts != nil {
+	if inv.SubtotalSantim != 900000 || inv.VatSantim != 135000 || len(inv.Lines) != 1 || inv.Lines[0].AmountSantim != 900000 || inv.BilledTo.Name != "Billing API" || inv.Plan.Label != "Business" || inv.Texts != nil || inv.SupportEmail == "" {
 		t.Errorf("the invoice: %+v", inv)
 	}
 	if p := inv.Pay; p == nil || !p.ConfirmEmail || !p.Simulated || len(p.Checkouts) != 1 || p.Checkouts[0].Code != "telebirr" || len(p.ByPhone) != 1 || p.ByPhone[0].Reference == "" || p.ByPhone[0].SimulatorUrl == nil {

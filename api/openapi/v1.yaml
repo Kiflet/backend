@@ -12386,7 +12386,11 @@ components:
       - texts
       - payments
       - pay
+      - support_email
       properties:
+        support_email:
+          type: string
+          description: Where questions about it go; it stands on the sheet.
         id:
           type: string
           format: uuid
@@ -13297,8 +13301,12 @@ components:
       - trial_days
       - vat_percent
       - extra_text_santim
+      - support_email
       - plans
       properties:
+        support_email:
+          type: string
+          description: Where a company asks for a plan that is agreed with Kiflet.
         trial_days:
           type: integer
         vat_percent:

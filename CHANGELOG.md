@@ -196,6 +196,9 @@ What changed in each release, newest first.
 
 ### Added
 
+- **Kiflet's support address** with an invoice (`GET /invoices/{id}`), whose sheet it
+  stands on, and with the plans (`GET /plans`), for the landing page's offer to agree a
+  plan (phase 4, waves 7 and 9).
 - **`GET /shipments/filters`** (phase 4, wave 5): the statuses, priorities,
   drivers, vehicles and towns the shipments page can be narrowed by, with
   drivers who have left and vehicles out of service.

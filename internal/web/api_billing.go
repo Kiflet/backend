@@ -190,7 +190,7 @@ func (s *Server) invoiceJSON(d *service.InvoiceDetail) api.Invoice {
 		Id: sum.Id, Number: sum.Number, Kind: sum.Kind, Status: sum.Status, IssuedAt: sum.IssuedAt, DueAt: sum.DueAt, PaidAt: sum.PaidAt, TotalSantim: sum.TotalSantim, Lapses: sum.Lapses,
 		CancelledAt: utcSet(inv.VoidedAt.Time), PeriodStart: utcSet(inv.PeriodStart.Time), PeriodEnd: utcSet(inv.PeriodEnd.Time), Plan: planCode(inv.Plan), Cycle: officeCode(text.KindCycle, inv.BillingCycle),
 		BilledTo: api.BilledTo{Name: inv.CustomerName, Tin: inv.CustomerTin, City: inv.CustomerCity}, SubtotalSantim: int(inv.SubtotalSantim), VatPercent: model.VATPercent, VatSantim: int(inv.VatSantim),
-		Lines: make([]api.InvoiceLine, len(d.Lines)), Payments: make([]api.InvoicePayment, len(d.Payments)),
+		Lines: make([]api.InvoiceLine, len(d.Lines)), Payments: make([]api.InvoicePayment, len(d.Payments)), SupportEmail: s.cfg.SupportEmail,
 	}
 	for i, l := range d.Lines {
 		out.Lines[i] = api.InvoiceLine{Description: l.Description, Quantity: int(l.Quantity), UnitSantim: int(l.Unit), AmountSantim: int(l.Amount)}

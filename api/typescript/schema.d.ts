@@ -5458,6 +5458,8 @@ export interface components {
             invoice: components["schemas"]["InvoiceSummary"] | null;
         };
         Invoice: {
+            /** @description Where questions about it go; it stands on the sheet. */
+            support_email: string;
             /** Format: uuid */
             id: string;
             number: string;
@@ -5815,6 +5817,8 @@ export interface components {
             low: boolean;
         };
         Plans: {
+            /** @description Where a company asks for a plan that is agreed with Kiflet. */
+            support_email: string;
             trial_days: number;
             /** @description Added to the prices. */
             vat_percent: number;
