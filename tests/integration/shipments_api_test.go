@@ -3,6 +3,7 @@
 package integration
 
 import (
+	"maps"
 	"net/http"
 	"net/url"
 	"slices"
@@ -40,8 +41,8 @@ func bookingFrom(from, to string) map[string]any {
 }
 
 // TestShipmentBoardAPI (FR-029, FR-009): the shipments page: its tabs and
-// their counts, what each row shows, every filter and every order, and the
-// same list as a spreadsheet.
+// their counts, what each row shows, every filter with its choices and every
+// order, and the same list as a spreadsheet.
 func TestShipmentBoardAPI(t *testing.T) {
 	e := newEnv(t)
 	office := e.company("Board API")
@@ -131,8 +132,29 @@ func TestShipmentBoardAPI(t *testing.T) {
 		t.Error("the page isn't sorted by route, last first")
 	}
 
-	if none := board(e.company("Other Board API"), ""); none.Total != 0 || countOf(none.Tabs, "all") != 0 {
+	// Someone who has left, and a truck out of service, are still filters.
+	var truck api.VehicleDetail
+	office.call(http.StatusCreated, "POST", "/api/v1/vehicles", map[string]any{"plate": "3-A 66778"}, &truck)
+	office.call(http.StatusOK, "PATCH", "/api/v1/vehicles/"+truck.Id.String(), map[string]any{"in_service": false}, nil)
+	office.call(http.StatusOK, "POST", "/api/v1/drivers/"+other+"/active", map[string]any{"active": false}, nil)
+	var filters api.ShipmentFilters
+	office.dispatcher().call(http.StatusOK, "GET", shipmentsPath+"/filters", nil, &filters)
+	active := map[string]bool{}
+	for _, d := range filters.Drivers {
+		active[d.Name] = d.Active
+	}
+	if !maps.Equal(active, map[string]bool{"Zerihun Alemu": true, "Abel Mekonnen": false}) || len(filters.Vehicles) != 1 || filters.Vehicles[0].Id != truck.Id ||
+		len(filters.Statuses) != 8 || filters.Statuses[0].Label != "Pending" || len(filters.Priorities) != 3 || len(filters.Towns) == 0 {
+		t.Errorf("the filters: %+v", filters)
+	}
+
+	stranger := e.company("Other Board API")
+	if none := board(stranger, ""); none.Total != 0 || countOf(none.Tabs, "all") != 0 {
 		t.Errorf("another company sees %+v", none)
+	}
+	stranger.call(http.StatusOK, "GET", shipmentsPath+"/filters", nil, &filters)
+	if len(filters.Drivers) != 0 || len(filters.Vehicles) != 0 {
+		t.Errorf("another company filters by %+v and %+v", filters.Drivers, filters.Vehicles)
 	}
 	e.operator().refused("the operator", http.StatusForbidden, "forbidden", "GET", shipmentsPath+"/board", nil, nil)
 }

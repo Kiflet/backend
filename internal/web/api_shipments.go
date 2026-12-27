@@ -32,6 +32,7 @@ func (s *Server) mountShipmentsAPI(r chi.Router) {
 		r.Use(appOnly, s.requireSession, s.requireOwnPassword, s.requireCompany)
 		r.Get("/shipments/board", s.apiShipmentBoard)
 		r.Get("/shipments.csv", s.apiShipmentsCSV)
+		r.Get("/shipments/filters", s.apiShipmentFilters)
 		r.Get("/shipments/options", s.apiShipmentOptions)
 		r.Get("/estimate", s.apiEstimate)
 		r.Post("/shipments/assign", s.apiAssignShipments)
@@ -179,6 +180,31 @@ func (s *Server) apiShipmentsCSV(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.shipmentCSV(w, r, f)
+}
+
+func (s *Server) apiShipmentFilters(w http.ResponseWriter, r *http.Request) {
+	tenant := principal(r).TenantID
+	drivers, err := s.svc.Users.Drivers(r.Context(), tenant, false, "")
+	if err != nil {
+		s.apiError(w, r, err)
+		return
+	}
+	vehicles, err := s.svc.Vehicles.List(r.Context(), tenant)
+	if err != nil {
+		s.apiError(w, r, err)
+		return
+	}
+	out := api.ShipmentFilters{
+		Statuses: officeCodes(text.KindStatus, model.AllStatuses), Priorities: officeCodes(text.KindPriority, model.Priorities),
+		Drivers: make([]api.DriverFilter, len(drivers)), Vehicles: make([]api.VehicleRef, len(vehicles)), Towns: townOptions(),
+	}
+	for i, d := range drivers {
+		out.Drivers[i] = api.DriverFilter{Id: d.ID.Bytes, Name: d.FullName, Active: d.IsActive}
+	}
+	for i, v := range vehicles {
+		out.Vehicles[i] = api.VehicleRef{Id: v.ID.Bytes, Plate: v.PlateNumber}
+	}
+	writeJSON(w, http.StatusOK, out)
 }
 
 func (s *Server) apiShipmentOptions(w http.ResponseWriter, r *http.Request) {
