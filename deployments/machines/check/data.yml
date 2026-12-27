@@ -3,6 +3,9 @@ services:
   garage-setup:
     env_file: !override
       - ${CHECK_DIR:?run scripts/machines-check.sh}/${MACHINE}.env
+  prometheus:
+    volumes:
+      - ./staging/metrics_token:/etc/prometheus/metrics_token:ro
 
 networks:
   default:

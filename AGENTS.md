@@ -148,7 +148,10 @@ make lint                          # golangci-lint, node --check, gitleaks over 
   (`internal/platform/database/company.go`). Whose work it is comes with
   the context, set where someone is authenticated; code with a context of
   its own (`context.Background()`) says `database.ForCompany` or
-  `database.ForEveryCompany`, or its queries are refused. A query that must
+  `database.ForEveryCompany`, or its queries are refused. The queues and the
+  timed jobs start as every company's: once one holds a company's row (a
+  webhook claimed, an invoice to renew), it goes on with `ForCompany`, and
+  `TestBackgroundWorkIsWalledOff` checks. A query that must
   look past the company inside its request says `ForEveryCompany` for that
   query alone, with the reason. Name the company on every table a query
   joins, not only the first: the plan is worse without. A new table with a

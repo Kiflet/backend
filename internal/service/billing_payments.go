@@ -12,6 +12,7 @@ import (
 
 	"github.com/kiflet/backend/internal/db"
 	"github.com/kiflet/backend/internal/model"
+	"github.com/kiflet/backend/internal/platform/database"
 	"github.com/kiflet/backend/internal/platform/phone"
 	"github.com/kiflet/backend/pkg/payments"
 )
@@ -374,6 +375,9 @@ func (s *BillingService) applyPayment(ctx context.Context, q *db.Queries, after 
 			map[string]any{"reference": pay.Reference, "amount": payments.FormatETB(pay.AmountSantim)})
 		return nil
 	}
+	// The provider named a payment, not a company: from here on it is its
+	// company's work.
+	ctx = database.ForCompany(ctx, pay.TenantID)
 	t, err := q.GetTenantForUpdate(ctx, pay.TenantID)
 	if err != nil {
 		return err

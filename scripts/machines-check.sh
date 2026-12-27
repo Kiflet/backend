@@ -73,7 +73,7 @@ $stores
 RABBITMQ_NAME=rabbitmq
 PRIVATE_ADDRESS=$CHECK_NET.3.1
 DB_PEER=$CHECK_NET.4.1
-COMPOSE_PROFILES=garage,rabbitmq,redis
+COMPOSE_PROFILES=garage,rabbitmq,redis,metrics
 EOF
 cat >"$CHECK_DIR/4.env" <<EOF
 $both
@@ -81,7 +81,8 @@ $stores
 RABBITMQ_NAME=rabbitmq2
 PRIVATE_ADDRESS=$CHECK_NET.4.1
 DB_PEER=$CHECK_NET.3.1
-COMPOSE_PROFILES=
+COMPOSE_PROFILES=metrics
+MONITOR_MACHINES=$CHECK_NET.1.1 $CHECK_NET.2.1 $CHECK_NET.3.1
 EOF
 rabbit=amqp://kiflet:staging-rabbitmq-password
 for n in 1 2; do
@@ -91,7 +92,7 @@ $stores
 RABBITMQ_NAME=rabbitmq3
 PRIVATE_ADDRESS=$CHECK_NET.$n.1
 PEER_ADDRESS=$CHECK_NET.$((3 - n)).1
-COMPOSE_PROFILES=workers
+COMPOSE_PROFILES=workers,metrics
 APP_SECRET=machines-check-app-secret-of-both-machines
 DB_ADDR=$CHECK_NET.3.1:6432,$CHECK_NET.4.1:6432
 DB_DIRECT_ADDR=$CHECK_NET.3.1:5432,$CHECK_NET.4.1:5432
@@ -226,6 +227,36 @@ say "one of the three silent: the photo read four times in $((SECONDS - frozen))
 on 4 unpause garage rabbitmq
 together 3 3
 
+# watched <query>: what machine 4's Prometheus answers, a line for each.
+watched() {
+  on 4 exec -T prometheus wget -qO- "http://127.0.0.1:9090/api/v1/query?query=$(jq -rn --arg q "$1" '$q | @uri')" |
+    jq -r '.data.result[].metric | "\(.machine // "here") \(.job)"' | sort | uniq -c | awk '{print $2, $3}'
+}
+# sees <what> <query> <answer>: it does within two scrapes and a bit.
+sees() {
+  local got=""
+  for _ in $(seq 90); do
+    got="$(watched "$2" 2>/dev/null || true)"
+    if [ "$got" = "$3" ]; then say "$1"; return 0; fi
+    sleep 1
+  done
+  fail "$1: Prometheus has"$'\n'"$got"$'\n'"and not"$'\n'"$3"
+}
+sees "one Prometheus has the figures of all four machines" 'up == 1' "$CHECK_NET.1.1 garage
+$CHECK_NET.1.1 kiflet
+$CHECK_NET.1.1 prometheus
+$CHECK_NET.1.1 rabbitmq
+$CHECK_NET.1.1 rabbitmq-queues
+$CHECK_NET.2.1 kiflet
+$CHECK_NET.2.1 prometheus
+$CHECK_NET.3.1 garage
+$CHECK_NET.3.1 prometheus
+$CHECK_NET.3.1 rabbitmq
+$CHECK_NET.3.1 rabbitmq-queues
+here garage
+here rabbitmq
+here rabbitmq-queues"
+
 on 2 stop app
 all "the second machine's app stopped, asking the first" 1
 on 2 start app
@@ -279,6 +310,9 @@ until [ "$(sql 4 "SELECT count(*) FROM job_runs WHERE started_at > '$since'")" -
   sleep 1
 done
 say "a job went through RabbitMQ without the data machine, $((SECONDS - lost)) seconds after it was lost"
+
+sees "it says which machine is lost" 'up == 0' "$CHECK_NET.3.1 prometheus"
+sees "and shows nothing old of it" "up{machine=\"$CHECK_NET.3.1\"}" "$CHECK_NET.3.1 prometheus"
 
 # The old one is back, and must not be a second main database.
 # (Not what waits for its database, which would hold this up.)

@@ -18,6 +18,9 @@ services:
       - "pebble:${CHECK_NET}.9.1"
     volumes:
       - ${CHECK_DIR}/ca.pem:/ca.pem:ro
+  prometheus:
+    volumes:
+      - ./staging/metrics_token:/etc/prometheus/metrics_token:ro
 
 networks:
   default:
