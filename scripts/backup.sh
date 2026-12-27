@@ -41,11 +41,10 @@ set -euo pipefail
 umask 077
 
 cd "$(dirname "$0")/.."
-export COMPOSE_FILE="${COMPOSE_FILE:-deployments/docker-compose.prod.yml}"
-ENV_FILE="${ENV_FILE:-.env}"
+# shellcheck source=scripts/stack.sh
+. scripts/stack.sh
 BACKUP_DIR="${BACKUP_DIR:-/var/backups/kiflet}"
 KEEP_DAYS="${KEEP_DAYS:-14}"
-compose() { docker compose --env-file "$ENV_FILE" "$@"; }
 
 # backup.env, if there is one. One named in BACKUP_ENV_FILE must exist.
 settings_file="${BACKUP_ENV_FILE:-backup.env}"
@@ -90,12 +89,21 @@ store() {
     docker compose --progress quiet --env-file /dev/null run --rm --no-deps -T \
     --user "$(id -u):$(id -g)" -v "$BACKUP_DIR:/backups" objects "$@"
 }
-app_env() { compose exec -T app printenv "$1" 2>/dev/null || true; }
+# The app's settings: its own, or this machine's when it runs on others.
+app="$(here app)"
+app_env() { if [ -n "$app" ]; then compose exec -T app printenv "$1" 2>/dev/null || true; else setting "$1"; fi; }
+if [ -z "$app" ] && [ "$(app_env STORAGE_TYPE)" != s3 ]; then
+  echo "backup.sh: the app runs on other machines, so its files are in S3, and $ENV_FILE doesn't say where. Set STORAGE_TYPE=s3 and the S3_* settings here too, or the backup would leave the files out." >&2
+  exit 1
+fi
 
 stamp="$(date +%Y%m%d_%H%M%S)"
 started=$SECONDS
 db="$BACKUP_DIR/kiflet_${stamp}.dump$ext"
-files="$BACKUP_DIR/kiflet_${stamp}_files.tar.gz$ext"
+# The app's volume. On other machines it holds nothing: their files are in
+# S3, and their secret is in their .env.
+files=""
+if [ -n "$app" ]; then files="$BACKUP_DIR/kiflet_${stamp}_files.tar.gz$ext"; fi
 settings="$BACKUP_DIR/kiflet_${stamp}_settings.tar.gz$ext"
 objects=""
 if [ "$(app_env STORAGE_TYPE)" = s3 ]; then
@@ -112,12 +120,14 @@ if [ "$(compose exec -T postgres psql -U logistics -d logistics -tAc 'SHOW archi
 fi
 # Written under a temporary name, so a failed run leaves nothing that looks
 # like a backup.
-trap 'rm -rf "$db.partial" "$files.partial" "$settings.partial" ${base:+"$base.partial"} ${objects:+"$objects.partial" "$BACKUP_DIR/.objects-$stamp"}' EXIT
+trap 'rm -rf "$db.partial" "$settings.partial" ${files:+"$files.partial"} ${base:+"$base.partial"} ${objects:+"$objects.partial" "$BACKUP_DIR/.objects-$stamp"}' EXIT
 
 compose exec -T postgres pg_dump -U logistics -Fc logistics | seal >"$db.partial"
 mv "$db.partial" "$db"
-compose exec -T app tar -C /data -czf - . | seal >"$files.partial"
-mv "$files.partial" "$files"
+if [ -n "$files" ]; then
+  compose exec -T app tar -C /data -czf - . | seal >"$files.partial"
+  mv "$files.partial" "$files"
+fi
 keep=("$ENV_FILE" deployments/secrets)
 if [ -f "$settings_file" ]; then keep+=("$settings_file"); fi
 tar -czf - "${keep[@]}" | seal >"$settings.partial"
@@ -140,7 +150,7 @@ fi
 
 if [ -n "$bucket" ]; then
   # rclone checks each file's size and checksum once it is in the bucket.
-  offsite copy --include "${db##*/}" --include "${files##*/}" --include "${settings##*/}" \
+  offsite copy --include "${db##*/}" ${files:+--include "${files##*/}"} --include "${settings##*/}" \
     ${base:+--include "${base##*/}"} ${objects:+--include "${objects##*/}"} /backups "offsite:$bucket"
   keep_days="${BACKUP_S3_KEEP_DAYS:-90}"
   if [ "$keep_days" != 0 ]; then
@@ -160,9 +170,9 @@ SET started_at = EXCLUDED.started_at, duration_ms = EXCLUDED.duration_ms, error 
 SQL
 
 echo "Database: $db"
-echo "Files:    $files"
+if [ -n "$files" ]; then echo "Files:    $files"; fi
 echo "Settings: $settings"
 if [ -n "$objects" ]; then echo "Objects:  $objects"; fi
 if [ -n "$base" ]; then echo "Base:     $base"; fi
 if [ -n "$bucket" ]; then echo "Off-site: $bucket"; fi
-echo "Restore with: ${ext:+AGE_IDENTITY=<private key file> }scripts/restore.sh $db $files${objects:+ $objects}"
+echo "Restore with: ${ext:+AGE_IDENTITY=<private key file> }scripts/restore.sh $db ${files:-''}${objects:+ $objects}"

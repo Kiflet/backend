@@ -29,11 +29,10 @@ fi
 base="$1"
 target="${2:-}"
 [ -r "$base" ] || { echo "cannot read $base" >&2; exit 1; }
-export COMPOSE_FILE="${COMPOSE_FILE:-deployments/docker-compose.prod.yml}"
-ENV_FILE="${ENV_FILE:-.env}"
+# shellcheck source=scripts/stack.sh
+. scripts/stack.sh
 BACKUP_DIR="${BACKUP_DIR:-/var/backups/kiflet}"
 WAL_DIR="${WAL_DIR:-$BACKUP_DIR/wal}"
-compose() { docker compose --env-file "$ENV_FILE" "$@"; }
 pgdata=/var/lib/postgresql/data
 
 # Beside the backup, which has room for it.
@@ -79,8 +78,11 @@ if [ "${CONFIRM:-}" != yes ]; then
   [ "$answer" = "$name" ] || { echo "Nothing changed."; exit 1; }
 fi
 
-# The workers too, with the workers profile: nothing may write meanwhile.
-compose stop app worker
+# Nothing may write meanwhile: the app and its workers stop, and PgBouncer,
+# the only way in for those on other machines, which carry on once it is
+# back.
+mapfile -t writers < <(here app worker pgbouncer)
+compose stop "${writers[@]}"
 # What Postgres is still writing goes to the archive too: a switch to a new
 # segment closes the current one, which a clean stop archives.
 compose exec -T postgres psql -U logistics -d postgres -qtAc 'SELECT pg_switch_wal()' >/dev/null 2>&1 || true
@@ -130,6 +132,8 @@ compose exec -T postgres psql -U logistics -d postgres -q -v ON_ERROR_STOP=1 \
   -c 'SELECT pg_reload_conf()' >/dev/null
 compose exec -T postgres rm -rf "$pgdata/pitr-wal"
 until_="$(compose exec -T postgres psql -U logistics -d postgres -qtAc "SELECT to_char(pg_last_xact_replay_timestamp() AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS') || ' UTC'" 2>/dev/null || true)"
-compose start app worker
+# PgBouncer first, for the app to find.
+if [ -n "$(here pgbouncer)" ]; then compose up -d --no-deps --no-recreate --wait pgbouncer; fi
+compose start "${writers[@]}"
 echo "Restored${until_:+ to the last change before $until_}. The app is starting again."
 echo "The database is on a new timeline: take a backup now (scripts/backup.sh), the base of what follows."

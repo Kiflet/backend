@@ -1,0 +1,59 @@
+# An app machine, one of two or more: Caddy, the app, the workers and the
+# web app. The database, the queue, Redis and the files are on another
+# (data.yml), reached over the private network (docs/deploy.md, "More than
+# one machine"). On top of production's file, in .env:
+#
+#   COMPOSE_FILE=deployments/docker-compose.prod.yml:deployments/machines/app.yml
+#
+# What the machines must share is asked for here, so that one without it
+# doesn't start: with a secret of its own, a machine would refuse the codes
+# and files the other signed, and say nothing about why.
+x-elsewhere: &elsewhere
+  profiles: !override [elsewhere]
+
+x-shared: &shared
+  environment:
+    APP_SECRET: ${APP_SECRET:?set APP_SECRET, the same on every app machine}
+    DATABASE_URL: postgres://logistics@${DB_ADDR:?set DB_ADDR to the data machine's PgBouncer, 10.0.0.5:6432}/logistics?sslmode=disable
+    DATABASE_DIRECT_URL: postgres://logistics@${DB_DIRECT_ADDR:?set DB_DIRECT_ADDR to the data machine's Postgres, 10.0.0.5:5432}/logistics?sslmode=disable
+    REDIS_URL: ${REDIS_URL:?set REDIS_URL, which counts the request limits for every machine}
+    STORAGE_TYPE: s3
+    S3_ENDPOINT: ${S3_ENDPOINT:?set S3_ENDPOINT to the data machine's Garage, http://10.0.0.5:3900}
+  depends_on: !override
+    app-data:
+      condition: service_completed_successfully
+
+services:
+  # Each instance of the app, and of the web app, takes a port of its own on
+  # the private address, for the other machine's Caddy: up to three of the
+  # app (APP_REPLICAS), and one more while scripts/deploy.sh replaces them.
+  # Never a public address: the app believes what comes in here about whose
+  # request it is.
+  app:
+    <<: *shared
+    ports:
+      - "${PRIVATE_ADDRESS:?set PRIVATE_ADDRESS to this machine's address on the private network}:8081-8084:8080"
+  web:
+    ports:
+      - "${PRIVATE_ADDRESS}:3001-3002:3000"
+  worker: *shared
+  migrate: *shared
+
+  caddy:
+    environment:
+      APP_UPSTREAMS: app_both
+      WEB_UPSTREAMS: web_both
+      PEER_ADDRESS: ${PEER_ADDRESS:?set PEER_ADDRESS to the other app machine's private address}
+      GARAGE_ADDR: ${GARAGE_ADDR:?set GARAGE_ADDR to the data machine's Garage, 10.0.0.5:3900}
+      ACME_CA: ${ACME_CA:-https://acme-v02.api.letsencrypt.org/directory}
+    volumes:
+      - ./machines/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./Caddyfile:/etc/caddy/production.caddy:ro
+
+  postgres: *elsewhere
+  wal-archive: *elsewhere
+  pgbouncer: *elsewhere
+  redis: *elsewhere
+  rabbitmq: *elsewhere
+  garage: *elsewhere
+  garage-setup: *elsewhere

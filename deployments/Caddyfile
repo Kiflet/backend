@@ -1,3 +1,61 @@
+# Where the app and the web app are: on this machine, or on this one and
+# another (deployments/machines/app.yml, which chooses with APP_UPSTREAMS
+# and WEB_UPSTREAMS).
+#
+# Every instance of the app on this machine, found by name as Compose
+# starts them (APP_REPLICAS). A client address always goes to the same one
+# while it is up, so the rate limits each keeps in memory hold. A request
+# that finds one down, being restarted, tries another, and that one is left
+# alone for as long as a name is remembered: longer, and an instance that
+# is back, or a new one at its address, would still be passed over when
+# scripts/deploy.sh stops the next (its SETTLE).
+(app_here) {
+	dynamic a {
+		name app
+		port 8080
+		refresh 5s
+	}
+	lb_policy ip_hash
+	lb_try_duration 10s
+	fail_duration 5s
+}
+
+# These and the other machine's, each at a port of its own there, whichever
+# is least busy: Redis counts the limits, so it doesn't matter who answers.
+# Each is asked every 2 seconds whether it is up, so one that has gone, or
+# a whole machine, is passed over. Here they are all "app": connecting
+# looks the name up, within the second it is given. (Once none is running,
+# Docker asks the outside for the name, which can take many.)
+(app_both) {
+	to app:8080 {$PEER_ADDRESS}:8081-8084
+	import both
+}
+
+# What every upstream on two machines has. /healthz says the process is up:
+# /readyz would take every instance away while Postgres restarts, when a
+# request that waits a moment is answered.
+(both) {
+	lb_policy least_conn
+	lb_try_duration 10s
+	fail_duration 5s
+	health_uri /healthz
+	health_interval 2s
+	health_timeout 2s
+	transport http {
+		dial_timeout 1s
+	}
+}
+
+(web_here) {
+	to web:3000
+	lb_try_duration 10s
+}
+
+(web_both) {
+	to web:3000 {$PEER_ADDRESS}:3001-3002
+	import both
+}
+
 {$DOMAIN} {
 	encode zstd gzip
 
@@ -22,28 +80,15 @@
 		path /platform /platform/* /app/platform /app/platform/*
 	}
 	handle @web {
-		reverse_proxy web:3000 {
-			lb_try_duration 10s
+		reverse_proxy {
+			import {$WEB_UPSTREAMS:web_here}
 		}
 	}
 
-	# Everything else, from every instance of the app, found by name as
-	# Compose starts them (APP_REPLICAS). A client address always goes to
-	# the same one while it is up, so the rate limits each keeps in memory
-	# hold. A request that finds one down, being restarted, tries another,
-	# and that one is left alone for as long as a name is remembered: longer,
-	# and an instance that is back, or a new one at its address, would still
-	# be passed over when scripts/deploy.sh stops the next (its SETTLE).
+	# Everything else is the app's.
 	handle {
 		reverse_proxy {
-			dynamic a {
-				name app
-				port 8080
-				refresh 5s
-			}
-			lb_policy ip_hash
-			lb_try_duration 10s
-			fail_duration 5s
+			import {$APP_UPSTREAMS:app_here}
 		}
 	}
 }
@@ -71,10 +116,10 @@ files.{$DOMAIN} {
 		request_body {
 			max_size 6MB
 		}
-		reverse_proxy garage:3900
+		reverse_proxy {$GARAGE_ADDR:garage:3900}
 	}
 	handle @preflight {
-		reverse_proxy garage:3900
+		reverse_proxy {$GARAGE_ADDR:garage:3900}
 	}
 	handle {
 		respond 404
