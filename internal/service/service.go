@@ -19,6 +19,7 @@ import (
 	"github.com/kiflet/backend/internal/modules/proof"
 	"github.com/kiflet/backend/internal/modules/shipments"
 	"github.com/kiflet/backend/internal/modules/tenancy"
+	"github.com/kiflet/backend/internal/platform/database"
 	"github.com/kiflet/backend/internal/platform/events"
 	"time"
 
@@ -79,6 +80,8 @@ type PositionQueue interface {
 // Deps is everything the services share.
 type Deps struct {
 	Pool *pgxpool.Pool
+	// Direct opens connections past PgBouncer, for the scheduler's lock.
+	Direct *database.Direct
 	// Audit, Tenancy and the identity module's parts are modules
 	// (internal/modules).
 	Audit     audit.Log
@@ -169,7 +172,7 @@ func New(d Deps) *Services {
 	if d.Publisher == nil {
 		d.Publisher = nopPublisher{}
 	}
-	c := &core{pool: d.Pool, q: db.New(d.Pool), log: d.Log, pub: d.Publisher, now: d.Now, cfg: d.Settings, auditLog: d.Audit, tenancy: d.Tenancy, sessions: d.Sessions, codes: d.Codes, links: d.Links, signups: d.Signups, users: d.Users, fleet: d.Fleet, shipmentData: d.Shipments, shipmentFiles: d.ShipmentFiles, feed: d.Feed, devices: d.Devices, pushes: d.Pushes, uploads: d.Uploads,
+	c := &core{pool: d.Pool, direct: d.Direct, q: db.New(d.Pool), log: d.Log, pub: d.Publisher, now: d.Now, cfg: d.Settings, auditLog: d.Audit, tenancy: d.Tenancy, sessions: d.Sessions, codes: d.Codes, links: d.Links, signups: d.Signups, users: d.Users, fleet: d.Fleet, shipmentData: d.Shipments, shipmentFiles: d.ShipmentFiles, feed: d.Feed, devices: d.Devices, pushes: d.Pushes, uploads: d.Uploads,
 		positions: d.Positions, bus: d.Bus, remoteWorkers: d.RemoteWorkers, work: d.Work}
 
 	s := &Services{Uploads: d.Uploads}
@@ -210,6 +213,7 @@ func New(d Deps) *Services {
 // core is the state every service embeds.
 type core struct {
 	pool     *pgxpool.Pool
+	direct   *database.Direct
 	q        *db.Queries
 	log      zerolog.Logger
 	pub      Publisher

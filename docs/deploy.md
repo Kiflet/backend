@@ -420,6 +420,37 @@ the app: `POSTGRES_SHARED_BUFFERS=512MB` and `POSTGRES_CACHE_SIZE=1536MB`
 them a quarter and three quarters of its memory. All of these go in `.env`,
 and the first `docker compose … up -d` after a change restarts Postgres.
 
+## PgBouncer
+
+Past seven or so processes, their own connections no longer fit in what
+Postgres accepts. PgBouncer stands between: every process's queries share
+`PGBOUNCER_POOL_SIZE` connections (100 by default), each serving one
+transaction and then whoever is next. In `.env`:
+
+1. Add `pgbouncer` to `COMPOSE_PROFILES`.
+2. `DB_ADDR=pgbouncer:6432`.
+3. `docker compose … up -d --wait`.
+
+`DB_MAX_CONNS` is then the most a process asks PgBouncer for, and it is
+`PGBOUNCER_POOL_SIZE` that stays under 150. Without the two lines the app
+goes back to Postgres itself, at the next `up -d`. Staging runs this way.
+
+Some things last as long as their connection, and can't share one: the
+locks that choose which scheduler and which relay leads, listening for live
+updates and for work, and migrations. They go to Postgres itself, at
+`DB_DIRECT_ADDR` (`postgres:5432` by default), four connections a process
+at most. The app refuses an address that leads to a pooler there, because
+the harm would be silent: a lock left behind on a shared connection stops
+the timed jobs for good, or lets two processes lead.
+
+While Postgres restarts, requests wait for it up to 30 seconds instead of
+failing. To see who is waiting (`cl_waiting`) and what is in use:
+
+```bash
+docker compose … exec pgbouncer sh -c \
+  'PGPASSWORD=$DB_PASSWORD psql -h 127.0.0.1 -p 6432 -U logistics pgbouncer -c "SHOW POOLS"'
+```
+
 ## Upgrading PostgreSQL
 
 The compose file runs PostgreSQL 17 (PostGIS 3.6), with its data in the

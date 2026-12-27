@@ -82,7 +82,8 @@ func scratchDatabase(t *testing.T) (*pgx.Conn, *sql.DB) {
 	if _, err := pool.Exec(ctx, "CREATE DATABASE "+name); err != nil {
 		t.Fatal(err)
 	}
-	u, err := url.Parse(pool.Config().ConnString())
+	// Past PgBouncer, which knows only the tests' own database.
+	u, err := url.Parse(directURL)
 	if err != nil {
 		t.Fatal(err)
 	}

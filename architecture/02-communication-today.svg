@@ -4,7 +4,7 @@
 <defs><marker id="e-sync" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#121a15"/></marker><marker id="s-sync" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M10 0 L0 5 L10 10 z" fill="#121a15"/></marker><marker id="e-async" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#1f5a99"/></marker><marker id="s-async" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M10 0 L0 5 L10 10 z" fill="#1f5a99"/></marker><marker id="e-plan" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#7b897f"/></marker><marker id="s-plan" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M10 0 L0 5 L10 10 z" fill="#7b897f"/></marker><marker id="e-bad" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#c3231a"/></marker><marker id="s-bad" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M10 0 L0 5 L10 10 z" fill="#c3231a"/></marker><marker id="e-green" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#00663a"/></marker><marker id="s-green" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M10 0 L0 5 L10 10 z" fill="#00663a"/></marker></defs>
 <rect width="1280" height="1040" fill="#edf1ed"/>
 <text x="40" y="50" font-size="26" fill="#121a15" font-weight="700" text-anchor="start">Every connection, as it runs today</text>
-<text x="40" y="76" font-size="15" fill="#526058" font-weight="400" text-anchor="start">deployments/docker-compose.prod.yml on one server, with every profile on (workers, web, garage, rabbitmq, redis, monitoring).</text>
+<text x="40" y="76" font-size="15" fill="#526058" font-weight="400" text-anchor="start">deployments/docker-compose.prod.yml on one server, with every profile on (workers, web, garage, rabbitmq, redis, pgbouncer, monitoring).</text>
 <rect x="300" y="96" width="940" height="820" rx="12" fill="none" stroke="#cfd8d1" stroke-width="1.5"/>
 <text x="314" y="118" font-size="13" fill="#526058" font-weight="700" text-anchor="start">One server</text>
 <rect x="40" y="140" width="215" height="62" rx="8" fill="#ffffff" stroke="#7b897f" stroke-width="1.5"/>
@@ -69,31 +69,36 @@
 <rect x="1000" y="130" width="220" height="66" rx="8" fill="#e2ecf7" stroke="#1f5a99" stroke-width="1.5"/>
 <text x="1014" y="155.5" font-size="16" fill="#121a15" font-weight="700" text-anchor="start" data-in="1000,130,220,66">Redis 8</text>
 <text x="1014" y="175.5" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="1000,130,220,66">counts for rate limits only</text>
-<rect x="1000" y="230" width="220" height="510" rx="8" fill="#e2ecf7" stroke="#1f5a99" stroke-width="1.5"/>
-<text x="1014" y="255.5" font-size="16" fill="#121a15" font-weight="700" text-anchor="start" data-in="1000,230,220,510">Postgres 17</text>
-<text x="1014" y="275.5" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="1000,230,220,510">with PostGIS</text>
-<text x="1014" y="293.5" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="1000,230,220,510"></text>
-<text x="1014" y="311.5" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="1000,230,220,510">the only source of truth:</text>
-<text x="1014" y="329.5" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="1000,230,220,510">companies, loads, history,</text>
-<text x="1014" y="347.5" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="1000,230,220,510">positions, sessions, texts,</text>
-<text x="1014" y="365.5" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="1000,230,220,510">outbox, billing</text>
-<text x="1014" y="383.5" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="1000,230,220,510"></text>
-<text x="1014" y="401.5" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="1000,230,220,510">also carries:</text>
-<text x="1014" y="419.5" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="1000,230,220,510">LISTEN/NOTIFY to wake</text>
-<text x="1014" y="437.5" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="1000,230,220,510">workers and the relay;</text>
-<text x="1014" y="455.5" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="1000,230,220,510">locks that pick one</text>
-<text x="1014" y="473.5" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="1000,230,220,510">scheduler and one relay</text>
-<text x="1014" y="491.5" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="1000,230,220,510"></text>
-<text x="1014" y="509.5" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="1000,230,220,510">set in the compose file:</text>
-<text x="1014" y="527.5" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="1000,230,220,510">200 connections,</text>
-<text x="1014" y="545.5" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="1000,230,220,510">512 MB of shared buffers</text>
+<rect x="1000" y="214" width="220" height="62" rx="8" fill="#ffffff" stroke="#1f5a99" stroke-width="1.5"/>
+<text x="1014" y="238" font-size="15" fill="#121a15" font-weight="700" text-anchor="start" data-in="1000,214,220,62">PgBouncer</text>
+<text x="1014" y="258" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="1000,214,220,62">all share 100 connections</text>
+<path d="M1110 278 L1110 302" fill="none" stroke="#121a15" stroke-width="1.8" marker-end="url(#e-sync)"/>
+<rect x="1000" y="304" width="220" height="436" rx="8" fill="#e2ecf7" stroke="#1f5a99" stroke-width="1.5"/>
+<text x="1014" y="329.5" font-size="16" fill="#121a15" font-weight="700" text-anchor="start" data-in="1000,304,220,436">Postgres 17</text>
+<text x="1014" y="349.5" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="1000,304,220,436">with PostGIS</text>
+<text x="1014" y="367.5" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="1000,304,220,436"></text>
+<text x="1014" y="385.5" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="1000,304,220,436">the only source of truth:</text>
+<text x="1014" y="403.5" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="1000,304,220,436">companies, loads, history,</text>
+<text x="1014" y="421.5" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="1000,304,220,436">positions, sessions, texts,</text>
+<text x="1014" y="439.5" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="1000,304,220,436">outbox, billing</text>
+<text x="1014" y="457.5" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="1000,304,220,436"></text>
+<text x="1014" y="475.5" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="1000,304,220,436">also carries:</text>
+<text x="1014" y="493.5" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="1000,304,220,436">LISTEN/NOTIFY to wake</text>
+<text x="1014" y="511.5" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="1000,304,220,436">workers and the relay;</text>
+<text x="1014" y="529.5" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="1000,304,220,436">locks that pick one</text>
+<text x="1014" y="547.5" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="1000,304,220,436">scheduler and one relay</text>
+<text x="1014" y="565.5" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="1000,304,220,436"></text>
+<text x="1014" y="583.5" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="1000,304,220,436">set in the compose file:</text>
+<text x="1014" y="601.5" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="1000,304,220,436">200 connections,</text>
+<text x="1014" y="619.5" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="1000,304,220,436">512 MB of shared buffers</text>
 <rect x="1000" y="766" width="220" height="90" rx="8" fill="#e2ecf7" stroke="#1f5a99" stroke-width="1.5"/>
 <text x="1014" y="791.5" font-size="16" fill="#121a15" font-weight="700" text-anchor="start" data-in="1000,766,220,90">Garage (S3)</text>
 <text x="1014" y="811.5" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="1000,766,220,90">photos, signatures,</text>
 <text x="1014" y="829.5" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="1000,766,220,90">documents; one copy</text>
 <text x="1014" y="847.5" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="1000,766,220,90">of each file</text>
 <path d="M832 163 L998 163" fill="none" stroke="#121a15" stroke-width="1.8" marker-end="url(#e-sync)"/>
-<path d="M832 290 L998 290" fill="none" stroke="#121a15" stroke-width="1.8" marker-end="url(#e-sync)"/>
+<path d="M832 245 L998 245" fill="none" stroke="#121a15" stroke-width="1.8" marker-end="url(#e-sync)"/>
+<path d="M832 658 L955 658 L955 262 L998 262" fill="none" stroke="#121a15" stroke-width="1.8" marker-end="url(#e-sync)"/>
 <path d="M832 690 L998 690" fill="none" stroke="#121a15" stroke-width="1.8" marker-end="url(#e-sync)"/>
 <path d="M832 335 L868 335 L868 790 L998 790" fill="none" stroke="#121a15" stroke-width="1.8" marker-end="url(#e-sync)"/>
 <path d="M832 832 L998 832" fill="none" stroke="#121a15" stroke-width="1.8" marker-end="url(#e-sync)"/>
@@ -145,9 +150,10 @@
 <text x="640" y="594.0" font-size="12.5" fill="#1f5a99" text-anchor="middle" stroke="#edf1ed" stroke-width="6" stroke-linejoin="round" paint-order="stroke">work, jobs</text>
 <text x="780" y="594.0" font-size="12.5" fill="#1f5a99" text-anchor="middle" stroke="#edf1ed" stroke-width="6" stroke-linejoin="round" paint-order="stroke">events, live</text>
 <text x="915" y="154.0" font-size="12.5" fill="#121a15" text-anchor="middle" stroke="#edf1ed" stroke-width="6" stroke-linejoin="round" paint-order="stroke">counters</text>
-<text x="915" y="281.0" font-size="12.5" fill="#121a15" text-anchor="middle" stroke="#edf1ed" stroke-width="6" stroke-linejoin="round" paint-order="stroke">SQL, each request</text>
-<text x="915" y="681.0" font-size="12.5" fill="#121a15" text-anchor="middle" stroke="#edf1ed" stroke-width="6" stroke-linejoin="round" paint-order="stroke">SQL, LISTEN, locks</text>
+<text x="915" y="236.0" font-size="12.5" fill="#121a15" text-anchor="middle" stroke="#edf1ed" stroke-width="6" stroke-linejoin="round" paint-order="stroke">SQL, each request</text>
+<text x="915" y="681.0" font-size="12.5" fill="#121a15" text-anchor="middle" stroke="#edf1ed" stroke-width="6" stroke-linejoin="round" paint-order="stroke">LISTEN, locks</text>
 <text x="932" y="781.0" font-size="12.5" fill="#121a15" text-anchor="middle" stroke="#edf1ed" stroke-width="6" stroke-linejoin="round" paint-order="stroke">files (S3 API)</text>
 <text x="932" y="823.0" font-size="12.5" fill="#121a15" text-anchor="middle" stroke="#edf1ed" stroke-width="6" stroke-linejoin="round" paint-order="stroke">files (S3 API)</text>
 <text x="905" y="613" font-size="12.5" fill="#121a15" text-anchor="middle" stroke="#edf1ed" stroke-width="6" stroke-linejoin="round" paint-order="stroke">photos from phones</text>
+<text x="955" y="480" font-size="12.5" fill="#121a15" text-anchor="middle" stroke="#edf1ed" stroke-width="6" stroke-linejoin="round" paint-order="stroke">SQL</text>
 </svg>

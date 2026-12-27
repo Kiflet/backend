@@ -192,6 +192,12 @@ make lint                          # golangci-lint, node --check, gitleaks over 
   `static/driver` as one version, listed in `/driver/build.json`
   (`internal/web/driver.go`), so a new file needs no list there. A deploy
   reaches a phone the next time the app starts after downloading it.
+- The app's queries may go through PgBouncer, which gives each transaction
+  whichever connection is free. What lasts as long as its session
+  (`pg_advisory_lock`, `LISTEN`) opens its own with `database.Direct`; a
+  setting or a temporary table lasts one transaction (`set_config(…,
+  true)`, `ON COMMIT DROP`). `TEST_PGBOUNCER=1 make test-integration` runs
+  every test through it, as CI does.
 - The app may run as several instances (`APP_REPLICAS`). Keep state that
   must be shared in Postgres, not in memory: live updates already cross
   instances through RabbitMQ's `kiflet.live` (`internal/app/queues.go`)

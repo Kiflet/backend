@@ -557,8 +557,9 @@ work. Before the pilot starts, the off-site backups (ROADMAP).
 3. **Redis caches:** sessions, driver tokens and API keys; latest positions
    and presence for the fleet map; tenant data, deleted on change. The rate
    limits are there already.
-4. **PgBouncer** in front of Postgres in transaction mode, and a read
-   replica for reports and exports.
+4. **PgBouncer** in front of Postgres in transaction mode (done, with the
+   `pgbouncer` profile: `docs/deploy.md`), and a read replica for reports and
+   exports.
 5. **Processes:** the HTTP and WebSocket parts of the `web` role split, once
    the pages that kept them together are gone; alerts and audit written by
    consumers of the events, once their modules have moved.

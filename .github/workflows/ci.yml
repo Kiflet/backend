@@ -146,7 +146,9 @@ jobs:
 
   # The same tests with every worker on RabbitMQ (TEST_RABBITMQ), as
   # production runs with it: positions, live updates, texts, email and
-  # webhooks through their queues, from a container the tests start.
+  # webhooks through their queues, from a container the tests start. Their
+  # queries go through PgBouncer (TEST_PGBOUNCER), with production's
+  # configuration.
   integration-rabbitmq:
     name: Integration tests on RabbitMQ
     runs-on: ubuntu-24.04
@@ -176,6 +178,7 @@ jobs:
         env:
           TEST_DATABASE_URL: postgres://logistics:logistics@localhost:5432/postgres?sslmode=disable
           TEST_RABBITMQ: "1"
+          TEST_PGBOUNCER: "1"
 
   e2e:
     name: Staging, end to end

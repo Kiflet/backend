@@ -29,6 +29,7 @@ import (
 
 	"github.com/kiflet/backend/internal/modules/notify"
 	"github.com/kiflet/backend/internal/platform/config"
+	"github.com/kiflet/backend/internal/platform/database"
 	"github.com/kiflet/backend/internal/platform/events"
 	"github.com/kiflet/backend/internal/service"
 	"github.com/kiflet/backend/internal/web"
@@ -114,6 +115,12 @@ func New(cfg *config.Config, pool *pgxpool.Pool, log zerolog.Logger, opts Option
 		return float64(s.AcquiredConns()) / float64(s.MaxConns())
 	})
 
+	// What needs a session of its own goes past PgBouncer, when it is there.
+	direct, err := database.NewDirect(cfg.DatabaseDirectURL, pool)
+	if err != nil {
+		return nil, err
+	}
+
 	hub := websocket.NewHub(log.With().Str("component", "live").Logger())
 	go hub.Run()
 	roles := cfg.Roles
@@ -124,7 +131,7 @@ func New(cfg *config.Config, pool *pgxpool.Pool, log zerolog.Logger, opts Option
 			return nil, err
 		}
 		if roles.Has("relay") {
-			a.workers = append(a.workers, (&relay{pool: pool, broker: a.broker, log: log.With().Str("component", "relay").Logger()}).Run)
+			a.workers = append(a.workers, (&relay{pool: pool, direct: direct, broker: a.broker, log: log.With().Str("component", "relay").Logger()}).Run)
 		}
 	}
 	// Updates reach the hub through RabbitMQ or Postgres, so that every
@@ -139,7 +146,7 @@ func New(cfg *config.Config, pool *pgxpool.Pool, log zerolog.Logger, opts Option
 			a.workers = append(a.workers, bl.Run)
 		}
 	} else {
-		pl := &liveRelay{pool: pool, hub: hub, log: liveLog}
+		pl := &liveRelay{pool: pool, direct: direct, hub: hub, log: liveLog}
 		live = pl
 		if roles.Has("web") {
 			a.workers = append(a.workers, pl.Run)
@@ -196,7 +203,7 @@ func New(cfg *config.Config, pool *pgxpool.Pool, log zerolog.Logger, opts Option
 		Pushes:        pushes,
 		Uploads:       proofapp.NewUploads(pool, store, cfg.Secret, cfg.PublicURL),
 		Bus:           bus,
-		Pool:          pool, Log: log, Publisher: live, Positions: positions,
+		Pool:          pool, Direct: direct, Log: log, Publisher: live, Positions: positions,
 		RemoteWorkers: !roles.Has("worker"), Work: work,
 		Storage: store, SMS: smsSender{provider}, Mail: mailSender{mailer},
 		Payments: providers,
@@ -228,7 +235,7 @@ func New(cfg *config.Config, pool *pgxpool.Pool, log zerolog.Logger, opts Option
 	}
 	if roles.Has("worker") {
 		a.workers = append(a.workers, svc.SMS.Run, svc.Mail.Run, svc.Webhooks.Run,
-			(&workListener{pool: pool, svc: svc, log: log.With().Str("component", "work").Logger()}).Run)
+			(&workListener{direct: direct, svc: svc, log: log.With().Str("component", "work").Logger()}).Run)
 		if positions != nil {
 			a.workers = append(a.workers, func(ctx context.Context) {
 				a.broker.Consume(ctx, "tracking.ingest", trackingPrefetch, storePositions(svc.Tracking))
