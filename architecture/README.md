@@ -136,7 +136,8 @@ In the order it will be met.
 | 14. One of everything | begun in [#99](https://github.com/Kiflet/backend/pull/99), [#100](https://github.com/Kiflet/backend/pull/100) | production runs the images CI builds (`KIFLET_TAG`); `scripts/deploy.sh` migrates once and replaces one instance at a time, with no request lost; the app, its workers and Caddy on two machines; a copy of Postgres takes over with one command ([#101](https://github.com/Kiflet/backend/pull/101)); Garage and RabbitMQ on three machines, any of which can be lost ([#102](https://github.com/Kiflet/backend/pull/102)). Redis is still one: without it each instance counts the limits by itself |
 | 13. Spread by address | [#100](https://github.com/Kiflet/backend/pull/100) | the least busy instance on two machines, where Redis is required; by address on one, where it may be missing |
 | 15. Every file, every night | [#103](https://github.com/Kiflet/backend/pull/103) | each file is stored once, encrypted, and a backup is a list of them: a year in, about 6.7 GB a night, not 2.2 TB |
-| Step 4's row-level security | [#104](https://github.com/Kiflet/backend/pull/104) | a company's work runs as a role that sees that company's rows only, with no round trip more; a query for no one is refused |
+| Step 4's row-level security | [#104](https://github.com/Kiflet/backend/pull/104), [#106](https://github.com/Kiflet/backend/pull/106) | a company's work runs as a role that sees that company's rows only, with no round trip more; a query for no one is refused. Then the work done in the background too |
+| Step 4's failure drills | [#105](https://github.com/Kiflet/backend/pull/105) | Redis stopped, RabbitMQ stopped, a worker killed: nothing lost. A sync waited up to 16 seconds for a broker that was gone, and now half a second at most |
 
 The load test of step 2 has not been run again on a server of the planned
 size: the figures in this table are from a laptop.
