@@ -13,6 +13,15 @@
 
 import /etc/caddy/production.caddy
 
+# The files, for the app and the workers on this machine, which sign their own
+# requests: Garage at one address, whichever node is up. The port isn't
+# published, so only this machine's containers reach it.
+http://:3900 {
+	reverse_proxy {
+		import garage_both
+	}
+}
+
 http://{$DOMAIN}, http://files.{$DOMAIN} {
 	# A proof this machine isn't waiting to give is the other's. Once: one
 	# that neither knows would go round for ever.

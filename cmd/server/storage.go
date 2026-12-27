@@ -22,7 +22,8 @@ import (
 //
 //	GARAGE_ADMIN_URL      the admin API, http://garage:3903 by default
 //	GARAGE_ADMIN_TOKEN    or GARAGE_ADMIN_TOKEN_FILE
-//	GARAGE_NODES          how many nodes the layout waits for, 1 by default
+//	GARAGE_NODES          the addresses of the machines with a node each,
+//	                      separated by commas; empty with only this one
 //	S3_BUCKET, S3_ACCESS_KEY, S3_SECRET_KEY   the app's, as the app has them
 //	PUBLIC_URL            the origin allowed to use presigned URLs (CORS)
 //	GARAGE_EXPIRE_DAYS    delete objects this old; unset keeps them
@@ -38,10 +39,7 @@ func setupStorage(ctx context.Context, log zerolog.Logger) error {
 	if token == "" {
 		return errors.New("set GARAGE_ADMIN_TOKEN (or GARAGE_ADMIN_TOKEN_FILE), the admin token Garage was started with")
 	}
-	nodes, err := intEnv("GARAGE_NODES", 1)
-	if err != nil {
-		return err
-	}
+	peers := strings.FieldsFunc(os.Getenv("GARAGE_NODES"), func(r rune) bool { return r == ',' || r == ' ' })
 	expire, err := intEnv("GARAGE_EXPIRE_DAYS", 0)
 	if err != nil {
 		return err
@@ -64,7 +62,7 @@ func setupStorage(ctx context.Context, log zerolog.Logger) error {
 	c := &garage.Client{URL: adminURL, Token: token, Log: func(format string, args ...any) {
 		log.Info().Msgf(format, args...)
 	}}
-	plan := garage.Plan{Nodes: nodes, Keys: []garage.Key{key}, Buckets: []garage.Bucket{bucket}}
+	plan := garage.Plan{Nodes: max(1, len(peers)), Peers: peers, Keys: []garage.Key{key}, Buckets: []garage.Bucket{bucket}}
 	if err := c.Apply(ctx, plan, 5*time.Minute); err != nil {
 		return fmt.Errorf("garage: %w", err)
 	}

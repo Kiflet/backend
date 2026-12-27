@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Runs production's files as four machines on this computer (two app
 # machines, the data machine, and one with a copy of the database:
-# deployments/machines) and takes parts of them away. Each is a stack with
-# a network and an address of its own.
+# deployments/machines), with Garage and RabbitMQ on three of them, and takes
+# parts of them away. Each is a stack with a network and an address of its
+# own.
 # Pebble, Let's Encrypt's test server, gives the certificates, and only
 # ever asks the first machine for proof.
 #
@@ -10,23 +11,26 @@
 #   KEEP=1 scripts/machines-check.sh     # leaves the machines running
 #
 # It uses the networks 10.77.1.0/24 to 10.77.4.0/24 and 10.77.9.0/24, or
-# those of another CHECK_NET (10.78).
+# those of another CHECK_NET (10.78), and names its stacks kiflet-check1 to 4,
+# or after another CHECK_NAME.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
 CHECK_DIR="$(mktemp -d)"
 CHECK_NET="${CHECK_NET:-10.77}"
+CHECK_NAME="${CHECK_NAME:-kiflet-check}"
 export CHECK_DIR CHECK_NET
 image="${PEBBLE_IMAGE:-ghcr.io/letsencrypt/pebble:2.10.3}"
 
 say() { echo "$(date +%H:%M:%S) $*"; }
 # as <machine> <command>: with that machine's settings.
 as() {
-  local n=$1 part=app
+  local n=$1 part=app store=:deployments/machines/store.yml
   shift
   [ "$n" -ge 3 ] && part=data
-  MACHINE=$n ENV_FILE="$CHECK_DIR/$n.env" COMPOSE_PROJECT_NAME="kiflet-check$n" COMPOSE_PROGRESS=quiet \
-    COMPOSE_FILE="deployments/docker-compose.prod.yml:deployments/machines/$part.yml:deployments/machines/check/$part.yml" "$@"
+  [ "$n" = 2 ] && store=""
+  MACHINE=$n ENV_FILE="$CHECK_DIR/$n.env" COMPOSE_PROJECT_NAME="$CHECK_NAME$n" COMPOSE_PROGRESS=quiet \
+    COMPOSE_FILE="deployments/docker-compose.prod.yml:deployments/machines/$part.yml$store:deployments/machines/check/$part.yml" "$@"
 }
 # on <machine> <docker compose arguments>
 on() {
@@ -41,8 +45,8 @@ cleanup() {
   fi
   if [ -z "${KEEP:-}" ]; then
     for n in 1 2 3 4; do on "$n" down --volumes >/dev/null 2>&1 || true; done
-    docker rm --force kiflet-check-pebble >/dev/null 2>&1 || true
-    docker network rm kiflet-check-acme >/dev/null 2>&1 || true
+    docker rm --force "$CHECK_NAME-pebble" >/dev/null 2>&1 || true
+    docker network rm "$CHECK_NAME-acme" >/dev/null 2>&1 || true
     rm -rf "$CHECK_DIR"
   fi
   exit "$status"
@@ -59,21 +63,32 @@ SMS_PROVIDER=mock
 MAIL_PROVIDER=mock
 PAYMENT_PROVIDER=none
 WAL_ARCHIVE=off"
+stores="STORE_1=$CHECK_NET.3.1
+STORE_2=$CHECK_NET.4.1
+STORE_3=$CHECK_NET.1.1
+RABBITMQ_COOKIE=machines-check-cookie"
 cat >"$CHECK_DIR/3.env" <<EOF
 $both
+$stores
+RABBITMQ_NAME=rabbitmq
 PRIVATE_ADDRESS=$CHECK_NET.3.1
 DB_PEER=$CHECK_NET.4.1
 COMPOSE_PROFILES=garage,rabbitmq,redis
 EOF
 cat >"$CHECK_DIR/4.env" <<EOF
 $both
+$stores
+RABBITMQ_NAME=rabbitmq2
 PRIVATE_ADDRESS=$CHECK_NET.4.1
 DB_PEER=$CHECK_NET.3.1
 COMPOSE_PROFILES=
 EOF
+rabbit=amqp://kiflet:staging-rabbitmq-password
 for n in 1 2; do
   cat >"$CHECK_DIR/$n.env" <<EOF
 $both
+$stores
+RABBITMQ_NAME=rabbitmq3
 PRIVATE_ADDRESS=$CHECK_NET.$n.1
 PEER_ADDRESS=$CHECK_NET.$((3 - n)).1
 COMPOSE_PROFILES=workers
@@ -81,9 +96,8 @@ APP_SECRET=machines-check-app-secret-of-both-machines
 DB_ADDR=$CHECK_NET.3.1:6432,$CHECK_NET.4.1:6432
 DB_DIRECT_ADDR=$CHECK_NET.3.1:5432,$CHECK_NET.4.1:5432
 REDIS_URL=redis://:staging-redis-password@$CHECK_NET.3.1:6379/0
-RABBITMQ_URL=amqp://kiflet:staging-rabbitmq-password@$CHECK_NET.3.1:5672/
-S3_ENDPOINT=http://$CHECK_NET.3.1:3900
-GARAGE_ADDR=$CHECK_NET.3.1:3900
+RABBITMQ_URL=$rabbit@$CHECK_NET.3.1:5672/,$rabbit@$CHECK_NET.4.1:5672/,$rabbit@$CHECK_NET.1.1:5672/
+GARAGE_ADDR=$CHECK_NET.3.1:3900 $CHECK_NET.4.1:3900 $CHECK_NET.1.1:3900
 ACME_CA=https://pebble:14000/dir
 EOF
 done
@@ -94,21 +108,23 @@ if (sed -i 's/^APP_SECRET=/NOT_SET=/' "$CHECK_DIR/2.env"; on 2 config --quiet) 2
 fi
 sed -i 's/^NOT_SET=/APP_SECRET=/' "$CHECK_DIR/2.env"
 
-docker network create --subnet "$CHECK_NET.9.0/24" --gateway "$CHECK_NET.9.1" kiflet-check-acme >/dev/null
-docker run --detach --name kiflet-check-pebble --network kiflet-check-acme \
+docker network create --subnet "$CHECK_NET.9.0/24" --gateway "$CHECK_NET.9.1" "$CHECK_NAME-acme" >/dev/null
+docker run --detach --name "$CHECK_NAME-pebble" --network "$CHECK_NAME-acme" \
   --publish "$CHECK_NET.9.1:14000:14000" --publish "$CHECK_NET.9.1:15000:15000" \
   --add-host "kiflet.test:$CHECK_NET.1.1" --add-host "files.kiflet.test:$CHECK_NET.1.1" \
   --env PEBBLE_VA_NOSLEEP=1 \
   --volume "$PWD/deployments/machines/check/pebble.json:/test/config/pebble-config.json:ro" \
   "$image" >/dev/null
 # What signed Pebble's own certificate, for Caddy to trust.
-docker cp --quiet kiflet-check-pebble:/test/certs/pebble.minica.pem "$CHECK_DIR/ca.pem"
+docker cp --quiet "$CHECK_NAME-pebble:/test/certs/pebble.minica.pem" "$CHECK_DIR/ca.pem"
 chmod 755 "$CHECK_DIR"
 chmod 644 "$CHECK_DIR/ca.pem"
 
 # The second database machine, started before there is a database to copy,
-# must not make an empty one of its own.
-on 4 up --detach postgres
+# must not make an empty one of its own. Garage and RabbitMQ on it, and on
+# the first app machine, wait for the data machine's.
+on 1 up --detach garage rabbitmq
+on 4 up --detach postgres garage rabbitmq
 sleep 4
 on 4 logs postgres 2>&1 | grep -q "It must be running for this one to copy it" || fail "an empty copy doesn't wait for the main database"
 # As it was before it had a copy: a new database, and no DB_PEER.
@@ -117,7 +133,8 @@ on 3 up --detach --wait
 sed -i 's/^NOT_SET=/DB_PEER=/' "$CHECK_DIR/3.env"
 on 3 up --detach --wait
 on 4 up --detach --wait
-say "both database machines are up"
+on 1 up --detach --wait garage rabbitmq
+say "both database machines are up, and Garage and RabbitMQ on three"
 on 1 up --detach --wait
 on 2 up --detach --wait
 say "both app machines are up"
@@ -156,14 +173,58 @@ for n in 1 2; do
   say "machine $n answers, with a certificate of its own"
 done
 
-# A phone's photos go through either machine to the data machine's Garage,
-# which refuses this one's signature in words of its own.
+# A phone's photos go through either machine to a Garage, which refuses this
+# one's signature in words of its own.
 for n in 1 2; do
   curl -sS --max-time 10 --cacert "$CHECK_DIR/root.pem" --resolve "files.kiflet.test:443:$CHECK_NET.$n.1" \
     "https://files.kiflet.test/kiflet/photo?X-Amz-Signature=wrong" | grep -q '<Error>' ||
     fail "machine $n doesn't lead to Garage"
 done
 say "both machines lead to Garage"
+
+# file <curl's arguments>: a file as the app on machine 2 reaches it, through
+# its Caddy.
+file() {
+  local caddy
+  caddy="$(docker inspect --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$(on 2 ps --quiet caddy)")"
+  curl -fsS --max-time 15 --aws-sigv4 "aws:amz:$(from S3_REGION):s3" --user "$(from S3_ACCESS_KEY):$(from S3_SECRET_KEY)" \
+    "$@" "http://$caddy:3900/$(from S3_BUCKET)/machines-check"
+}
+from() { sed -n "s/^$1=//p" "$CHECK_DIR/2.env" | tail -n 1; }
+# together <machine> <how many>: as many nodes of Garage and of RabbitMQ are
+# there, and every queue has a copy on each.
+together() {
+  local garage queues i
+  for i in $(seq 60); do
+    garage="$(on "$1" exec -T garage /garage status 2>/dev/null | sed -n '/HEALTHY NODES/,/^$/p' | grep -c ':3901' || true)"
+    # Over HTTP: rabbitmqctl lists only the queues led from here, and hangs,
+    # since the other nodes can't reach it past the ports store.yml opens.
+    queues="$(on "$1" exec -T rabbitmq wget -qO- "http://${rabbit#amqp://}@127.0.0.1:15672/api/queues?columns=type,online" 2>/dev/null |
+      jq "map(select(.type == \"quorum\")) | length > 0 and all(.online | length == $2)" || true)"
+    if [ "$garage" = "$2" ] && [ "$queues" = true ]; then return 0; fi
+    sleep 1
+  done
+  on "$1" exec -T garage /garage status >&2 || true
+  on "$1" exec -T rabbitmq rabbitmqctl -q cluster_status >&2 || true
+  fail "Garage and RabbitMQ aren't on $2 machines"
+}
+together 3 3
+head -c 300000 /dev/urandom >"$CHECK_DIR/photo"
+file --upload-file "$CHECK_DIR/photo"
+say "a photo stored on three machines, and every queue"
+# A machine that is cut off, or loses its power, closes nothing: whoever was
+# waiting for it waits on.
+on 4 pause garage rabbitmq
+frozen=$SECONDS
+for i in 1 2 3 4; do
+  until file --output "$CHECK_DIR/back" 2>/dev/null; do
+    [ $((SECONDS - frozen)) -lt 40 ] || fail "files hang while one of three machines is silent"
+  done
+  cmp "$CHECK_DIR/back" "$CHECK_DIR/photo" || fail "the photo came back different"
+done
+say "one of the three silent: the photo read four times in $((SECONDS - frozen)) seconds"
+on 4 unpause garage rabbitmq
+together 3 3
 
 on 2 stop app
 all "the second machine's app stopped, asking the first" 1
@@ -175,8 +236,12 @@ all "the first machine's app stopped, asking the first" 1
 on 1 stop
 all "the first machine gone, asking either" 1,2
 all "the first machine gone, asking the second" 2
+on 1 start
+on 1 up --detach --wait
+together 4 3
+say "the first machine is back"
 
-# The database. Machine 1 is still gone.
+# The data machine.
 sql() { on "$1" exec -T postgres psql -U logistics -d logistics -qtAc "$2"; }
 status() { as "$1" scripts/database.sh; }
 copying() {
@@ -194,7 +259,7 @@ for _ in $(seq 20); do
   if [ "$(sql 4 "SELECT count(*) FROM machines_check" 2>/dev/null)" = 1 ]; then break; fi
   sleep 0.5
 done
-on 3 kill postgres pgbouncer
+on 3 kill
 lost=$SECONDS
 CONFIRM=yes as 4 scripts/database.sh switch
 [ "$(sql 4 "SELECT count(*) FROM machines_check")" = 1 ] || fail "the copy lacks what the main database had"
@@ -202,16 +267,28 @@ until ask 2 2>/dev/null; do
   [ $((SECONDS - lost)) -lt 60 ] || fail "the app doesn't find the database that took over"
   sleep 0.5
 done
-say "the database lost, the copy took over: answering again after $((SECONDS - lost)) seconds"
+say "the data machine lost, the copy took over: answering again after $((SECONDS - lost)) seconds"
 all "on the copy that took over" 2
+file | cmp - "$CHECK_DIR/photo" || fail "the photo is lost with the data machine"
+file --upload-file "$CHECK_DIR/photo" || fail "no photo can be stored without the data machine"
+say "photos are read and stored without the data machine"
+# A timed job goes from the scheduler to a worker through RabbitMQ.
+since="$(sql 4 "SELECT now()")"
+until [ "$(sql 4 "SELECT count(*) FROM job_runs WHERE started_at > '$since'")" -gt 0 ]; do
+  [ $((SECONDS - lost)) -lt 150 ] || fail "nothing goes through RabbitMQ without the data machine"
+  sleep 1
+done
+say "a job went through RabbitMQ without the data machine, $((SECONDS - lost)) seconds after it was lost"
 
 # The old one is back, and must not be a second main database.
-on 3 up --detach postgres pgbouncer 2>/dev/null || true
+# (Not what waits for its database, which would hold this up.)
+on 3 up --detach postgres garage rabbitmq redis
 sleep 5
 if sql 3 "SELECT 1" >/dev/null 2>&1; then fail "the replaced database runs beside the one that took over"; fi
 all "the replaced database back" 2
 CONFIRM=yes as 3 scripts/database.sh copy
 copying 3
 status 3
-all "the replaced database made a copy" 2
+together 3 3
+all "the data machine back, its database a copy" 2
 say "machines-check: passed"

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -50,6 +51,10 @@ type fakeGarage struct {
 	keys    map[string]bool
 	buckets map[string]bool
 	changes []string
+	// joined are the nodes introduced to this one, which is n1.
+	joined []string
+	asked  int
+	layout []roleChange
 }
 
 func (f *fakeGarage) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -72,13 +77,35 @@ func (f *fakeGarage) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		reply(map[string]any{"version": f.version, "roles": roles})
 	case "/v2/GetClusterStatus":
-		reply(map[string]any{"layoutVersion": f.version, "nodes": []map[string]any{{"id": "n1", "isUp": true, "hostname": "garage"}}})
+		nodes := []map[string]any{{"id": "n1", "isUp": true, "hostname": "garage"}}
+		for _, id := range f.joined {
+			n := map[string]any{"id": id, "isUp": true, "hostname": "0123456789ab", "addr": map[string]string{"n2": "10.0.0.6:3901", "n3": "10.0.0.3:3901"}[id]}
+			// Its disk's size comes a moment after it does.
+			if f.asked++; f.asked > 3 {
+				n["dataPartition"] = map[string]int64{"total": 5000}
+			}
+			nodes = append(nodes, n)
+		}
+		if len(f.joined) > 0 {
+			nodes[0]["dataPartition"], nodes[0]["addr"] = map[string]int64{"total": 5000}, "10.0.0.5:3901"
+		}
+		reply(map[string]any{"layoutVersion": f.version, "nodes": nodes})
+	case "/v2/ConnectClusterNodes":
+		var peers []string
+		_ = json.NewDecoder(r.Body).Decode(&peers)
+		for _, p := range peers {
+			f.changes = append(f.changes, "join "+p)
+			if id, _, _ := strings.Cut(p, "@"); id != "n1" && !slices.Contains(f.joined, id) {
+				f.joined = append(f.joined, id)
+			}
+		}
+		reply([]map[string]any{{"success": true, "error": nil}})
 	case "/v2/UpdateClusterLayout":
 		var body struct {
 			Roles []roleChange `json:"roles"`
 		}
 		_ = json.NewDecoder(r.Body).Decode(&body)
-		f.roles = len(body.Roles)
+		f.roles, f.layout = len(body.Roles), body.Roles
 		f.changes = append(f.changes, "layout "+body.Roles[0].Zone)
 	case "/v2/ApplyClusterLayout":
 		f.version++
@@ -143,3 +170,55 @@ func TestApply(t *testing.T) {
 		t.Error("a wrong token was waited on")
 	}
 }
+
+// TestApplyOnThreeNodes: the nodes are introduced to each other, and there is
+// no layout until all three are there.
+func TestApplyOnThreeNodes(t *testing.T) {
+	f := &fakeGarage{keys: map[string]bool{}, buckets: map[string]bool{}}
+	srv := httptest.NewServer(f)
+	defer srv.Close()
+	away := map[string]bool{"10.0.0.6": true}
+	asked := 0
+	c := &Client{URL: srv.URL, Token: "token", peerTransport: roundTrip(func(r *http.Request) (*http.Response, error) {
+		host := r.URL.Hostname()
+		if r.URL.Port() != adminPort || r.URL.Path != "/v2/GetNodeInfo" || r.Header.Get("Authorization") != "Bearer token" {
+			t.Errorf("asked %s", r.URL)
+		}
+		if asked++; asked > 3 {
+			away[host] = false // the machine that was still starting
+		}
+		if away[host] {
+			return nil, errors.New("no route to host")
+		}
+		id := map[string]string{"10.0.0.5": "n1", "10.0.0.6": "n2", "10.0.0.3": "n3"}[host]
+		rec := httptest.NewRecorder()
+		_ = json.NewEncoder(rec).Encode(map[string]any{"success": map[string]any{id: map[string]any{}}, "error": map[string]any{}})
+		return rec.Result(), nil
+	})}
+	plan := Plan{Nodes: 3, Peers: []string{"10.0.0.5", "10.0.0.6", "10.0.0.3"}, Keys: []Key{{ID: keyID, Secret: secret}},
+		Buckets: []Bucket{{Name: "kiflet", Grants: []Grant{{KeyID: keyID, Read: true, Write: true}}}}}
+	if err := c.Apply(context.Background(), plan, 20*time.Second); err != nil {
+		t.Fatal(err)
+	}
+	if f.roles != 3 {
+		t.Errorf("a layout of %d nodes, want 3", f.roles)
+	}
+	for i, zone := range []string{"10.0.0.5", "10.0.0.6", "10.0.0.3"} {
+		if i < len(f.layout) && (f.layout[i].Capacity != 5000 || !slices.ContainsFunc(f.layout, func(r roleChange) bool { return r.Zone == zone })) {
+			t.Errorf("the layout has %+v, want its disk's size and a zone %s", f.layout, zone)
+		}
+	}
+	got := strings.Join(f.changes, ", ")
+	for _, want := range []string{"join n2@10.0.0.6:3901", "join n3@10.0.0.3:3901"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("no %q in: %s", want, got)
+		}
+	}
+	if strings.Count(got, "layout") != 1 || strings.Index(got, "layout") < strings.Index(got, "join n2") {
+		t.Errorf("the layout didn't wait for the third node: %s", got)
+	}
+}
+
+type roundTrip func(*http.Request) (*http.Response, error)
+
+func (f roundTrip) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }

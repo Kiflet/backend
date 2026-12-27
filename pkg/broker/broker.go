@@ -15,7 +15,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	mathrand "math/rand/v2"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -137,8 +139,8 @@ var Topology = []Queue{
 // Broker is a connection to RabbitMQ that comes back by itself when it is
 // lost.
 type Broker struct {
-	url string
-	log zerolog.Logger
+	urls []string // the nodes of one cluster
+	log  zerolog.Logger
 
 	// dial is held while reconnecting, so that only one does.
 	dial   sync.Mutex
@@ -148,9 +150,14 @@ type Broker struct {
 	closed bool
 }
 
-// Dial connects and declares the exchanges and queues.
+// Dial connects and declares the exchanges and queues. The address may be
+// several, with commas between them: the nodes of a cluster, any of which
+// will do.
 func Dial(ctx context.Context, url string, log zerolog.Logger) (*Broker, error) {
-	b := &Broker{url: url, log: log}
+	b := &Broker{urls: addresses(url), log: log}
+	if len(b.urls) == 0 {
+		return nil, errors.New("rabbitmq: no address")
+	}
 	deadline := time.Now().Add(60 * time.Second)
 	for {
 		err := b.connect()
@@ -169,18 +176,53 @@ func Dial(ctx context.Context, url string, log zerolog.Logger) (*Broker, error) 
 	}
 }
 
+// addresses splits RABBITMQ_URL.
+func addresses(list string) []string {
+	var urls []string
+	for u := range strings.SplitSeq(list, ",") {
+		if u = strings.TrimSpace(u); u != "" {
+			urls = append(urls, u)
+		}
+	}
+	return urls
+}
+
+// nodeTimeout is how long one node of several has to answer before the
+// next is tried: a machine that is gone says nothing at all.
+const nodeTimeout = 3 * time.Second
+
+// open connects to a node, whichever answers first in an order of chance
+// (so the connections spread over them), and declares the exchanges and
+// queues there: a node cut off from the others takes a connection, but
+// can't do that.
+func (b *Broker) open(name string) (*amqp.Connection, *amqp.Channel, error) {
+	cfg := amqp.Config{Heartbeat: 10 * time.Second, Properties: amqp.Table{"connection_name": name}}
+	if len(b.urls) > 1 {
+		cfg.Dial = amqp.DefaultDial(nodeTimeout)
+	}
+	var errs []error
+	for _, i := range mathrand.Perm(len(b.urls)) { //nolint:gosec // G404: only spreads the connections
+		conn, err := amqp.DialConfig(b.urls[i], cfg)
+		if err != nil {
+			errs = append(errs, err)
+			continue
+		}
+		ch, err := conn.Channel()
+		if err == nil {
+			err = declare(ch)
+		}
+		if err == nil {
+			return conn, ch, nil
+		}
+		_ = conn.Close()
+		errs = append(errs, err)
+	}
+	return nil, nil, errors.Join(errs...)
+}
+
 func (b *Broker) connect() error {
-	conn, err := amqp.DialConfig(b.url, amqp.Config{Heartbeat: 10 * time.Second, Properties: amqp.Table{"connection_name": "kiflet"}})
+	conn, ch, err := b.open("kiflet")
 	if err != nil {
-		return err
-	}
-	ch, err := conn.Channel()
-	if err != nil {
-		_ = conn.Close()
-		return err
-	}
-	if err := declare(ch); err != nil {
-		_ = conn.Close()
 		return err
 	}
 	if err := ch.Confirm(false); err != nil {
@@ -385,18 +427,11 @@ func lookup(name string) (Queue, bool) {
 }
 
 func (b *Broker) consume(ctx context.Context, q Queue, prefetch int, handler Handler) error {
-	conn, err := amqp.DialConfig(b.url, amqp.Config{Heartbeat: 10 * time.Second, Properties: amqp.Table{"connection_name": "kiflet " + q.Name}})
+	conn, ch, err := b.open("kiflet " + q.Name)
 	if err != nil {
 		return err
 	}
 	defer conn.Close() //nolint:errcheck // closing
-	ch, err := conn.Channel()
-	if err != nil {
-		return err
-	}
-	if err := declare(ch); err != nil {
-		return err
-	}
 	if err := ch.Qos(prefetch, 0, false); err != nil {
 		return err
 	}

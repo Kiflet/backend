@@ -406,6 +406,62 @@ groups:
               conditions:
                 - evaluator: { type: gt, params: [0] }
 
+      - uid: kiflet-garage-node-missing
+        title: Garage has lost one of its machines
+        condition: C
+        for: 5m
+        noDataState: OK
+        execErrState: Error
+        labels:
+          severity: warning
+        annotations:
+          summary: 'A machine that keeps the files is away.'
+          description: 'The files are still stored and shown from the others. If one more goes, they aren''t. Bring it back, or replace it (docs/deploy.md, "Files and queues on three machines").'
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              instant: true
+              expr: max(cluster_storage_nodes - cluster_storage_nodes_ok)
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: { type: gt, params: [0] }
+
+      - uid: kiflet-rabbitmq-node-missing
+        title: RabbitMQ has lost one of its machines
+        condition: C
+        for: 5m
+        noDataState: OK
+        execErrState: Error
+        labels:
+          severity: warning
+        annotations:
+          summary: 'A machine that keeps the queues is away.'
+          description: 'The others carry on. If one more goes, nothing passes through RabbitMQ. Bring it back, or replace it (docs/deploy.md, "Files and queues on three machines").'
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              instant: true
+              expr: max(rabbitmq_unreachable_cluster_peers_count)
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: { type: gt, params: [0] }
+
       - uid: kiflet-copy-behind
         title: The copy of the database is behind
         condition: C

@@ -522,7 +522,8 @@ flowchart LR
 Each Caddy sends a request to the least busy instance on either machine,
 and asks each every two seconds whether it is up. The data machine is one:
 while it is down, so is Kiflet. A fourth machine can keep a copy of the
-database to switch to (below).
+database to switch to, and with it the files and the queues can be on three
+(both below).
 
 All are the same checkout, each with an `.env` that says which part it
 is. They need a private network between them. What crosses it isn't
@@ -555,7 +556,6 @@ DB_ADDR=10.0.0.5:6432
 DB_DIRECT_ADDR=10.0.0.5:5432
 REDIS_URL=redis://:<REDIS_PASSWORD>@10.0.0.5:6379/0
 RABBITMQ_URL=amqp://kiflet:<RABBITMQ_PASSWORD>@10.0.0.5:5672/
-S3_ENDPOINT=http://10.0.0.5:3900
 GARAGE_ADDR=10.0.0.5:3900
 ```
 
@@ -595,7 +595,8 @@ switching for the wrong reason makes two main databases.
 
 1. Its `.env` is the data machine's, with `PRIVATE_ADDRESS` its own,
    `DB_PEER` the data machine's address, `COMPOSE_PROFILES=` empty and
-   `S3_ENDPOINT` the data machine's Garage (`http://10.0.0.5:3900`).
+   `S3_ENDPOINT` the data machine's Garage (`http://10.0.0.5:3900`), or its
+   own (`http://garage:3900`) once it has one (the next section).
 2. On the data machine, add `DB_PEER=` with the new machine's address, and
    `docker compose --env-file .env up -d --wait`. Postgres restarts.
 3. The same command on the new machine. It copies the database, which takes
@@ -645,13 +646,119 @@ How two main databases are kept from happening:
 - A new copy that can't reach the main database waits. It never makes an
   empty database.
 
-What it doesn't cover: Redis, RabbitMQ and Garage are still on the data
-machine alone. While that machine is gone, photos and signatures can't be
-stored or shown, and work waiting in RabbitMQ waits. After
+What it doesn't cover: RabbitMQ and Garage, unless they are on three
+machines (the next section). With them on the data machine alone, photos and
+signatures can't be stored or shown while it is gone, and work waiting in
+RabbitMQ waits. After
 `restore-pitr.sh` on the main database, make the copy again
 (`scripts/database.sh copy`); after `restore.sh` it follows by itself. A copy
 that was away for more than 4 GB of changes (`DB_WAL_KEEP`) has to be made
 again too.
+
+## Files and queues on three machines
+
+Garage and RabbitMQ each work as long as two of three nodes do. So they go on
+three of the four machines above: both database machines and one app machine.
+Each file, and each message that waits, is then on all three, and any one can
+be lost with none lost and none refused. Redis stays on the data machine
+alone: without it, each instance of the app counts the request limits by
+itself.
+
+**To set it up**, on each of the three, in `.env`:
+
+```bash
+# After data.yml, or on the app machine after app.yml:
+COMPOSE_FILE=deployments/docker-compose.prod.yml:deployments/machines/data.yml:deployments/machines/store.yml
+STORE_1=10.0.0.5                    # the data machine, the same on all three
+STORE_2=10.0.0.6                    # the copy's machine
+STORE_3=10.0.0.3                    # the app machine
+RABBITMQ_NAME=rabbitmq              # rabbitmq2 on STORE_2, rabbitmq3 on STORE_3
+RABBITMQ_COOKIE=…                   # openssl rand -hex 24, the same on all three
+```
+
+`GARAGE_RPC_SECRET`, `GARAGE_ADMIN_TOKEN` and `RABBITMQ_PASSWORD` are the
+data machine's on all three. The data machine keeps
+`COMPOSE_PROFILES=garage,rabbitmq,redis`; the others don't need the first two.
+Then, on **both** app machines, name all three, with spaces for Garage and
+commas for RabbitMQ:
+
+```bash
+GARAGE_ADDR=10.0.0.5:3900 10.0.0.6:3900 10.0.0.3:3900
+RABBITMQ_URL=amqp://kiflet:<password>@10.0.0.5:5672/,amqp://kiflet:<password>@10.0.0.6:5672/,amqp://kiflet:<password>@10.0.0.3:5672/
+```
+
+*New machines:* `docker compose --env-file .env up -d` on all three, within
+five minutes of each other: the data machine waits for the others.
+
+*Coming from one Garage and one RabbitMQ with something in them*, take a
+backup first (`scripts/backup.sh`) and choose a quiet hour: files can't be
+stored or shown from step 1 to step 4.
+
+1. On the data machine, stop Garage and put aside its layout, which is for one
+   copy. The files stay:
+
+   ```bash
+   docker compose --env-file .env stop garage
+   docker run --rm -v kiflet_garage-meta:/meta alpine mv /meta/cluster_layout /meta/cluster_layout.one
+   ```
+
+2. Change its `.env`, and start both there. **Wait until RabbitMQ is up before
+   the next step.** The others join what they find, and if they find nothing
+   they start without it:
+
+   ```bash
+   docker compose --env-file .env up -d garage rabbitmq
+   until docker compose --env-file .env exec rabbitmq rabbitmqctl -q await_startup; do sleep 2; done
+   ```
+
+3. Change the `.env` of the two others, and on each, at the same time:
+   `docker compose --env-file .env up -d --wait garage rabbitmq`. It fails if
+   the three RabbitMQs aren't one (below).
+4. On the data machine, `docker compose --env-file .env up -d --wait`. Each
+   queue gets its copies within a minute or two.
+5. **Until they are copied, the older files are still on the data machine
+   alone**, though Garage calls itself healthy. After a minute, look at each
+   node's queue: they are on all three when it is at 0.
+
+   ```bash
+   docker compose --env-file .env exec garage /garage stats -a | grep 'resync queue'
+   ```
+
+6. Deploy both app machines with the new addresses.
+
+**If the RabbitMQs aren't one**, `docker compose ps` calls them unhealthy, and
+`rabbitmqctl cluster_status` lists fewer than three. Texts sent to one would
+never reach a worker that listens to another. On each that isn't with the data
+machine's, which loses what waits there:
+
+```bash
+for step in stop_app reset 'join_cluster rabbit@rabbitmq' start_app; do
+  docker compose --env-file .env exec rabbitmq sh -c "rabbitmqctl $step"
+done
+```
+
+**When one of the three is lost**, nothing needs doing: the app goes on with
+the other two, and an alert says so. If the machine went silent rather than
+stopped, files take five seconds or more each for up to half a minute. If it
+comes back with its disk, it catches up by itself. If it is replaced, give the
+new one the same address and `.env`, then:
+
+- RabbitMQ: on another, `docker compose --env-file .env exec rabbitmq
+  rabbitmqctl forget_cluster_node rabbit@<its RABBITMQ_NAME>`, and start the
+  new one.
+- Garage: start it, and give it the old one's place
+  (`/garage layout assign <new id> --replace <old id> -z <zone> -c <size>`,
+  then `/garage layout apply`; `/garage status` and `/garage layout show` have
+  the values).
+
+**With two of the three lost, neither works**: no photo can be stored, and what
+goes through RabbitMQ is done without it or waits in the database. So take only one
+machine down at a time, and wait until the three are together again:
+`docker compose --env-file .env exec garage /garage status` lists three healthy
+nodes.
+
+Three copies aren't a backup. A file deleted by mistake is deleted on all
+three.
 
 ## Upgrading PostgreSQL
 

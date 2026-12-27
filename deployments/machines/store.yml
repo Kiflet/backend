@@ -1,0 +1,56 @@
+# Garage and RabbitMQ on three machines, so that any one can be lost: a node
+# of each beside what the machine has already (docs/deploy.md, "Files and
+# queues on three machines"). The same three on every machine, on top of
+# data.yml or app.yml, in .env:
+#
+#   COMPOSE_FILE=deployments/docker-compose.prod.yml:deployments/machines/data.yml:deployments/machines/store.yml
+#
+# Every port is on the private address. Whoever reaches RabbitMQ's 25672 with
+# the cookie, or Garage's 3901 and 3903 with their secrets, has all of it.
+services:
+  garage:
+    profiles: !reset []
+    extra_hosts:
+      - "garage-here:${PRIVATE_ADDRESS}"
+    volumes: !override
+      - ./machines/garage.toml:/etc/garage.toml:ro
+      - garage-meta:/var/lib/garage/meta
+      - garage-data:/var/lib/garage/data
+    ports: !override
+      - "${PRIVATE_ADDRESS}:3900:3900"
+      - "${PRIVATE_ADDRESS}:3901:3901"
+      - "${PRIVATE_ADDRESS}:3903:3903"
+  # Only on the machine with the garage profile: it waits for all three
+  # nodes, the first time.
+  garage-setup:
+    environment:
+      GARAGE_NODES: ${STORE_1:?set STORE_1 to STORE_3 to the private addresses of the three machines with Garage and RabbitMQ},${STORE_2:?set STORE_2},${STORE_3:?set STORE_3}
+
+  rabbitmq:
+    profiles: !reset []
+    # Its data is kept under this name: rabbitmq on STORE_1, which was the
+    # only one, rabbitmq2 on STORE_2 and rabbitmq3 on STORE_3.
+    hostname: ${RABBITMQ_NAME:?set RABBITMQ_NAME to rabbitmq on STORE_1, rabbitmq2 on STORE_2, rabbitmq3 on STORE_3}
+    entrypoint: ["/etc/kiflet/rabbitmq.sh"]
+    command: ["rabbitmq-server"]
+    environment:
+      PRIVATE_ADDRESS: ${PRIVATE_ADDRESS}
+      STORE_1: ${STORE_1}
+      STORE_2: ${STORE_2}
+      STORE_3: ${STORE_3}
+      RABBITMQ_ERLANG_COOKIE: ${RABBITMQ_COOKIE:?set RABBITMQ_COOKIE, the same on the three machines (openssl rand -hex 24)}
+    volumes:
+      - ./machines/rabbitmq.sh:/etc/kiflet/rabbitmq.sh:ro
+      - ./machines/rabbitmq.conf:/etc/rabbitmq/conf.d/20-machines.conf:ro
+    ports: !override
+      - "${PRIVATE_ADDRESS}:4369:4369"
+      - "${PRIVATE_ADDRESS}:5672:5672"
+      - "${PRIVATE_ADDRESS}:25672:25672"
+    healthcheck:
+      # Only as one of three. Nodes that didn't find each other as they
+      # started go on as clusters of their own, and the app, which has all
+      # their addresses, would send to one and listen to another. A member
+      # that is away still counts.
+      test: ["CMD-SHELL", "rabbitmq-diagnostics -q check_port_connectivity && [ \"$$(rabbitmqctl -q eval 'length(rabbit_nodes:list_members()).')\" = 3 ]"]
+      # The first to start waits two minutes for the others.
+      start_period: 3m

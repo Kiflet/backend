@@ -86,7 +86,8 @@ type Config struct {
 	// passes to Garage (deployments/Caddyfile).
 	S3PublicEndpoint string
 
-	// RabbitMQURL connects to RabbitMQ (amqp://user:password@host:5672/).
+	// RabbitMQURL connects to RabbitMQ (amqp://user:password@host:5672/),
+	// or to any node of a cluster, with a comma between their addresses.
 	// Empty, the app works without it: positions are written at once, live
 	// updates pass through Postgres, and no events are published.
 	RabbitMQURL string

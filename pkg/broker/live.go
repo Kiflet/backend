@@ -68,18 +68,11 @@ func (b *Broker) SubscribeLive(ctx context.Context, watched Watched, fn func(ten
 }
 
 func (b *Broker) subscribeLive(ctx context.Context, watched Watched, fn func(tenantID string, body []byte)) error {
-	conn, err := amqp.DialConfig(b.url, amqp.Config{Heartbeat: 10 * time.Second, Properties: amqp.Table{"connection_name": "kiflet live"}})
+	conn, ch, err := b.open("kiflet live")
 	if err != nil {
 		return err
 	}
 	defer conn.Close() //nolint:errcheck // closing
-	ch, err := conn.Channel()
-	if err != nil {
-		return err
-	}
-	if err := declare(ch); err != nil {
-		return err
-	}
 	q, err := ch.QueueDeclare("", false, true, true, false, amqp.Table{
 		"x-message-ttl": liveTTL.Milliseconds(),
 		// A slow instance drops the oldest rather than piling them up.

@@ -196,7 +196,8 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends age
       - run: make staging-up
       - run: make test-e2e
-      # The same image, as two app machines, a data machine and a copy.
+      # The same image, as two app machines, a data machine and a copy, with
+      # Garage and RabbitMQ on three of them.
       - name: More than one machine
         run: scripts/machines-check.sh
       - name: Staging's logs

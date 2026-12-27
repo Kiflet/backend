@@ -202,6 +202,15 @@ What changed in each release, newest first.
 
 ### Added
 
+- **Files and queues on three machines** (the architecture audit, finding 14):
+  `deployments/machines/store.yml` adds a node of Garage and of RabbitMQ to both database
+  machines and one app machine. Every file, and every message that waits, is on all three,
+  and any one can be lost, or go silent, with both still working. `RABBITMQ_URL` takes
+  several addresses. The app and the workers on an app machine reach Garage through its
+  Caddy, which asks each node whether it is well, so they no longer need `S3_ENDPOINT`.
+  `kiflet setup-storage` introduces the nodes to each other (`GARAGE_NODES`, now their
+  addresses). Two alerts say when a node is missing (`docs/deploy.md`, "Files and queues on
+  three machines").
 - **A copy of the database to switch to** (the architecture audit, finding 14): a second
   database machine follows the main one, and `scripts/database.sh switch` makes it the
   main one. The app has both addresses and finds the one that takes writes within

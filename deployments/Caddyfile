@@ -46,6 +46,31 @@
 	}
 }
 
+# Garage: this machine's, or a node on each of several (GARAGE_ADDR), any of
+# which has every file. A node says it is well only while it can reach
+# enough of the others to answer.
+(garage_here) {
+	to garage:3900
+}
+
+(garage_both) {
+	to {$GARAGE_ADDR}
+	lb_policy least_conn
+	lb_try_duration 10s
+	fail_duration 5s
+	health_uri /health
+	health_port 3903
+	health_interval 2s
+	health_timeout 2s
+	transport http {
+		dial_timeout 1s
+		# From one that froze with a request in hand, an answer the app and
+		# the phones try again after, instead of none. Longer than a node
+		# waits for the others (machines/garage.toml), twice over.
+		response_header_timeout 12s
+	}
+}
+
 (web_here) {
 	to web:3000
 	lb_try_duration 10s
@@ -116,10 +141,14 @@ files.{$DOMAIN} {
 		request_body {
 			max_size 6MB
 		}
-		reverse_proxy {$GARAGE_ADDR:garage:3900}
+		reverse_proxy {
+			import {$GARAGE_UPSTREAMS:garage_here}
+		}
 	}
 	handle @preflight {
-		reverse_proxy {$GARAGE_ADDR:garage:3900}
+		reverse_proxy {
+			import {$GARAGE_UPSTREAMS:garage_here}
+		}
 	}
 	handle {
 		respond 404
