@@ -1,6 +1,7 @@
 package web
 
 import (
+	"cmp"
 	"compress/gzip"
 	"context"
 	"crypto/rand"
@@ -26,6 +27,7 @@ import (
 	"github.com/kiflet/backend/internal/service"
 	"github.com/kiflet/backend/pkg/metrics"
 	"github.com/kiflet/backend/pkg/payments"
+	"github.com/kiflet/backend/pkg/tracing"
 )
 
 type ctxKey int
@@ -123,15 +125,28 @@ func (s *Server) logRequests(next http.Handler) http.Handler {
 		// A WebSocket stays open as long as its page: it is counted in
 		// kiflet_websocket_connections instead.
 		counted := r.Header.Get("Upgrade") == ""
+		quiet := strings.HasPrefix(r.URL.Path, "/static/") || r.URL.Path == "/healthz" || r.URL.Path == "/readyz"
 		if counted {
 			metrics.HTTPInFlight.Inc()
 			defer metrics.HTTPInFlight.Dec()
 		}
-		next.ServeHTTP(ww, r)
-		if counted {
-			observeRequest(r, ww.Status(), time.Since(start))
+		served := false
+		if counted && !quiet && r.URL.Path != "/metrics" {
+			traced, span := tracing.Request(r)
+			r = traced
+			defer func() {
+				status := answerOf(ww)
+				if !served {
+					status = http.StatusInternalServerError // a panic, which recoverer answers
+				}
+				tracing.Answered(span, r.Method, routeOf(r), status)
+			}()
 		}
-		quiet := strings.HasPrefix(r.URL.Path, "/static/") || r.URL.Path == "/healthz" || r.URL.Path == "/readyz"
+		next.ServeHTTP(ww, r)
+		served = true
+		if counted {
+			observeRequest(r, answerOf(ww), time.Since(start))
+		}
 		ev := s.log.Info()
 		if quiet && ww.Status() < 400 {
 			ev = s.log.Debug()
@@ -141,7 +156,11 @@ func (s *Server) logRequests(next http.Handler) http.Handler {
 		}
 		ev.Str("method", r.Method).Str("path", logPath(r)).Int("status", ww.Status()).
 			Int("bytes", ww.BytesWritten()).Dur("duration", time.Since(start)).
-			Str("ip", remoteIP(r)).Str("request_id", chimw.GetReqID(r.Context())).Msg("request")
+			Str("ip", remoteIP(r)).Str("request_id", chimw.GetReqID(r.Context()))
+		if id := tracing.ID(r.Context()); id != "" {
+			ev.Str("trace_id", id)
+		}
+		ev.Msg("request")
 	})
 }
 
@@ -158,18 +177,26 @@ func logPath(r *http.Request) string {
 	return r.URL.Path
 }
 
-// observeRequest counts a request under its route pattern, such as
-// /app/shipments/{id}, so that IDs in paths don't each become a series.
-func observeRequest(r *http.Request, status int, took time.Duration) {
-	route := "unmatched"
+// answerOf is the status a request was answered with.
+func answerOf(ww chimw.WrapResponseWriter) int {
+	return cmp.Or(ww.Status(), http.StatusOK)
+}
+
+// routeOf is a request's route pattern, such as /app/shipments/{id}, once it
+// has been routed.
+func routeOf(r *http.Request) string {
 	if rc := chi.RouteContext(r.Context()); rc != nil {
 		if p := rc.RoutePattern(); p != "" {
-			route = p
+			return p
 		}
 	}
-	if status == 0 {
-		status = http.StatusOK
-	}
+	return "unmatched"
+}
+
+// observeRequest counts a request under its route, so that IDs in paths don't
+// each become a series.
+func observeRequest(r *http.Request, status int, took time.Duration) {
+	route := routeOf(r)
 	metrics.HTTPRequests.WithLabelValues(route, r.Method, strconv.Itoa(status)).Inc()
 	metrics.HTTPDuration.WithLabelValues(route, r.Method).Observe(took.Seconds())
 }

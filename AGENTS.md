@@ -174,6 +174,12 @@ make lint                          # golangci-lint, node --check, gitleaks over 
   that the two files match and that templates name only keys that exist.
 - Metrics live in `pkg/metrics`. Label them by route pattern or another short
   fixed list, never by company, user or shipment ID.
+- Traces live in `pkg/tracing` (`docs/deploy.md`, "Traces"). A span is named
+  after the kind of work (a route, a query's name, a queue, a provider) and
+  ended with `tracing.End`, which keeps the error's words out. Never put a
+  company, user or shipment ID, a phone number or an address in one. Pass the
+  request's `ctx` on, with `context.WithoutCancel` where work must outlive
+  it: `context.Background()` loses the trace.
 - `audit_logs` and `shipment_events` are append-only: a trigger rejects
   UPDATE, DELETE and TRUNCATE. Code that must remove them (company deletion,
   retention) runs inside `purgeTx` in `internal/service/data.go`, which sets

@@ -222,6 +222,11 @@ What changed in each release, newest first.
 
 ### Added
 
+- **Traces** (`docs/deploy.md`, "Traces"): with the `traces` profile, Grafana
+  shows where the time of a request went, through its queries and RabbitMQ to
+  the worker that sent the text it caused. Every trace that failed or took over
+  a second is kept for a week. They say what kind of work it was, never whose.
+  The log has a request's `trace_id`.
 - **The platform's own map** (`docs/deploy.md`, "The map"): with the `tiles`
   profile, Ethiopia and Djibouti to the street at `/tiles/`, from a file that
   `scripts/map.sh` fetches and replaces while it is served. Kiflet/web draws

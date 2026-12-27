@@ -84,6 +84,10 @@
 {$DOMAIN} {
 	encode zstd gzip
 
+	# A trace begins here: nobody outside says which one a request is part of.
+	request_header -Traceparent
+	request_header -Tracestate
+
 	# Metrics are for Prometheus on the internal network only.
 	handle /metrics {
 		respond 404

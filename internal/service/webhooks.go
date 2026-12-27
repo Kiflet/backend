@@ -32,6 +32,7 @@ import (
 	"github.com/kiflet/backend/internal/db"
 	"github.com/kiflet/backend/internal/model"
 	"github.com/kiflet/backend/pkg/metrics"
+	"github.com/kiflet/backend/pkg/tracing"
 )
 
 // Webhooks (FR-047) tell a company's own systems when its shipments change.
@@ -102,14 +103,14 @@ func webhookClient(private bool) *http.Client {
 	}
 	return &http.Client{
 		Timeout: webhookTimeout,
-		Transport: &http.Transport{
+		Transport: tracing.Transport("webhook", &http.Transport{
 			Proxy:                 nil,
 			DialContext:           dialer.DialContext,
 			TLSHandshakeTimeout:   5 * time.Second,
 			ResponseHeaderTimeout: webhookTimeout,
 			MaxIdleConnsPerHost:   2,
 			IdleConnTimeout:       time.Minute,
-		},
+		}),
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}
 }
@@ -386,7 +387,7 @@ func (s *WebhookService) SendTest(ctx context.Context, p *Principal, id pgtype.U
 	if err != nil {
 		return err
 	}
-	s.handOff(nil, WorkWebhooks, []pgtype.UUID{row.ID}, s.kick)
+	s.handOff(ctx, nil, WorkWebhooks, []pgtype.UUID{row.ID}, s.kick)
 	return nil
 }
 
@@ -403,7 +404,7 @@ func (s *WebhookService) Resend(ctx context.Context, p *Principal, endpointID, d
 	if err != nil {
 		return err
 	}
-	s.handOff(nil, WorkWebhooks, []pgtype.UUID{row.ID}, s.kick)
+	s.handOff(ctx, nil, WorkWebhooks, []pgtype.UUID{row.ID}, s.kick)
 	return nil
 }
 
@@ -474,7 +475,7 @@ func (c *core) enqueueWebhooks(ctx context.Context, q *db.Queries, after func(fu
 		sent = append(sent, ids...)
 	}
 	if len(sent) > 0 && after != nil {
-		c.handOff(after, WorkWebhooks, sent, c.webhooks.kick)
+		c.handOff(ctx, after, WorkWebhooks, sent, c.webhooks.kick)
 	}
 }
 

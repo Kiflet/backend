@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/kiflet/backend/pkg/console"
+	"github.com/kiflet/backend/pkg/tracing"
 )
 
 // Message is a notification to one phone.
@@ -108,7 +109,7 @@ func NewExpo(url, accessToken string) *Expo {
 	if url == "" {
 		url = ExpoURL
 	}
-	return &Expo{url: strings.TrimRight(url, "/"), token: accessToken, client: &http.Client{Timeout: 20 * time.Second}}
+	return &Expo{url: strings.TrimRight(url, "/"), token: accessToken, client: &http.Client{Timeout: 20 * time.Second, Transport: tracing.Transport("expo", nil)}}
 }
 
 func (*Expo) Name() string { return "expo" }

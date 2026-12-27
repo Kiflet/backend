@@ -54,6 +54,10 @@ type Config struct {
 	SecretFile string
 	// DevReload re-reads templates and static files from disk on every request.
 	DevReload bool
+	// TracesTo is the OpenTelemetry collector's address
+	// (OTEL_EXPORTER_OTLP_ENDPOINT, http://collector:4318). Empty, nothing is
+	// traced.
+	TracesTo string
 	// MetricsToken, when set, enables /metrics for requests bearing it.
 	MetricsToken string
 
@@ -235,6 +239,7 @@ func Load() (*Config, error) {
 		TrustProxy:              getBoolEnv("TRUST_PROXY", false),
 		SecretFile:              getEnv("APP_SECRET_FILE", "keys/app_secret"),
 		DevReload:               getBoolEnv("DEV_RELOAD", false),
+		TracesTo:                strings.TrimRight(getEnv("OTEL_EXPORTER_OTLP_ENDPOINT", ""), "/"),
 		MetricsToken:            getEnv("METRICS_TOKEN", ""),
 		MapTileURL:              getEnv("MAP_TILE_URL", "https://tile.openstreetmap.org/{z}/{x}/{y}.png"),
 		MapTileAttribution:      getEnv("MAP_TILE_ATTRIBUTION", `&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors`),

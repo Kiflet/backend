@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/kiflet/backend/internal/db"
+	"github.com/kiflet/backend/pkg/tracing"
 )
 
 // schedulerLockKey makes one scheduler the leader when the timed jobs go
@@ -66,7 +67,10 @@ func (j *Jobs) RunJob(ctx context.Context, name string) error {
 			j.log.Warn().Err(err).Str("job", name).Msg("release job")
 		}
 	}()
-	if err := j.record(ctx, name, fn); err != nil && ctx.Err() == nil {
+	ctx, span := tracing.Start(ctx, "job "+name)
+	err = j.record(ctx, name, fn)
+	tracing.End(span, err)
+	if err != nil && ctx.Err() == nil {
 		j.log.Error().Err(err).Str("job", name).Msg("job")
 	}
 	return nil

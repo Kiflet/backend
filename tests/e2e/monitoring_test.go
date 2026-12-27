@@ -4,6 +4,8 @@ package e2e
 
 import (
 	"encoding/json"
+	"fmt"
+	"math/rand/v2"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -81,6 +83,49 @@ func TestMonitoring(t *testing.T) {
 				t.Errorf("the alert %q can't be evaluated: %s", r.Name, r.LastError)
 			}
 		}
+	}
+}
+
+// TestTraces (operations): a request, what it asked of the database and the
+// text it caused are one trace, though a worker in another container sent the
+// text. Grafana shows it. Nobody outside can say which trace a request is
+// part of.
+func TestTraces(t *testing.T) {
+	claimed := fmt.Sprintf("%016x%016x", rand.Uint64(), rand.Uint64()|1)
+	began := time.Now().UnixNano()
+	outsider := newBrowser(t)
+	outsider.header = http.Header{"Traceparent": {"00-" + claimed + "-00f067aa0ba902b7-01"}}
+	if p := outsider.get("/login"); p.Status != http.StatusOK {
+		t.Fatalf("the sign-in page: status %d", p.Status)
+	}
+	signUp(t, "Traced Transport")
+
+	var found struct {
+		Traces []struct {
+			Start string `json:"startTimeUnixNano"`
+		} `json:"traces"`
+	}
+	for _, q := range []string{
+		// The outsider's, which has arrived by the time it is looked for below.
+		`{ name = "GET /login" }`,
+		`{ name = "POST /signup" } >> { name =~ "query .+" }`,
+		`{ name = "POST /signup" } >> { name = "handle notify.code" } >> { name = "send a text" }`,
+	} {
+		within(t, 90*time.Second, "Tempo to have "+q, func() bool {
+			found.Traces = nil
+			code := grafana(t, "/api/datasources/proxy/uid/tempo/api/search?limit=20&q="+url.QueryEscape(q+" with (most_recent=true)"), &found)
+			for _, trace := range found.Traces {
+				// Not one of an earlier run's.
+				if at, _ := strconv.ParseInt(trace.Start, 10, 64); at >= began {
+					return code == http.StatusOK
+				}
+			}
+			return false
+		})
+	}
+	var trace json.RawMessage
+	if code := grafana(t, "/api/datasources/proxy/uid/tempo/api/traces/"+claimed, &trace); code != http.StatusNotFound {
+		t.Errorf("the trace an outsider named: status %d, want none", code)
 	}
 }
 

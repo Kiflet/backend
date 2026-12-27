@@ -39,15 +39,16 @@ func (c *core) queued(kind string) bool { return c.work != nil && c.work.Has(kin
 // handOff passes rows written in a transaction to their sender once it
 // commits: to RabbitMQ when the sender works from it, or by waking the
 // sender. A publish that fails wakes the sweeper instead, which publishes
-// what is due. With no transaction (after nil), it hands them off now.
-func (c *core) handOff(after func(func()), kind string, ids []pgtype.UUID, kick func()) {
+// what is due. With no transaction (after nil), it hands them off now. It is
+// seen through even when whoever asked has gone.
+func (c *core) handOff(ctx context.Context, after func(func()), kind string, ids []pgtype.UUID, kick func()) {
 	do := func(f func()) { f() }
 	if after != nil {
 		do = after
 	}
 	do(func() {
 		if c.queued(kind) && len(ids) > 0 {
-			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 			defer cancel()
 			err := c.work.Publish(ctx, kind, ids)
 			if err == nil {

@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"net/url"
 	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -23,6 +24,10 @@ import (
 	"github.com/rs/zerolog"
 	"github.com/testcontainers/testcontainers-go"
 	"github.com/testcontainers/testcontainers-go/wait"
+	"go.opentelemetry.io/otel"
+	sdktrace "go.opentelemetry.io/otel/sdk/trace"
+	"go.opentelemetry.io/otel/sdk/trace/tracetest"
+	"go.opentelemetry.io/otel/trace/noop"
 
 	"github.com/kiflet/backend/internal/modules/shipments"
 	"github.com/kiflet/backend/internal/service"
@@ -97,9 +102,13 @@ func eventually(t *testing.T, what string, ok func() bool) {
 
 // TestRabbitMQ (operations): two instances on one RabbitMQ share its
 // queues: texts, live updates and webhooks go through them, each event is
-// published to kiflet.events, and a resent sync stores its positions once.
+// published to kiflet.events, a resent sync stores its positions once, and
+// what a request caused is in its trace.
 func TestRabbitMQ(t *testing.T) {
 	amqpURL := rabbitURL(t)
+	spans := tracetest.NewSpanRecorder()
+	otel.SetTracerProvider(sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(spans)))
+	t.Cleanup(func() { otel.SetTracerProvider(noop.NewTracerProvider()) })
 	first, second := newEnv(t, withRabbitMQ(amqpURL), privateWebhooks), newEnv(t, withRabbitMQ(amqpURL), privateWebhooks)
 	// Either instance's worker may send a text, as with one real provider:
 	// each reads both stand-ins' outboxes.
@@ -210,6 +219,17 @@ func TestRabbitMQ(t *testing.T) {
 				if d.RoutingKey != "shipment.created" || env.Version != 1 || env.TenantID == "" || m.TrackingNumber != tracking || d.MessageId != env.ID {
 					t.Errorf("event %s %+v %+v", d.RoutingKey, env, m)
 				}
+				// The event names the trace of the request that booked the
+				// shipment, though the relay published it, and the text to
+				// its driver is in the same one.
+				inTrace := func(name string) bool {
+					return slices.ContainsFunc(spans.Ended(), func(s sdktrace.ReadOnlySpan) bool {
+						return s.Name() == name && strings.Contains(env.TraceID, s.SpanContext().TraceID().String())
+					})
+				}
+				eventually(t, "the request and its text in the event's trace, "+env.TraceID, func() bool {
+					return inTrace("POST /app/shipments") && inTrace("handle notify.sms")
+				})
 				return
 			case <-deadline:
 				t.Fatal("no shipment.created for the new shipment")

@@ -448,6 +448,43 @@ again. With two app machines, each has its own: do this on both.
 `MAP_TILES=off` and `up -d` go back to `MAP_TILE_URL`. The app's own pages and
 the driver PWA use that one either way: they can't draw this kind of map.
 
+## Traces
+
+A trace shows where the time of one request went: each query, each message, the
+worker that took it up and the provider it called, on one line of time. With the
+`traces` profile a collector takes them from the app and the workers, and Tempo
+keeps them for a week, for Grafana to show. In `.env`:
+
+1. Add `traces` to `COMPOSE_PROFILES`, beside `monitoring`.
+2. `OTEL_EXPORTER_OTLP_ENDPOINT=http://collector:4318`.
+3. `docker compose … up -d --wait`.
+
+In Grafana, under Explore, choose Tempo. The log's line of a request has its `trace_id`
+to paste there, and a query finds traces by what they were:
+
+```
+{ name = "POST /api/v1/driver/sync" && duration > 500ms }
+{ name = "call telebirr" && status = error }
+```
+
+The collector keeps every trace that failed or took more than a second, and one
+in twenty of the rest to compare them with (`TRACES_KEEP_PERCENT=5`). A trace is
+judged ten seconds after it began. A span says what kind of work it was: a
+route, a query's name, a queue. It never says whose, and has no phone number,
+address or error message: those are in the log.
+
+With more than one machine, the machine that watches the others has the `traces`
+profile, and every other names it:
+`OTEL_EXPORTER_OTLP_ENDPOINT=http://10.0.0.6:4318`. Port 4318 has no password and
+is on the private address only. While the collector is away nothing waits for it:
+the traces of that time are lost, and the log says so.
+
+With 12,000 trucks on the road, tracing every request takes a fifth of a core
+more of the app's (1.1 instead of 0.9), about 5 ms of the overview's 40, and 2%
+of a core and 140 MB for the collector. Should that be too much,
+`OTEL_TRACES_SAMPLER=parentbased_traceidratio` and `OTEL_TRACES_SAMPLER_ARG=0.1`
+begin one trace in ten, and then only one failure in ten is kept.
+
 ## Separate processes
 
 By default each instance of the app does everything. The same program can

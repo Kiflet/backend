@@ -33,6 +33,7 @@ import (
 	"github.com/kiflet/backend/internal/platform/config"
 	"github.com/kiflet/backend/internal/platform/database"
 	"github.com/kiflet/backend/migrations"
+	"github.com/kiflet/backend/pkg/tracing"
 )
 
 // alone are the commands that need none of the app's settings, and run before
@@ -139,6 +140,9 @@ func connect(ctx context.Context, cfg *config.Config, log zerolog.Logger) (*pgxp
 	}
 	pc.MaxConns = int32(cfg.DatabaseConns) //nolint:gosec // G115: 5 to 1000 (config)
 	pc.MaxConnIdleTime = 5 * time.Minute
+	if cfg.TracesTo != "" {
+		pc.ConnConfig.Tracer = tracing.Postgres{}
+	}
 	deadline := time.Now().Add(60 * time.Second)
 	for {
 		pool, err := pgxpool.NewWithConfig(ctx, pc)
@@ -213,6 +217,17 @@ func migrate(ctx context.Context, cfg *config.Config, pool *pgxpool.Pool, log ze
 const shutdownGrace = 30 * time.Second
 
 func serve(ctx context.Context, cfg *config.Config, log zerolog.Logger) error {
+	traced, err := tracing.Setup(ctx, cfg.TracesTo, "kiflet", cfg.Roles.String(), func(err error) {
+		log.Warn().Err(err).Msg("traces lost: the collector isn't taking them")
+	})
+	if err != nil {
+		return err
+	}
+	defer func() {
+		last, cancel := context.WithTimeout(context.WithoutCancel(ctx), 3*time.Second)
+		defer cancel()
+		_ = traced(last)
+	}()
 	pool, err := connect(ctx, cfg, log)
 	if err != nil {
 		return err

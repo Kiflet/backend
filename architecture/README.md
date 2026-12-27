@@ -142,6 +142,7 @@ In the order it will be met.
 | Step 4's reads from the copy | [#110](https://github.com/Kiflet/backend/pull/110) | reports and exports, about ten seconds old at most; the main database answers while the copy is away or behind |
 | Step 4's Redis caches | [#111](https://github.com/Kiflet/backend/pull/111) | left out: with 12,000 trucks, all they would answer costs Postgres 8% of a core ([section 7](../docs/architecture.md#7-redis)) |
 | Step 4's map | [#112](https://github.com/Kiflet/backend/pull/112) | the platform's own, at `/tiles/`, in place of OpenStreetMap's servers, which are not for production |
+| Step 4's traces | [#113](https://github.com/Kiflet/backend/pull/113) | from a request through the queues to the worker, without saying whose |
 
 The load test of step 2 has not been run again on a server of the planned
 size: the figures in this table are from a laptop.

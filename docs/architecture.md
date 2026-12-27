@@ -573,7 +573,8 @@ flowchart LR
 
 - **Envelope:** each message carries `id` (UUID), `type` (for example
   `shipment.status_changed`), `version`, `tenant_id`, `occurred_at`,
-  `trace_id` and `payload`. Consumers ignore versions they don't know and
+  `trace_id` (where its sender was in which trace, as the W3C writes a
+  `traceparent`) and `payload`. Consumers ignore versions they don't know and
   keep accepting the previous version for one release after a change.
 - **At least once:** publishers use publisher confirms; consumers ack after
   their transaction commits. So any message may arrive twice, and every
@@ -1251,9 +1252,15 @@ flowchart TB
   requests counted without Redis; Garage's own `/metrics` (on its admin port, with its
   metrics token): requests and errors, blocks waiting to sync, disk used
   per node.
-- **Logs:** JSON (zerolog), to Loki, with `request_id` and `trace_id`.
-- **Traces:** OpenTelemetry from Next.js through the API, RabbitMQ
-  (headers in the envelope) and workers.
+- **Logs:** JSON (zerolog), with `request_id` and `trace_id`; to Loki, later.
+- **Traces:** OpenTelemetry from Next.js through the API, RabbitMQ (the
+  envelope's `trace_id`, which the outbox keeps too) and workers
+  (`pkg/tracing`; `docs/deploy.md`, "Traces"). A span is a request by its
+  route, a query by its name, a queue's batch, a timed job or a call to a
+  provider: what kind of work, never whose, and no error's words. The
+  collector keeps every trace that failed or took over a second and a share
+  of the rest, and Tempo stores them for a week. A trace begins at Caddy,
+  which drops what a caller says of one.
 - **Alerts** (Alertmanager to the operator by SMS and email): oldest
   message in `tracking.ingest` over 2 minutes; any dead-lettered message;
   outbox lag over 1 minute; 5xx over 1%; replica lag over 30 s; disk over

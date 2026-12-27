@@ -75,3 +75,9 @@ services:
       - ./machines/prometheus.sh:/etc/kiflet/prometheus.sh:ro
     ports:
       - "${PRIVATE_ADDRESS}:9090:9090"
+
+  # With the traces profile. It has no password: the private address is what
+  # keeps others off it.
+  collector:
+    ports:
+      - "${PRIVATE_ADDRESS}:4318:4318"

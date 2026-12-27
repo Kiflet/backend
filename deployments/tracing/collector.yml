@@ -1,0 +1,57 @@
+# The OpenTelemetry collector (docs/deploy.md, "Traces"): the app, the workers
+# and the web app send it every trace, and it keeps those worth reading: all
+# that failed, all that took more than a second, and TRACES_KEEP_PERCENT of the
+# rest, to compare them with.
+receivers:
+  otlp:
+    protocols:
+      http:
+        endpoint: 0.0.0.0:4318
+
+processors:
+  # Traces wait in memory to be judged. Short of it, some are lost, not the
+  # machine.
+  memory_limiter:
+    check_interval: 1s
+    limit_mib: 400
+    spike_limit_mib: 100
+  tail_sampling:
+    # Judged once it has had this long to finish.
+    decision_wait: 10s
+    num_traces: 50000
+    # A worker may take its part up long after, as when a text is tried again:
+    # it is judged as the trace was.
+    decision_cache:
+      sampled_cache_size: 100000
+      non_sampled_cache_size: 500000
+    policies:
+      - name: failed
+        type: status_code
+        status_code:
+          status_codes: [ERROR]
+      - name: slow
+        type: latency
+        latency:
+          threshold_ms: 1000
+      - name: some
+        type: probabilistic
+        probabilistic:
+          sampling_percentage: ${env:TRACES_KEEP_PERCENT}
+
+exporters:
+  otlp_grpc:
+    endpoint: tempo:4317
+    tls:
+      insecure: true
+    # Together, not one at a time.
+    sending_queue:
+      batch:
+        flush_timeout: 1s
+        min_size: 1000
+
+service:
+  pipelines:
+    traces:
+      receivers: [otlp]
+      processors: [memory_limiter, tail_sampling]
+      exporters: [otlp_grpc]

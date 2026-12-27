@@ -569,7 +569,8 @@ work. Before the pilot starts, the off-site backups (ROADMAP).
    for the driver app; OpenStreetMap's public servers are not for production
    apps.
 7. **Traces:** an OpenTelemetry collector on the monitoring server, for the
-   API, the workers and Kiflet/web's servers.
+   API and the workers (done: `docs/deploy.md`, "Traces") and Kiflet/web's
+   servers.
 8. **The load test at production's size** (`tests/load/`): 12,000 phones
    syncing every 60 s, then 3,000 reconnecting with 2 hours of positions
    each; the oldest message in `tracking.ingest` under 2 minutes and the
