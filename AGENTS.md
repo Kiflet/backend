@@ -115,6 +115,8 @@ the plan, not from those.
   `scripts/backup.sh` and `restore.sh` run).
 - `pkg/broker`: RabbitMQ (exchanges, queues, confirms, retries). The app
   works without RabbitMQ (`RABBITMQ_URL` empty), so keep that path working.
+- `pkg/retry`: keeps a connection, making it again when it is lost. A loop
+  that reconnects uses it, not a wait of its own.
 
 ## Working on it
 

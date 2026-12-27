@@ -81,6 +81,15 @@ What changed in each release, newest first.
 
 ### Fixed
 
+- **A lost connection is made again within seconds, however often one was
+  lost before.** The wait before trying again doubled with every loss and
+  never went back, so after a few short outages, weeks apart, a worker took
+  half a minute to come back to its queues (sign-in codes, texts, positions)
+  and to pass on events (webhooks, pushes), and an instance as long to hear
+  of live updates. It starts from a second
+  again once a connection has held (`pkg/retry`). The RabbitMQ drill now
+  checks that a dashboard left open hears of changes again; it used to make
+  one change the moment a dashboard opened, which could be too early.
 - **Nobody waits for Redis or RabbitMQ to come back.** With Redis stopped, a
   driver's sync took ten seconds: the client tries a lost connection five
   times, whatever its retries are set to. With RabbitMQ stopped it took up
