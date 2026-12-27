@@ -133,7 +133,8 @@ In the order it will be met.
 | 12. Events have no readers | begun in [#78](https://github.com/Kiflet/backend/pull/78) | pushes to drivers' phones read them; alerts, webhooks and audit don't yet |
 | 16. Smaller ones | [#74](https://github.com/Kiflet/backend/pull/74), [#79](https://github.com/Kiflet/backend/pull/79) | the customer's position query has a bound in time. Measured, the trigram index and deleting in batches weren't needed: search takes half the time without, and a retention run has an hour's rows |
 | 11. PgBouncer breaks sessions | [#98](https://github.com/Kiflet/backend/pull/98) | as proposed, with PgBouncer itself; an address that leads to a pooler is refused |
-| 13, 14, 15 | open | step 4 |
+| 14. One of everything | begun in [#99](https://github.com/Kiflet/backend/pull/99) | production runs the images CI builds (`KIFLET_TAG`), and `scripts/deploy.sh` migrates once and replaces one instance at a time, with no request lost; the machines of the target are still to be described |
+| 13, 15 | open | step 4 |
 
 The load test of step 2 has not been run again on a server of the planned
 size: the figures in this table are from a laptop.

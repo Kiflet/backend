@@ -16,6 +16,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
@@ -226,9 +227,10 @@ func serve(ctx context.Context, cfg *config.Config, log zerolog.Logger) error {
 		close(worked)
 	}()
 
+	leaving := &drain{next: a.Handler()}
 	httpSrv := &http.Server{
 		Addr:              ":" + cfg.Port,
-		Handler:           a.Handler(),
+		Handler:           leaving,
 		ReadHeaderTimeout: 10 * time.Second,
 		// A sync with photos on a slow link: longer than the driver app's own
 		// three minutes, so the app gives up first and knows to try again.
@@ -236,6 +238,10 @@ func serve(ctx context.Context, cfg *config.Config, log zerolog.Logger) error {
 		WriteTimeout:   4 * time.Minute,
 		IdleTimeout:    2 * time.Minute,
 		MaxHeaderBytes: 1 << 16,
+	}
+	listener, err := net.Listen("tcp", httpSrv.Addr)
+	if err != nil {
+		return err
 	}
 	errc := make(chan error, 1)
 	go func() {
@@ -257,7 +263,7 @@ func serve(ctx context.Context, cfg *config.Config, log zerolog.Logger) error {
 		if cfg.SandboxURL != "" {
 			log.Info().Str("sandbox", cfg.SandboxURL).Msg("The providers are the sandbox's: no text reaches a phone and no money moves")
 		}
-		if err := httpSrv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+		if err := httpSrv.Serve(listener); err != nil && !errors.Is(err, http.ErrServerClosed) && !leaving.on.Load() {
 			errc <- err
 		}
 		close(errc)
@@ -272,6 +278,9 @@ func serve(ctx context.Context, cfg *config.Config, log zerolog.Logger) error {
 	// outbox. Then the workers finish the message in hand and hand back the
 	// rest, which the next start sends.
 	log.Info().Msg("shutting down")
+	if cfg.TrustProxy && cfg.Roles.Has("web") {
+		leaving.start(listener)
+	}
 	done, cancel := context.WithTimeout(context.Background(), shutdownGrace)
 	defer cancel()
 	err = httpSrv.Shutdown(done)

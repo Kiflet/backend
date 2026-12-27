@@ -21,7 +21,10 @@ x-logging: &logging
 
 # The app's settings, shared by its web processes (app) and its workers.
 x-kiflet: &kiflet
-  build:
+  # The release KIFLET_TAG names, of those CI builds (docs/deploy.md,
+  # "Deploys"); without it, built here from this checkout.
+  image: &image ghcr.io/kiflet/backend:${KIFLET_TAG:-local}
+  build: &build
     context: ..
   restart: unless-stopped
   env_file: ../.env
@@ -109,12 +112,20 @@ services:
       app:
         condition: service_healthy
 
+  # Applies the migrations a release brings, and exits. scripts/deploy.sh
+  # runs it once, before it replaces anything.
+  migrate:
+    <<: *kiflet
+    profiles: [deploy]
+    command: ["migrate"]
+    restart: "no"
+
   # Mounts the app's volume once, before any instance does: Docker fills a
   # new volume from the image (its folders, owned by the app's user), and
   # two instances doing that at once collide.
   app-data:
-    build:
-      context: ..
+    image: *image
+    build: *build
     entrypoint: ["true"]
     volumes:
       - app-data:/data
@@ -320,8 +331,8 @@ services:
   # Makes the layout, the app's key and bucket, and their rules, then
   # exits: `kiflet setup-storage`, safe to run at every deploy.
   garage-setup:
-    build:
-      context: ..
+    image: *image
+    build: *build
     profiles: [garage]
     command: ["setup-storage"]
     env_file: ../.env

@@ -80,6 +80,12 @@ services:
       mailpit:
         condition: service_started
 
+  migrate:
+    env_file: !override
+      - staging/staging.env
+    volumes:
+      - sandbox-keys:/run/secrets:ro
+
   caddy:
     ports: !override
       - "127.0.0.1:8088:8088"

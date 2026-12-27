@@ -30,7 +30,10 @@
 	# Everything else, from every instance of the app, found by name as
 	# Compose starts them (APP_REPLICAS). A client address always goes to
 	# the same one while it is up, so the rate limits each keeps in memory
-	# hold. A request that finds one down, being restarted, tries another.
+	# hold. A request that finds one down, being restarted, tries another,
+	# and that one is left alone for as long as a name is remembered: longer,
+	# and an instance that is back, or a new one at its address, would still
+	# be passed over when scripts/deploy.sh stops the next (its SETTLE).
 	handle {
 		reverse_proxy {
 			dynamic a {
@@ -40,7 +43,7 @@
 			}
 			lb_policy ip_hash
 			lb_try_duration 10s
-			fail_duration 30s
+			fail_duration 5s
 		}
 	}
 }
