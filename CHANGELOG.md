@@ -196,6 +196,11 @@ What changed in each release, newest first.
 
 ### Added
 
+- **PgBouncer** (the architecture audit, finding 11), with the `pgbouncer` profile and
+  `DB_ADDR`: however many processes there are, they share a fixed number of connections
+  to Postgres (`docs/deploy.md`, "PgBouncer"). The locks that choose a leader, `LISTEN`
+  and migrations go past it, to `DATABASE_DIRECT_URL`, and the app refuses a pooler
+  there. Off unless it is set; staging, and CI's tests on RabbitMQ, run with it.
 - **The web app can be served** (phase 4): a `web` profile runs Kiflet/web's image
   beside the app, and `WEB_PAGES=on` has Caddy send people its pages in place of the
   app's own. Off unless it is set, and turned back the same way (`docs/deploy.md`,

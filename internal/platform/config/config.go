@@ -27,6 +27,10 @@ import (
 type Config struct {
 	Port        string
 	DatabaseURL string
+	// DatabaseDirectURL reaches Postgres itself when DatabaseURL goes
+	// through PgBouncer, for what needs a session of its own
+	// (internal/platform/database, Direct). Empty, it is DatabaseURL.
+	DatabaseDirectURL string
 	// DatabaseConns is the most connections this process opens to the
 	// database. All processes' together stay under Postgres's
 	// max_connections (docs/deploy.md, "Database connections").
@@ -225,6 +229,7 @@ func Load() (*Config, error) {
 		AppName:                 getEnv("APP_NAME", "Kiflet"),
 		Environment:             getEnv("ENVIRONMENT", "development"),
 		LogLevel:                getEnv("LOG_LEVEL", "info"),
+		DatabaseDirectURL:       getEnv("DATABASE_DIRECT_URL", ""),
 		AutoMigrate:             getBoolEnv("AUTO_MIGRATE", true),
 		TrustProxy:              getBoolEnv("TRUST_PROXY", false),
 		SecretFile:              getEnv("APP_SECRET_FILE", "keys/app_secret"),

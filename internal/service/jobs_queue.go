@@ -98,12 +98,11 @@ func (j *Jobs) Schedule(ctx context.Context, publish func(ctx context.Context, n
 // lead holds the scheduler's lock and publishes what is due each minute.
 // It returns nil when another scheduler holds the lock.
 func (j *Jobs) lead(ctx context.Context, publish func(ctx context.Context, name string) error) error {
-	pooled, err := j.pool.Acquire(ctx)
+	// The connection holds the lock: closing it lets go.
+	conn, err := j.direct.Open(ctx)
 	if err != nil {
 		return err
 	}
-	// The connection holds the lock: closing it lets go.
-	conn := pooled.Hijack()
 	defer conn.Close(context.Background()) //nolint:errcheck // closing
 	var leader bool
 	if err := conn.QueryRow(ctx, "SELECT pg_try_advisory_lock($1)", int64(schedulerLockKey)).Scan(&leader); err != nil {

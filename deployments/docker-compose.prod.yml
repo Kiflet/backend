@@ -27,7 +27,11 @@ x-kiflet: &kiflet
   env_file: ../.env
   environment:
     # The password is passed on its own, so it may contain any character.
-    DATABASE_URL: postgres://logistics@postgres:5432/logistics?sslmode=disable
+    # With the pgbouncer profile, DB_ADDR is pgbouncer:6432. What needs a
+    # session of its own (docs/deploy.md, "PgBouncer") goes to Postgres
+    # itself, at DB_DIRECT_ADDR.
+    DATABASE_URL: postgres://logistics@${DB_ADDR:-postgres:5432}/logistics?sslmode=disable
+    DATABASE_DIRECT_URL: postgres://logistics@${DB_DIRECT_ADDR:-postgres:5432}/logistics?sslmode=disable
     PGPASSWORD: ${DB_PASSWORD:?set DB_PASSWORD}
     PUBLIC_URL: https://${DOMAIN:?set DOMAIN}
     ENVIRONMENT: production
@@ -47,6 +51,9 @@ x-kiflet: &kiflet
   depends_on:
     postgres:
       condition: service_healthy
+    pgbouncer:
+      condition: service_healthy
+      required: false
     app-data:
       condition: service_completed_successfully
     # With the garage profile: the bucket is ready before the app starts.
@@ -174,6 +181,46 @@ services:
       timeout: 5s
       retries: 10
 
+  # PgBouncer, with COMPOSE_PROFILES=pgbouncer and DB_ADDR=pgbouncer:6432
+  # in .env: every process shares PGBOUNCER_POOL_SIZE connections to
+  # Postgres, however many processes there are (docs/deploy.md,
+  # "PgBouncer").
+  pgbouncer:
+    image: edoburu/pgbouncer:v1.26.2-p0
+    profiles: [pgbouncer]
+    restart: unless-stopped
+    entrypoint: ["/etc/pgbouncer/start.sh"]
+    environment:
+      DB_HOST: ${PGBOUNCER_DB_HOST:-postgres}
+      DB_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD}
+      POOL_SIZE: ${PGBOUNCER_POOL_SIZE:-100}
+    volumes:
+      - ./pgbouncer/pgbouncer.ini:/etc/pgbouncer/pgbouncer.ini:ro
+      - ./pgbouncer/start.sh:/etc/pgbouncer/start.sh:ro
+    read_only: true
+    tmpfs:
+      # The image's user, postgres; the password is in here.
+      - /run/pgbouncer:uid=70,gid=70,mode=0700
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    # A file for each connection: 2,000 clients and Postgres's.
+    ulimits:
+      nofile: 4096
+    # Finish the transactions in hand, then stop. SIGTERM would wait for the
+    # app to hang up, which it doesn't.
+    stop_signal: SIGINT
+    logging: *logging
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      # A query, all the way to Postgres.
+      test: ["CMD-SHELL", "PGPASSWORD=$$DB_PASSWORD psql -h 127.0.0.1 -p 6432 -U logistics -d logistics -qAtc 'SELECT 1'"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 10s
+      start_interval: 1s
 
   # Gives the WAL archive's volume to the database's user, once: a new
   # volume belongs to root.

@@ -25,12 +25,12 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/jackc/pgx/v5/stdlib"
 	"github.com/pressly/goose/v3"
 	"github.com/rs/zerolog"
 
 	"github.com/kiflet/backend/internal/app"
 	"github.com/kiflet/backend/internal/platform/config"
+	"github.com/kiflet/backend/internal/platform/database"
 	"github.com/kiflet/backend/migrations"
 )
 
@@ -66,10 +66,10 @@ func main() {
 			err = serve(ctx, cfg, log)
 		}
 	case "migrate":
-		err = withPool(ctx, cfg, log, func(pool *pgxpool.Pool) error { return migrate(ctx, pool, log) })
+		err = withPool(ctx, cfg, log, func(pool *pgxpool.Pool) error { return migrate(ctx, cfg, pool, log) })
 	case "seed":
 		err = withPool(ctx, cfg, log, func(pool *pgxpool.Pool) error {
-			if err := migrate(ctx, pool, log); err != nil {
+			if err := migrate(ctx, cfg, pool, log); err != nil {
 				return err
 			}
 			err := seed(ctx, cfg, pool, log)
@@ -83,7 +83,7 @@ func main() {
 		})
 	case "seed-load":
 		err = withPool(ctx, cfg, log, func(pool *pgxpool.Pool) error {
-			if err := migrate(ctx, pool, log); err != nil {
+			if err := migrate(ctx, cfg, pool, log); err != nil {
 				return err
 			}
 			return seedLoad(ctx, cfg, pool, log, os.Args[2:])
@@ -162,18 +162,23 @@ func withPool(ctx context.Context, cfg *config.Config, log zerolog.Logger, fn fu
 // unlike the jobs' key.
 const migrateLockKey = 7_311_043
 
-func migrate(ctx context.Context, pool *pgxpool.Pool, log zerolog.Logger) error {
-	lock, err := pool.Acquire(ctx)
+// migrate applies what is pending, past PgBouncer: the lock is a session's,
+// and so may be what a migration sets.
+func migrate(ctx context.Context, cfg *config.Config, pool *pgxpool.Pool, log zerolog.Logger) error {
+	direct, err := database.NewDirect(cfg.DatabaseDirectURL, pool)
+	if err != nil {
+		return err
+	}
+	lock, err := direct.Open(ctx)
 	if err != nil {
 		return fmt.Errorf("migrate: %w", err)
 	}
-	defer lock.Release()
+	defer lock.Close(context.WithoutCancel(ctx)) //nolint:errcheck // closing, which frees the lock
 	if _, err := lock.Exec(ctx, "SELECT pg_advisory_lock($1)", migrateLockKey); err != nil {
 		return fmt.Errorf("migrate: wait for another instance: %w", err)
 	}
-	defer lock.Exec(context.WithoutCancel(ctx), "SELECT pg_advisory_unlock($1)", migrateLockKey) //nolint:errcheck // the session's end frees it anyway
 
-	db := stdlib.OpenDBFromPool(pool)
+	db := direct.DB()
 	defer db.Close()
 	goose.SetBaseFS(migrations.FS)
 	goose.SetLogger(goose.NopLogger())
@@ -202,7 +207,7 @@ func serve(ctx context.Context, cfg *config.Config, log zerolog.Logger) error {
 	}
 	defer pool.Close()
 	if cfg.AutoMigrate {
-		if err := migrate(ctx, pool, log); err != nil {
+		if err := migrate(ctx, cfg, pool, log); err != nil {
 			return err
 		}
 	}

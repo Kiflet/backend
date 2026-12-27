@@ -168,7 +168,9 @@ only once its flows are tested through the API (T1).
 - [ ] Off-site backups, before the pilot (below).
 - [ ] Garage on three nodes, replication factor 3 (G3).
 - [ ] Map tiles at `tiles.kiflet.et`, before Kiflet/web's wave 5.
-- [ ] Row-level security; Redis caches; PgBouncer and a read replica.
+- [x] PgBouncer, with an address past it for locks and `LISTEN`.
+- [ ] A copy of Postgres to fail over to, which also serves the reports.
+- [ ] Row-level security; Redis caches.
 - [ ] The OpenTelemetry collector.
 - [ ] The load test at 20,000 drivers, and the failure drills.
 

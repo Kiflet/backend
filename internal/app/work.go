@@ -4,9 +4,9 @@ import (
 	"context"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/rs/zerolog"
 
+	"github.com/kiflet/backend/internal/platform/database"
 	"github.com/kiflet/backend/internal/service"
 )
 
@@ -14,9 +14,9 @@ import (
 // queues a text, an email or a webhook (service.WorkChannel). Missed
 // wake-ups cost only time: each sender also looks every few seconds.
 type workListener struct {
-	pool *pgxpool.Pool
-	svc  *service.Services
-	log  zerolog.Logger
+	direct *database.Direct
+	svc    *service.Services
+	log    zerolog.Logger
 }
 
 func (w *workListener) Run(ctx context.Context) {
@@ -37,11 +37,10 @@ func (w *workListener) Run(ctx context.Context) {
 }
 
 func (w *workListener) listen(ctx context.Context) error {
-	pooled, err := w.pool.Acquire(ctx)
+	conn, err := w.direct.Open(ctx)
 	if err != nil {
 		return err
 	}
-	conn := pooled.Hijack()
 	defer conn.Close(context.Background()) //nolint:errcheck // closing
 	if _, err := conn.Exec(ctx, "LISTEN "+service.WorkChannel); err != nil {
 		return err

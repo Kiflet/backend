@@ -32,7 +32,6 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/jackc/pgx/v5/stdlib"
 	"github.com/pressly/goose/v3"
 	"github.com/rs/zerolog"
 	"github.com/testcontainers/testcontainers-go"
@@ -41,6 +40,7 @@ import (
 
 	"github.com/kiflet/backend/internal/app"
 	"github.com/kiflet/backend/internal/platform/config"
+	"github.com/kiflet/backend/internal/platform/database"
 	"github.com/kiflet/backend/internal/service"
 	"github.com/kiflet/backend/migrations"
 	"github.com/kiflet/backend/pkg/console"
@@ -50,13 +50,21 @@ var pool *pgxpool.Pool
 
 func TestMain(m *testing.M) {
 	ctx := context.Background()
-	dsn, cleanup, err := database(ctx)
+	dsn, cleanup, err := testDatabase(ctx)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "integration database:", err)
 		os.Exit(1)
 	}
 	code := func() int {
 		defer cleanup()
+		directURL = dsn
+		defer func() { stopPgBouncer() }()
+		if throughPgBouncer() {
+			if dsn, err = sharedPgBouncer(); err != nil {
+				fmt.Fprintln(os.Stderr, "pgbouncer:", err)
+				return 1
+			}
+		}
 		if pool, err = pgxpool.New(ctx, dsn); err != nil {
 			fmt.Fprintln(os.Stderr, "connect:", err)
 			return 1
@@ -74,8 +82,8 @@ func TestMain(m *testing.M) {
 	os.Exit(code)
 }
 
-// database returns a DSN for an empty database and a function that removes it.
-func database(ctx context.Context) (string, func(), error) {
+// testDatabase returns a DSN for an empty database and a function that removes it.
+func testDatabase(ctx context.Context) (string, func(), error) {
 	if base := os.Getenv("TEST_DATABASE_URL"); base != "" {
 		admin, err := pgx.Connect(ctx, base)
 		if err != nil {
@@ -115,7 +123,11 @@ func database(ctx context.Context) (string, func(), error) {
 }
 
 func migrate(ctx context.Context) error {
-	db := stdlib.OpenDBFromPool(pool)
+	direct, err := database.NewDirect(directURL, pool)
+	if err != nil {
+		return err
+	}
+	db := direct.DB()
 	defer db.Close()
 	goose.SetBaseFS(migrations.FS)
 	goose.SetLogger(goose.NopLogger())
@@ -155,6 +167,9 @@ type setup struct {
 	texts func(phone string) []console.Item
 	// jobs runs the timed jobs on their schedule (withJobs).
 	jobs bool
+	// pool is what the app's queries go through: the tests' own, unless
+	// changed.
+	pool *pgxpool.Pool
 }
 
 // withJobs runs the timed jobs on their schedule, as the server does.
@@ -178,7 +193,10 @@ func newEnv(t *testing.T, options ...func(*setup)) *env {
 		SupportEmail: "support@kiflet.test", BankDetails: "Test Bank, account 123",
 		SupportPhone: "+251 11 000 0000", SupportTelegram: "kiflet_support",
 	}
-	s := &setup{base: base, cfg: cfg}
+	s := &setup{base: base, cfg: cfg, pool: pool}
+	if throughPgBouncer() {
+		cfg.DatabaseDirectURL = directURL
+	}
 	// TEST_RABBITMQ=1 runs every test with its work on RabbitMQ, as
 	// production runs.
 	if os.Getenv("TEST_RABBITMQ") != "" {
@@ -192,7 +210,7 @@ func newEnv(t *testing.T, options ...func(*setup)) *env {
 		log = zerolog.New(zerolog.ConsoleWriter{Out: os.Stderr}).With().Timestamp().Logger()
 	}
 	inbox := console.New(nil)
-	a, err := app.New(cfg, pool, log, app.Options{Console: inbox, NoJobs: !s.jobs})
+	a, err := app.New(cfg, s.pool, log, app.Options{Console: inbox, NoJobs: !s.jobs})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -359,7 +359,10 @@ their own **schema** (`shipments.shipments`, `tracking.tracking_events`…)
 so ownership shows in the database too, and a module could later move to
 its own database without untangling joins.
 
-- **Connections:** through PgBouncer in transaction mode. At 20,000 drivers
+- **Connections:** through PgBouncer in transaction mode, but for what lasts
+  as long as its session (the scheduler's and the relay's locks, `LISTEN`,
+  migrations), which opens a connection of its own to Postgres
+  (`database.Direct`). At 20,000 drivers
   the API and workers together need about 200 server connections, which a
   single primary handles.
 - **Read replica:** reports, CSV and PDF exports, and the company data

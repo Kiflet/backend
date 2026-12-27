@@ -12,6 +12,7 @@ import (
 	"github.com/rs/zerolog"
 
 	"github.com/kiflet/backend/internal/db"
+	"github.com/kiflet/backend/internal/platform/database"
 	"github.com/kiflet/backend/pkg/broker"
 	"github.com/kiflet/backend/pkg/metrics"
 )
@@ -35,6 +36,7 @@ const (
 // publishes it again on its next start, and consumers ignore repeats.
 type relay struct {
 	pool   *pgxpool.Pool
+	direct *database.Direct
 	broker *broker.Broker
 	log    zerolog.Logger
 }
@@ -65,13 +67,12 @@ func (r *relay) Run(ctx context.Context) {
 // lead takes the lock and relays while it holds it. It returns nil when
 // another relay holds the lock.
 func (r *relay) lead(ctx context.Context) error {
-	pooled, err := r.pool.Acquire(ctx)
+	// The connection holds the lock and the LISTEN, and closing it lets go
+	// of both.
+	conn, err := r.direct.Open(ctx)
 	if err != nil {
 		return err
 	}
-	// The connection holds the lock and the LISTEN: it isn't handed back
-	// to the pool with either, and closing it lets go of both.
-	conn := pooled.Hijack()
 	defer conn.Close(context.Background()) //nolint:errcheck // closing
 	var leader bool
 	if err := conn.QueryRow(ctx, "SELECT pg_try_advisory_lock($1)", int64(relayLock)).Scan(&leader); err != nil {

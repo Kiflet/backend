@@ -304,7 +304,7 @@ groups:
           severity: critical
         annotations:
           summary: '{{ if .Values.A.Value }}{{ humanizePercentage .Values.A.Value }} of{{ else }}Nearly all{{ end }} the connections Postgres allows are open.'
-          description: 'At 100% every process is refused. Lower DB_MAX_CONNS or raise POSTGRES_MAX_CONNECTIONS (docs/deploy.md, "Database connections").'
+          description: 'At 100% every process is refused. Lower DB_MAX_CONNS, raise POSTGRES_MAX_CONNECTIONS, or put PgBouncer in front (docs/deploy.md, "Database connections" and "PgBouncer").'
         data:
           - refId: A
             relativeTimeRange: { from: 600, to: 0 }

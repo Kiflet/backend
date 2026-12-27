@@ -7,6 +7,8 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/rs/zerolog"
+
+	"github.com/kiflet/backend/internal/platform/database"
 )
 
 // liveChannel is the Postgres channel live updates cross between
@@ -27,9 +29,10 @@ type localHub interface {
 // O4). Each instance listens, and hands what it hears to its own hub; it
 // hears its own updates too, so it sends nothing to the hub directly.
 type liveRelay struct {
-	pool *pgxpool.Pool
-	hub  localHub
-	log  zerolog.Logger
+	pool   *pgxpool.Pool
+	direct *database.Direct
+	hub    localHub
+	log    zerolog.Logger
 }
 
 type liveNote struct {
@@ -78,13 +81,10 @@ func (l *liveRelay) Run(ctx context.Context) {
 }
 
 func (l *liveRelay) listen(ctx context.Context) error {
-	pc, err := l.pool.Acquire(ctx)
+	conn, err := l.direct.Open(ctx)
 	if err != nil {
 		return err
 	}
-	// The connection leaves the pool for good: a listening connection
-	// can't be handed to anyone else.
-	conn := pc.Hijack()
 	defer conn.Close(context.Background()) //nolint:errcheck // closing a connection we are done with
 	if _, err := conn.Exec(ctx, "LISTEN "+liveChannel); err != nil {
 		return err

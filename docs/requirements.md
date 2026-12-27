@@ -76,14 +76,17 @@ None.
 | TestBackupAndRestore | end to end |
 | TestBrokerErrors | integration |
 | TestBrokerRetries | integration |
+| TestDirectAddressIsPostgres | integration |
 | TestDriverDiagnostics | integration |
 | TestDriverMapStyles | integration |
 | TestEdge | end to end |
 | TestGarageSetup | integration |
 | TestLiveSubscriptions | integration |
+| TestManyClientsShareFewConnections | integration |
 | TestMetrics | integration |
 | TestMigrations | integration |
 | TestMonitoring | end to end |
+| TestOneSchedulerLeadsBehindPgBouncer | integration |
 | TestParkedMessages | integration |
 | TestPointInTimeRestore | end to end |
 | TestProvidersWithOtherSettings | integration |
