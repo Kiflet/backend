@@ -225,6 +225,11 @@ What changed in each release, newest first.
   Nothing to set: the migration makes the role, which can't sign in, and
   `scripts/restore.sh` makes it on a new server. The migration waits five
   seconds at most for a table: during a backup it stops, and is run again.
+- **The wall holds for work done in the background too**: a webhook is read
+  and sent, a push worded, a payment applied, a subscription renewed,
+  texts billed, a reminder emailed and an alert raised as the work of the
+  company it is for. Until now the workers and timed jobs did all of it
+  with every company's rows in reach.
 - **Backups store each of the app's files once** (the architecture audit,
   finding 15): with the files in S3, `scripts/backup.sh` made an archive of
   all of them every night. Now it copies only the new ones, each encrypted

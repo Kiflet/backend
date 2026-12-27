@@ -11,6 +11,7 @@ import (
 
 	"github.com/kiflet/backend/internal/db"
 	"github.com/kiflet/backend/internal/model"
+	"github.com/kiflet/backend/internal/platform/database"
 )
 
 // Run is the billing part of the periodic jobs: payments the provider
@@ -45,7 +46,7 @@ func (s *BillingService) Renew(ctx context.Context) error {
 		return err
 	}
 	for _, t := range due {
-		if err := s.renew(ctx, t.ID); err != nil {
+		if err := s.renew(database.ForCompany(ctx, t.ID), t.ID); err != nil {
 			s.log.Error().Err(err).Str("tenant", t.ID.String()).Msg("renew subscription")
 		}
 	}
@@ -142,7 +143,7 @@ func (s *BillingService) BillUsage(ctx context.Context) error {
 		return err
 	}
 	for _, t := range tenants {
-		if err := s.billUsage(ctx, t.ID, current); err != nil {
+		if err := s.billUsage(database.ForCompany(ctx, t.ID), t.ID, current); err != nil {
 			s.log.Error().Err(err).Str("tenant", t.ID.String()).Msg("bill text usage")
 		}
 	}
@@ -201,7 +202,7 @@ func (s *BillingService) Remind(ctx context.Context) error {
 		return err
 	}
 	for _, t := range trials {
-		if err := s.trialNotice(ctx, t, now); err != nil {
+		if err := s.trialNotice(database.ForCompany(ctx, t.ID), t, now); err != nil {
 			s.log.Error().Err(err).Str("tenant", t.ID.String()).Msg("trial notice")
 		}
 	}
@@ -210,7 +211,7 @@ func (s *BillingService) Remind(ctx context.Context) error {
 		return err
 	}
 	for _, inv := range debts {
-		if err := s.debtNotice(ctx, inv, now); err != nil {
+		if err := s.debtNotice(database.ForCompany(ctx, inv.TenantID), inv, now); err != nil {
 			s.log.Error().Err(err).Str("invoice", inv.Number).Msg("overdue notice")
 		}
 	}
