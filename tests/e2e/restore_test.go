@@ -6,13 +6,17 @@ import (
 	"archive/tar"
 	"bytes"
 	"compress/gzip"
+	"encoding/json"
+	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -25,7 +29,8 @@ import (
 // copies on the machine are lost, as with the machine, and the backup comes
 // back from the bucket. A company that signed up before the backup is back
 // after the restore, still signed in, and one that signed up after it is
-// gone.
+// gone. The app's bucket has the files it had, and a second backup copies none
+// of them again.
 //
 // It replaces staging's data, so it is in the last file: Go runs a
 // package's tests in the order of their files.
@@ -65,14 +70,19 @@ func TestBackupAndRestore(t *testing.T) {
 		t.Errorf("the files backup holds %v, without the app secret", names)
 	}
 	// The delivery test stored a signature and a photo in the bucket.
-	objects := 0
-	for name := range archived(t, decrypt(t, key, made["Objects"])) {
-		if !strings.HasSuffix(name, "/") {
-			objects++
-		}
+	had := appFiles(t)
+	if len(had) == 0 {
+		t.Fatal("the app's bucket has no files to back up")
 	}
-	if objects == 0 {
-		t.Error("the objects backup holds nothing from the bucket")
+	stored := listed(t, decrypt(t, key, made["Objects"]))
+	if len(stored) != len(had) {
+		t.Errorf("the backup lists %d files, and the app's bucket has %d", len(stored), len(had))
+	}
+	if left, _ := filepath.Glob(filepath.Join(filepath.Dir(made["Objects"]), "objects", "*", "*")); len(left) > 0 {
+		t.Errorf("%d files stayed on the machine after they were copied off it", len(left))
+	}
+	if out := script(t, "backup.sh", append(env, "BACKUP_DIR="+t.TempDir())); !strings.Contains(out, fmt.Sprintf("\n%d files, 0 of them new ", len(had))) {
+		t.Errorf("a second backup doesn't say that none of the %d files is new", len(had))
 	}
 	envFile := setting("E2E_ENV_FILE", "deployments/staging/staging.env")
 	if names := archived(t, decrypt(t, key, made["Settings"])); !names[envFile] || !names["deployments/staging/backup.env"] {
@@ -81,7 +91,8 @@ func TestBackupAndRestore(t *testing.T) {
 
 	// The machine is lost: the backup comes from the bucket, the same bytes.
 	after := signUp(t, "After The Backup Freight")
-	fetched := backupFiles(t, script(t, "fetch-backup.sh", append(env, "BACKUP_DIR="+t.TempDir())))
+	stamp := regexp.MustCompile(`\d{8}_\d{6}`).FindString(filepath.Base(made["Database"]))
+	fetched := backupFiles(t, script(t, "fetch-backup.sh", append(env, "BACKUP_DIR="+t.TempDir()), stamp))
 	for what, f := range fetched {
 		got, err := os.ReadFile(f)
 		if err != nil {
@@ -92,6 +103,22 @@ func TestBackupAndRestore(t *testing.T) {
 		}
 	}
 
+	for _, name := range stored {
+		f := filepath.Join(filepath.Dir(fetched["Objects"]), "objects", name)
+		raw, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.HasSuffix(f, ".age") || !bytes.HasPrefix(raw, []byte("age-encryption.org/v1\n")) {
+			t.Errorf("%s was off the machine and isn't encrypted with age", f)
+		}
+	}
+	// One file is lost, and one is new since the backup.
+	lost := slices.Sorted(maps.Keys(had))[0]
+	appBucket(t, "deletefile", "offsite:kiflet/"+lost)
+	appBucket(t, "copyto", "offsite:kiflet/"+slices.Sorted(maps.Keys(had))[1], "offsite:kiflet/since/the-backup.jpg")
+	changed := appFiles(t)
+
 	// With another key nothing changes, the app included.
 	other, _ := ageKey(t)
 	if out, err := run(t, "restore.sh", []string{"CONFIRM=yes", "AGE_IDENTITY=" + other}, fetched["Database"], fetched["Files"], fetched["Objects"]); err == nil || !strings.Contains(out, "Nothing changed") {
@@ -100,8 +127,14 @@ func TestBackupAndRestore(t *testing.T) {
 	if p := after.get("/app"); p.Status != http.StatusOK {
 		t.Fatalf("after restore.sh refused, the app answers %d", p.Status)
 	}
+	if now := appFiles(t); !maps.Equal(now, changed) {
+		t.Fatalf("restore.sh refused, and the app's bucket went from %v to %v", changed, now)
+	}
 
 	script(t, "restore.sh", []string{"CONFIRM=yes", "AGE_IDENTITY=" + key}, fetched["Database"], fetched["Files"], fetched["Objects"])
+	if now := appFiles(t); !maps.Equal(now, had) {
+		t.Errorf("after the restore the app's bucket has %v, want what it had, %v", now, had)
+	}
 	within(t, 2*time.Minute, "the app to be ready again", func() bool {
 		res, err := newClient(nil).Get(appURL + "/readyz")
 		if err != nil {
@@ -197,6 +230,75 @@ func TestPointInTimeRestore(t *testing.T) {
 	}
 	if p := newBrowser(t).post("/login", url.Values{"identifier": {lost.email}, "password": {password}}); p.Status != http.StatusUnauthorized {
 		t.Errorf("the company from after the moment signing in: status %d, want it unknown", p.Status)
+	}
+}
+
+// appBucket runs rclone on the app's own bucket, which it calls offsite: in
+// the backups' container, with the app's key.
+func appBucket(t *testing.T, args ...string) string {
+	t.Helper()
+	env, err := os.ReadFile(filepath.Join("..", "..", setting("E2E_ENV_FILE", "deployments/staging/staging.env")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	app := func(name string) string {
+		m := regexp.MustCompile(`(?m)^` + name + `=(\S+)$`).FindSubmatch(env)
+		if m == nil {
+			t.Fatalf("staging's settings have no %s", name)
+		}
+		return string(m[1])
+	}
+	cmd := exec.Command("docker", append([]string{"compose", "--progress", "quiet", "--env-file", "/dev/null",
+		"run", "--rm", "--no-deps", "-T", "offsite"}, args...)...)
+	cmd.Dir = filepath.Join("..", "..")
+	cmd.Env = append(os.Environ(), "COMPOSE_FILE=deployments/docker-compose.backup.yml:deployments/staging/backup.yml",
+		"BACKUP_S3_ENDPOINT="+app("S3_ENDPOINT"), "BACKUP_S3_REGION="+app("S3_REGION"),
+		"BACKUP_S3_ACCESS_KEY="+app("S3_ACCESS_KEY"), "BACKUP_S3_SECRET_KEY="+app("S3_SECRET_KEY"))
+	var said bytes.Buffer
+	cmd.Stderr = &said
+	b, err := cmd.Output()
+	if err != nil {
+		t.Fatalf("rclone %v: %v\n%s", args, err, said.String())
+	}
+	return string(b)
+}
+
+// appFiles are the files in the app's bucket, and their MD5s.
+func appFiles(t *testing.T) map[string]string {
+	t.Helper()
+	files := map[string]string{}
+	for line := range strings.Lines(appBucket(t, "md5sum", "offsite:kiflet")) {
+		sum, name, ok := strings.Cut(strings.TrimSpace(line), "  ")
+		if !ok {
+			t.Fatalf("rclone md5sum printed %q", line)
+		}
+		files[name] = sum
+	}
+	return files
+}
+
+// listed reads a backup's list of the app's files: their keys, and what holds
+// each under objects/.
+func listed(t *testing.T, file string) map[string]string {
+	t.Helper()
+	f, err := os.Open(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close() //nolint:errcheck // only read
+	z, err := gzip.NewReader(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	files := map[string]string{}
+	for dec := json.NewDecoder(z); ; {
+		var e struct{ Key, File string }
+		if err := dec.Decode(&e); err == io.EOF {
+			return files
+		} else if err != nil {
+			t.Fatal(err)
+		}
+		files[e.Key] = e.File
 	}
 }
 

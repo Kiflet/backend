@@ -176,6 +176,7 @@ only once its flows are tested through the API (T1).
 - [ ] Prometheus reading every machine from one.
 - [x] A copy of Postgres to switch to with one command
       (`scripts/database.sh`).
+- [x] Backups that copy only the app's new files (`pkg/filebackup`).
 - [ ] The reports read from the copy.
 - [ ] Row-level security; Redis caches.
 - [ ] The OpenTelemetry collector.

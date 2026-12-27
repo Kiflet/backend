@@ -1,16 +1,17 @@
 #!/usr/bin/env bash
 # Restores a backup made by scripts/backup.sh: the database, the app's
-# volume when the files archive is given, and the app's bucket when the
-# objects archive is given too. Each replaces what is there now: the bucket
-# is made the same as the archive, objects added since included. The app is
-# stopped meanwhile.
+# volume when the files archive is given, and the app's bucket when its list
+# is given too, with the files it lists in objects/ beside it
+# (scripts/fetch-backup.sh brings them). Each replaces what is there now: the
+# bucket is made what the list says, so files added since are deleted, and
+# only those missing or changed are put back. The app is stopped meanwhile.
 #
 #   scripts/restore.sh /var/backups/kiflet/kiflet_20261104_020000.dump \
 #     /var/backups/kiflet/kiflet_20261104_020000_files.tar.gz \
-#     /var/backups/kiflet/kiflet_20261104_020000_objects.tar.gz
+#     /var/backups/kiflet/kiflet_20261104_020000_objects.list.gz
 #
 # An encrypted backup (.age) needs AGE_IDENTITY, the file holding one of the
-# private keys it was encrypted to. Each file is decrypted before anything is
+# private keys it was encrypted to. All of it is decrypted before anything is
 # replaced, so a wrong key or a damaged copy changes nothing:
 #
 #   AGE_IDENTITY=~/kiflet-backup.key scripts/restore.sh \
@@ -25,7 +26,7 @@ umask 077
 
 cd "$(dirname "$0")/.."
 if [ $# -lt 1 ] || [ $# -gt 3 ]; then
-  echo "usage: $0 <database.dump[.age]> [<files.tar.gz[.age]> [<objects.tar.gz[.age]>]]" >&2
+  echo "usage: $0 <database.dump[.age]> [<files.tar.gz[.age]> [<objects.list.gz[.age]>]]" >&2
   exit 2
 fi
 db="$1"
@@ -38,6 +39,14 @@ for f in "$db" ${files:+"$files"} ${objects:+"$objects"}; do
 done
 # shellcheck source=scripts/stack.sh
 . scripts/stack.sh
+# shellcheck source=scripts/objects.sh
+. scripts/objects.sh
+case "$objects" in
+  *_objects.tar.gz*)
+    echo "$objects is from before each file was stored once. Restore it with scripts/restore.sh of the release that made it." >&2
+    exit 1
+    ;;
+esac
 
 if [ -n "$encrypted" ]; then
   [ -n "${AGE_IDENTITY:-}" ] || { echo "The backup is encrypted: set AGE_IDENTITY to the file holding its private key." >&2; exit 2; }
@@ -58,24 +67,22 @@ if [ -n "$encrypted" ]; then
   }
   db="$(decrypt "$db")"
   if [ -n "$files" ]; then files="$(decrypt "$files")"; fi
-  if [ -n "$objects" ]; then objects="$(decrypt "$objects")"; fi
 fi
 
 if [ -n "$objects" ]; then
   # The bucket the app uses, from its own settings, read while it runs.
-  app="$(here app)"
-  app_env() { if [ -n "$app" ]; then compose exec -T app printenv "$1" 2>/dev/null || true; else setting "$1"; fi; }
   [ "$(app_env STORAGE_TYPE)" = s3 ] || { echo "The app isn't running with STORAGE_TYPE=s3, so there is no bucket to restore $3 to. Nothing changed." >&2; exit 1; }
-  STORE_S3_ENDPOINT="$(app_env S3_ENDPOINT)" STORE_S3_REGION="$(app_env S3_REGION)"
-  STORE_S3_ACCESS_KEY="$(app_env S3_ACCESS_KEY)" STORE_S3_SECRET_KEY="$(app_env S3_SECRET_KEY)"
-  store_bucket="$(app_env S3_BUCKET)"
-  STACK_NETWORK="$(compose config | sed -n 's/^name: //p')_default"
-  export STORE_S3_ENDPOINT STORE_S3_REGION STORE_S3_ACCESS_KEY STORE_S3_SECRET_KEY STACK_NETWORK
-  # Unpacked beside the archive before anything is replaced, so a damaged
-  # one changes nothing.
-  unpacked="$(mktemp -d "$(dirname "$objects")/.objects.XXXXXX")"
-  trap 'rm -rf "$unpacked" ${plain:+"$plain"}' EXIT
-  tar -C "$unpacked" -xzf "$objects" || { echo "Cannot unpack $3. Nothing changed." >&2; exit 1; }
+  store_settings
+  mounts=(-v "$(cd "$(dirname "$objects")" && pwd):/backups:ro")
+  identity=()
+  if [ -n "${AGE_IDENTITY:-}" ]; then
+    mounts+=(-v "$(realpath "$AGE_IDENTITY"):/identity:ro")
+    identity=(--identity=/identity)
+  fi
+  put_back() { store "${mounts[@]}" restore-files "$@" "${identity[@]}" "/backups/${objects##*/}"; }
+  # Everything it would put back is read first, so a wrong key or a damaged
+  # file changes nothing.
+  put_back --check || { echo "Cannot restore the app's files from $3. Nothing changed. If some aren't here, scripts/fetch-backup.sh brings them." >&2; exit 1; }
 fi
 
 name="$(compose config | sed -n 's/^name: //p')"
@@ -104,9 +111,7 @@ if [ -n "$files" ]; then
     -c 'find /data -mindepth 1 -delete && tar -C /data -xzf -' <"$files"
 fi
 if [ -n "$objects" ]; then
-  COMPOSE_FILE="${BACKUP_COMPOSE_FILE:-deployments/docker-compose.backup.yml}" \
-    docker compose --progress quiet --env-file /dev/null run --rm --no-deps -T \
-    --user "$(id -u):$(id -g)" -v "$unpacked:/objects:ro" objects sync /objects "store:$store_bucket"
+  put_back
 fi
 # PgBouncer first, for the app to find.
 if [ -n "$(here pgbouncer)" ]; then compose up -d --no-deps --no-recreate --wait pgbouncer; fi

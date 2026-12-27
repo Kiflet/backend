@@ -104,7 +104,7 @@ requests, and none may fail.
 ```bash
 scripts/backup.sh
 scripts/fetch-backup.sh [<time>]
-scripts/restore.sh <kiflet_….dump[.age]> [<kiflet_…_files.tar.gz[.age]>]
+scripts/restore.sh <kiflet_….dump[.age]> [<kiflet_…_files.tar.gz[.age]> [<kiflet_…_objects.list.gz[.age]>]]
 ```
 
 `backup.sh` writes three files to `/var/backups/kiflet` (`BACKUP_DIR`),
@@ -124,10 +124,19 @@ MAILTO=you@example.et
 
 It exits with an error when any step fails, the copy off the machine
 included. Cron emails `MAILTO` only what a job prints, so the line above
-prints the end of the log when it fails. With `STORAGE_TYPE=s3` the
-app's bucket is backed up too, every object of it, as a fourth archive
-(`kiflet_<time>_objects.tar.gz`): Garage keeps no versions, so this is
-the only copy of a file deleted by mistake.
+prints the end of the log when it fails.
+
+With `STORAGE_TYPE=s3` the app's bucket is backed up too: Garage keeps no
+versions, so this is the only copy of a file deleted by mistake. Each file
+is stored once, in `objects/`, and every backup is a list of the files there
+were that night (`kiflet_<time>_objects.list.gz`). So a night copies only
+that day's new files, and the first one all of them. A file that the app has
+deleted stays for as long as a backup lists it, and is then deleted from the
+backups too: `objects-gone.txt` says since when it is gone. The files are
+called by a digest, so their names say nothing about whose they are.
+
+If some files can't be copied, the backup is made without them, and
+`backup.sh` fails and says which.
 
 Once everything is done, the copy off the machine included, `backup.sh`
 records it in the database, and with the monitoring profile an alert is
@@ -157,16 +166,33 @@ Nothing leaves the machine unencrypted: with a bucket and no key,
 so neither the bucket's provider nor anyone with the bucket's keys can read
 a backup. Without a private key nobody can, you included: keep the keys as
 carefully as the data. The bucket keeps backups 90 days
-(`BACKUP_S3_KEEP_DAYS`; 0 leaves it to the bucket's own rules). The copying
-is rclone in a container (`deployments/docker-compose.backup.yml`), so the
-server needs only Docker and age.
+(`BACKUP_S3_KEEP_DAYS`; 0 leaves it to the bucket's own rules, which must
+expire only what is named `kiflet_*` and never `objects/`: those files are
+as old as their photos, and every backup needs them). The copying is rclone
+in a container (`deployments/docker-compose.backup.yml`), so the server
+needs only Docker and age.
+
+The app's files go to the bucket and stay nowhere else, so the bucket holds
+their one copy outside Garage. That makes its versioning or object lock worth
+having. After a change of keys, the next backup stores every file again, for
+the new keys: keep the old private keys until the backups made for them have
+expired. After a year at the planned size (`docs/architecture.md`, section
+15), a night sends some 6 GB of new files and a list of about 0.7 GB.
 
 ### Restoring
 
 `restore.sh` asks for the stack's name, then stops the app, replaces the
 database (and the files, if given) with the backup's, and starts it again.
-An encrypted backup needs `AGE_IDENTITY`, the private key's file. Each file
+An encrypted backup needs `AGE_IDENTITY`, the private key's file. All of it
 is decrypted first, so the wrong key or a damaged copy changes nothing.
+
+Give it the list of the app's files too (`_objects.list.gz.age`), and it
+makes the app's bucket what it was that night: it puts back what is missing
+or different, and deletes what was added since. It needs only the files it
+puts back, so where the bucket is whole, a backup from this machine restores
+without fetching anything. Otherwise `fetch-backup.sh` brings the files, all
+of them, into `/var/backups/kiflet/objects`: that takes as much disk as they
+do in Garage.
 
 On a new machine, the old one gone:
 
@@ -181,9 +207,12 @@ On a new machine, the old one gone:
    `age -d -i kiflet-backup.key /var/backups/kiflet/kiflet_<time>_settings.tar.gz.age | tar -xzf -`
 4. Start the stack with the `docker compose` command at the top of this
    page, then restore:
-   `AGE_IDENTITY=kiflet-backup.key scripts/restore.sh` with the `.dump.age`
-   and `_files.tar.gz.age` files that `fetch-backup.sh` printed.
+   `AGE_IDENTITY=kiflet-backup.key scripts/restore.sh` with the `.dump.age`,
+   `_files.tar.gz.age` and `_objects.list.gz.age` files, as `fetch-backup.sh`
+   printed it.
 5. Point the domain at the new machine, and delete the private key from it.
+   The next backup clears `/var/backups/kiflet/objects`, once it has seen
+   that the bucket has each file.
 
 ### To the minute
 
@@ -240,7 +269,7 @@ A backup nobody has restored may not restore. Once a quarter, and whenever
 private key from where it is kept, and check that the newest data is there.
 `make test-e2e` runs the same round trip on staging for every change: an
 encrypted backup copied to a bucket, the copies on the machine lost, and
-the backup fetched and restored, and a restore to a moment between two
+the backup fetched and restored, the app's files with it, and a restore to a moment between two
 sign-ups from a base backup and WAL fetched from the bucket.
 
 ## Files in Garage
@@ -758,7 +787,7 @@ machine down at a time, and wait until the three are together again:
 nodes.
 
 Three copies aren't a backup. A file deleted by mistake is deleted on all
-three.
+three, and comes back only from a backup ("Backups", above).
 
 ## Upgrading PostgreSQL
 

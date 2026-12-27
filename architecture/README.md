@@ -135,7 +135,7 @@ In the order it will be met.
 | 11. PgBouncer breaks sessions | [#98](https://github.com/Kiflet/backend/pull/98) | as proposed, with PgBouncer itself; an address that leads to a pooler is refused |
 | 14. One of everything | begun in [#99](https://github.com/Kiflet/backend/pull/99), [#100](https://github.com/Kiflet/backend/pull/100) | production runs the images CI builds (`KIFLET_TAG`); `scripts/deploy.sh` migrates once and replaces one instance at a time, with no request lost; the app, its workers and Caddy on two machines; a copy of Postgres takes over with one command ([#101](https://github.com/Kiflet/backend/pull/101)); Garage and RabbitMQ on three machines, any of which can be lost ([#102](https://github.com/Kiflet/backend/pull/102)). Redis is still one: without it each instance counts the limits by itself |
 | 13. Spread by address | [#100](https://github.com/Kiflet/backend/pull/100) | the least busy instance on two machines, where Redis is required; by address on one, where it may be missing |
-| 15 | open | step 4 |
+| 15. Every file, every night | [#103](https://github.com/Kiflet/backend/pull/103) | each file is stored once, encrypted, and a backup is a list of them: a year in, about 6.7 GB a night, not 2.2 TB |
 
 The load test of step 2 has not been run again on a server of the planned
 size: the figures in this table are from a laptop.

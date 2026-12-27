@@ -7,6 +7,8 @@
 #   scripts/fetch-backup.sh                    # the newest
 #   scripts/fetch-backup.sh 20261104_020000    # kiflet_20261104_020000…
 #
+# The app's files come with it, into BACKUP_DIR/objects: all that the bucket
+# has, which every backup shares.
 # With WAL archiving, it also fetches the base backup made at that time and
 # the bucket's WAL (into BACKUP_DIR/wal), for scripts/restore-pitr.sh.
 #
@@ -31,12 +33,8 @@ bucket="${BACKUP_S3_BUCKET:?set BACKUP_S3_BUCKET in $settings_file}"
 
 mkdir -p "$BACKUP_DIR"
 BACKUP_DIR="$(cd "$BACKUP_DIR" && pwd)"
-# rclone in a container, with the backups at /backups, as their owner.
-offsite() {
-  COMPOSE_FILE="${BACKUP_COMPOSE_FILE:-deployments/docker-compose.backup.yml}" \
-    docker compose --progress quiet --env-file /dev/null run --rm --no-deps -T \
-    --user "$(id -u):$(id -g)" -v "$BACKUP_DIR:/backups" offsite "$@"
-}
+# shellcheck source=scripts/objects.sh
+. scripts/objects.sh
 
 stamp="${1:-}"
 if [ -z "$stamp" ]; then
@@ -48,7 +46,7 @@ db="$BACKUP_DIR/kiflet_${stamp}.dump.age"
 files="$BACKUP_DIR/kiflet_${stamp}_files.tar.gz.age"
 settings="$BACKUP_DIR/kiflet_${stamp}_settings.tar.gz.age"
 base="$BACKUP_DIR/kiflet_${stamp}_base.tar.gz.age"
-objects="$BACKUP_DIR/kiflet_${stamp}_objects.tar.gz.age"
+objects="$BACKUP_DIR/kiflet_${stamp}_objects.list.gz.age"
 
 offsite copy --include "${db##*/}" --include "${files##*/}" --include "${settings##*/}" \
   --include "${base##*/}" --include "${objects##*/}" "offsite:$bucket" /backups
@@ -61,11 +59,16 @@ if [ -f "$base" ]; then
   mkdir -p "$BACKUP_DIR/wal"
   offsite copy "offsite:$bucket/wal" /backups/wal
 fi
+if [ -f "$objects" ]; then
+  chmod 600 "$objects"
+  offsite copy "offsite:$bucket/objects" /backups/objects
+  if [ -d "$BACKUP_DIR/objects" ]; then chmod -R go= "$BACKUP_DIR/objects"; fi
+fi
 
 echo "Database: $db"
 echo "Files:    $files"
 echo "Settings: $settings"
-if [ -f "$objects" ]; then chmod 600 "$objects"; echo "Objects:  $objects"; fi
+if [ -f "$objects" ]; then echo "Objects:  $objects"; fi
 if [ -f "$base" ]; then
   echo "Base:     $base"
   echo "WAL:      $BACKUP_DIR/wal"

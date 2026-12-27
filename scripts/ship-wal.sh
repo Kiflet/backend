@@ -52,11 +52,8 @@ BACKUP_DIR="$(cd "$BACKUP_DIR" && pwd)"
 exec 9>"$BACKUP_DIR/.ship-wal.lock"
 flock -n 9 || { echo "ship-wal.sh: another run is still shipping." >&2; exit 0; }
 
-offsite() {
-  COMPOSE_FILE="${BACKUP_COMPOSE_FILE:-deployments/docker-compose.backup.yml}" \
-    docker compose --progress quiet --env-file /dev/null run --rm --no-deps -T \
-    --user "$(id -u):$(id -g)" -v "$BACKUP_DIR:/backups" offsite "$@"
-}
+# shellcheck source=scripts/objects.sh
+. scripts/objects.sh
 
 # The closed segments, and the history file each new timeline starts with.
 # A .part is one Postgres is still writing.

@@ -202,6 +202,15 @@ What changed in each release, newest first.
 
 ### Added
 
+- **Backups store each of the app's files once** (the architecture audit,
+  finding 15): with the files in S3, `scripts/backup.sh` made an archive of
+  all of them every night. Now it copies only the new ones, each encrypted
+  on its own, and a backup is a list of the files there were. A file that
+  the app has deleted leaves the backups once none lists it. `restore.sh`
+  takes the list (`kiflet_<time>_objects.list.gz.age`), checks everything
+  it will put back before it changes anything, and touches only what is
+  missing, different or new. An archive made before this
+  (`_objects.tar.gz`) is restored with the scripts of its own release.
 - **Files and queues on three machines** (the architecture audit, finding 14):
   `deployments/machines/store.yml` adds a node of Garage and of RabbitMQ to both database
   machines and one app machine. Every file, and every message that waits, is on all three,

@@ -35,17 +35,28 @@ import (
 	"github.com/kiflet/backend/migrations"
 )
 
+// alone are the commands that need none of the app's settings, and run before
+// they are read.
+var alone = map[string]func(context.Context, zerolog.Logger) error{
+	"setup-storage": setupStorage,
+	"backup-files": func(ctx context.Context, _ zerolog.Logger) error {
+		return backupFiles(ctx, os.Args[2:], os.Stdout)
+	},
+	"restore-files": func(ctx context.Context, _ zerolog.Logger) error {
+		return restoreFiles(ctx, os.Args[2:], os.Stdout)
+	},
+}
+
 func main() {
 	cmd := "serve"
 	if len(os.Args) > 1 {
 		cmd = os.Args[1]
 	}
-	if cmd == "setup-storage" {
-		// Before the app's settings: it needs none of them.
+	if run, ok := alone[cmd]; ok {
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 		defer stop()
-		log := zerolog.New(os.Stdout).With().Timestamp().Str("component", "setup-storage").Logger()
-		if err := setupStorage(ctx, log); err != nil {
+		log := zerolog.New(os.Stdout).With().Timestamp().Str("component", cmd).Logger()
+		if err := run(ctx, log); err != nil {
 			log.Error().Err(err).Msg("exiting")
 			stop()
 			os.Exit(1) //nolint:gocritic // stop ran above
@@ -94,10 +105,10 @@ func main() {
 	case "sms-in":
 		err = smsIn(ctx, cfg, os.Args[2:])
 	case "help", "-h", "--help":
-		fmt.Println("usage: server [serve [--roles=web,worker,scheduler,relay] | migrate | seed [--if-empty] | seed-load --on=<host> [--companies=60 --drivers=200 --out=-] | sms-in <phone> <text> | parked [retry <queue>] | setup-storage]")
+		fmt.Println("usage: server [serve [--roles=web,worker,scheduler,relay] | migrate | seed [--if-empty] | seed-load --on=<host> [--companies=60 --drivers=200 --out=-] | sms-in <phone> <text> | parked [retry <queue>] | setup-storage | backup-files … | restore-files …]")
 		return
 	default:
-		err = fmt.Errorf("unknown command %q (want serve, migrate, seed, seed-load, sms-in, parked or setup-storage)", cmd)
+		err = fmt.Errorf("unknown command %q (want serve, migrate, seed, seed-load, sms-in, parked, setup-storage, backup-files or restore-files)", cmd)
 	}
 	if err != nil {
 		log.Error().Err(err).Msg("exiting")
