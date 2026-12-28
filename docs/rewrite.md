@@ -305,16 +305,20 @@ that is a pull request of its own, before or after.
 1. **The tests move to the API first** (step 2). Fourteen helpers, such as
    `addDriver` and `bookFor`, carry 75 of the tests; 129 more name a page
    themselves. Until this is done nothing is rewritten.
-2. **The old and new versions are compared.** `make parity` starts the
-   last image from before the rewrite and the new code on the same
-   database, calls all 73 `GET` operations of the API as each kind of
-   caller, sends both a set of invalid requests, and fails on any
-   difference in the status, the headers that matter or the JSON.
+2. **The old and new versions are compared.** `make parity` builds the app
+   from the last commit before the rewrite and from the new code, seeds a
+   database, copies it, and runs each on its own copy. It sends both the
+   same requests: a working day that uses every operation that changes
+   something, then all 73 `GET` operations as each kind of caller with
+   every value of their parameters, then some 2,000 that must be refused.
+   It fails on any difference in the status, the headers or the body, and
+   then on any difference in the rows the two stored. CI runs it.
 3. **Every answer is checked against the specification**, as today.
 4. **Stored and queued JSON stays the same.** During a deploy old and new
    processes read each other's messages, and history, webhooks and
-   idempotency keys keep JSON in the database. Each kind gets a test with
-   an example written by today's code.
+   idempotency keys keep JSON in the database. Parity compares what is
+   stored; each kind of message in RabbitMQ gets a test with an example
+   written by today's code.
 5. **The clients' own tests run against each step that touches them:**
    Kiflet/mobile's 15 conformance tests for sign-in, proof, tracking and
    the sync, Kiflet/web's browser tests for the rest.
@@ -352,7 +356,7 @@ shorter, and it is empty at the end.
 - The 14 helpers, then the tests, from the pages to the API, a group at a
   time; then the end-to-end tests.
 - `make parity`.
-- Examples of the stored and queued JSON.
+- Examples of the queued JSON.
 
 ### Step 3: the foundations (6)
 
@@ -432,6 +436,13 @@ would carry over. Each is fixed in a pull request of its own, with a test:
    (`internal/service/alerts.go:101`). The error is dropped, and the change
    then fails at its commit with an error about something else. It should
    be returned.
+4. **A NUL character in a text is an internal error.** `"\u0000"` is valid
+   JSON, and Postgres keeps no such text: sent in almost any field, it is
+   answered 500. It should be refused like any other bad value.
+5. **A dashboard can miss an update in its first instant.** An instance asks
+   RabbitMQ for a company's live updates once its first dashboard has
+   connected (`pkg/broker/live.go`), so one sent in between goes nowhere.
+   The connection should open once updates reach it.
 
 The other errors dropped today are each looked at as their module moves.
 

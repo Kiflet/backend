@@ -93,6 +93,7 @@ None.
 | TestNoCopyToRead | integration |
 | TestOneSchedulerLeadsBehindPgBouncer | integration |
 | TestPagesOpen | integration |
+| TestParity | unit |
 | TestParkedMessages | integration |
 | TestPointInTimeRestore | end to end |
 | TestProvidersWithOtherSettings | integration |

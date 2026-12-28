@@ -240,6 +240,10 @@ What changed in each release, newest first.
   Tests that said again what an API test already checks are gone. The pages,
   until they are deleted, have two tests of their own: every one opens, and
   the public ones work.
+- **`make parity`** (`docs/rewrite.md`, section 8): the app beside itself as
+  it was before the rewrite, on two copies of the same data. Both are sent
+  the same 5,800 requests, and every answer and every stored row is
+  compared. CI runs it on every pull request until the rewrite is done.
 - **Traces** (`docs/deploy.md`, "Traces"): with the `traces` profile, Grafana
   shows where the time of a request went, through its queries and RabbitMQ to
   the worker that sent the text it caused. Every trace that failed or took over

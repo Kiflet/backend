@@ -1,0 +1,278 @@
+// Package parity checks that a rewrite of the backend changed nothing a
+// client can see (docs/rewrite.md, section 8): it runs the app as it was
+// before the rewrite beside the app as it is now, each on its own copy of
+// the same data, sends both the same requests, and compares every answer
+// and then every row they stored.
+//
+//	make parity
+package parity
+
+import (
+	"bytes"
+	"cmp"
+	"encoding/json"
+	"fmt"
+	"io"
+	"maps"
+	"math"
+	"regexp"
+	"slices"
+	"strings"
+	"time"
+)
+
+// near is how far apart two times may be and count as the same: both apps
+// are asked together, but not at the same instant.
+const near = 30 * time.Second
+
+// pairs says which value of the new app stands for which of the old one's:
+// each makes its own IDs, codes and tokens, so the second app's are known
+// by where they stand in its answers.
+type pairs struct {
+	newer, older map[string]string
+	learned      []string // the old app's, in the order they were met
+}
+
+func newPairs() *pairs {
+	return &pairs{newer: map[string]string{}, older: map[string]string{}}
+}
+
+// match says whether two made-up values stand for the same thing: always
+// the same new one for an old one, and the other way round.
+func (p *pairs) match(older, newer string) bool {
+	was, known := p.newer[older]
+	is, taken := p.older[newer]
+	if known || taken {
+		return was == newer && is == older
+	}
+	p.learn(older, newer)
+	if shape(older) == "ET-" {
+		// Texts name a load by the end of its number.
+		p.learn(older[len(older)-4:], newer[len(newer)-4:])
+	}
+	return true
+}
+
+func (p *pairs) learn(older, newer string) {
+	p.newer[older], p.older[newer] = newer, older
+	p.learned = append(p.learned, older)
+}
+
+// unless runs a comparison, and forgets the pairs it met if it finds a
+// difference: they may be of two things that aren't the same.
+func (p *pairs) unless(compare func() []string) []string {
+	before := len(p.learned)
+	diffs := compare()
+	if len(diffs) > 0 {
+		for _, older := range p.learned[before:] {
+			delete(p.older, p.newer[older])
+			delete(p.newer, older)
+		}
+		p.learned = p.learned[:before]
+	}
+	return diffs
+}
+
+// ending finds what may be the end of a tracking number.
+var ending = regexp.MustCompile(`\b[0-9A-Z]{4}\b`)
+
+// known puts the values that stand for a text's own in their place: with
+// p.newer, the new app's for the old one's.
+func known(in map[string]string, s string) string {
+	put := func(v string) string {
+		if to, ok := in[v]; ok {
+			return to
+		}
+		return v
+	}
+	return ending.ReplaceAllStringFunc(madeUp.ReplaceAllStringFunc(s, put), put)
+}
+
+// madeUp finds the parts of a text that each app makes up: times, IDs,
+// tracking numbers, payment references, API keys and their first letters,
+// webhooks' secrets, and tokens.
+var madeUp = regexp.MustCompile(strings.Join([]string{
+	`(\d{4}-\d\d-\d\d[T ]\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d(?::\d\d)?))`,
+	`[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}`,
+	`ET-\d{8}-[0-9A-Z]{10}`,
+	`(?:PAY|MOCK)-[0-9A-Z]+`,
+	`kf_[a-z0-9]{6,}`,
+	`whsec_[A-Za-z0-9+/=]+`,
+	`[A-Za-z0-9_-]{20,}`,
+}, "|"))
+
+// text says whether two texts are the same but for what each app makes up.
+func (p *pairs) text(older, newer string) bool {
+	if older == newer || known(p.newer, older) == newer {
+		return true
+	}
+	older = ending.ReplaceAllStringFunc(older, func(v string) string { return cmp.Or(p.newer[v], v) })
+	olds, news := madeUp.FindAllStringIndex(older, -1), madeUp.FindAllStringIndex(newer, -1)
+	if len(olds) != len(news) {
+		return false
+	}
+	from, to := 0, 0
+	for i := range olds {
+		o, n := olds[i], news[i]
+		if older[from:o[0]] != newer[to:n[0]] || !p.value(older[o[0]:o[1]], newer[n[0]:n[1]]) {
+			return false
+		}
+		from, to = o[1], n[1]
+	}
+	return older[from:] == newer[to:]
+}
+
+// value says whether two made-up values can stand for each other: times
+// near each other, and anything else of the same shape.
+func (p *pairs) value(older, newer string) bool {
+	if older == newer {
+		return true
+	}
+	if at, ok := parseTime(older); ok {
+		then, ok := parseTime(newer)
+		return ok && at.Sub(then).Abs() <= near
+	}
+	return len(older) == len(newer) && shape(older) == shape(newer) && p.match(older, newer)
+}
+
+func parseTime(s string) (time.Time, bool) {
+	for _, layout := range []string{time.RFC3339Nano, "2006-01-02T15:04:05.999999-07", "2006-01-02 15:04:05.999999-07"} {
+		if at, err := time.Parse(layout, s); err == nil {
+			return at, true
+		}
+	}
+	return time.Time{}, false
+}
+
+// shape is what a made-up value starts with, which says what it is.
+func shape(s string) string {
+	for _, prefix := range []string{"ET-", "PAY-", "MOCK-", "kf_", "whsec_"} {
+		if strings.HasPrefix(s, prefix) {
+			return prefix
+		}
+	}
+	if strings.Count(s, "-") == 4 && len(s) == 36 {
+		return "id"
+	}
+	return "token"
+}
+
+// secrets are the fields whose value is made up and too short to be known
+// by its look: a new driver's PIN, a new person's password.
+var secrets = []string{".credential.value", ".value"}
+
+// json lists the differences between two JSON answers, each with where it
+// is.
+func (p *pairs) json(older, newer []byte) []string {
+	o, oerr := decode(older)
+	n, nerr := decode(newer)
+	if oerr != nil || nerr != nil {
+		return p.lines(string(older), string(newer))
+	}
+	return p.tree("", o, n)
+}
+
+// lines is the first line that differs between two texts that aren't JSON:
+// a CSV file, a page, a picture.
+func (p *pairs) lines(older, newer string) []string {
+	if p.text(older, newer) {
+		return nil
+	}
+	was, is := strings.Split(older, "\n"), strings.Split(newer, "\n")
+	for i := range min(len(was), len(is)) {
+		if !p.text(was[i], is[i]) {
+			return []string{fmt.Sprintf("line %d: %.300q, was %.300q", i+1, is[i], was[i])}
+		}
+	}
+	return []string{fmt.Sprintf("%d lines, was %d", len(is), len(was))}
+}
+
+func decode(b []byte) (v any, err error) {
+	d := json.NewDecoder(bytes.NewReader(b))
+	d.UseNumber()
+	if err := d.Decode(&v); err != nil {
+		return nil, err
+	}
+	if _, err := d.Token(); err != io.EOF {
+		return nil, fmt.Errorf("more than one value: %w", err)
+	}
+	return v, nil
+}
+
+func (p *pairs) tree(at string, older, newer any) (diffs []string) {
+	differs := func() []string {
+		return []string{fmt.Sprintf("%s: %.200s, was %.200s", strings.TrimPrefix(at, "."), show(newer), show(older))}
+	}
+	if slices.Contains(measured, at) {
+		return nil
+	}
+	switch o := older.(type) {
+	case map[string]any:
+		n, ok := newer.(map[string]any)
+		if !ok {
+			return differs()
+		}
+		for _, k := range slices.Sorted(maps.Keys(o)) {
+			if v, ok := n[k]; ok {
+				diffs = append(diffs, p.tree(at+"."+k, o[k], v)...)
+			} else {
+				diffs = append(diffs, fmt.Sprintf("%s: gone, was %.200s", strings.TrimPrefix(at+"."+k, "."), show(o[k])))
+			}
+		}
+		for _, k := range slices.Sorted(maps.Keys(n)) {
+			if _, ok := o[k]; !ok {
+				diffs = append(diffs, fmt.Sprintf("%s: new, %.200s", strings.TrimPrefix(at+"."+k, "."), show(n[k])))
+			}
+		}
+		return diffs
+	case []any:
+		n, ok := newer.([]any)
+		if !ok {
+			return differs()
+		}
+		if len(o) != len(n) {
+			return []string{fmt.Sprintf("%s: %d items, was %d", strings.TrimPrefix(at, "."), len(n), len(o))}
+		}
+		for i := range o {
+			diffs = append(diffs, p.tree(fmt.Sprintf("%s[%d]", at, i), o[i], n[i])...)
+		}
+		return diffs
+	case string:
+		n, ok := newer.(string)
+		if ok && (p.text(o, n) || slices.Contains(secrets, at) && len(o) == len(n)) {
+			return nil
+		}
+		return differs()
+	case json.Number:
+		n, ok := newer.(json.Number)
+		if ok && (o == n || lasted.MatchString(at) && closeBy(o, n)) {
+			return nil
+		}
+		return differs()
+	default:
+		if older == newer {
+			return nil
+		}
+		return differs()
+	}
+}
+
+// measured are the fields that say how the server is at that moment.
+var measured = []string{".database.reply_ms", ".database.size_bytes", ".database.connections_used"}
+
+// lasted finds the fields that say how long something took, in hours.
+var lasted = regexp.MustCompile(`_hours$`)
+
+func closeBy(older, newer json.Number) bool {
+	o, oerr := older.Float64()
+	n, nerr := newer.Float64()
+	return oerr == nil && nerr == nil && math.Abs(o-n) <= near.Hours()
+}
+
+func show(v any) string {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return fmt.Sprint(v)
+	}
+	return string(b)
+}

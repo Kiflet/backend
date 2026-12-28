@@ -131,6 +131,7 @@ Run commands from the repository root.
 make db && make seed && make run   # http://localhost:8080, demo logins in README
 make test                          # unit tests
 make test-integration              # HTTP-level tests against PostGIS
+make parity                        # the app answers and stores as before the rewrite
 make staging-up && make test-e2e   # production's images and compose file, over HTTPS
 make vet
 make lint                          # golangci-lint, node --check, gitleaks over the history

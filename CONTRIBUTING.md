@@ -29,6 +29,7 @@ make vet
 make lint                          # golangci-lint, the JavaScript parsed, a secret scan
 make test                          # unit tests; also parses every template
 make test-integration              # over HTTP, against PostGIS
+make parity                        # beside the app as it was before the rewrite
 make staging-up && make test-e2e   # production's images and compose file, over HTTPS
 make staging-down
 ```
