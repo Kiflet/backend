@@ -1,0 +1,471 @@
+# Rewriting the backend in idiomatic Go
+
+The plan for rewriting this repository's Go code so that it reads as
+ordinary Go, without losing anything it does today. It was written on
+2026-12-28 against `0eb050b`. No code is rewritten until it is approved.
+
+It keeps the architecture and the folders of `docs/architecture.md`
+(section 4). It replaces the order of the module moves in
+`docs/migration.md` (section 5) and covers what its phase 6 says of the
+backend.
+
+1. [The short version](#1-the-short-version)
+2. [What is wrong today](#2-what-is-wrong-today)
+3. [What stays](#3-what-stays)
+4. [The folders](#4-the-folders)
+5. [How the new code is written](#5-how-the-new-code-is-written)
+6. [The logger](#6-the-logger)
+7. [The API](#7-the-api)
+8. [How nothing gets lost](#8-how-nothing-gets-lost)
+9. [The steps](#9-the-steps)
+10. [What changes on purpose](#10-what-changes-on-purpose)
+11. [Risks](#11-risks)
+12. [To decide](#12-to-decide)
+
+---
+
+## 1. The short version
+
+- **All the Go code is rewritten or brought up to the same rules**, one
+  module at a time, in this repository. After each pull request the whole
+  product still works and can be deployed.
+- **The clients notice nothing.** `api/openapi/v1.yaml` does not change
+  during the rewrite. Kiflet/web and Kiflet/mobile need no change.
+- **sqlc stays**, with every query and migration. Its output gets plain Go
+  types (`uuid.UUID`, `time.Time`) in place of `pgtype`.
+- **zerolog goes.** A new `pkg/logger`, built on the standard library's
+  `log/slog`, replaces it.
+- **The old dashboard pages are not rewritten.** Kiflet/web replaces them,
+  so they are deleted.
+- **The tests move first.** 204 of the 225 integration tests reach the
+  product through those old pages, so they have to move to the API before
+  the pages, or anything beneath them, can change.
+
+| | Lines today | What happens |
+|---|---:|---|
+| `internal/service`, the API handlers, the wiring, the commands, config | about 25,000 | rewritten |
+| Modules already moved, `pkg`, `internal/platform`, the sandbox | about 17,000 | kept, brought up to the rules |
+| The dashboard's and public pages' handlers | about 7,000 | deleted, with 4,300 lines of templates |
+| Generated code | | generated again |
+
+---
+
+## 2. What is wrong today
+
+The code works, and it is well tested. What is wrong is its shape: too much
+of it can reach too much else, and too many functions do too many things.
+
+| What | Today |
+|---|---|
+| `internal/service` | one package of 14,963 lines in 52 files; every service shares one struct, `core`, with 29 fields |
+| `internal/web.Server` | one type with 474 methods |
+| Functions over 100 lines | 16 (the longest is 387) |
+| Functions with a complexity over 15 | 62 |
+| Lines over 120 characters | 889 |
+| `pgtype` in hand-written code | 613 uses in 97 files, with 119 calls that only convert to or from it |
+| Errors thrown away with `_ =` | 72 in `internal/service` and `internal/web` |
+| The generated API interface | generated for all 166 operations, implemented by none |
+
+Some examples:
+
+- **`ChoosePlan`** (`internal/service/billing_choose.go`) is 189 lines. It
+  checks permission, loads the company, works out the prices, handles six
+  different outcomes, writes invoices, sends an email and writes the audit
+  log, all inside one closure.
+- **`New`** in `internal/app/app.go` is 216 lines that build every
+  provider, module, queue and worker in one go.
+- **A transaction is three types**: `afterCommit`, `events.Tx` and
+  `events.Scope`, with functions to turn one into another.
+- **The comment above `core.tenant`** describes `emit`, a function that no
+  longer exists.
+- **The API borrows from the pages.** About 45 helpers the API uses, such
+  as the CSV export, live in the page handlers' files.
+
+The linters of section 5, all but the two for the logger and the imports,
+report 1,683 findings in today's code. That number is the measure of
+progress: it ends at zero.
+
+---
+
+## 3. What stays
+
+| Kept as it is | Why |
+|---|---|
+| `api/openapi/v1.yaml`, `api/asyncapi/`, `@kiflet/api` | the clients depend on them |
+| The 29 migrations and the schema | nothing here needs a schema change |
+| The 378 SQL queries | tested, scoped by company; they move folder, their SQL does not change |
+| The status rules, plans and prices | right, and tested; they get typed names |
+| The words in English and Amharic (`internal/platform/text`) | complete, and checked by tests |
+| Row-level security, the outbox, the queues, idempotency keys, versions | measured and drilled in December |
+| The provider adapters (`pkg/sms`, `payments`, `push`, `mail`) | proven against the sandbox |
+| The libraries: chi, pgx, sqlc, goose, amqp091, go-redis, OpenTelemetry | nothing is gained by changing them |
+| Deployment, scripts, dashboards, the settings' names | a deploy must not notice |
+| The driver PWA's files (`static/driver`) | drivers use it until the new app ships; served as they are |
+
+**Removed:** zerolog, `internal/service`, `internal/model`, `internal/db`,
+the dashboard's Go pages and templates.
+
+---
+
+## 4. The folders
+
+The same folders, with the same meaning. Three old ones empty out into the
+modules, as `ROADMAP.md` (phase 6) already says, and `internal/web` becomes
+`internal/http`.
+
+```
+api/                    the contract                              unchanged
+cmd/server/             main.go, and one file for each command
+cmd/sandbox/            the provider sandbox
+internal/
+  app/                  builds the process from its settings
+  http/                 the router, middleware and conventions    was internal/web
+  modules/<name>/       one folder for each module
+  platform/             api, apperror, config, database, events, geo, phone, text…
+  sandbox/  tools/
+migrations/             unchanged
+pkg/                    logger (new), broker, mail, payments, sms, storage…
+sqlc/                   sqlc.yaml
+tests/                  integration, e2e, load, parity (new)
+
+internal/service, internal/model, internal/db                     gone at the end
+```
+
+Every module has the layout `docs/architecture.md` gives it:
+
+```
+internal/modules/fleet/
+  fleet.go              the types, errors and interfaces other modules use
+  domain/               the rules: no database, no HTTP, no clock
+  app/                  one file for each use case
+  store/                sqlc's output, and queries/*.sql
+  http/                 its operations of the API
+  events/               the events it publishes, when it has any
+```
+
+A layer with nothing in it is left out. `internal/modules/boundaries_test.go`
+goes on checking who may import whom.
+
+---
+
+## 5. How the new code is written
+
+These rules go into `CONTRIBUTING.md` in step 1. The linters enforce the
+ones marked ●.
+
+**Functions and files**
+
+- A function does one thing: at most 80 lines and a complexity of 15 ●.
+- At most 6 parameters ●, then a struct. `context.Context` is always
+  first ●.
+- One file for each use case (`app/assign.go`, `app/cancel.go`), not one
+  file for each topic.
+- Lines of at most 120 characters ●.
+
+**Types**
+
+- No type that holds everything. Each use case's struct has the few things
+  it needs.
+- **Small interfaces, declared by whoever uses them.** Proof needs a few of
+  the shipments module's many methods, so proof's `app` declares an
+  interface with those few. Constructors return concrete types.
+- IDs are `uuid.UUID` and times `time.Time`; what may be missing is a
+  pointer. `pgtype` stays inside `store/`, for decimals.
+- Statuses, roles and kinds are types (`type Status string`), and a
+  `switch` over one covers every value ●.
+- A struct, not `map[string]any`, wherever the shape is known.
+
+**Errors**
+
+- Every error is handled, returned or logged. Dropping one needs a comment
+  that says why ●.
+- An error that crosses a package gains context:
+  `fmt.Errorf("assign shipment: %w", err)`.
+- What a person can act on stays an `apperror`. The HTTP layer turns it
+  into an answer in one place.
+- An error is logged once, where it is dealt with, never logged and
+  returned too.
+
+**The rest**
+
+- No package-level state that changes, no `init` ●, no `panic` outside
+  start-up.
+- The clock is passed in; `time.Now` and `context.Background` only where
+  the program is put together ●.
+- Every package and exported name has a comment that starts with its
+  name ●.
+- Imports in three groups: the standard library, others, ours ●.
+- Tests use the standard `testing` package, with table tests for rules.
+
+**Transactions** become one type, in `internal/platform/database`:
+
+```go
+err := s.db.InTx(ctx, func(ctx context.Context, tx *database.Tx) error {
+	load, err := s.loads.GetForUpdate(ctx, tx, actor.TenantID, id)
+	if err != nil {
+		return err
+	}
+	if err := load.CanAssign(driver); err != nil {
+		return err
+	}
+	return s.assign(ctx, tx, actor, load, driver)
+})
+```
+
+`tx.BeforeCommit` and `tx.AfterCommit` replace `afterCommit`, `events.Tx`
+and `events.Scope`.
+
+**What it does to a long function.** `ChoosePlan` becomes a pure decision
+and small steps that carry it out:
+
+| Piece | Where | Does |
+|---|---|---|
+| `Decide(subscription, choice, now) (Change, error)` | `billing/domain` | says which of the six outcomes it is, and the amount; no database, so every case is a line in a table test |
+| `ChoosePlan` | `billing/app` | permission, the transaction, load, `Decide`, apply |
+| `subscribe`, `upgrade`, `downgrade`, `keep`… | `billing/app` | one outcome each |
+
+---
+
+## 6. The logger
+
+`pkg/logger` is a small package on the standard library's `log/slog`. A
+trial version of it was run for this plan.
+
+```go
+log := logger.New(logger.Options{Level: slog.LevelInfo, Output: os.Stdout})
+
+// Middleware adds what every line of the request should carry.
+ctx = logger.With(ctx, slog.String("request_id", id))
+
+// The rest of the code only logs.
+s.log.WarnContext(ctx, "event not published", logger.Err(err))
+```
+
+```json
+{"time":"2026-12-28T11:28:54.348+03:00","level":"warn","message":"event not published","component":"relay","error":"unexpected EOF","request_id":"a1b2c3","trace_id":"4bf92f"}
+```
+
+- **JSON in production, plain text on a terminal**, as today. `LOG_LEVEL`
+  keeps its name and values.
+- **The field names stay** (`level`, `message`, `request_id`, `trace_id`),
+  so anything that reads the logs goes on working.
+- **The request's and the trace's IDs come from the context**, on every
+  line. Today only the request line has them.
+- **Secrets are hidden in one place:** the values of `password`, `pin`,
+  `code`, `token`, `secret` and `authorization` never reach a log.
+- A `*slog.Logger` is passed in. Nothing uses the global one ●, and
+  messages are constant, with what varies as attributes ●.
+
+It replaces zerolog at about 190 calls in 31 files.
+
+---
+
+## 7. The API
+
+`make api` already generates a Go interface with a method for each of the
+166 operations, with its request and answers as types. Nothing implements
+it: today's handlers read the request and write JSON by hand, and tests
+catch what differs. In the rewrite each module implements its own
+operations, and the compiler checks them:
+
+```go
+// GetVehicle answers with one of the company's vehicles.
+func (h *Handler) GetVehicle(
+	ctx context.Context, r api.GetVehicleRequestObject,
+) (api.GetVehicleResponseObject, error) {
+	v, err := h.vehicles.Get(ctx, identity.ActorFrom(ctx), r.Id)
+	if err != nil {
+		return nil, err
+	}
+	return api.GetVehicle200JSONResponse{
+		Body:    vehicleDetail(v),
+		Headers: api.GetVehicle200ResponseHeaders{ETag: etag(v.Version)},
+	}, nil
+}
+```
+
+`internal/http` puts the modules' handlers together and does what every
+operation shares, once each: who is calling, from the operation's
+`security` in the specification; errors in the API's shape; request IDs;
+limits; idempotency keys; `ETag`, `If-Match` and `412`.
+
+**Old and new run side by side.** A trial for this plan served moved and
+unmoved operations from one router; a refusal, a malformed ID and an
+internal fault each came back in the API's error shape. So operations can
+move a few at a time.
+
+**The rule for the whole rewrite: no pull request of it changes
+`api/openapi/v1.yaml` or `api/asyncapi/`.** If one is found to be wrong,
+that is a pull request of its own, before or after.
+
+---
+
+## 8. How nothing gets lost
+
+1. **The tests move to the API first** (step 2). Fourteen helpers, such as
+   `addDriver` and `bookFor`, carry 75 of the tests; 129 more name a page
+   themselves. Until this is done nothing is rewritten.
+2. **The old and new versions are compared.** `make parity` starts the
+   last image from before the rewrite and the new code on the same
+   database, calls all 73 `GET` operations of the API as each kind of
+   caller, sends both a set of invalid requests, and fails on any
+   difference in the status, the headers that matter or the JSON.
+3. **Every answer is checked against the specification**, as today.
+4. **Stored and queued JSON stays the same.** During a deploy old and new
+   processes read each other's messages, and history, webhooks and
+   idempotency keys keep JSON in the database. Each kind gets a test with
+   an example written by today's code.
+5. **The clients' own tests run against each step that touches them:**
+   Kiflet/mobile's 15 conformance tests for sign-in, proof, tracking and
+   the sync, Kiflet/web's browser tests for the rest.
+6. **The coverage floor does not go down**, and `docs/requirements.md`
+   goes on showing a test for each requirement.
+7. **Moving and changing are kept apart.** A pull request either rewrites
+   code that behaves the same, or changes behaviour (section 10), never
+   both.
+
+A module is done when:
+
+- its old code is deleted in the same pull request;
+- the specification has no difference, and `make parity` finds none;
+- the strict linters pass on its folder, with no exception left for it;
+- its `domain` and `app` are at least 85% covered, and every query is tested
+  with another company's IDs;
+- `make test`, `make test-integration` and the end-to-end tests pass.
+
+To undo a step, revert its pull request: no step changes the schema.
+
+---
+
+## 9. The steps
+
+About 35 pull requests. The lines are today's.
+
+### Step 1: the rules (1 pull request)
+
+Section 5 goes into `CONTRIBUTING.md`, and its linters into
+`.golangci.yml`. Folders not rewritten yet are excused there by name; the
+list only gets shorter, and it is empty at the end.
+
+### Step 2: the safety net (5)
+
+- The 14 helpers, then the tests, from the pages to the API, a group at a
+  time; then the end-to-end tests.
+- `make parity`.
+- Examples of the stored and queued JSON.
+
+### Step 3: the foundations (6)
+
+- `pkg/logger`, and zerolog out.
+- Plain types from sqlc, set once for every module. Trialled for this plan
+  on Postgres 17: IDs, missing values, dates and lists of IDs all come
+  back right.
+- `database.InTx` and one transaction type.
+- Config in groups (`cfg.Database`, `cfg.SMS`, `cfg.Storage`…), each
+  checking itself, with the same environment variables.
+- `cmd/server`, a file for each command; `internal/app`, a function for
+  each thing it builds.
+- `internal/http`: the generated server beside today's router.
+
+### Step 4: the pages go (2)
+
+- What the API borrows from the page files moves out of them.
+- The dashboard's and public pages, their templates and assets are deleted.
+  This waits for the decision in section 12.
+- The PWA and the stand-in payment pages used in development stay.
+
+### Step 5: the modules (about 17)
+
+A module comes after the ones it calls.
+
+| | Module | Lines in `internal/service` | Pull requests | Takes in |
+|---:|---|---:|---:|---|
+| 1 | **fleet** | 318 | 1 | vehicles, drivers, papers |
+| 2 | notify | 1,430 | 2 | the text and email senders, inbound texts, templates |
+| 3 | identity, tenancy, audit | 2,126 | 3 | sign-in, sign-up, resets, the team, settings |
+| 4 | shipments | 2,388 | 3 | booking, assigning, status, import, the board |
+| 5 | proof, customer | 670 | 1 | recording and reviewing a delivery, tracking pages' data |
+| 6 | tracking | 624 | 1 | positions, trails, the map |
+| 7 | messaging, driversync | 1,124 | 2 | broadcasts, the driver app's sync |
+| 8 | alerts | 719 | 1 | rules, evaluation, recipients |
+| 9 | integrations | 990 | 1 | API keys, webhooks |
+| 10 | billing | 2,270 | 2 | plans, invoices, payments, the operator's side |
+| 11 | support, reports, data | 885 | 1 | tickets, figures, exports, retention |
+
+The API handlers (6,014 lines in `internal/web/api_*.go`) move with the
+module they serve. The other 1,419 lines of `internal/service` are the timed
+jobs, which go to `internal/app`, the idempotency keys, which go to
+`internal/platform`, and shared helpers, most of which are no longer needed.
+
+**Fleet goes first because it is the smallest, and it sets the pattern.
+The work stops there for you to read it,** before the rest is written the
+same way.
+
+### Step 6: the rest up to the rules (3)
+
+`pkg`, `internal/platform`, and the sandbox: names, comments, long lines
+and dropped errors. Their design stays.
+
+### Step 7: the end (1)
+
+`internal/service`, `internal/model`, `internal/db` and `internal/web` are
+gone, with the last linter exceptions. `AGENTS.md`, `CONTRIBUTING.md`,
+`docs/architecture.md`, `docs/migration.md`, `ROADMAP.md` and the diagrams
+in `architecture/` say how things are. This document is deleted.
+
+---
+
+## 10. What changes on purpose
+
+Reading the code for this plan turned up faults that a faithful rewrite
+would carry over. Each is fixed in a pull request of its own, with a test:
+
+1. **Old sessions can outlive a new password.** Changing a password,
+   resetting a PIN, and a driver's sign-in each end the person's other
+   sessions in a separate step whose error is thrown away
+   (`internal/service/auth.go:106`, `278`, `357`). If it fails, the old
+   sessions stay signed in and nobody is told. The new password or PIN and
+   the end of the old sessions belong in one transaction.
+2. **The shipments CSV stops at 10,000 rows without saying so**
+   (`internal/web/app_shipments.go`, `shipmentCSV`). It should export every
+   row.
+3. **A failure to close a load's alerts hides its cause**
+   (`internal/service/alerts.go:101`). The error is dropped, and the change
+   then fails at its commit with an error about something else. It should
+   be returned.
+
+The other errors dropped today are each looked at as their module moves.
+
+---
+
+## 11. Risks
+
+| Risk | What reduces it |
+|---|---|
+| Something small behaves differently and no test notices | the comparison with the old version; one module at a time; moving kept apart from changing |
+| Old and new processes run together during a deploy | the same schema and the same stored and queued JSON, with tests on examples |
+| The rewrite stops halfway | every pull request leaves a working product, and old code goes with the module that replaces it |
+| Work on the product waits | fixes for the pilot go in at any time; a module being moved is frozen only while its pull request is open |
+| The generated server is stricter than today's handlers about bad requests | its errors go through the API's error shape; invalid requests are compared too |
+| Plain types hide a missing value | what may be missing is a pointer, and each query's test reads it both set and missing |
+
+**Why not start again in an empty repository?** It would look cleaner on
+the first day. But the two versions would have to be kept in step for as
+long as it took, nothing could be compared or released until the end, and
+the 225 integration tests could not run until most of it was written.
+Module by module ends at the same code, and it can be checked all the way.
+
+---
+
+## 12. To decide
+
+1. **When the old pages go.** Recommended: as step 4, before the modules.
+   Kiflet/web must be serving them first: a walk through staging, then
+   `WEB_PAGES=on`. The plan until now was to wait a week after that; no
+   company uses the product yet, so the week protects no one. If the pages
+   stay longer, step 5 has to keep about 7,000 lines working that are about
+   to be deleted. Steps 1 to 3 do not depend on this.
+2. **The folders.** Section 4 reads "keep the same folder structure" as the
+   one in `docs/architecture.md`: the same top-level folders and modules,
+   with `internal/service`, `internal/model` and `internal/db` emptied into
+   the modules, and `internal/web` renamed `internal/http`.

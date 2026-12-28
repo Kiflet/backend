@@ -212,6 +212,9 @@ Where each module of the driver PWA goes is in
 
 ## 5. How a module moves
 
+What is left to move, in what order and to what rules, is proposed in
+`docs/rewrite.md`.
+
 1. Create `internal/modules/<name>/` with `<name>.go` (its interface),
    `app/`, `domain/`, `store/`, and `http/` when it serves part of the API.
 2. Move its `service` code into `app/`, its rules from `model` into
