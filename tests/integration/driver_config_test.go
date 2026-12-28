@@ -41,7 +41,7 @@ func TestAppVersions(t *testing.T) {
 		{"/api/v1/driver/uploads", map[string]any{"files": []any{}}},
 		{"/api/v1/driver/sync", service.SyncRequest{}},
 	} {
-		var fail apiFailure
+		var fail apiFault
 		if st, _ := e.apiSending(http.MethodPost, op.path, d.token, app("android", "1.1.9"), op.body, &fail); st != http.StatusUpgradeRequired || fail.Error.Code != "app_too_old" {
 			t.Errorf("%s from an old app: status %d, %q", op.path, st, fail.Error.Code)
 		}

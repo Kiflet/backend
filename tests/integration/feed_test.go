@@ -5,7 +5,6 @@ package integration
 import (
 	"context"
 	"net/http"
-	"net/url"
 	"testing"
 	"time"
 
@@ -140,9 +139,9 @@ func TestFeedRemovesWithReasons(t *testing.T) {
 	a, _ := abebe.sync(service.SyncRequest{})
 	s, _ := selam.sync(service.SyncRequest{})
 
-	office.mustPost("/app/shipments/"+handed+"/assign", url.Values{"driver_id": {selamID}})
-	office.mustPost("/app/shipments/"+taken+"/unassign", nil)
-	office.mustPost("/app/shipments/"+kept+"/note", url.Values{"note": {"Call before arriving"}, "to": {"driver"}})
+	office.assign(handed, selamID)
+	office.unassign(taken)
+	office.tell(kept, "Call before arriving")
 
 	a, _ = abebe.sync(service.SyncRequest{Since: a.Cursor})
 	reasons := map[string]string{}
@@ -201,7 +200,7 @@ func TestFeedFullDownloads(t *testing.T) {
 	full("another driver's cursor", resp)
 
 	// The retention job deleted entries after the cursor.
-	office.mustPost("/app/shipments/"+load+"/note", url.Values{"note": {"Gate 4"}, "to": {"driver"}})
+	office.tell(load, "Gate 4")
 	exec(t, `UPDATE driver_feed SET created_at = NOW() - INTERVAL '31 days' WHERE driver_id = $1`, driverID)
 	if err := e.svc.Jobs.Retention(everyone); err != nil {
 		t.Fatal(err)
@@ -215,7 +214,7 @@ func TestFeedFullDownloads(t *testing.T) {
 	// A PWA loaded before the feed sends the time it last synced, and
 	// reads the loads taken from it since in removed_shipment_ids.
 	before := time.Now().Add(-time.Minute).Format(time.RFC3339Nano)
-	office.mustPost("/app/shipments/"+load+"/assign", url.Values{"driver_id": {otherID}})
+	office.assign(load, otherID)
 	resp, code := d.sync(service.SyncRequest{Since: before})
 	if code != http.StatusOK || !resp.Full || len(resp.RemovedShipmentIDs) != 1 || resp.RemovedShipmentIDs[0] != load {
 		t.Errorf("a timestamp cursor: status %d, full %v, removed %v; want a full download removing the load", code, resp.Full, resp.RemovedShipmentIDs)
@@ -259,7 +258,7 @@ func TestFeedBroadcasts(t *testing.T) {
 	d := e.signIn(phone, pin)
 	resp, _ := d.sync(service.SyncRequest{})
 
-	office.mustPost("/app/drivers/message", url.Values{"body": {"Checkpoint delays reported ahead. Drive carefully."}})
+	office.tellEveryone("Checkpoint delays reported ahead. Drive carefully.")
 	resp, _ = d.sync(service.SyncRequest{Since: resp.Cursor})
 	if len(resp.Messages) != 1 || resp.Messages[0].ShipmentID != "" {
 		t.Fatalf("messages %+v, want the broadcast", resp.Messages)

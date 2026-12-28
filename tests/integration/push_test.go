@@ -8,7 +8,6 @@ import (
 	"math/rand/v2"
 	"net/http"
 	"net/http/httptest"
-	"net/url"
 	"strings"
 	"sync"
 	"testing"
@@ -70,23 +69,23 @@ func TestPushes(t *testing.T) {
 		t.Errorf("its data is %s (%v)", data, err)
 	}
 
-	office.mustPost("/app/shipments/"+load+"/note", url.Values{"to": {"driver"}, "note": {"Call Abyssinia Traders first"}})
+	office.tell(load, "Call Abyssinia Traders first")
 	if it := e.received("push", a, "Message from the office"); !strings.Contains(it.Body, "About load "+ref) || strings.Contains(it.Body, "Abyssinia") {
 		t.Errorf("a message: %q; want which load, and none of its words", it.Body)
 	}
 
 	// Another driver's now: one is told it's gone and the other it's new,
 	// each in their language.
-	office.mustPost("/app/shipments/"+load+"/assign", url.Values{"driver_id": {saraID}})
+	office.assign(load, saraID)
 	e.received("push", a, "gave it to another driver")
 	e.received("push", s, text.T("am", "push.assigned", ref))
-	office.mustPost("/app/shipments/"+load+"/cancel", url.Values{"reason": {"customer_request"}})
+	office.cancel(load, "customer_request")
 	e.received("push", s, text.T("am", "push.cancelled.cancelled"))
 
 	// Everyone on the road.
 	second, _ := office.book("Addis Ababa", "Hawassa", abebeID)
 	e.received("push", a, "To Hawassa")
-	office.mustPost("/app/drivers/message", url.Values{"body": {"Road closed at Mojo."}})
+	office.tellEveryone("Road closed at Mojo.")
 	e.received("push", a, "Open Kiflet to read it")
 
 	// What the driver does is no news to them, and a phone they signed out
@@ -98,7 +97,7 @@ func TestPushes(t *testing.T) {
 	if st := e.api(http.MethodPost, "/api/v1/driver/logout", abebe.token, nil, nil); st != http.StatusOK {
 		t.Fatalf("sign out: status %d", st)
 	}
-	office.mustPost("/app/shipments/"+second+"/note", url.Values{"to": {"driver"}, "note": {"Are you there?"}})
+	office.tell(second, "Are you there?")
 	eventually(t, "the signed-out phone let go", func() bool {
 		return scalar[int64](t, `SELECT count(*) FROM push_tokens WHERE token = $1`, a) == 0
 	})

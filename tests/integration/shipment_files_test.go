@@ -6,203 +6,79 @@ import (
 	"archive/zip"
 	"bytes"
 	"io"
-	"mime/multipart"
 	"net/http"
 	"net/url"
 	"strings"
 	"testing"
+
+	"github.com/kiflet/backend/internal/platform/api"
 )
 
-// uploadDocument posts a file to a shipment's documents, as the form does.
-func (b *browser) uploadDocument(shipmentID, name, kind string, content []byte) page {
+// uploadDocument keeps a file with a load.
+func (b *browser) uploadDocument(ref, name, kind string, content []byte) (doc api.ShipmentDocument) {
 	b.e.t.Helper()
-	var body bytes.Buffer
-	mw := multipart.NewWriter(&body)
-	_ = mw.WriteField("kind", kind)
-	fw, err := mw.CreateFormFile("file", name)
+	query := url.Values{"name": {name}, "kind": {kind}}
+	b.call(http.StatusCreated, "POST", shipmentsPath+"/"+ref+"/documents?"+query.Encode(), content, &doc)
+	return doc
+}
+
+// export is the files of the ZIP with all the company's data.
+func (b *browser) export() map[string][]byte {
+	b.e.t.Helper()
+	req, _ := http.NewRequest(http.MethodPost, b.e.srv.URL+"/api/v1/export", nil)
+	res, err := b.c.Do(req)
 	if err != nil {
 		b.e.t.Fatal(err)
 	}
-	_, _ = fw.Write(content)
-	_ = mw.Close()
-	req, _ := http.NewRequest(http.MethodPost, b.e.srv.URL+"/app/shipments/"+shipmentID+"/documents", &body)
-	req.Header.Set("Content-Type", mw.FormDataContentType())
-	req.Header.Set("Origin", b.e.srv.URL)
-	req.Header.Set("Sec-Fetch-Site", "same-origin")
-	return b.do(req)
+	defer res.Body.Close()
+	zipped, _ := io.ReadAll(res.Body)
+	z, err := zip.NewReader(bytes.NewReader(zipped), int64(len(zipped)))
+	if err != nil {
+		b.e.t.Fatalf("the export isn't a ZIP: status %d, %v", res.StatusCode, err)
+	}
+	files := map[string][]byte{}
+	for _, f := range z.File {
+		rc, err := f.Open()
+		if err != nil {
+			b.e.t.Fatal(err)
+		}
+		files[f.Name], _ = io.ReadAll(rc)
+		rc.Close()
+	}
+	return files
 }
 
 var pdf = []byte("%PDF-1.4\n1 0 obj << /Type /Catalog >> endobj\ntrailer << /Root 1 0 R >>\n%%EOF\n")
 
-// TestShipmentDocuments (FR-010): the office keeps files with a load. Only
-// PDFs and photos are taken, by what they are rather than what they are
-// called; only the company sees them; and the keeping period removes them
-// with the customer's other details.
-func TestShipmentDocuments(t *testing.T) {
+// TestDocumentsExportedAndRemoved (FR-010, FR-041): a load's documents and
+// charges go with the company's export, and the keeping period removes the
+// documents, files and all, with the customer's other details.
+func TestDocumentsExportedAndRemoved(t *testing.T) {
 	e := newEnv(t)
 	office := e.company("Paperwork Freight")
-	id, _ := office.book("Addis Ababa", "Adama", "")
-	count := func() int64 {
-		return scalar[int64](t, `SELECT count(*) FROM shipment_documents WHERE shipment_id = $1`, id)
-	}
+	id, tracking := office.book("Addis Ababa", "Adama", "")
 	before := len(storedFiles(t, e.files))
 
-	office.uploadDocument(id, `C:\scans\Customs declaration.pdf`, "customs", pdf)
-	if count() != 1 || len(storedFiles(t, e.files)) != before+1 {
-		t.Fatalf("%d documents, want the PDF stored", count())
+	// The name is the file's own, wherever it lay on the sender's computer.
+	doc := office.uploadDocument(id, `C:\scans\Customs declaration.pdf`, "customs", pdf)
+	if doc.Name != "Customs declaration.pdf" || len(storedFiles(t, e.files)) != before+1 {
+		t.Fatalf("stored: %+v", doc)
 	}
-	if got := scalar[string](t, `SELECT name || '|' || kind || '|' || content_type FROM shipment_documents WHERE shipment_id = $1`, id); got != "Customs declaration.pdf|customs|application/pdf" {
-		t.Errorf("stored as %q", got)
-	}
-	for why, up := range map[string]func() page{
-		"text called a PDF": func() page { return office.uploadDocument(id, "notes.pdf", "other", []byte("just some words")) },
-		"an unknown kind":   func() page { return office.uploadDocument(id, "a.pdf", "secret", pdf) },
-		"an empty file":     func() page { return office.uploadDocument(id, "a.pdf", "other", nil) },
-	} {
-		up()
-		if count() != 1 {
-			t.Errorf("%s was stored", why)
-		}
-	}
+	office.invalid("an empty file", "file", "POST", shipmentsPath+"/"+id+"/documents?kind=other", []byte{})
+	office.call(http.StatusCreated, "POST", shipmentsPath+"/"+id+"/charges", fields{"description": "Freight", "amount_santim": 900000}, nil)
 
-	docID := scalar[string](t, `SELECT id::text FROM shipment_documents WHERE shipment_id = $1`, id)
-	if p := office.get("/app/shipments/" + id + "?tab=documents"); !strings.Contains(p.Body, "Customs declaration.pdf") || !strings.Contains(p.Body, "Customs papers") {
-		t.Error("the Documents tab should list the file")
-	}
-	res, body := office.fetch("/app/shipments/" + id + "/documents/" + docID)
-	if res.StatusCode != http.StatusOK || !bytes.Equal(body, pdf) || res.Header.Get("Content-Type") != "application/pdf" ||
-		!strings.HasPrefix(res.Header.Get("Content-Disposition"), "attachment") || !strings.Contains(res.Header.Get("Content-Security-Policy"), "sandbox") {
-		t.Errorf("download: status %d, %q, %q, %d bytes", res.StatusCode, res.Header.Get("Content-Type"), res.Header.Get("Content-Disposition"), len(body))
-	}
-
-	// Another company can neither read nor remove it.
-	other := e.company("Nosy Freight")
-	if res, _ := other.fetch("/app/shipments/" + id + "/documents/" + docID); res.StatusCode != http.StatusNotFound {
-		t.Errorf("another company's download: status %d, want 404", res.StatusCode)
-	}
-	other.post("/app/shipments/"+id+"/documents/"+docID+"/delete", nil)
-	if count() != 1 {
-		t.Error("another company removed the document")
-	}
-
-	// The company's export carries it, file and all, and the charges.
-	office.post("/app/shipments/"+id+"/charges", url.Values{"description": {"Freight"}, "amount": {"9000"}})
-	tracking := scalar[string](t, `SELECT tracking_number FROM shipments WHERE id = $1`, id)
-	_, zipped := office.download("/app/settings/export")
-	z, err := zip.NewReader(bytes.NewReader(zipped), int64(len(zipped)))
-	if err != nil {
-		t.Fatalf("the export isn't a ZIP: %v", err)
-	}
-	files := map[string][]byte{}
-	for _, f := range z.File {
-		rc, _ := f.Open()
-		files[f.Name], _ = io.ReadAll(rc)
-		rc.Close()
-	}
+	files := office.export()
 	inZip := "documents/" + tracking + "/1-Customs-declaration.pdf"
 	if !bytes.Equal(files[inZip], pdf) || !strings.Contains(string(files["documents.csv"]), "Customs papers,Customs declaration.pdf") ||
 		!strings.Contains(string(files["documents.csv"]), inZip) || !strings.Contains(string(files["charges.csv"]), tracking+",Freight,9000.00") {
 		t.Errorf("the export's documents and charges:\n%s\n%s", files["documents.csv"], files["charges.csv"])
 	}
 
-	office.mustPost("/app/shipments/"+id+"/documents/"+docID+"/delete", nil)
-	if count() != 0 || len(storedFiles(t, e.files)) != before {
-		t.Errorf("after removing: %d documents, %d files", count(), len(storedFiles(t, e.files)))
-	}
-
-	// The keeping period removes documents and their files.
-	office.uploadDocument(id, "invoice.pdf", "invoice", pdf)
 	exec(t, `UPDATE shipments SET status = 'cancelled', status_changed_at = NOW() - INTERVAL '400 days', updated_at = NOW() - INTERVAL '400 days' WHERE id = $1`, id)
 	if err := e.svc.Jobs.Retention(everyone); err != nil {
 		t.Fatal(err)
 	}
-	if count() != 0 || len(storedFiles(t, e.files)) != before {
-		t.Errorf("after the keeping period: %d documents, %d files", count(), len(storedFiles(t, e.files))-before)
-	}
-	if office.uploadDocument(id, "late.pdf", "other", pdf); count() != 0 {
-		t.Error("a shipment past its keeping period took a document")
-	}
-}
-
-// TestShipmentCharges (FR-006): what a customer is charged for a load, line
-// by line, with discounts as negative lines.
-func TestShipmentCharges(t *testing.T) {
-	e := newEnv(t)
-	office := e.company("Invoicing Freight")
-	id, _ := office.book("Addis Ababa", "Adama", "")
-	add := func(what, amount string) {
-		office.post("/app/shipments/"+id+"/charges", url.Values{"description": {what}, "amount": {amount}})
-	}
-	add("Freight", "12,500")
-	add("Loading", "750.25")
-	add("Discount", "-500")
-	for _, bad := range [][2]string{{"Nothing", "0"}, {"", "100"}, {"Words", "lots"}, {strings.Repeat("x", 121), "5"}, {"Fractions", "12.345"}} {
-		add(bad[0], bad[1])
-	}
-	if n := scalar[int64](t, `SELECT count(*) FROM shipment_charges WHERE shipment_id = $1`, id); n != 3 {
-		t.Fatalf("%d charges, want 3", n)
-	}
-	// Stored in whole santim (audit D4).
-	if sum := scalar[int64](t, `SELECT sum(amount_santim) FROM shipment_charges WHERE shipment_id = $1`, id); sum != 1275025 {
-		t.Errorf("the charges add up to %d santim, want 1275025", sum)
-	}
-	p := office.get("/app/shipments/" + id + "?tab=charges")
-	if !strings.Contains(p.Body, "ETB\u00a012,750.25") || !strings.Contains(p.Body, "ETB\u00a0-500.00") {
-		t.Error("the Charges tab should show each line and the total, 12,750.25")
-	}
-
-	other := e.company("Meddling Freight")
-	charge := scalar[string](t, `SELECT id::text FROM shipment_charges WHERE shipment_id = $1 AND description = 'Discount'`, id)
-	other.post("/app/shipments/"+id+"/charges/"+charge+"/delete", nil)
-	other.post("/app/shipments/"+id+"/charges", url.Values{"description": {"Sneaky"}, "amount": {"1"}})
-	if n := scalar[int64](t, `SELECT count(*) FROM shipment_charges WHERE shipment_id = $1`, id); n != 3 {
-		t.Errorf("another company changed the charges: %d lines", n)
-	}
-	office.mustPost("/app/shipments/"+id+"/charges/"+charge+"/delete", nil)
-	if n := scalar[int64](t, `SELECT count(*) FROM shipment_charges WHERE shipment_id = $1`, id); n != 2 {
-		t.Errorf("%d charges after removing one, want 2", n)
-	}
-}
-
-// fetch GETs a path and returns the response with its body read.
-func (b *browser) fetch(path string) (*http.Response, []byte) {
-	b.e.t.Helper()
-	res, err := b.c.Get(b.e.srv.URL + path)
-	if err != nil {
-		b.e.t.Fatal(err)
-	}
-	defer res.Body.Close()
-	body, _ := io.ReadAll(res.Body)
-	return res, body
-}
-
-// TestCargoValueInSantim (FR-006; audit D4): a value typed in birr is kept
-// in whole santim, shown back in birr, and one with more than two decimals
-// refused.
-func TestCargoValueInSantim(t *testing.T) {
-	e := newEnv(t)
-	office := e.company("Valuable Cargo")
-	booking := url.Values{
-		"priority": {"normal"}, "origin_city": {"Addis Ababa"}, "origin_address": {"Main depot"},
-		"destination_city": {"Adama"}, "destination_address": {"Customer warehouse"},
-		"customer_name": {"Abyssinia Traders"}, "customer_phone": {phoneNumber()},
-		"cargo_description": {"Coffee, 300 bags"}, "cargo_value": {"1,250,000.50"},
-	}
-	p := office.mustPost("/app/shipments", booking)
-	id := strings.TrimPrefix(p.Location, "/app/shipments/")
-	if got := scalar[int64](t, `SELECT cargo_value_santim FROM shipments WHERE id = $1`, id); got != 125000050 {
-		t.Errorf("stored %d santim, want 125000050", got)
-	}
-	if page := office.get("/app/shipments/" + id); !strings.Contains(page.Body, "ETB 1,250,000.50") {
-		t.Error("the shipment page doesn't show the value in birr")
-	}
-	if page := office.get("/app/shipments/" + id + "/edit"); !strings.Contains(page.Body, `value="1250000.50"`) {
-		t.Error("the edit form doesn't offer the value as typed")
-	}
-
-	booking.Set("cargo_value", "12.345")
-	booking.Set("customer_phone", phoneNumber())
-	if p := office.post("/app/shipments", booking); !strings.Contains(errorText(p.Body), "at most two decimals") {
-		t.Errorf("a value with three decimals: %d %q", p.Status, errorText(p.Body))
+	if left := read[api.ShipmentDocuments](office, shipmentsPath+"/"+id+"/documents").Documents; len(left) != 0 || len(storedFiles(t, e.files)) != before {
+		t.Errorf("after the keeping period: %d documents, %d files", len(left), len(storedFiles(t, e.files))-before)
 	}
 }

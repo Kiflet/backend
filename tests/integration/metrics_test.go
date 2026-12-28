@@ -21,7 +21,7 @@ func TestMetrics(t *testing.T) {
 	office := e.company("Metric Movers")
 	driverID, phone, pin := office.addDriver("Abebe Kebede")
 	id, _ := office.book("Addis Ababa", "Adama", driverID)
-	office.get("/app/shipments/" + id)
+	office.overview(id)
 	d := e.signIn(phone, pin)
 	if r := d.status(clientID(), id, "in_transit"); !r.OK {
 		t.Fatalf("depart: %+v", r)
@@ -51,7 +51,7 @@ func TestMetrics(t *testing.T) {
 		t.Fatalf("/metrics: status %d", status)
 	}
 	for _, want := range []string{
-		`kiflet_http_requests_total{method="GET",route="/app/shipments/{id}",status="200"}`,
+		`kiflet_http_requests_total{method="GET",route="/api/v1/shipments/{ref}/overview",status="200"}`,
 		`kiflet_http_request_duration_seconds_bucket{method="POST",route="/api/v1/driver/sync"`,
 		`kiflet_sync_changes_total{kind="status",result="applied"}`,
 		`kiflet_messages_total{channel="sms",provider="mock",result="sent"}`,

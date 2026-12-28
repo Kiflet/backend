@@ -6,6 +6,7 @@ import (
 	"crypto/md5" //nolint:gosec // the checksum pod_media keeps
 	"encoding/hex"
 	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/kiflet/backend/internal/platform/geo"
@@ -65,17 +66,14 @@ func TestDeliveryMediaRecorded(t *testing.T) {
 		if int(f.position) != i || f.kind != want[i].kind || f.contentType != want[i].contentType {
 			t.Errorf("file %d: %+v, want %s %s", i, f, want[i].kind, want[i].contentType)
 		}
-		// What the page serves is what was recorded.
-		p := office.get("/app/shipments/" + shipmentID + "/media/" + string(rune('0'+i)))
-		sum := md5.Sum([]byte(p.Body)) //nolint:gosec // a checksum
-		if p.Status != http.StatusOK || int64(len(p.Body)) != f.size || hex.EncodeToString(sum[:]) != f.md5 {
-			t.Errorf("file %d served: status %d, %d bytes, md5 %x; recorded %d bytes, %s", i, p.Status, len(p.Body), sum, f.size, f.md5)
+		// What the office opens is what was recorded.
+		opened := office.proofPicture(shipmentID, i)
+		sum := md5.Sum(opened) //nolint:gosec // a checksum
+		if int64(len(opened)) != f.size || hex.EncodeToString(sum[:]) != f.md5 {
+			t.Errorf("file %d opened: %d bytes, md5 %x; recorded %d bytes, %s", i, len(opened), sum, f.size, f.md5)
 		}
 	}
-	if p := office.get("/app/shipments/" + shipmentID + "/media/3"); p.Status != http.StatusNotFound {
-		t.Errorf("a photo that isn't there: status %d", p.Status)
-	}
-	if p := e.company("Nosy Freight").get("/app/shipments/" + shipmentID + "/media/1"); p.Status != http.StatusNotFound {
-		t.Errorf("another company's view of the photo: status %d", p.Status)
-	}
+	last := office.overview(shipmentID).Proof.Media[2].Url
+	office.refused("a photo that isn't there", http.StatusNotFound, "not_found", "GET", strings.TrimSuffix(last, "2")+"3", nil, nil)
+	e.company("Nosy Freight").refused("another company's photo", http.StatusNotFound, "not_found", "GET", last, nil, nil)
 }

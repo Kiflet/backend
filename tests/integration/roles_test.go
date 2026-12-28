@@ -36,7 +36,7 @@ func TestSeparateProcesses(t *testing.T) {
 	worker := newEnv(t, withRoles("worker"))
 	web := newEnv(t, withRoles("web"))
 
-	for path, want := range map[string]int{"/healthz": http.StatusOK, "/readyz": http.StatusOK, "/": http.StatusNotFound, "/login": http.StatusNotFound} {
+	for path, want := range map[string]int{"/healthz": http.StatusOK, "/readyz": http.StatusOK, "/": http.StatusNotFound, "/driver/": http.StatusNotFound} {
 		res, err := http.Get(worker.srv.URL + path)
 		if err != nil {
 			t.Fatal(err)

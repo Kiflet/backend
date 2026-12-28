@@ -55,7 +55,7 @@ func TestOverviewAPI(t *testing.T) {
 	exec(t, `INSERT INTO sync_metadata (driver_id, last_sync_at) SELECT id, now() FROM users WHERE id = ANY($1::uuid[]) ON CONFLICT (driver_id) DO UPDATE SET last_sync_at = now()`, []string{busy, free, lapsed})
 
 	o = overview(office, "")
-	if f := o.Figures; f.Active != 1 || f.OnTheRoad != 1 || f.Attention != 1 || f.Waiting != 1 || f.DeliveredToday != 1 || f.Drivers != 4 || o.Setup != nil {
+	if f := o.Figures; f.Active != 1 || f.OnTheRoad != 1 || f.Attention != 1 || f.Waiting != 1 || f.DeliveredToday != 1 || f.Drivers != 4 || f.OnDuty != 3 || o.Setup != nil {
 		t.Errorf("the figures: %+v, set-up %+v", f, o.Setup)
 	}
 	at := slices.IndexFunc(o.Alerts, func(a api.Alert) bool { return a.Type.Code == "issue_reported" })

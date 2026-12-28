@@ -21,13 +21,12 @@ func TestVersionsRaisedByEdits(t *testing.T) {
 	}
 
 	// The office's edit counts; saving it again unchanged doesn't.
-	edit := bookingForm()
-	edit.Set("special_instructions", "Call the gate first")
-	office.mustPost("/app/shipments/"+id+"/edit", edit)
+	change := fields{"instructions": "Call the gate first"}
+	office.edit(id, change)
 	if v := version("shipments", id); v != 2 {
 		t.Errorf("after an edit: version %d, want 2", v)
 	}
-	office.mustPost("/app/shipments/"+id+"/edit", edit)
+	office.edit(id, change)
 	if v := version("shipments", id); v != 2 {
 		t.Errorf("after saving the same again: version %d, want 2", v)
 	}

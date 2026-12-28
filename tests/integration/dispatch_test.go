@@ -4,165 +4,17 @@ package integration
 
 import (
 	"context"
-	"encoding/json"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/kiflet/backend/internal/platform/api"
 	"github.com/kiflet/backend/internal/service"
 )
-
-// TestBulkAssign (FR-007, FR-013): ticked shipments go to one driver, each
-// on its own, so the driver's load limit stops some without undoing the
-// rest, and another company's shipment can't be slipped in.
-func TestBulkAssign(t *testing.T) {
-	e := newEnv(t)
-	office := e.company("Bulk Haulage")
-	driverID, _, _ := office.addDriver("Mulu Tadesse")
-	var ids []string
-	for range 7 {
-		id, _ := office.book("Addis Ababa", "Adama", "")
-		ids = append(ids, id)
-	}
-	theirs, _ := e.company("Rival Movers").book("Addis Ababa", "Hawassa", "")
-
-	list := office.get("/app/shipments?tab=pending").Body
-	if !strings.Contains(list, `form="bulk-assign"`) || !strings.Contains(list, `value="`+ids[0]+`"`) {
-		t.Fatal("pending rows should have a tick box for the assign form")
-	}
-
-	p := office.mustPost("/app/shipments/assign", url.Values{
-		"id": append(append([]string{}, ids...), theirs), "driver_id": {driverID}, "back": {"/app/shipments?tab=pending"},
-	})
-	if p.Location != "/app/shipments?tab=pending" {
-		t.Fatalf("redirected to %q", p.Location)
-	}
-	// The company allows five active loads a driver.
-	if n := scalar[int64](t, `SELECT count(*) FROM shipments WHERE driver_id = $1 AND status = 'assigned'`, driverID); n != 5 {
-		t.Errorf("%d shipments assigned, want 5: the driver's limit", n)
-	}
-	if st := scalar[string](t, `SELECT status FROM shipments WHERE id = $1`, theirs); st != "pending" {
-		t.Errorf("another company's shipment is %s, want pending", st)
-	}
-	flash := office.get(p.Location).Body
-	for _, want := range []string{"Assigned 5 shipments.", "Not assigned:", "One shipment:"} {
-		if !strings.Contains(flash, want) {
-			t.Errorf("the result should say %q:\n%s", want, errorText(flash))
-		}
-	}
-
-	many := make([]string, 51)
-	for i := range many {
-		many[i] = ids[6]
-	}
-	p = office.mustPost("/app/shipments/assign", url.Values{"id": many, "driver_id": {driverID}})
-	if body := office.get(p.Location).Body; !strings.Contains(body, "Assign at most 50 shipments at a time.") {
-		t.Errorf("51 shipments at once should be refused: %s", errorText(body))
-	}
-}
-
-// TestSavedViews (FR-009, FR-029): a view keeps the list's own filters under
-// a name, the same name replaces it, and only its owner can remove it.
-func TestSavedViews(t *testing.T) {
-	e := newEnv(t)
-	office := e.company("View Freight")
-	p := office.mustPost("/app/shipments/views", url.Values{
-		"name": {"  Cement   waiting "}, "query": {"tab=pending&q=cement&page=3&highlight=x&format=csv"},
-	})
-	if p.Location != "/app/shipments?q=cement&tab=pending" {
-		t.Errorf("redirected to %q, want the view itself", p.Location)
-	}
-	owner := scalar[string](t, `SELECT id::text FROM users WHERE email = $1`, office.email)
-	if q := scalar[string](t, `SELECT query FROM saved_filters WHERE user_id = $1 AND name = 'Cement waiting'`, owner); q != "q=cement&tab=pending" {
-		t.Errorf("stored query %q, want the filter without page, highlight or format", q)
-	}
-	if list := office.get("/app/shipments").Body; !strings.Contains(list, ">Cement waiting</a>") {
-		t.Error("the view should show above the list")
-	}
-
-	office.mustPost("/app/shipments/views", url.Values{"name": {"Cement waiting"}, "query": {"tab=attention"}})
-	if n := scalar[int64](t, `SELECT count(*) FROM saved_filters WHERE user_id = $1`, owner); n != 1 {
-		t.Errorf("%d views after saving under the same name, want 1", n)
-	}
-	p = office.mustPost("/app/shipments/views", url.Values{"name": {"Everything"}, "query": {"page=2"}})
-	if body := office.get(p.Location).Body; !strings.Contains(body, "Choose a filter or a tab first") {
-		t.Errorf("a view of every shipment should be refused: %s", errorText(body))
-	}
-	for i := range 19 {
-		office.mustPost("/app/shipments/views", url.Values{"name": {"View " + string(rune('A'+i))}, "query": {"tab=active"}})
-	}
-	p = office.mustPost("/app/shipments/views", url.Values{"name": {"One too many"}, "query": {"tab=active"}})
-	if body := office.get(p.Location).Body; !strings.Contains(body, "You have 20 saved views") {
-		t.Errorf("a 21st view should be refused: %s", errorText(body))
-	}
-
-	viewID := scalar[string](t, `SELECT id::text FROM saved_filters WHERE user_id = $1 AND name = 'Cement waiting'`, owner)
-	e.company("Nosy Neighbours").mustPost("/app/shipments/views/"+viewID+"/delete", nil)
-	if n := scalar[int64](t, `SELECT count(*) FROM saved_filters WHERE id = $1`, viewID); n != 1 {
-		t.Fatal("another company removed the view")
-	}
-	office.mustPost("/app/shipments/views/"+viewID+"/delete", nil)
-	if n := scalar[int64](t, `SELECT count(*) FROM saved_filters WHERE id = $1`, viewID); n != 0 {
-		t.Error("the owner couldn't remove the view")
-	}
-}
-
-// TestMessageEveryDriverOnTheRoad (FR-035): one message reaches every driver
-// with a shipment assigned or under way; the app shows it, and a driver
-// whose app hasn't synced lately gets it by SMS too.
-func TestMessageEveryDriverOnTheRoad(t *testing.T) {
-	e := newEnv(t)
-	office := e.company("Broadcast Trucking")
-	onApp, phoneA, pinA := office.addDriver("Abebe Kebede")
-	noApp, phoneB, _ := office.addDriver("Bekele Tola")
-	_, phoneC, _ := office.addDriver("Chaltu Haile") // nothing to drive
-	office.book("Addis Ababa", "Adama", onApp)
-	office.book("Addis Ababa", "Dire Dawa", noApp)
-	d := e.signIn(phoneA, pinA)
-	if _, code := d.sync(service.SyncRequest{}); code != http.StatusOK {
-		t.Fatalf("sync: %d", code)
-	}
-
-	// The driver with the app open is on duty; the others aren't.
-	if home := office.get("/app").Body; !strings.Contains(home, `1<span class="kpi-of"> / 3</span>`) || !strings.Contains(home, `id="map-meta"`) {
-		t.Error("the overview should count one of three drivers on duty")
-	}
-
-	p := office.mustPost("/app/drivers/message", url.Values{"body": {"Road closed at Mojo. Wait for instructions."}})
-	page := office.get(p.Location).Body
-	if !strings.Contains(page, "Sent to 2 drivers.") || !strings.Contains(page, "One of them hasn") {
-		t.Errorf("unexpected result: %s", errorText(page))
-	}
-	if !strings.Contains(page, "Road closed at Mojo.") {
-		t.Error("the message should be listed as sent")
-	}
-	e.received("sms", phoneB, "to all drivers: Road closed at Mojo")
-
-	resp, _ := d.sync(service.SyncRequest{})
-	shown := false
-	for _, m := range resp.Messages {
-		shown = shown || (m.Text == "Road closed at Mojo. Wait for instructions." && m.From != "")
-	}
-	if !shown {
-		t.Errorf("the driver app should show the message: %+v", resp.Messages)
-	}
-	for _, it := range e.inbox.Items() {
-		if it.Kind == "sms" && (it.To == phoneA || it.To == phoneC) && strings.Contains(it.Body, "Road closed") {
-			t.Errorf("SMS to %s, who has the app open or nothing to drive", it.To)
-		}
-	}
-	if n := scalar[int64](t, `SELECT count(*) FROM broadcast_recipients r JOIN broadcasts b ON b.id = r.broadcast_id
-		WHERE b.body LIKE 'Road closed at Mojo%' AND r.by_sms = (r.driver_id = $1)`, noApp); n != 2 {
-		t.Errorf("%d recipients recorded as expected, want 2", n)
-	}
-
-	if p := office.post("/app/drivers/message", url.Values{"body": {"   "}}); p.Status == http.StatusSeeOther || !strings.Contains(p.Body, "Write a message.") {
-		t.Errorf("an empty message should be refused: %d %s", p.Status, errorText(p.Body))
-	}
-}
 
 // TestDeliveredAlertCanBeTurnedOff (FR-033): a delivery shows as an info
 // alert unless the company turns that off in Settings.
@@ -187,13 +39,7 @@ func TestDeliveredAlertCanBeTurnedOff(t *testing.T) {
 		t.Fatalf("%d delivered alerts, want 1", n)
 	}
 
-	office.mustPost("/app/settings", url.Values{
-		"name": {"Delivered Alerts"}, "region_city": {"Addis Ababa"}, "max_active_per_driver": {"5"},
-		"contact_phone": {office.phone}, "contact_email": {office.email}, "sms_on_delivered": {"1"},
-	})
-	if scalar[bool](t, `SELECT alert_on_delivery FROM tenants WHERE id = (SELECT tenant_id FROM shipments WHERE id = $1)`, first) {
-		t.Fatal("unticking the setting should turn delivery alerts off")
-	}
+	office.call(http.StatusOK, "PATCH", "/api/v1/settings", fields{"alert_on_delivery": false}, nil)
 	deliver(second)
 	if n := scalar[int64](t, `SELECT count(*) FROM alerts WHERE shipment_id = $1 AND alert_type = 'delivered'`, second); n != 0 {
 		t.Errorf("%d delivered alerts with the setting off, want 0", n)
@@ -205,10 +51,7 @@ func TestDeliveredAlertCanBeTurnedOff(t *testing.T) {
 func TestAlertEmails(t *testing.T) {
 	e := newEnv(t)
 	office := e.company("Email Alerts")
-	office.mustPost("/app/account/alerts", url.Values{"alert": {"issue_reported", "not_a_type"}})
-	if got := scalar[string](t, `SELECT array_to_string(alert_emails, ',') FROM users WHERE email = $1`, office.email); got != "issue_reported" {
-		t.Errorf("alert emails %q, want only the known type", got)
-	}
+	office.call(http.StatusOK, "PUT", "/api/v1/me/alert-emails", fields{"codes": []string{"issue_reported"}}, nil)
 	driverID, phone, pin := office.addDriver("Getachew Mamo")
 	shipmentID, tracking := office.book("Addis Ababa", "Gondar", driverID)
 	d := e.signIn(phone, pin)
@@ -230,7 +73,7 @@ func TestAlertEmails(t *testing.T) {
 		}
 	}
 
-	office.get(verifyLinkRe.FindString(e.received("email", office.email, "/verify-email/").Body))
+	office.confirmEmail()
 	report("delayed", "traffic")
 	report("issue", "accident")
 	// The accident is news though the breakdown's alert was still open.
@@ -253,7 +96,7 @@ func TestAlertEmails(t *testing.T) {
 
 // TestHeadingAwayFromTheDestination (FR-019, FR-033): a truck getting
 // further from the drop-off over an hour raises one alert, and the trip's
-// positions export as CSV for the company alone.
+// positions export as CSV.
 func TestHeadingAwayFromTheDestination(t *testing.T) {
 	e := newEnv(t)
 	ctx := everyone
@@ -290,30 +133,15 @@ func TestHeadingAwayFromTheDestination(t *testing.T) {
 		t.Errorf("alert %q should say the truck is moving away from Adama", msg)
 	}
 
-	p := office.get("/app/shipments/" + shipmentID + "/locations.csv")
-	if p.Status != http.StatusOK || !strings.Contains(p.Body, "Recorded,Latitude,Longitude") || !strings.Contains(p.Body, "9.030000,38.740000") {
-		t.Errorf("locations CSV: %d\n%s", p.Status, p.Body)
-	}
-	if q := e.company("Snoop Freight").get("/app/shipments/" + shipmentID + "/locations.csv"); q.Status != http.StatusNotFound {
-		t.Errorf("another company got the trip's positions: %d", q.Status)
+	if _, list := office.fetch(shipmentsPath + "/" + shipmentID + "/positions.csv"); !strings.Contains(string(list), "Recorded,Latitude,Longitude") || !strings.Contains(string(list), "9.030000,38.740000") {
+		t.Errorf("the positions as CSV:\n%s", list)
 	}
 
-	// The overview's map fetches the trail of a load picked on it. The phone
-	// was quiet for 55 minutes while the truck moved 75 km: a gap, which the
-	// map draws dashed rather than as road driven.
-	tr := office.get("/app/shipments/" + shipmentID + "/trail")
-	var trail struct {
-		Route [][]float64
-		Gaps  []struct{ At, Minutes int }
-	}
-	if err := json.Unmarshal([]byte(tr.Body), &trail); err != nil {
-		t.Fatalf("trail %d %q: %v", tr.Status, tr.Body, err)
-	}
-	if len(trail.Route) != 2 || len(trail.Gaps) != 1 || trail.Gaps[0].At != 1 || trail.Gaps[0].Minutes != 55 {
+	// The phone was quiet for 55 minutes while the truck moved 75 km: a
+	// gap, which the map draws dashed rather than as road driven.
+	trail := read[api.Trail](office, shipmentsPath+"/"+shipmentID+"/trail")
+	if len(trail.Points) != 2 || len(trail.Gaps) != 1 || trail.Gaps[0].At != 1 || trail.Gaps[0].Minutes != 55 {
 		t.Errorf("trail = %+v, want two positions with a 55-minute gap before the second", trail)
-	}
-	if q := e.company("Snoop Freight").get("/app/shipments/" + shipmentID + "/trail"); q.Status != http.StatusNotFound {
-		t.Errorf("another company's shipment trail: %d", q.Status)
 	}
 }
 
@@ -336,28 +164,17 @@ func TestALongTripEndsWhereTheTruckIs(t *testing.T) {
 		       NOW() - (2500 - i) * INTERVAL '1 minute'
 		FROM shipments s, generate_series(1, 2500) i WHERE s.id = $1`, shipmentID)
 
-	// The location history is on the shipment's Activity tab, the map on its
-	// overview.
-	if p := office.get("/app/shipments/" + shipmentID + "?tab=activity"); !strings.Contains(p.Body, "the newest 2,000 positions") || !strings.Contains(p.Body, "The newest 200 are listed here.") {
-		t.Error("the page should say it shows only the newest positions")
+	load := shipmentsPath + "/" + shipmentID
+	trail := read[api.Trail](office, load+"/trail")
+	if n := len(trail.Points); n != 2000 || trail.Points[n-1][0] != 9.25 || !trail.Capped {
+		t.Errorf("the map has %d positions ending at %v, capped %t, want 2000 ending at 9.25 N", n, trail.Points[n-1], trail.Capped)
 	}
-	p := office.get("/app/shipments/" + shipmentID)
-	_, rest, _ := strings.Cut(p.Body, `id="shipment-map">`)
-	raw, _, _ := strings.Cut(rest, "</script>")
-	var m struct{ Route [][]float64 }
-	if err := json.Unmarshal([]byte(raw), &m); err != nil {
-		t.Fatalf("map data %q: %v", raw, err)
+	list := read[api.TripPositions](office, load+"/positions")
+	if n := len(list.Positions); n != 200 || list.Positions[0].Lat != 9.25 || !list.Capped {
+		t.Errorf("%d positions are listed from %v, capped %t, want the newest 200", n, list.Positions[0], list.Capped)
 	}
-	if len(m.Route) != 2000 || m.Route[len(m.Route)-1][0] != 9.25 {
-		t.Errorf("the map has %d positions ending at %v, want 2000 ending at 9.25 N", len(m.Route), m.Route[len(m.Route)-1])
-	}
-	if n := strings.Count(p.Body, "<tr><td>"); n > 210 {
-		t.Errorf("the page lists %d positions", n)
-	}
-
-	csv := office.get("/app/shipments/" + shipmentID + "/locations.csv")
-	if rows := strings.Count(csv.Body, "\n") - 1; rows < 2500 {
-		t.Errorf("the CSV has %d positions, want all 2500", rows)
+	if _, csv := office.fetch(load + "/positions.csv"); strings.Count(string(csv), "\n")-1 != 2500 {
+		t.Errorf("the CSV has %d positions, want all 2500", strings.Count(string(csv), "\n")-1)
 	}
 }
 
@@ -370,13 +187,7 @@ func TestNewDestinationTextsTheDriver(t *testing.T) {
 	driverID, phone, pin := office.addDriver("Lemlem Desta")
 	shipmentID, tracking := office.book("Addis Ababa", "Adama", driverID)
 	d := e.signIn(phone, pin)
-	customerPhone := scalar[string](t, `SELECT customer_phone FROM shipments WHERE id = $1`, shipmentID)
-	office.mustPost("/app/shipments/"+shipmentID+"/edit", url.Values{
-		"priority": {"normal"}, "origin_city": {"Addis Ababa"}, "origin_address": {"Main depot"},
-		"destination_city": {"Hawassa"}, "destination_address": {"Customer warehouse"},
-		"customer_name": {"Abyssinia Traders"}, "customer_phone": {customerPhone},
-		"cargo_description": {"Cement, 200 bags"}, "cargo_weight": {"10000"},
-	})
+	office.edit(shipmentID, fields{"destination": fields{"city": "Hawassa", "address": "Customer warehouse"}})
 	sms := e.received("sms", phone, "now goes to Hawassa")
 	if !strings.Contains(sms.Body, service.ShortRef(tracking)) {
 		t.Errorf("SMS %q should name the shipment", sms.Body)
@@ -391,77 +202,18 @@ func TestNewDestinationTextsTheDriver(t *testing.T) {
 	}
 }
 
-// TestReportFilters (FR-034): every report narrows to one driver or one
-// route, a town found under another name too, and the chart's CSV follows
-// its grouping.
-func TestReportFilters(t *testing.T) {
-	e := newEnv(t)
-	office := e.company("Report Filters")
-	a, _, _ := office.addDriver("Alemitu Bekele")
-	b, _, _ := office.addDriver("Birhanu Tesfaye")
-	s1, _ := office.book("Adama", "Addis Ababa", a)
-	s2, _ := office.book("Addis Ababa", "Hawassa", a)
-	s3, _ := office.book("Adama", "Addis Ababa", b)
-	exec(t, `UPDATE shipments SET status = 'delivered', picked_up_at = NOW() - INTERVAL '5 hours',
-		actual_delivery = NOW() - INTERVAL '1 hour' WHERE id = ANY($1::uuid[])`, []string{s1, s2, s3})
-	report := func(query string) string {
-		t.Helper()
-		p := office.get("/app/reports?" + query)
-		if p.Status != http.StatusOK {
-			t.Fatalf("report %s: %d", query, p.Status)
-		}
-		return p.Body
-	}
-
-	routes := report("format=csv&section=routes&driver=" + a)
-	if !strings.Contains(routes, "Adama,Addis Ababa,1,") || !strings.Contains(routes, "Addis Ababa,Hawassa,1,") {
-		t.Errorf("one driver's routes:\n%s", routes)
-	}
-	// Nazret is Adama.
-	drivers := report("format=csv&section=drivers&origin=nazret")
-	if !strings.Contains(drivers, "Alemitu Bekele,1,") || !strings.Contains(drivers, "Birhanu Tesfaye,1,") {
-		t.Errorf("drivers from Adama:\n%s", drivers)
-	}
-	drivers = report("format=csv&section=drivers&destination=hawassa")
-	if !strings.Contains(drivers, "Alemitu Bekele,1,") || strings.Contains(drivers, "Birhanu") {
-		t.Errorf("drivers to Hawassa:\n%s", drivers)
-	}
-	month := scalar[string](t, `SELECT to_char((NOW() - INTERVAL '1 hour') AT TIME ZONE 'Africa/Addis_Ababa', 'YYYY-MM')`)
-	monthly := strings.TrimPrefix(report("format=csv&section=daily&group=month"), "\xEF\xBB\xBF")
-	if !strings.HasPrefix(monthly, "Month,Delivered,On time") || !strings.Contains(monthly, month+",3,") {
-		t.Errorf("deliveries per month:\n%s", monthly)
-	}
-
-	page := report("driver=" + a + "&origin=Adama&group=week")
-	if !strings.Contains(page, "Deliveries per week") || !strings.Contains(page, "Alemitu Bekele · Adama → anywhere") {
-		t.Error("the page should say what it covers")
-	}
-	if !strings.Contains(page, "driver="+a) || !strings.Contains(page, "origin=Adama&amp;section=routes") {
-		t.Error("the CSV links should keep the filters")
-	}
-	// Another company's driver filters nothing.
-	theirs, _, _ := e.company("Other Reports").addDriver("Someone Else")
-	if all := report("format=csv&section=drivers&driver=" + theirs); !strings.Contains(all, "Alemitu Bekele,2,") || !strings.Contains(all, "Birhanu Tesfaye,1,") {
-		t.Errorf("a driver from another company should be ignored:\n%s", all)
-	}
-}
-
 // TestSearchByPhoneInAnyForm (FR-009): a customer's number finds their
-// shipments however it is typed, and the match is marked.
+// shipments however it is typed.
 func TestSearchByPhoneInAnyForm(t *testing.T) {
 	e := newEnv(t)
 	office := e.company("Phone Search")
-	id, tracking := office.book("Addis Ababa", "Adama", "")
+	id, _ := office.book("Addis Ababa", "Adama", "")
 	local := scalar[string](t, `SELECT customer_phone FROM shipments WHERE id = $1`, id)
 	intl := "+251 " + local[1:4] + " " + local[4:7] + " " + local[7:]
-	body := office.get("/app/shipments?q=" + url.QueryEscape(intl)).Body
-	if !strings.Contains(body, tracking) {
-		t.Fatalf("searching %q didn't find the shipment", intl)
+	if !office.lists("q="+url.QueryEscape(intl), id) {
+		t.Errorf("searching %q didn't find the shipment", intl)
 	}
-	if !strings.Contains(body, "<mark>"+local+"</mark>") {
-		t.Error("the matching phone should be marked")
-	}
-	if other := office.get("/app/shipments?q=" + url.QueryEscape("+251 900 000 000")).Body; strings.Contains(other, tracking) {
+	if office.lists("q="+url.QueryEscape("+251 900 000 000"), id) {
 		t.Error("another number found the shipment")
 	}
 }
@@ -474,15 +226,9 @@ func TestPlannedPickup(t *testing.T) {
 	ctx := everyone
 	office := e.company("Pickup Freight")
 	driverID, phone, pin := office.addDriver("Hana Girma")
-	tz, _ := time.LoadLocation("Africa/Addis_Ababa")
-	pickup := time.Now().In(tz).Add(72 * time.Hour).Truncate(time.Minute)
-	p := office.mustPost("/app/shipments", url.Values{
-		"priority": {"normal"}, "origin_city": {"Addis Ababa"}, "origin_address": {"Main depot"},
-		"destination_city": {"Hawassa"}, "destination_address": {"Customer warehouse"},
-		"customer_name": {"Sidama Coffee"}, "customer_phone": {phoneNumber()}, "driver_id": {driverID},
-		"planned_pickup": {pickup.Format("2006-01-02T15:04")},
-	})
-	shipmentID := strings.TrimPrefix(p.Location, "/app/shipments/")
+	load := booking()
+	load["driver_id"], load["planned_pickup"] = driverID, time.Now().Add(72*time.Hour)
+	shipmentID, _ := office.bookLoad(load)
 
 	if !scalar[bool](t, `SELECT estimated_delivery > planned_pickup_at FROM shipments WHERE id = $1`, shipmentID) {
 		t.Error("the booking ETA should count from the planned pickup")
@@ -539,7 +285,7 @@ func TestDismissedAlertsStayDismissed(t *testing.T) {
 		t.Fatal(err)
 	}
 	alertID := scalar[string](t, `SELECT id::text FROM alerts WHERE shipment_id = $1 AND alert_type = 'eta_exceeded' AND acknowledged_at IS NULL`, shipmentID)
-	office.mustPost("/app/alerts/"+alertID+"/ack", nil)
+	office.call(http.StatusOK, "POST", alertsPath+"/"+alertID+"/resolve", fields{}, nil)
 
 	for range 3 {
 		if err := e.svc.Jobs.CheckETAs(ctx); err != nil {
@@ -617,8 +363,8 @@ func TestRepeatDelayIsRecorded(t *testing.T) {
 	if n := scalar[int64](t, `SELECT count(*) FROM sms_messages WHERE shipment_id = $1 AND body LIKE '%is delayed%'`, shipmentID); n != 1 {
 		t.Errorf("customer texted %d times about the delay, want 1", n)
 	}
-	if p := office.get("/app/shipments/" + shipmentID); !strings.Contains(p.Body, "Delay updated") {
-		t.Error("the timeline should show the delay update")
+	if h := office.timeline(shipmentID); !slices.ContainsFunc(h, func(it api.TimelineItem) bool { return it.Title == "Delay updated" }) {
+		t.Errorf("the timeline should show the delay update: %+v", h)
 	}
 }
 
@@ -631,19 +377,14 @@ func TestCancelReasonsFollowTheRoad(t *testing.T) {
 	waiting, _ := office.book("Addis Ababa", "Adama", driverID)
 	rolling, _ := office.book("Addis Ababa", "Hawassa", driverID)
 
-	if p := office.post("/app/shipments/"+waiting+"/cancel", url.Values{"reason": {"returned_to_origin"}}); p.Status == http.StatusSeeOther && scalar[string](t, `SELECT status FROM shipments WHERE id = $1`, waiting) == "cancelled" {
-		t.Error("a load that hasn't left can't be returned to origin")
-	}
+	office.invalid("a load that hasn't left returned to origin", "reason", "POST", shipmentsPath+"/"+waiting+"/cancel", fields{"reason": "returned_to_origin"})
 	d := e.signIn(phone, pin)
 	if r := d.status(clientID(), rolling, "in_transit"); !r.OK {
 		t.Fatalf("depart: %+v", r)
 	}
-	office.post("/app/shipments/"+rolling+"/cancel", url.Values{"reason": {"duplicate"}})
-	if got := scalar[string](t, `SELECT status FROM shipments WHERE id = $1`, rolling); got == "cancelled" {
-		t.Error("a load on the road can't be cancelled as a duplicate booking")
-	}
-	office.mustPost("/app/shipments/"+rolling+"/cancel", url.Values{"reason": {"recipient_refused"}})
-	office.mustPost("/app/shipments/"+waiting+"/cancel", url.Values{"reason": {"customer_request"}})
+	office.invalid("a load on the road cancelled as a duplicate booking", "reason", "POST", shipmentsPath+"/"+rolling+"/cancel", fields{"reason": "duplicate"})
+	office.cancel(rolling, "recipient_refused")
+	office.cancel(waiting, "customer_request")
 
 	// The customer and the driver are told of each, the driver with why,
 	// in the order they were cancelled.
@@ -656,9 +397,12 @@ func TestCancelReasonsFollowTheRoad(t *testing.T) {
 		}
 	}
 
-	p := office.get("/app/reports")
-	if !strings.Contains(p.Body, "Recipient refused delivery") || !strings.Contains(p.Body, "Customer request") {
-		t.Error("reports should count cancellations by reason")
+	counted := map[string]int{}
+	for _, row := range read[api.Report](office, "/api/v1/reports").Cancellations {
+		counted[row.Reason.Label] = row.Cancelled
+	}
+	if counted["Recipient refused delivery"] != 1 || counted["Customer request"] != 1 {
+		t.Errorf("reports should count cancellations by reason: %v", counted)
 	}
 }
 
@@ -667,34 +411,13 @@ func TestCancelReasonsFollowTheRoad(t *testing.T) {
 func TestAlertBadgeIsPerPerson(t *testing.T) {
 	e := newEnv(t)
 	admin := e.company("Badge Logistics")
-	email := "dispatch" + phoneNumber() + "@example.et"
-	p := admin.post("/app/team", url.Values{"full_name": {"Dawit Bekele"}, "email": {email}, "phone": {phoneNumber()}, "role": {"dispatcher"}})
-	m := secretRe.FindStringSubmatch(p.Body)
-	if m == nil {
-		t.Fatalf("add dispatcher: status %d %s", p.Status, errorText(p.Body))
-	}
-	disp := e.browser()
-	disp.mustPost("/login", url.Values{"identifier": {email}, "password": {strings.TrimSpace(m[1])}})
-	disp.mustPost("/app/account/password", url.Values{
-		"current_password": {strings.TrimSpace(m[1])}, "new_password": {"dispatch-pass-9"}, "confirm_password": {"dispatch-pass-9"},
-	})
-	badge := func(b *browser) int {
-		t.Helper()
-		var out struct{ Unread int }
-		p := b.get("/app/api/badge")
-		if p.Status != http.StatusOK {
-			t.Fatalf("badge: status %d", p.Status)
-		}
-		if err := json.Unmarshal([]byte(p.Body), &out); err != nil {
-			t.Fatal(err)
-		}
-		return out.Unread
-	}
+	disp := admin.dispatcher()
+	badge := func(b *browser) int { return b.me().Counts.Alerts }
 	exec(t, `INSERT INTO alerts (tenant_id, alert_type, severity, message) VALUES ($1, 'driver_offline', 'warning', 'Quiet driver')`, admin.tenant())
 	if a, d := badge(admin), badge(disp); a != 1 || d != 1 {
 		t.Fatalf("badges %d and %d, want 1 each", a, d)
 	}
-	admin.get("/app/alerts")
+	admin.call(http.StatusOK, "POST", alertsPath+"/read", nil, nil)
 	if a, d := badge(admin), badge(disp); a != 0 || d != 1 {
 		t.Errorf("after the admin opened the list: badges %d and %d, want 0 and 1", a, d)
 	}
@@ -712,16 +435,11 @@ func TestAmharicNamesFit(t *testing.T) {
 	e := newEnv(t)
 	office := e.company("Amharic Names")
 	name := strings.Repeat("ሀ", 100) // 300 bytes
-	p := office.post("/app/drivers", url.Values{"full_name": {name}, "phone": {phoneNumber()}})
-	if strings.Contains(errorText(p.Body), "too long") {
-		t.Fatalf("a 100-letter Amharic name was refused: %s", errorText(p.Body))
-	}
+	office.addDriver(name)
 	if n := scalar[int64](t, `SELECT count(*) FROM users WHERE tenant_id = $1 AND full_name = $2`, office.tenant(), name); n != 1 {
-		t.Errorf("%d drivers with the name, want 1 (%d %s)", n, p.Status, errorText(p.Body))
+		t.Errorf("%d drivers with the name, want 1", n)
 	}
-	if p := office.post("/app/drivers", url.Values{"full_name": {strings.Repeat("ሀ", 121)}, "phone": {phoneNumber()}}); !strings.Contains(errorText(p.Body), "too long") {
-		t.Errorf("121 letters: %d %s, want too long", p.Status, errorText(p.Body))
-	}
+	office.invalid("a name of 121 letters", "full_name", "POST", "/api/v1/drivers", fields{"full_name": strings.Repeat("ሀ", 121), "phone": phoneNumber()})
 }
 
 // TestReopenFollowsTheRules (FR-012; L2): reopening is new work. A driver at
@@ -733,12 +451,11 @@ func TestReopenFollowsTheRules(t *testing.T) {
 	driverID, _, _ := office.addDriver("Mulu Alemu")
 	exec(t, `UPDATE tenants SET max_active_per_driver = 1 WHERE id = $1`, office.tenant())
 	first, _ := office.book("Addis Ababa", "Adama", driverID)
-	office.mustPost("/app/shipments/"+first+"/cancel", url.Values{"reason": {"customer_request"}})
+	office.cancel(first, "customer_request")
 	office.book("Addis Ababa", "Hawassa", driverID) // the driver's one place
 
-	if msg, failed := office.result("/app/shipments/"+first+"/reopen", nil); failed {
-		t.Fatalf("reopen: %s", msg)
-	}
+	reopen := shipmentsPath + "/" + first + "/reopen"
+	office.call(http.StatusOK, "POST", reopen, nil, nil)
 	if !scalar[bool](t, `SELECT status = 'pending' AND driver_id IS NULL FROM shipments WHERE id = $1`, first) {
 		t.Error("a driver at their limit should not get the reopened load back")
 	}
@@ -746,10 +463,10 @@ func TestReopenFollowsTheRules(t *testing.T) {
 		t.Errorf("unassigned note %q should say why", note)
 	}
 
-	office.mustPost("/app/shipments/"+first+"/cancel", url.Values{"reason": {"customer_request"}})
+	office.cancel(first, "customer_request")
 	exec(t, `UPDATE tenants SET trial_ends_at = NOW() - INTERVAL '1 minute' WHERE id = $1`, office.tenant())
-	if msg, failed := office.result("/app/shipments/"+first+"/reopen", nil); !failed || !strings.Contains(msg, "read-only") {
-		t.Errorf("reopen in read-only mode: %q", msg)
+	if f := office.refused("reopening, read-only", http.StatusPaymentRequired, "plan_limit", "POST", reopen, nil, nil); !strings.Contains(f.Error.Message, "read-only") {
+		t.Errorf("reopening, read-only: %q", f.Error.Message)
 	}
 }
 
@@ -760,29 +477,25 @@ func TestReopenFollowsTheRules(t *testing.T) {
 func TestVehicleOnOneTripWithinCapacity(t *testing.T) {
 	e := newEnv(t)
 	office := e.company("One Truck Freight")
-	office.mustPost("/app/vehicles", url.Values{"plate_number": {"3-B22222"}, "vehicle_type": {"heavy_truck"}, "capacity_kg": {"15000"}, "active": {"on"}})
-	truck := scalar[string](t, `SELECT id::text FROM vehicles WHERE tenant_id = $1`, office.tenant())
+	var added api.VehicleDetail
+	office.call(http.StatusCreated, "POST", "/api/v1/vehicles", fields{"plate": "3-B22222", "type": "heavy_truck", "capacity_kg": 15000}, &added)
+	truck := added.Id.String()
 	first, _, _ := office.addDriver("Girma Wolde")
 	second, _, _ := office.addDriver("Hirut Bekele")
 
 	a, _ := office.book("Addis Ababa", "Adama", "") // 10,000 kg
-	if msg, failed := office.result("/app/shipments/"+a+"/assign", url.Values{"driver_id": {first}, "vehicle_id": {truck}}); failed {
-		t.Fatalf("assign: %s", msg)
-	}
+	office.call(http.StatusOK, "POST", shipmentsPath+"/"+a+"/assign", fields{"driver_id": first, "vehicle_id": truck}, nil)
 	b, _ := office.book("Addis Ababa", "Hawassa", "")
-	if msg, failed := office.result("/app/shipments/"+b+"/assign", url.Values{"driver_id": {second}, "vehicle_id": {truck}}); !failed || !strings.Contains(msg, "on Girma Wolde's trip") {
-		t.Errorf("a truck on another driver's trip: %q", msg)
-	}
-	if msg, failed := office.result("/app/shipments/"+b+"/assign", url.Values{"driver_id": {first}, "vehicle_id": {truck}}); !failed || !strings.Contains(msg, "carries up to 15,000 kg") {
-		t.Errorf("a second 10,000 kg load on a 15,000 kg truck: %q", msg)
+	for driver, want := range map[string]string{second: "on Girma Wolde's trip", first: "carries up to 15,000 kg"} {
+		if why := office.invalid("a truck already taken or full", "vehicle_id", "POST", shipmentsPath+"/"+b+"/assign", fields{"driver_id": driver, "vehicle_id": truck}); !strings.Contains(why, want) {
+			t.Errorf("the refusal should say %q: %q", want, why)
+		}
 	}
 
 	// The truck is the second driver's usual one: assigning them still works,
 	// without it.
 	exec(t, `UPDATE users SET vehicle_id = $1 WHERE id = $2`, truck, second)
-	if msg, failed := office.result("/app/shipments/"+b+"/assign", url.Values{"driver_id": {second}}); failed {
-		t.Fatalf("assign with a busy usual truck: %s", msg)
-	}
+	office.assign(b, second)
 	if !scalar[bool](t, `SELECT driver_id = $2 AND vehicle_id IS NULL FROM shipments WHERE id = $1`, b, second) {
 		t.Error("the busy usual truck should have been left off")
 	}
@@ -811,7 +524,9 @@ func TestLoadLimitUnderALock(t *testing.T) {
 	}
 	var wg sync.WaitGroup
 	for _, id := range []string{first, second} {
-		wg.Go(func() { office.post("/app/shipments/"+id+"/assign", url.Values{"driver_id": {driverID}}) })
+		wg.Go(func() {
+			office.api("POST", shipmentsPath+"/"+id+"/assign", nil, fields{"driver_id": driverID}, nil)
+		})
 	}
 	time.Sleep(300 * time.Millisecond)
 	if n := scalar[int64](t, `SELECT count(*) FROM shipments WHERE driver_id = $1`, driverID); n != 0 {

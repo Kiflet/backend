@@ -9,7 +9,6 @@ import (
 	"context"
 	"fmt"
 	"net/http"
-	"net/url"
 	"sync"
 	"testing"
 	"time"
@@ -85,13 +84,13 @@ func TestSharedRateLimits(t *testing.T) {
 			if i%2 == 1 {
 				on = b.on(second)
 			}
-			if p := on.post("/forgot", url.Values{"identifier": {fmt.Sprintf("nobody%d@example.et", i)}}); p.Status != http.StatusOK {
-				return fmt.Sprintf("reset request %d: status %d, want it taken", i+1, p.Status)
+			if status, _ := on.api("POST", "/api/v1/password/forgot", nil, fields{"identifier": fmt.Sprintf("nobody%d@example.et", i)}, nil); status != http.StatusOK {
+				return fmt.Sprintf("reset request %d: status %d, want it taken", i+1, status)
 			}
 		}
 		for _, e := range []*env{first, second} {
-			if p := b.on(e).post("/forgot", url.Values{"identifier": {"nobody@example.et"}}); p.Status != http.StatusTooManyRequests {
-				return fmt.Sprintf("the 11th reset request in a minute: status %d, want 429 from both instances", p.Status)
+			if status, _ := b.on(e).api("POST", "/api/v1/password/forgot", nil, fields{"identifier": "nobody@example.et"}, nil); status != http.StatusTooManyRequests {
+				return fmt.Sprintf("the 11th reset request in a minute: status %d, want 429 from both instances", status)
 			}
 		}
 		if n, err := rdb.Keys(context.Background(), "kiflet:limit:strict*").Result(); err != nil || len(n) == 0 {

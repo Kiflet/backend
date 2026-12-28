@@ -762,14 +762,6 @@ var (
 	anyFlashRe    = regexp.MustCompile(`(?s)class="flash flash-(\w+)"[^>]*>(.*?)<`)
 )
 
-// operator signs in someone who runs the service.
-func (e *env) operator() *browser {
-	e.t.Helper()
-	b := e.company("Platform Operations")
-	exec(e.t, `UPDATE users SET role = 'platform_admin' WHERE email = $1`, b.email)
-	return b
-}
-
 // subscribed signs up a company whose trial is over and which has paid for
 // plan by bank transfer, so its first month has begun.
 func (e *env) subscribed(name, plan string, operator *browser) *browser {
@@ -778,33 +770,6 @@ func (e *env) subscribed(name, plan string, operator *browser) *browser {
 	exec(e.t, `UPDATE tenants SET trial_ends_at = NOW() - INTERVAL '1 minute' WHERE id = $1`, b.tenant())
 	operator.markPaid(b.choose(plan, "monthly"), fmt.Sprintf("SUB%d", rand.IntN(1e9)))
 	return b
-}
-
-// tenant is the id of the company the browser's admin works for.
-func (b *browser) tenant() string {
-	b.e.t.Helper()
-	return scalar[string](b.e.t, `SELECT tenant_id::text FROM users WHERE email = $1`, b.email)
-}
-
-// confirmEmail opens the link emailed to the admin at sign-up, whichever
-// emails the test has read since.
-func (b *browser) confirmEmail() {
-	b.e.t.Helper()
-	deadline := time.Now().Add(5 * time.Second)
-	for {
-		for _, it := range b.e.inbox.Items() {
-			if link := verifyLinkRe.FindString(it.Body); it.Kind == "email" && it.To == b.email && link != "" {
-				if p := b.get(link); p.Location != "/app/account" {
-					b.e.t.Fatalf("confirm the email address: status %d, location %q", p.Status, p.Location)
-				}
-				return
-			}
-		}
-		if time.Now().After(deadline) {
-			b.e.t.Fatalf("no confirmation link emailed to %s", b.email)
-		}
-		time.Sleep(20 * time.Millisecond)
-	}
 }
 
 // result posts a form whose outcome is a message on the page it redirects

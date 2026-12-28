@@ -3,11 +3,8 @@
 package integration
 
 import (
-	"bytes"
 	"context"
-	"encoding/json"
 	"fmt"
-	"io"
 	"math/rand/v2"
 	"net/http"
 	"net/http/httptest"
@@ -25,61 +22,6 @@ import (
 // Signing in, signing up, choosing a new password and the dashboard's
 // frame through the API (Kiflet/web's waves W3 and 2). Every answer is
 // checked against the specification by newEnv.
-
-// api calls the API as the browser: with its cookies, keeping those it is
-// given.
-func (b *browser) api(method, path string, headers map[string]string, body, out any) (int, http.Header) {
-	b.e.t.Helper()
-	var r io.Reader
-	kind := "application/json"
-	switch f := body.(type) {
-	case nil:
-	case csvFile:
-		kind, r = "text/csv", strings.NewReader(string(f))
-	case []byte:
-		kind, r = http.DetectContentType(f), bytes.NewReader(f)
-	default:
-		buf, _ := json.Marshal(body)
-		r = bytes.NewReader(buf)
-	}
-	req, _ := http.NewRequest(method, b.e.srv.URL+path, r)
-	req.Header.Set("Content-Type", kind)
-	for k, v := range headers {
-		req.Header.Set(k, v)
-	}
-	res, err := b.c.Do(req)
-	if err != nil {
-		b.e.t.Fatalf("%s %s: %v", method, path, err)
-	}
-	defer res.Body.Close()
-	raw, _ := io.ReadAll(res.Body)
-	if out != nil && len(raw) > 0 {
-		if err := json.Unmarshal(raw, out); err != nil {
-			b.e.t.Fatalf("%s %s: decode %q: %v", method, path, raw, err)
-		}
-	}
-	return res.StatusCode, res.Header
-}
-
-// me is GET /me, which must answer.
-func (b *browser) me() api.Me {
-	b.e.t.Helper()
-	var me api.Me
-	if status, _ := b.api("GET", "/api/v1/me", nil, nil, &me); status != http.StatusOK {
-		b.e.t.Fatalf("GET /me: status %d", status)
-	}
-	return me
-}
-
-// refused checks that a call is refused with this status and code.
-func (b *browser) refused(what string, status int, code, method, path string, headers map[string]string, body any) apiFault {
-	b.e.t.Helper()
-	var fault apiFault
-	if got, _ := b.api(method, path, headers, body, &fault); got != status || fault.Error.Code != code {
-		b.e.t.Errorf("%s: status %d %+v, want %d %s", what, got, fault.Error, status, code)
-	}
-	return fault
-}
 
 // setCookie is the named cookie an answer sets.
 func setCookie(t *testing.T, h http.Header, name string) *http.Cookie {

@@ -277,10 +277,10 @@ func TestDeliveriesStoredInS3(t *testing.T) {
 	if files := storedFiles(t, e.files); len(files) != 0 {
 		t.Errorf("files on the app's disk: %v", files)
 	}
-	if p := office.get("/app/shipments/" + shipmentID + "/media/0"); p.Status != http.StatusOK || !strings.HasPrefix(p.Body, "\x89PNG") {
-		t.Errorf("signature from the bucket: status %d", p.Status)
+	if got := office.proofPicture(shipmentID, 0); !bytes.HasPrefix(got, []byte("\x89PNG")) {
+		t.Errorf("the signature from the bucket starts %q", got[:min(len(got), 8)])
 	}
-	if p := office.get("/app/shipments/" + shipmentID + "/media/1"); p.Status != http.StatusOK || !strings.HasPrefix(p.Body, "\xff\xd8") {
-		t.Errorf("photo from the bucket: status %d", p.Status)
+	if got := office.proofPicture(shipmentID, 1); !bytes.HasPrefix(got, []byte("\xff\xd8")) {
+		t.Errorf("the photo from the bucket starts %q", got[:min(len(got), 8)])
 	}
 }

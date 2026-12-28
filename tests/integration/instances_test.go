@@ -4,78 +4,13 @@ package integration
 
 import (
 	"encoding/json"
-	"net/http"
-	"net/url"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/gorilla/websocket"
-
 	"github.com/kiflet/backend/internal/service"
 )
-
-// live opens a dashboard's live updates on the browser's own instance and
-// returns the update types it receives, with the shipment each is about.
-func (b *browser) live() <-chan string {
-	b.e.t.Helper()
-	raw, out := b.liveRaw(), make(chan string, 64)
-	go func() {
-		defer close(out)
-		for msg := range raw {
-			var m struct {
-				Type string `json:"type"`
-				Data struct {
-					ID string `json:"id"`
-				} `json:"data"`
-			}
-			if json.Unmarshal(msg, &m) == nil {
-				out <- m.Type + " " + m.Data.ID
-			}
-		}
-	}()
-	return out
-}
-
-// liveRaw is live with each update as it was sent.
-func (b *browser) liveRaw() <-chan []byte {
-	b.e.t.Helper()
-	return b.liveAt("/app/live")
-}
-
-// liveAt is liveRaw on either address of the live socket.
-func (b *browser) liveAt(path string) <-chan []byte {
-	b.e.t.Helper()
-	dialer := websocket.Dialer{Jar: b.c.Jar, HandshakeTimeout: 5 * time.Second}
-	conn, res, err := dialer.Dial("ws"+strings.TrimPrefix(b.e.srv.URL, "http")+path, http.Header{"Origin": {b.e.srv.URL}})
-	if err != nil {
-		status := 0
-		if res != nil {
-			status = res.StatusCode
-		}
-		b.e.t.Fatalf("live updates: %v (status %d)", err, status)
-	}
-	b.e.t.Cleanup(func() { conn.Close() })
-	out := make(chan []byte, 64)
-	go func() {
-		defer close(out)
-		for {
-			_, raw, err := conn.ReadMessage()
-			if err != nil {
-				return
-			}
-			out <- raw
-		}
-	}()
-	return out
-}
-
-// on is the same signed-in browser, sending its requests to another
-// instance of the app.
-func (b *browser) on(e *env) *browser {
-	return &browser{e: e, c: b.c, email: b.email, phone: b.phone}
-}
 
 // TestTwoInstances (FR-005, FR-027; audit O4): two instances of the app
 // share one database. A change made on one reaches the dashboards open on
@@ -118,17 +53,7 @@ func TestTwoInstances(t *testing.T) {
 func TestLiveUpdatesByRole(t *testing.T) {
 	e := newEnv(t)
 	admin := e.company("Live Roles Freight")
-	email := "dispatch" + phoneNumber() + "@example.et"
-	p := admin.post("/app/team", url.Values{"full_name": {"Dawit Bekele"}, "email": {email}, "phone": {phoneNumber()}, "role": {"dispatcher"}})
-	m := secretRe.FindStringSubmatch(p.Body)
-	if m == nil {
-		t.Fatalf("add dispatcher: status %d %s", p.Status, errorText(p.Body))
-	}
-	dispatcher := e.browser()
-	dispatcher.mustPost("/login", url.Values{"identifier": {email}, "password": {strings.TrimSpace(m[1])}})
-	dispatcher.mustPost("/app/account/password", url.Values{
-		"current_password": {strings.TrimSpace(m[1])}, "new_password": {"dispatch-pass-9"}, "confirm_password": {"dispatch-pass-9"},
-	})
+	dispatcher := admin.dispatcher()
 
 	adminLive, dispatcherLive := admin.live(), dispatcher.live()
 	time.Sleep(200 * time.Millisecond) // the hub registers both

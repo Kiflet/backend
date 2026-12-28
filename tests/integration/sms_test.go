@@ -6,12 +6,12 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
-	"net/url"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/kiflet/backend/internal/platform/api"
 	"github.com/kiflet/backend/internal/service"
 )
 
@@ -44,9 +44,10 @@ func TestSMSTexts(t *testing.T) {
 		{phoneNumber(), "1", "not an active driver"},
 		{phone, "HELP", "list of codes"},
 	} {
-		office.mustPost("/app/settings/sms/simulate", url.Values{"from": {c.from}, "body": {c.body}})
-		if p := office.get("/app/settings/sms"); !strings.Contains(p.Body, c.want) {
-			t.Errorf("simulating %q from %q: page should say %q", c.body, c.from, c.want)
+		var said api.SmsSimulated
+		office.call(http.StatusOK, "POST", "/api/v1/sms/simulate", fields{"from": c.from, "body": c.body}, &said)
+		if !strings.Contains(said.Detail+orEmpty(said.Reply), c.want) {
+			t.Errorf("simulating %q from %q: should say %q, says %+v", c.body, c.from, c.want, said)
 		}
 	}
 
@@ -87,16 +88,16 @@ func TestOfficeMessageFallsBackToSMS(t *testing.T) {
 	d := e.signIn(phone, pin)
 	d.sync(service.SyncRequest{})
 
-	office.mustPost("/app/shipments/"+shipmentID+"/note", url.Values{"to": {"driver"}, "note": {"Gate 3 please"}})
+	office.tell(shipmentID, "Gate 3 please")
 	if n := scalar[int64](t, `SELECT count(*) FROM sms_messages WHERE shipment_id = $1 AND body LIKE '%Gate 3 please%'`, shipmentID); n != 0 {
 		t.Error("a driver who just synced should get the message in the app only")
 	}
 
 	exec(t, `UPDATE sync_metadata SET last_sync_at = NOW() - INTERVAL '20 minutes' WHERE driver_id = $1`, driverID)
-	office.mustPost("/app/shipments/"+shipmentID+"/note", url.Values{"to": {"driver"}, "note": {"Call the gatekeeper"}})
+	office.tell(shipmentID, "Call the gatekeeper")
 	e.received("sms", phone, "Call the gatekeeper")
-	if p := office.get("/app/shipments/" + shipmentID); !strings.Contains(p.Body, "hadn&#39;t synced for 15 minutes") {
-		t.Error("the timeline should say the message also went by SMS")
+	if h := office.timeline(shipmentID); !strings.Contains(h[0].Detail, "hadn't synced for 15 minutes") {
+		t.Errorf("the timeline should say the message also went by SMS: %+v", h[0])
 	}
 }
 
@@ -186,8 +187,9 @@ func TestCodeBudget(t *testing.T) {
 	customer := phoneNumber()
 	office.bookFor("Addis Ababa", "Adama", "", customer)
 	for _, number := range []string{customer, phoneNumber()} {
-		if p := e.browser().post("/track/phone", url.Values{"phone": {number}}); p.Status != http.StatusPaymentRequired || !strings.Contains(p.Body, "send codes right now") {
-			t.Errorf("a code for %s past the budget: status %d %q", number, p.Status, errorText(p.Body))
+		f := e.browser().refused("a code past the budget", http.StatusPaymentRequired, "codes_paused", "POST", "/api/v1/track/phone", nil, fields{"phone": number})
+		if !strings.Contains(f.Error.Message, "send codes right now") {
+			t.Errorf("a code for %s past the budget: %q", number, f.Error.Message)
 		}
 	}
 }
@@ -201,14 +203,10 @@ func TestCodeLimitsLookTheSame(t *testing.T) {
 	office.bookFor("Addis Ababa", "Adama", "", customer)
 	for _, number := range []string{customer, phoneNumber()} {
 		b := e.browser()
-		for i := 1; i <= 3; i++ {
-			if p := b.post("/track/phone", url.Values{"phone": {number}}); p.Status != http.StatusOK {
-				t.Fatalf("request %d for %s: status %d", i, number, p.Status)
-			}
+		for range 3 {
+			b.call(http.StatusOK, "POST", "/api/v1/track/phone", fields{"phone": number}, nil)
 		}
-		if p := b.post("/track/phone", url.Values{"phone": {number}}); p.Status != http.StatusPaymentRequired {
-			t.Errorf("fourth request for %s: status %d, want the limit", number, p.Status)
-		}
+		b.refused("a fourth request", http.StatusPaymentRequired, "too_many_codes", "POST", "/api/v1/track/phone", nil, fields{"phone": number})
 	}
 	if n := scalar[int64](t, `SELECT COUNT(*) FROM sms_messages WHERE purpose = 'otp' AND phone = $1`, customer); n != 3 {
 		t.Errorf("%d codes texted to the customer, want 3", n)

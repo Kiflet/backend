@@ -5,7 +5,6 @@ package integration
 import (
 	"maps"
 	"net/http"
-	"net/url"
 	"slices"
 	"strings"
 	"testing"
@@ -18,19 +17,6 @@ import (
 // The shipments page, the booking form and the import through the API
 // (Kiflet/web's wave 5). What the public API's own tests cover of booking
 // and editing isn't repeated here, only that a signed-in person may.
-
-// orEmpty is what p points to, or an empty string.
-func orEmpty(p *string) string {
-	if p == nil {
-		return ""
-	}
-	return *p
-}
-
-// csvFile is a request's body sent as it is, as text/csv.
-type csvFile string
-
-const shipmentsPath = "/api/v1/shipments"
 
 // bookingFrom is a booking with what one must have.
 func bookingFrom(from, to string) map[string]any {
@@ -121,16 +107,10 @@ func TestShipmentBoardAPI(t *testing.T) {
 			t.Errorf("%s: the field isn't named: %v", query, f.Error.Fields)
 		}
 	}
-	if p := office.get("/api/v1/shipments.csv?tab=active"); p.Status != http.StatusOK || !strings.Contains(p.Body, roadNumber) || strings.Count(p.Body, "\n") != 2 {
-		t.Errorf("the spreadsheet: status %d %s", p.Status, p.Body)
+	if res, list := office.fetch(shipmentsPath + ".csv?tab=active"); res.StatusCode != http.StatusOK || !strings.Contains(string(list), roadNumber) || strings.Count(string(list), "\n") != 2 {
+		t.Errorf("the spreadsheet: status %d %s", res.StatusCode, list)
 	}
 	office.refused("a spreadsheet of an unknown driver", http.StatusBadRequest, "validation_error", "GET", "/api/v1/shipments.csv?driver=me", nil, nil)
-
-	// The Go page's headings sort by the same keys.
-	page := office.get("/app/shipments?sort=route_desc").Body
-	if first, last := strings.Index(page, `data-href="/app/shipments/`+given), strings.Index(page, `data-href="/app/shipments/`+road); first < 0 || last < first {
-		t.Error("the page isn't sorted by route, last first")
-	}
 
 	// Someone who has left, and a truck out of service, are still filters.
 	var truck api.VehicleDetail
@@ -277,6 +257,7 @@ func TestAssignManyAPI(t *testing.T) {
 	if n := scalar[int64](t, `SELECT count(*) FROM shipments WHERE driver_id = $1`, driver); n != 2 {
 		t.Errorf("the driver has %d loads, want 2", n)
 	}
+	office.invalid("51 at once", "shipment_ids", "POST", shipmentsPath+"/assign", fields{"shipment_ids": slices.Repeat(ids[1:2], 51), "driver_id": driver})
 	for field, body := range map[string]map[string]any{
 		"shipment_ids": {"shipment_ids": []string{}, "driver_id": driver},
 		"driver_id":    {"shipment_ids": ids},
@@ -302,7 +283,8 @@ func TestImportAPI(t *testing.T) {
 		t.Errorf("what a file holds: %+v", guide)
 	}
 	var check api.ImportCheck
-	office.call(http.StatusOK, "POST", path, csvFile(office.get("/api/v1/shipments/import/template.csv").Body), &check)
+	_, template := office.fetch(path + "/template.csv")
+	office.call(http.StatusOK, "POST", path, csvFile(template), &check)
 	if len(check.Rows) != 1 || check.Bad != 0 || check.Rows[0].Line != 2 || check.Rows[0].Receiver != "Lakeside Hardware" || check.Rows[0].PlannedPickup == nil {
 		t.Errorf("the template checked: %+v", check)
 	}
@@ -348,10 +330,8 @@ func TestImportAPI(t *testing.T) {
 		exec(t, `DROP FUNCTION refuse_test_load`)
 	})
 	half := csvFile("Origin,Destination,Customer,Customer phone,Cargo\nAdama,Mojo,Abyssinia Traders," + phoneNumber() + ",Teff\nAdama,Mojo,Abyssinia Traders," + phoneNumber() + ",refuse this one\n")
-	// Through the page, which books with the same code: the API declares
-	// no answer for a fault of the server's own.
-	if p := office.post("/app/shipments/import", url.Values{"confirm": {"1"}, "csv": {string(half)}}); p.Status != http.StatusInternalServerError || booked() != 3 {
-		t.Errorf("a file that failed half way: status %d, %d booked", p.Status, booked())
+	if status, _ := office.api("POST", path+"/confirm", map[string]string{expectFault: "yes"}, half, nil); status != http.StatusInternalServerError || booked() != 3 {
+		t.Errorf("a file that failed half way: status %d, %d booked", status, booked())
 	}
 	exec(t, `UPDATE tenants SET trial_ends_at = now() - INTERVAL '1 day' WHERE id = $1`, office.tenant())
 	office.refused("read-only", http.StatusPaymentRequired, "plan_limit", "POST", path+"/confirm", nil, good)
@@ -378,6 +358,10 @@ func TestSavedViewsAPI(t *testing.T) {
 	}
 	office.refused("no name", http.StatusBadRequest, "validation_error", "POST", path, nil, map[string]any{"name": " ", "query": "tab=active"})
 	office.refused("no filter", http.StatusBadRequest, "validation_error", "POST", path, nil, map[string]any{"name": "All", "query": "page=2"})
+	for i := range 19 {
+		office.call(http.StatusCreated, "POST", path, fields{"name": "View " + string(rune('A'+i)), "query": "tab=active"}, nil)
+	}
+	office.refused("a 21st view", http.StatusBadRequest, "validation_error", "POST", path, nil, fields{"name": "One too many", "query": "tab=active"})
 	dispatcher.refused("a colleague's view", http.StatusNotFound, "not_found", "DELETE", path+"/"+renewed.Id.String(), nil, nil)
 	office.call(http.StatusOK, "DELETE", path+"/"+renewed.Id.String(), nil, nil)
 	office.refused("removed already", http.StatusNotFound, "not_found", "DELETE", path+"/"+renewed.Id.String(), nil, nil)
