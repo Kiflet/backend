@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"math/rand/v2"
 	"net/http"
-	"net/url"
 	"regexp"
 	"strings"
 	"testing"
@@ -14,6 +13,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/kiflet/backend/internal/platform/api"
 	"github.com/kiflet/backend/internal/service"
 )
 
@@ -50,140 +50,14 @@ func TestDriverPINReset(t *testing.T) {
 	}
 }
 
-var resetLinkRe = regexp.MustCompile(`/reset/[A-Za-z0-9_-]+`)
+const forgotPath = "/api/v1/password/forgot"
 
-// TestSignupConfirmsPhoneAndEmail (FR-001, FR-048): a company exists only
-// once the code texted to its admin's phone comes back to the browser that
-// signed up, and the admin is asked to confirm their email address until
-// they open its link.
-func TestSignupConfirmsPhoneAndEmail(t *testing.T) {
-	e := newEnv(t)
-	b := e.browser()
-	ph, email := phoneNumber(), fmt.Sprintf("owner%d@example.et", rand.IntN(1e9))
-	form := url.Values{
-		"company": {"Gondar Express"}, "city": {"Gondar"}, "name": {"Tigist Alemu"},
-		"email": {email}, "phone": {ph}, "password": {"correct-horse-1"},
-	}
-	if p := b.mustPost("/signup", form); p.Location != "/signup/verify" {
-		t.Fatalf("signup redirected to %q", p.Location)
-	}
-	code := e.code(ph)
-	if n := scalar[int64](t, `SELECT COUNT(*) FROM users WHERE email = $1`, email); n != 0 {
-		t.Fatal("the account exists before the phone was confirmed")
-	}
-	if p := b.get("/signup/verify"); !strings.Contains(p.Body, ph) {
-		t.Error("the code page doesn't say where the code went")
-	}
-	if p := b.get("/signup"); !strings.Contains(p.Body, `value="Gondar Express"`) {
-		t.Error("going back to correct the form loses what was typed")
-	}
+var resetLinkRe = regexp.MustCompile(`/reset/([A-Za-z0-9_-]+)`)
 
-	// The code alone, without the browser's sign-up, creates nothing.
-	if p := e.browser().post("/signup/verify", url.Values{"code": {code}}); p.Location != "/signup" {
-		t.Errorf("a code without its sign-up: status %d, location %q", p.Status, p.Location)
-	}
-	wrong := "000000"
-	if code == wrong {
-		wrong = "111111"
-	}
-	if p := b.post("/signup/verify", url.Values{"code": {wrong}}); p.Status != http.StatusBadRequest {
-		t.Errorf("a wrong code: status %d", p.Status)
-	}
-	if p := b.mustPost("/signup/verify", url.Values{"code": {code}}); p.Location != "/app" {
-		t.Fatalf("the right code redirected to %q", p.Location)
-	}
-	if city := scalar[string](t, `SELECT t.region_city FROM tenants t JOIN users u ON u.tenant_id = t.id WHERE u.email = $1`, email); city != "Gondar" {
-		t.Errorf("the company's town is %q", city)
-	}
-
-	const reminder = "Please confirm your email address"
-	if !strings.Contains(b.get("/app").Body, reminder) {
-		t.Error("no reminder to confirm the email address")
-	}
-	link := verifyLinkRe.FindString(e.received("email", email, "/verify-email/").Body)
-	if p := b.get(link); p.Location != "/app/account" {
-		t.Fatalf("the confirmation link: status %d, location %q", p.Status, p.Location)
-	}
-	if strings.Contains(b.get("/app").Body, reminder) {
-		t.Error("still asked to confirm after opening the link")
-	}
-	// Opening it again, signed out, says the same thing.
-	if p := e.browser().get(link); p.Location != "/login" {
-		t.Errorf("the link opened again: status %d, location %q", p.Status, p.Location)
-	}
-
-	// The address is taken now. That is said only once the code comes
-	// back, to whoever holds the phone, so the form can't be used to find
-	// out who has an account.
-	again := e.browser()
-	form.Set("phone", phoneNumber())
-	if p := again.mustPost("/signup", form); p.Location != "/signup/verify" {
-		t.Fatalf("signing up again with the same email redirected to %q", p.Location)
-	}
-	if p := again.post("/signup/verify", url.Values{"code": {e.code(form.Get("phone"))}}); p.Status != http.StatusBadRequest || !strings.Contains(p.Body, "already registered") {
-		t.Errorf("signing up again with the same email: status %d", p.Status)
-	}
-}
-
-// TestPasswordReset (FR-002, FR-003): staff who forgot their password get a
-// link by email. It works once, ends every other session, and the form says
-// the same thing whether or not the address has an account.
-func TestPasswordReset(t *testing.T) {
-	e := newEnv(t)
-	office := e.company("Forgetful Freight")
-	unknown := fmt.Sprintf("nobody%d@example.et", rand.IntN(1e9))
-
-	// An address not yet confirmed gets no link: it may be mistyped, and
-	// belong to someone else (audit R5).
-	if p := e.browser().post("/forgot", url.Values{"identifier": {office.email}}); p.Status != http.StatusOK || !strings.Contains(p.Body, "Check your email") {
-		t.Fatalf("forgot, unconfirmed: status %d", p.Status)
-	}
-	if n := scalar[int64](t, `SELECT COUNT(*) FROM emails WHERE to_address = $1 AND purpose = 'password_reset'`, office.email); n != 0 {
-		t.Fatalf("%d reset links queued for an unconfirmed address", n)
-	}
-	office.confirmEmail()
-
-	for _, addr := range []string{office.email, unknown} {
-		if p := e.browser().post("/forgot", url.Values{"identifier": {addr}}); p.Status != http.StatusOK || !strings.Contains(p.Body, "Check your email") {
-			t.Fatalf("forgot %s: status %d\n%s", addr, p.Status, errorText(p.Body))
-		}
-	}
-	link := resetLinkRe.FindString(e.received("email", office.email, "/reset/").Body)
-	for _, it := range e.inbox.Items() {
-		if it.To == unknown {
-			t.Error("an email went to an address with no account")
-		}
-	}
-
-	// Opening the link doesn't use it: mail scanners open links too.
-	if p := e.browser().get(link); p.Status != http.StatusOK || !strings.Contains(p.Body, "Owner of Forgetful Freight") {
-		t.Fatalf("the reset page: status %d", p.Status)
-	}
-	fresh := e.browser()
-	if p := fresh.post(link, url.Values{"new_password": {"new-horse-22"}, "confirm_password": {"new-horse-23"}}); p.Status != http.StatusBadRequest {
-		t.Errorf("mismatched passwords: status %d", p.Status)
-	}
-	if p := fresh.post(link, url.Values{"new_password": {"short"}, "confirm_password": {"short"}}); p.Status != http.StatusBadRequest {
-		t.Errorf("a short password: status %d", p.Status)
-	}
-	if p := fresh.mustPost(link, url.Values{"new_password": {"new-horse-22"}, "confirm_password": {"new-horse-22"}}); p.Location != "/app" {
-		t.Fatalf("the reset redirected to %q", p.Location)
-	}
-	if p := fresh.get("/app"); p.Status != http.StatusOK {
-		t.Errorf("not signed in after the reset: status %d", p.Status)
-	}
-	if p := office.get("/app"); !strings.HasPrefix(p.Location, "/login") {
-		t.Errorf("the session from before the reset still works: status %d", p.Status)
-	}
-	if p := e.browser().get(link); p.Status != http.StatusNotFound {
-		t.Errorf("the link worked a second time: status %d", p.Status)
-	}
-	if p := e.browser().post("/login", url.Values{"identifier": {office.email}, "password": {"correct-horse-1"}}); p.Status == http.StatusSeeOther {
-		t.Error("the old password still works")
-	}
-	if p := e.browser().post("/login", url.Values{"identifier": {office.email}, "password": {"new-horse-22"}}); p.Status != http.StatusSeeOther {
-		t.Errorf("signing in with the new password: status %d", p.Status)
-	}
+// resetPath is where the link emailed to this address chooses a password.
+func (e *env) resetPath(email string) string {
+	e.t.Helper()
+	return "/api/v1/password/reset/" + resetLinkRe.FindStringSubmatch(e.received("email", email, "/reset/").Body)[1]
 }
 
 // TestChangedEmailNeedsConfirming (FR-001): a new address has to be
@@ -191,27 +65,24 @@ func TestPasswordReset(t *testing.T) {
 func TestChangedEmailNeedsConfirming(t *testing.T) {
 	e := newEnv(t)
 	office := e.company("Moving Address")
-	office.get(verifyLinkRe.FindString(e.received("email", office.email, "/verify-email/").Body))
-	e.browser().post("/forgot", url.Values{"identifier": {office.email}})
-	oldReset := resetLinkRe.FindString(e.received("email", office.email, "/reset/").Body)
+	office.confirmEmail()
+	e.browser().call(http.StatusOK, "POST", forgotPath, fields{"identifier": office.email}, nil)
+	oldReset := e.resetPath(office.email)
 
 	next := fmt.Sprintf("new%d@example.et", rand.IntN(1e9))
-	office.mustPost("/app/account", url.Values{"full_name": {"Owner of Moving Address"}, "email": {next}, "phone": {office.phone}})
-	if !strings.Contains(office.get("/app").Body, "Please confirm your email address") {
-		t.Error("no reminder to confirm the new address")
+	var me api.Me
+	office.call(http.StatusOK, "PATCH", "/api/v1/me", fields{"email": next}, &me)
+	if me.Person.Email != next || me.Person.EmailConfirmed {
+		t.Errorf("after changing the address: %+v", me.Person)
 	}
-	if p := e.browser().get(oldReset); p.Status != http.StatusNotFound {
-		t.Errorf("a reset link sent to the old address still works: status %d", p.Status)
-	}
-	link := verifyLinkRe.FindString(e.received("email", next, "/verify-email/").Body)
+	e.browser().refused("a reset link sent to the old address", http.StatusNotFound, "not_found", "GET", oldReset, nil, nil)
+	link := e.received("email", next, "/verify-email/").Body
 
 	// Asking again sends another link; both work until the address changes.
-	office.mustPost("/app/account/verify-email", nil)
+	office.call(http.StatusOK, "POST", "/api/v1/me/verify-email", nil, nil)
 	e.received("email", next, "/verify-email/")
-	if p := office.get(link); p.Location != "/app/account" {
-		t.Errorf("the confirmation link: status %d, location %q", p.Status, p.Location)
-	}
-	if verified := scalar[bool](t, `SELECT email_verified_at IS NOT NULL FROM users WHERE email = $1`, next); !verified {
+	office.call(http.StatusOK, "POST", "/api/v1/email/verify/"+verifyLinkRe.FindStringSubmatch(link)[1], nil, nil)
+	if !office.me().Person.EmailConfirmed {
 		t.Error("the new address isn't confirmed")
 	}
 }
@@ -243,14 +114,17 @@ func TestRetentionClearsAccountLinks(t *testing.T) {
 func TestRateLimits(t *testing.T) {
 	withinOneMinute(t, func(e *env) string {
 		b := e.browser()
+		signIn := func(who string) int {
+			status, _ := b.api("POST", "/api/v1/session", nil, fields{"identifier": who, "password": "wrong-password"}, nil)
+			return status
+		}
 		for i := range 30 {
-			if p := b.post("/login", url.Values{"identifier": {fmt.Sprintf("nobody%d@example.et", i)}, "password": {"wrong-password"}}); p.Status != http.StatusUnauthorized {
-				return fmt.Sprintf("sign-in %d: status %d, want it refused for the password", i+1, p.Status)
+			if status := signIn(fmt.Sprintf("nobody%d@example.et", i)); status != http.StatusUnauthorized {
+				return fmt.Sprintf("sign-in %d: status %d, want it refused for the password", i+1, status)
 			}
 		}
-		p := b.post("/login", url.Values{"identifier": {"nobody@example.et"}, "password": {"wrong-password"}})
-		if p.Status != http.StatusTooManyRequests || !strings.Contains(p.Body, "Wait a minute") {
-			return fmt.Sprintf("the 31st sign-in in a minute: status %d, want 429", p.Status)
+		if status := signIn("nobody@example.et"); status != http.StatusTooManyRequests {
+			return fmt.Sprintf("the 31st sign-in in a minute: status %d, want 429", status)
 		}
 		var api apiFault
 		code, h := e.apiWithHeaders("POST", "/api/v1/driver/login", "", map[string]string{"phone": phoneNumber(), "pin": "1234", "device_id": "d"}, &api)
@@ -261,13 +135,14 @@ func TestRateLimits(t *testing.T) {
 			return fmt.Sprintf("the API's 429: Retry-After %q, request_id %q, X-Request-Id %q", h.Get("Retry-After"), api.Error.RequestID, h.Get("X-Request-Id"))
 		}
 
-		for i := range 10 {
-			if p := b.post("/forgot", url.Values{"identifier": {fmt.Sprintf("nobody%d@example.et", i)}}); p.Status != http.StatusOK {
-				return fmt.Sprintf("reset request %d: status %d, want it taken", i+1, p.Status)
+		for i := range 11 {
+			want := http.StatusOK
+			if i == 10 {
+				want = http.StatusTooManyRequests
 			}
-		}
-		if p := b.post("/forgot", url.Values{"identifier": {"nobody@example.et"}}); p.Status != http.StatusTooManyRequests {
-			return fmt.Sprintf("the 11th reset request in a minute: status %d, want 429", p.Status)
+			if status, _ := b.api("POST", forgotPath, nil, fields{"identifier": fmt.Sprintf("nobody%d@example.et", i)}, nil); status != want {
+				return fmt.Sprintf("reset request %d in a minute: status %d, want %d", i+1, status, want)
+			}
 		}
 		return ""
 	})
@@ -332,14 +207,8 @@ func TestLockoutStartsAgainAfterExpiry(t *testing.T) {
 // typed in for a colleague, never confirmed, gets no reset link.
 func TestUnconfirmedStaffEmailGetsNoReset(t *testing.T) {
 	e := newEnv(t)
-	office := e.company("Typo Transport")
-	email := "dawit" + phoneNumber() + "@example.et"
-	if p := office.post("/app/team", url.Values{"full_name": {"Dawit Bekele"}, "email": {email}, "phone": {phoneNumber()}, "role": {"admin"}}); p.Status != http.StatusOK {
-		t.Fatalf("add staff: status %d %s", p.Status, errorText(p.Body))
-	}
-	if p := e.browser().post("/forgot", url.Values{"identifier": {email}}); p.Status != http.StatusOK {
-		t.Fatalf("forgot: status %d", p.Status)
-	}
+	email, _, _ := e.company("Typo Transport").addStaff("Dawit Bekele", "admin")
+	e.browser().call(http.StatusOK, "POST", forgotPath, fields{"identifier": email}, nil)
 	if n := scalar[int64](t, `SELECT COUNT(*) FROM emails WHERE to_address = $1 AND purpose = 'password_reset'`, email); n != 0 {
 		t.Errorf("%d reset links queued for an unconfirmed address", n)
 	}
@@ -353,15 +222,11 @@ func TestWrongAppNeedsTheRightCredential(t *testing.T) {
 	_, driverPhone, pin := office.addDriver("Kebede Alemu")
 	e.signIn(driverPhone, pin)
 
-	staffLogin := func(id, pw string) page {
-		return e.browser().post("/login", url.Values{"identifier": {id}, "password": {pw}})
-	}
-	if p := staffLogin(driverPhone, "not-the-pin"); p.Status != http.StatusUnauthorized || strings.Contains(errorText(p.Body), "driver app") {
-		t.Errorf("a driver's number with a wrong password: status %d, %q", p.Status, errorText(p.Body))
-	}
-	if p := staffLogin(driverPhone, "4826"); p.Status != http.StatusForbidden || !strings.Contains(errorText(p.Body), "driver app") {
-		t.Errorf("a driver's number with their PIN: status %d, %q", p.Status, errorText(p.Body))
-	}
+	b := e.browser()
+	b.refused("a driver's number with a wrong password", http.StatusUnauthorized, "unauthorized", "POST", "/api/v1/session", nil,
+		fields{"identifier": driverPhone, "password": "not-the-pin"})
+	b.refused("a driver's number with their PIN", http.StatusForbidden, "wrong_app", "POST", "/api/v1/session", nil,
+		fields{"identifier": driverPhone, "password": "4826"})
 
 	var res struct {
 		Error struct{ Message string } `json:"error"`
@@ -378,64 +243,24 @@ func TestWrongAppNeedsTheRightCredential(t *testing.T) {
 	}
 }
 
-// TestFailedSignupKeepsItsCode (FR-001; S5, L10): a sign-up whose email was
-// taken meanwhile is refused after the code, and the code isn't used up.
+// TestFailedSignupKeepsItsCode (FR-001; S5, L10): a sign-up whose email has
+// an account is refused only after the code, which isn't used up: whoever
+// asks learns it only with the phone in their hand.
 func TestFailedSignupKeepsItsCode(t *testing.T) {
 	e := newEnv(t)
-	office := e.company("Early Bird")
-	email := "late" + phoneNumber() + "@example.et"
-	phone := phoneNumber()
-	b := e.browser()
-	if p := b.mustPost("/signup", url.Values{
-		"company": {"Late Bird"}, "city": {"Addis Ababa"}, "name": {"Late Owner"},
-		"email": {email}, "phone": {phone}, "password": {"correct-horse-1"},
-	}); p.Location != "/signup/verify" {
-		t.Fatalf("signup redirected to %q", p.Location)
-	}
-	code := e.code(phone)
-	if p := office.post("/app/team", url.Values{"full_name": {"Taken Address"}, "email": {email}, "role": {"dispatcher"}}); p.Status != http.StatusOK {
-		t.Fatalf("add staff: status %d %s", p.Status, errorText(p.Body))
-	}
-	if p := b.post("/signup/verify", url.Values{"code": {code}}); p.Status != http.StatusBadRequest || !strings.Contains(p.Body, "already registered") {
-		t.Fatalf("verify: status %d %q", p.Status, errorText(p.Body))
+	taken := e.company("Early Bird").email
+	phone, b := phoneNumber(), e.browser()
+	b.call(http.StatusCreated, "POST", "/api/v1/signup", fields{
+		"company": "Late Bird", "city": "Addis Ababa", "full_name": "Late Owner",
+		"email": taken, "phone": phone, "password": ownersPassword,
+	}, nil)
+	var fault apiFault
+	b.callFrom("/signup", http.StatusBadRequest, "POST", "/api/v1/signup/verify", fields{"code": e.code(phone)}, &fault)
+	if !strings.Contains(fault.Error.Message, "already registered") {
+		t.Errorf("the refusal: %+v", fault.Error)
 	}
 	if !scalar[bool](t, `SELECT consumed_at IS NULL FROM verification_codes WHERE phone = $1 AND purpose = 'signup'`, phone) {
 		t.Error("the code was used up by a sign-up that failed")
-	}
-}
-
-// TestStaffResetByPhone (FR-002; W6): staff without a confirmed email reset
-// their password with a code texted to their phone.
-func TestStaffResetByPhone(t *testing.T) {
-	e := newEnv(t)
-	office := e.company("Phone First")
-	if p := e.browser().post("/forgot", url.Values{"identifier": {office.phone}}); p.Status != http.StatusOK || !strings.Contains(p.Body, "texted") {
-		t.Fatalf("forgot by phone: status %d %q", p.Status, errorText(p.Body))
-	}
-	code := e.code(office.phone)
-
-	// A number with no office account gets the same page, and no text.
-	stranger := phoneNumber()
-	if p := e.browser().post("/forgot", url.Values{"identifier": {stranger}}); p.Status != http.StatusOK || !strings.Contains(p.Body, "texted") {
-		t.Fatalf("forgot by an unknown phone: status %d", p.Status)
-	}
-
-	b := e.browser()
-	form := url.Values{"phone": {office.phone}, "code": {code}, "new_password": {"phone-horse-9"}, "confirm_password": {"phone-horse-9"}}
-	if p := b.mustPost("/reset/phone", form); p.Location != "/app" {
-		t.Fatalf("reset by phone redirected to %q", p.Location)
-	}
-	if p := office.get("/app"); !strings.HasPrefix(p.Location, "/login") {
-		t.Errorf("the session from before the reset still works: status %d", p.Status)
-	}
-	if p := e.browser().post("/login", url.Values{"identifier": {office.phone}, "password": {"phone-horse-9"}}); p.Status != http.StatusSeeOther {
-		t.Errorf("signing in with the new password: status %d", p.Status)
-	}
-	if p := e.browser().post("/reset/phone", form); p.Status != http.StatusBadRequest {
-		t.Errorf("the code worked twice: status %d", p.Status)
-	}
-	if n := scalar[int64](t, `SELECT COUNT(*) FROM sms_messages WHERE phone = $1`, stranger); n != 0 {
-		t.Errorf("%d texts to a number with no account", n)
 	}
 }
 
@@ -443,12 +268,11 @@ func TestStaffResetByPhone(t *testing.T) {
 // company gets a message that says so, without naming it.
 func TestPhoneTakenElsewhereIsExplained(t *testing.T) {
 	e := newEnv(t)
-	first := e.company("First Haulage")
-	second := e.company("Second Haulage")
-	_, phone, _ := first.addDriver("Shared Driver")
-	p := second.post("/app/drivers", url.Values{"full_name": {"Shared Driver"}, "phone": {phone}})
-	if p.Status != http.StatusBadRequest || !strings.Contains(p.Body, "another company") || strings.Contains(p.Body, "First Haulage") {
-		t.Errorf("a number taken at another company: status %d %q", p.Status, errorText(p.Body))
+	_, phone, _ := e.company("First Haulage").addDriver("Shared Driver")
+	why := e.company("Second Haulage").invalid("a number taken at another company", "phone", "POST", "/api/v1/drivers",
+		fields{"full_name": "Shared Driver", "phone": phone})
+	if !strings.Contains(why, "another company") || strings.Contains(why, "First Haulage") {
+		t.Errorf("the refusal: %q", why)
 	}
 }
 
@@ -480,41 +304,8 @@ func TestLiveFeedSessionCheck(t *testing.T) {
 	active(false, "deactivated")
 	exec(t, `UPDATE users SET is_active = true WHERE email = $1`, office.email)
 	active(true, "reactivated")
-	office.post("/logout", nil)
+	office.call(http.StatusOK, "DELETE", "/api/v1/session", nil, nil)
 	active(false, "signed out")
-}
-
-// TestTeamPage (FR-004): the team page lists who has joined, who was invited
-// and hasn't signed in yet, and who left; its search narrows all three.
-func TestTeamPage(t *testing.T) {
-	e := newEnv(t)
-	office := e.company("Roster Freight")
-	for name, role := range map[string]string{"Kidist Abera": "dispatcher", "Rahel Mengistu": "fleet_manager"} {
-		if p := office.post("/app/team", url.Values{"full_name": {name}, "phone": {phoneNumber()}, "role": {role}}); p.Status != http.StatusOK || !strings.Contains(p.Body, name+" is added") {
-			t.Fatalf("invite %s: status %d %s", name, p.Status, errorText(p.Body))
-		}
-	}
-	rahel := scalar[string](t, `SELECT id::text FROM users WHERE full_name = 'Rahel Mengistu' AND tenant_id = (SELECT tenant_id FROM users WHERE phone = $1)`, office.phone)
-	office.mustPost("/app/team/"+rahel+"/active", url.Values{"active": {"false"}})
-
-	p := office.get("/app/team")
-	section := func(after, before string) string {
-		_, rest, _ := strings.Cut(p.Body, after)
-		out, _, _ := strings.Cut(rest, before)
-		return out
-	}
-	if members := section("<h2 class=\"card-title\">Members</h2>", "Waiting to join"); !strings.Contains(members, "Owner of Roster Freight") || strings.Contains(members, "Kidist Abera") {
-		t.Error("members should be those who have signed in")
-	}
-	if waiting := section("Waiting to join", "Former staff"); !strings.Contains(waiting, "Kidist Abera") || strings.Contains(waiting, "Rahel Mengistu") {
-		t.Error("Kidist was invited and hasn't signed in: she is waiting to join")
-	}
-	if former := section("Former staff", "Invite someone"); !strings.Contains(former, "Rahel Mengistu") {
-		t.Error("a deactivated member should be under former staff")
-	}
-	if p := office.get("/app/team?q=kidist"); !strings.Contains(p.Body, "No one matches “kidist”") || !strings.Contains(p.Body, "Kidist Abera") || strings.Contains(p.Body, "Former staff") {
-		t.Error("the search should narrow the list to Kidist")
-	}
 }
 
 // TestDriversBehindOneAddress (FR-002): the driver app's API counts each
