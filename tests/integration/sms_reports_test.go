@@ -4,7 +4,9 @@ package integration
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"testing"
 	"time"
@@ -18,14 +20,8 @@ func TestDeliveryReportBeforeTheTextIsSaved(t *testing.T) {
 	office := e.company("Early Report Freight")
 	report := func(id, status string) {
 		t.Helper()
-		body, _ := json.Marshal(map[string]string{"message_id": id, "status": status, "done_at": time.Now().Format(time.RFC3339)})
-		res, err := http.Post(e.srv.URL+"/api/callbacks/sms/status", "application/json", bytes.NewReader(body))
-		if err != nil {
+		if err := e.reportText(id, status); err != nil {
 			t.Fatal(err)
-		}
-		res.Body.Close()
-		if res.StatusCode != http.StatusOK {
-			t.Fatalf("delivery report %s %s: status %d", id, status, res.StatusCode)
 		}
 	}
 	kept := func() int64 {
@@ -60,4 +56,61 @@ func TestDeliveryReportBeforeTheTextIsSaved(t *testing.T) {
 	if got := scalar[string](t, `SELECT delivery FROM sms_messages WHERE provider_message_id = 'mock-early-1'`); got != "delivered" {
 		t.Errorf("after a late failure the text is %q", got)
 	}
+}
+
+// TestDeliveryReportWhileTheTextIsSaved (FR-037): a text saved between the
+// two looks a report takes for it, the one that updates it and the one that
+// decides whether to keep the report, still gets the report.
+func TestDeliveryReportWhileTheTextIsSaved(t *testing.T) {
+	e := newEnv(t)
+	e.company("Close Report Freight")
+	ctx := context.Background()
+
+	// With the kept reports locked, the report has looked for its text and
+	// found none, and waits to look again.
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if _, err := tx.Exec(ctx, `LOCK TABLE sms_early_reports IN ACCESS EXCLUSIVE MODE`); err != nil {
+		t.Fatal(err)
+	}
+	reported := make(chan error, 1)
+	go func() { reported <- e.reportText("mock-close-1", "undelivered") }()
+	within(t, 10*time.Second, "the report waiting", func() bool {
+		return scalar[bool](t, `SELECT EXISTS (SELECT 1 FROM pg_locks
+			WHERE database = (SELECT oid FROM pg_database WHERE datname = current_database())
+			  AND relation = 'sms_early_reports'::regclass AND NOT granted)`)
+	})
+
+	exec(t, `INSERT INTO sms_messages (tenant_id, direction, phone, body, purpose, status, provider, provider_message_id, sent_at)
+		SELECT id, 'outbound', '+251911000002', 'Hello', 'test', 'sent', 'mock', 'mock-close-1', NOW()
+		FROM tenants WHERE name = $1`, "Close Report Freight")
+	if err := tx.Rollback(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-reported; err != nil {
+		t.Fatal(err)
+	}
+	if got := scalar[string](t, `SELECT COALESCE(delivery, 'nothing') FROM sms_messages WHERE provider_message_id = 'mock-close-1'`); got != "undelivered" {
+		t.Errorf("the text's report says %s, want undelivered", got)
+	}
+}
+
+// reportText is the gateway's report on a text.
+func (e *env) reportText(id, status string) error {
+	body, err := json.Marshal(map[string]string{"message_id": id, "status": status, "done_at": time.Now().Format(time.RFC3339)})
+	if err != nil {
+		return err
+	}
+	res, err := http.Post(e.srv.URL+"/api/callbacks/sms/status", "application/json", bytes.NewReader(body))
+	if err != nil {
+		return err
+	}
+	defer res.Body.Close()
+	if res.StatusCode != http.StatusOK {
+		return fmt.Errorf("delivery report %s %s: status %d", id, status, res.StatusCode)
+	}
+	return nil
 }
