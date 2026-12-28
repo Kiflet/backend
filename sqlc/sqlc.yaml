@@ -15,11 +15,6 @@ sql:
         emit_empty_slices: true
         emit_all_enum_values: true
         emit_pointers_for_null_types: true
-        overrides:
-          - db_type: "pg_catalog.timestamp with time zone"
-            go_type: "time.Time"
-          - db_type: "pg_catalog.timestamp without time zone"
-            go_type: "time.Time"
   # The modules' stores (docs/architecture.md, section 4): each module's
   # queries, generated into its store package, with only the models they
   # use.
@@ -36,11 +31,6 @@ sql:
         emit_empty_slices: true
         emit_pointers_for_null_types: true
         omit_unused_structs: true
-        overrides:
-          - db_type: "pg_catalog.timestamp with time zone"
-            go_type: "time.Time"
-          - db_type: "pg_catalog.timestamp without time zone"
-            go_type: "time.Time"
   - schema: "../migrations"
     queries: "../internal/modules/proof/store/queries"
     engine: "postgresql"
@@ -54,11 +44,6 @@ sql:
         emit_empty_slices: true
         emit_pointers_for_null_types: true
         omit_unused_structs: true
-        overrides:
-          - db_type: "pg_catalog.timestamp with time zone"
-            go_type: "time.Time"
-          - db_type: "pg_catalog.timestamp without time zone"
-            go_type: "time.Time"
   - schema: "../migrations"
     queries: "../internal/modules/driversync/store/queries"
     engine: "postgresql"
@@ -72,11 +57,6 @@ sql:
         emit_empty_slices: true
         emit_pointers_for_null_types: true
         omit_unused_structs: true
-        overrides:
-          - db_type: "pg_catalog.timestamp with time zone"
-            go_type: "time.Time"
-          - db_type: "pg_catalog.timestamp without time zone"
-            go_type: "time.Time"
   - schema: "../migrations"
     queries: "../internal/modules/notify/store/queries"
     engine: "postgresql"
@@ -90,11 +70,6 @@ sql:
         emit_empty_slices: true
         emit_pointers_for_null_types: true
         omit_unused_structs: true
-        overrides:
-          - db_type: "pg_catalog.timestamp with time zone"
-            go_type: "time.Time"
-          - db_type: "pg_catalog.timestamp without time zone"
-            go_type: "time.Time"
   - schema: "../migrations"
     queries: "../internal/modules/tenancy/store/queries"
     engine: "postgresql"
@@ -108,11 +83,6 @@ sql:
         emit_empty_slices: true
         emit_pointers_for_null_types: true
         omit_unused_structs: true
-        overrides:
-          - db_type: "pg_catalog.timestamp with time zone"
-            go_type: "time.Time"
-          - db_type: "pg_catalog.timestamp without time zone"
-            go_type: "time.Time"
   - schema: "../migrations"
     queries: "../internal/modules/identity/store/queries"
     engine: "postgresql"
@@ -126,11 +96,6 @@ sql:
         emit_empty_slices: true
         emit_pointers_for_null_types: true
         omit_unused_structs: true
-        overrides:
-          - db_type: "pg_catalog.timestamp with time zone"
-            go_type: "time.Time"
-          - db_type: "pg_catalog.timestamp without time zone"
-            go_type: "time.Time"
   - schema: "../migrations"
     queries: "../internal/modules/fleet/store/queries"
     engine: "postgresql"
@@ -144,11 +109,6 @@ sql:
         emit_empty_slices: true
         emit_pointers_for_null_types: true
         omit_unused_structs: true
-        overrides:
-          - db_type: "pg_catalog.timestamp with time zone"
-            go_type: "time.Time"
-          - db_type: "pg_catalog.timestamp without time zone"
-            go_type: "time.Time"
   - schema: "../migrations"
     queries: "../internal/modules/shipments/store/queries"
     engine: "postgresql"
@@ -162,8 +122,18 @@ sql:
         emit_empty_slices: true
         emit_pointers_for_null_types: true
         omit_unused_structs: true
-        overrides:
-          - db_type: "pg_catalog.timestamp with time zone"
-            go_type: "time.Time"
-          - db_type: "pg_catalog.timestamp without time zone"
-            go_type: "time.Time"
+
+# Plain types for every package (docs/rewrite.md, section 5): an ID is a
+# uuid.UUID and a time a time.Time, and one that may be missing is a pointer.
+# Decimals stay pgtype's.
+overrides:
+  go:
+    overrides:
+      - {db_type: "uuid", go_type: "github.com/google/uuid.UUID"}
+      - {db_type: "uuid", nullable: true, go_type: {import: "github.com/google/uuid", type: "UUID", pointer: true}}
+      - {db_type: "pg_catalog.timestamptz", go_type: "time.Time"}
+      - {db_type: "timestamptz", go_type: "time.Time"}
+      - {db_type: "timestamptz", nullable: true, go_type: {import: "time", type: "Time", pointer: true}}
+      - {db_type: "pg_catalog.timestamptz", nullable: true, go_type: {import: "time", type: "Time", pointer: true}}
+      - {db_type: "date", go_type: "time.Time"}
+      - {db_type: "date", nullable: true, go_type: {import: "time", type: "Time", pointer: true}}

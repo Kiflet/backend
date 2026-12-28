@@ -5,19 +5,22 @@
 package store
 
 import (
+	"time"
+
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
 type Vehicle struct {
-	ID                 pgtype.UUID        `db:"id" json:"id"`
-	TenantID           pgtype.UUID        `db:"tenant_id" json:"tenant_id"`
-	PlateNumber        string             `db:"plate_number" json:"plate_number"`
-	VehicleType        *string            `db:"vehicle_type" json:"vehicle_type"`
-	IsActive           bool               `db:"is_active" json:"is_active"`
-	CreatedAt          pgtype.Timestamptz `db:"created_at" json:"created_at"`
-	UpdatedAt          pgtype.Timestamptz `db:"updated_at" json:"updated_at"`
-	CapacityKg         pgtype.Numeric     `db:"capacity_kg" json:"capacity_kg"`
-	InsuranceExpiresOn pgtype.Date        `db:"insurance_expires_on" json:"insurance_expires_on"`
-	InspectionDueOn    pgtype.Date        `db:"inspection_due_on" json:"inspection_due_on"`
-	Version            int32              `db:"version" json:"version"`
+	ID                 uuid.UUID      `db:"id" json:"id"`
+	TenantID           uuid.UUID      `db:"tenant_id" json:"tenant_id"`
+	PlateNumber        string         `db:"plate_number" json:"plate_number"`
+	VehicleType        *string        `db:"vehicle_type" json:"vehicle_type"`
+	IsActive           bool           `db:"is_active" json:"is_active"`
+	CreatedAt          time.Time      `db:"created_at" json:"created_at"`
+	UpdatedAt          time.Time      `db:"updated_at" json:"updated_at"`
+	CapacityKg         pgtype.Numeric `db:"capacity_kg" json:"capacity_kg"`
+	InsuranceExpiresOn *time.Time     `db:"insurance_expires_on" json:"insurance_expires_on"`
+	InspectionDueOn    *time.Time     `db:"inspection_due_on" json:"inspection_due_on"`
+	Version            int32          `db:"version" json:"version"`
 }

@@ -120,7 +120,7 @@ func (s *HealthService) Check(ctx context.Context, p *Principal) (*Health, error
 	now := s.now()
 	for _, j := range jobSchedule {
 		r := byName[j.Name]
-		late := r == nil || now.Sub(r.StartedAt.Time) > 3*j.Every+time.Minute
+		late := r == nil || now.Sub(r.StartedAt) > 3*j.Every+time.Minute
 		h.Jobs = append(h.Jobs, JobHealth{Name: j.Name, Label: j.Label, Every: j.Every, Run: r, Late: late})
 	}
 	if h.Outbox, err = s.q.OutboxHealth(ctx); err != nil {
@@ -133,7 +133,7 @@ func (s *HealthService) Check(ctx context.Context, p *Principal) (*Health, error
 	if err != nil && !isNoRows(err) {
 		return nil, err
 	}
-	h.LastBackup = timePtr(last)
+	h.LastBackup = last
 	h.WaitingTickets, err = s.q.CountWaitingTickets(ctx)
 	return h, err
 }
@@ -152,7 +152,7 @@ func (j *Jobs) record(ctx context.Context, name string, fn func(context.Context)
 		metrics.JobLastSuccess.WithLabelValues(name).SetToCurrentTime()
 	}
 	if rerr := j.q.RecordJobRun(ctx, db.RecordJobRunParams{
-		Name: name, StartedAt: toTimestamp(start), DurationMs: int32(time.Since(begun).Milliseconds()), Error: msg,
+		Name: name, StartedAt: start, DurationMs: int32(time.Since(begun).Milliseconds()), Error: msg,
 	}); rerr != nil && ctx.Err() == nil {
 		j.log.ErrorContext(ctx, "record job run", logger.Err(rerr), slog.String("job", name))
 	}

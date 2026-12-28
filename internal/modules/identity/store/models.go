@@ -5,76 +5,78 @@
 package store
 
 import (
-	"github.com/jackc/pgx/v5/pgtype"
+	"time"
+
+	"github.com/google/uuid"
 )
 
 type PendingSignup struct {
-	ID           pgtype.UUID        `db:"id" json:"id"`
-	TokenHash    string             `db:"token_hash" json:"token_hash"`
-	Company      string             `db:"company" json:"company"`
-	City         string             `db:"city" json:"city"`
-	FullName     string             `db:"full_name" json:"full_name"`
-	Email        string             `db:"email" json:"email"`
-	Phone        string             `db:"phone" json:"phone"`
-	PasswordHash string             `db:"password_hash" json:"password_hash"`
-	Plan         string             `db:"plan" json:"plan"`
-	BillingCycle string             `db:"billing_cycle" json:"billing_cycle"`
-	ExpiresAt    pgtype.Timestamptz `db:"expires_at" json:"expires_at"`
-	CreatedAt    pgtype.Timestamptz `db:"created_at" json:"created_at"`
+	ID           uuid.UUID `db:"id" json:"id"`
+	TokenHash    string    `db:"token_hash" json:"token_hash"`
+	Company      string    `db:"company" json:"company"`
+	City         string    `db:"city" json:"city"`
+	FullName     string    `db:"full_name" json:"full_name"`
+	Email        string    `db:"email" json:"email"`
+	Phone        string    `db:"phone" json:"phone"`
+	PasswordHash string    `db:"password_hash" json:"password_hash"`
+	Plan         string    `db:"plan" json:"plan"`
+	BillingCycle string    `db:"billing_cycle" json:"billing_cycle"`
+	ExpiresAt    time.Time `db:"expires_at" json:"expires_at"`
+	CreatedAt    time.Time `db:"created_at" json:"created_at"`
 }
 
 type Session struct {
-	ID               pgtype.UUID        `db:"id" json:"id"`
-	UserID           pgtype.UUID        `db:"user_id" json:"user_id"`
-	TenantID         pgtype.UUID        `db:"tenant_id" json:"tenant_id"`
-	RefreshTokenHash string             `db:"refresh_token_hash" json:"refresh_token_hash"`
-	DeviceID         *string            `db:"device_id" json:"device_id"`
-	UserAgent        *string            `db:"user_agent" json:"user_agent"`
-	IpAddress        *string            `db:"ip_address" json:"ip_address"`
-	ExpiresAt        pgtype.Timestamptz `db:"expires_at" json:"expires_at"`
-	CreatedAt        pgtype.Timestamptz `db:"created_at" json:"created_at"`
-	RevokedAt        pgtype.Timestamptz `db:"revoked_at" json:"revoked_at"`
-	Kind             string             `db:"kind" json:"kind"`
-	Remember         bool               `db:"remember" json:"remember"`
-	LastSeenAt       pgtype.Timestamptz `db:"last_seen_at" json:"last_seen_at"`
+	ID               uuid.UUID  `db:"id" json:"id"`
+	UserID           uuid.UUID  `db:"user_id" json:"user_id"`
+	TenantID         uuid.UUID  `db:"tenant_id" json:"tenant_id"`
+	RefreshTokenHash string     `db:"refresh_token_hash" json:"refresh_token_hash"`
+	DeviceID         *string    `db:"device_id" json:"device_id"`
+	UserAgent        *string    `db:"user_agent" json:"user_agent"`
+	IpAddress        *string    `db:"ip_address" json:"ip_address"`
+	ExpiresAt        time.Time  `db:"expires_at" json:"expires_at"`
+	CreatedAt        time.Time  `db:"created_at" json:"created_at"`
+	RevokedAt        *time.Time `db:"revoked_at" json:"revoked_at"`
+	Kind             string     `db:"kind" json:"kind"`
+	Remember         bool       `db:"remember" json:"remember"`
+	LastSeenAt       *time.Time `db:"last_seen_at" json:"last_seen_at"`
 }
 
 type User struct {
-	ID                    pgtype.UUID        `db:"id" json:"id"`
-	TenantID              pgtype.UUID        `db:"tenant_id" json:"tenant_id"`
-	Role                  string             `db:"role" json:"role"`
-	FullName              string             `db:"full_name" json:"full_name"`
-	Phone                 *string            `db:"phone" json:"phone"`
-	Email                 *string            `db:"email" json:"email"`
-	PasswordHash          *string            `db:"password_hash" json:"password_hash"`
-	PinHash               *string            `db:"pin_hash" json:"pin_hash"`
-	IsActive              bool               `db:"is_active" json:"is_active"`
-	CreatedAt             pgtype.Timestamptz `db:"created_at" json:"created_at"`
-	UpdatedAt             pgtype.Timestamptz `db:"updated_at" json:"updated_at"`
-	FailedLoginAttempts   int32              `db:"failed_login_attempts" json:"failed_login_attempts"`
-	LockedUntil           pgtype.Timestamptz `db:"locked_until" json:"locked_until"`
-	PasswordResetRequired bool               `db:"password_reset_required" json:"password_reset_required"`
-	VehicleID             pgtype.UUID        `db:"vehicle_id" json:"vehicle_id"`
-	LastLoginAt           pgtype.Timestamptz `db:"last_login_at" json:"last_login_at"`
-	EmailVerifiedAt       pgtype.Timestamptz `db:"email_verified_at" json:"email_verified_at"`
-	AlertEmails           []string           `db:"alert_emails" json:"alert_emails"`
-	Language              *string            `db:"language" json:"language"`
-	AppBatterySaver       bool               `db:"app_battery_saver" json:"app_battery_saver"`
-	AppVibrate            bool               `db:"app_vibrate" json:"app_vibrate"`
-	AnonymisedAt          pgtype.Timestamptz `db:"anonymised_at" json:"anonymised_at"`
-	AlertsSeenAt          pgtype.Timestamptz `db:"alerts_seen_at" json:"alerts_seen_at"`
-	LicenceExpiresOn      pgtype.Date        `db:"licence_expires_on" json:"licence_expires_on"`
-	AlertSms              []string           `db:"alert_sms" json:"alert_sms"`
-	Version               int32              `db:"version" json:"version"`
+	ID                    uuid.UUID  `db:"id" json:"id"`
+	TenantID              uuid.UUID  `db:"tenant_id" json:"tenant_id"`
+	Role                  string     `db:"role" json:"role"`
+	FullName              string     `db:"full_name" json:"full_name"`
+	Phone                 *string    `db:"phone" json:"phone"`
+	Email                 *string    `db:"email" json:"email"`
+	PasswordHash          *string    `db:"password_hash" json:"password_hash"`
+	PinHash               *string    `db:"pin_hash" json:"pin_hash"`
+	IsActive              bool       `db:"is_active" json:"is_active"`
+	CreatedAt             time.Time  `db:"created_at" json:"created_at"`
+	UpdatedAt             time.Time  `db:"updated_at" json:"updated_at"`
+	FailedLoginAttempts   int32      `db:"failed_login_attempts" json:"failed_login_attempts"`
+	LockedUntil           *time.Time `db:"locked_until" json:"locked_until"`
+	PasswordResetRequired bool       `db:"password_reset_required" json:"password_reset_required"`
+	VehicleID             *uuid.UUID `db:"vehicle_id" json:"vehicle_id"`
+	LastLoginAt           *time.Time `db:"last_login_at" json:"last_login_at"`
+	EmailVerifiedAt       *time.Time `db:"email_verified_at" json:"email_verified_at"`
+	AlertEmails           []string   `db:"alert_emails" json:"alert_emails"`
+	Language              *string    `db:"language" json:"language"`
+	AppBatterySaver       bool       `db:"app_battery_saver" json:"app_battery_saver"`
+	AppVibrate            bool       `db:"app_vibrate" json:"app_vibrate"`
+	AnonymisedAt          *time.Time `db:"anonymised_at" json:"anonymised_at"`
+	AlertsSeenAt          *time.Time `db:"alerts_seen_at" json:"alerts_seen_at"`
+	LicenceExpiresOn      *time.Time `db:"licence_expires_on" json:"licence_expires_on"`
+	AlertSms              []string   `db:"alert_sms" json:"alert_sms"`
+	Version               int32      `db:"version" json:"version"`
 }
 
 type VerificationCode struct {
-	ID         pgtype.UUID        `db:"id" json:"id"`
-	Phone      string             `db:"phone" json:"phone"`
-	Purpose    string             `db:"purpose" json:"purpose"`
-	CodeHash   string             `db:"code_hash" json:"code_hash"`
-	Attempts   int32              `db:"attempts" json:"attempts"`
-	ExpiresAt  pgtype.Timestamptz `db:"expires_at" json:"expires_at"`
-	ConsumedAt pgtype.Timestamptz `db:"consumed_at" json:"consumed_at"`
-	CreatedAt  pgtype.Timestamptz `db:"created_at" json:"created_at"`
+	ID         uuid.UUID  `db:"id" json:"id"`
+	Phone      string     `db:"phone" json:"phone"`
+	Purpose    string     `db:"purpose" json:"purpose"`
+	CodeHash   string     `db:"code_hash" json:"code_hash"`
+	Attempts   int32      `db:"attempts" json:"attempts"`
+	ExpiresAt  time.Time  `db:"expires_at" json:"expires_at"`
+	ConsumedAt *time.Time `db:"consumed_at" json:"consumed_at"`
+	CreatedAt  time.Time  `db:"created_at" json:"created_at"`
 }

@@ -6,9 +6,9 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
-	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -34,11 +34,11 @@ type scopeKey struct{}
 
 // scope is whose rows a query may see: one company's, or everyone's.
 type scope struct {
-	company pgtype.UUID
+	company uuid.UUID
 	every   bool
 }
 
-func (s scope) said() bool { return s.every || s.company.Valid }
+func (s scope) said() bool { return s.every || s.company != uuid.Nil }
 
 func scopeOf(ctx context.Context) scope {
 	s, _ := ctx.Value(scopeKey{}).(scope)
@@ -47,7 +47,7 @@ func scopeOf(ctx context.Context) scope {
 
 // ForCompany is ctx for one company's work: its queries see and change that
 // company's rows only.
-func ForCompany(ctx context.Context, id pgtype.UUID) context.Context {
+func ForCompany(ctx context.Context, id uuid.UUID) context.Context {
 	return context.WithValue(ctx, scopeKey{}, scope{company: id})
 }
 

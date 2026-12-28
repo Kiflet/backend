@@ -7,6 +7,7 @@ import (
 
 	"github.com/kiflet/backend/internal/db"
 	"github.com/kiflet/backend/internal/model"
+	"github.com/kiflet/backend/internal/platform/database"
 )
 
 // Standing states.
@@ -100,19 +101,19 @@ func StandingOf(p *Principal, now time.Time) Standing {
 // with paying.
 func CompanyStanding(t db.ListTenantsWithStatsRow, now time.Time) Standing {
 	var ends *time.Time
-	if t.RenewalCancelledAt.Valid {
-		ends = timePtr(t.PeriodEnd)
+	if t.RenewalCancelledAt != nil {
+		ends = t.PeriodEnd
 	}
-	return standingOf(t.Plan, timePtr(t.TrialEndsAt), ends, t.DebtNumber, timePtr(t.DebtDueAt), now)
+	return standingOf(t.Plan, t.TrialEndsAt, ends, t.DebtNumber, database.OrNull(t.DebtDueAt), now)
 }
 
 // subscriptionEnds is when t's subscription ends, if its renewal was
 // turned off.
 func subscriptionEnds(t db.Tenant) *time.Time {
-	if !t.RenewalCancelledAt.Valid || !t.PeriodEnd.Valid {
+	if t.RenewalCancelledAt == nil || t.PeriodEnd == nil {
 		return nil
 	}
-	return &t.PeriodEnd.Time
+	return t.PeriodEnd
 }
 
 // ended reports whether t's subscription was not renewed and is over.
@@ -136,15 +137,15 @@ func (c *core) requireWritable(ctx context.Context, q *db.Queries, t db.Tenant) 
 	var debtNumber string
 	var debtDue *time.Time
 	if t.Plan != model.PlanTrial {
-		debt, err := q.GetOldestDebt(ctx, t.ID)
+		debt, err := q.GetOldestDebt(ctx, database.OrNull(t.ID))
 		switch {
 		case err == nil:
-			debtNumber, debtDue = debt.Number, &debt.DueAt.Time
+			debtNumber, debtDue = debt.Number, &debt.DueAt
 		case !isNoRows(err):
 			return err
 		}
 	}
-	switch standingOf(t.Plan, timePtr(t.TrialEndsAt), subscriptionEnds(t), debtNumber, debtDue, c.now()).State {
+	switch standingOf(t.Plan, t.TrialEndsAt, subscriptionEnds(t), debtNumber, debtDue, c.now()).State {
 	case StandingTrialEnded:
 		return errTrialEnded
 	case StandingEnded:

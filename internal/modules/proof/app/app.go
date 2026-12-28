@@ -21,7 +21,6 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/kiflet/backend/internal/modules/proof"
 	"github.com/kiflet/backend/internal/modules/proof/store"
@@ -111,7 +110,7 @@ func (u *Uploads) ticket(ctx context.Context, row store.Upload, expires time.Tim
 	t := proof.Ticket{
 		ID: uuidString(row.ID), Key: row.StorageKey, Kind: row.Kind, Method: http.MethodPut, ExpiresAt: expires,
 		Headers: map[string]string{"Content-Type": row.ContentType, "Content-MD5": base64.StdEncoding.EncodeToString(sum)},
-		Stored:  row.StoredAt.Valid,
+		Stored:  row.StoredAt != nil,
 	}
 	if p, ok := u.files.(storage.Presigner); ok {
 		signed, err := p.PutURL(ctx, row.StorageKey, storage.Put{ContentType: row.ContentType, MD5: sum, Expires: expires.Sub(u.now())})
@@ -128,7 +127,7 @@ func (u *Uploads) ticket(ctx context.Context, row store.Upload, expires time.Tim
 
 // token signs an upload to the API's own URL: its company, its expiry and
 // a MAC of both and the upload's ID.
-func (u *Uploads) token(tenantID, id pgtype.UUID, expires time.Time) string {
+func (u *Uploads) token(tenantID, id uuid.UUID, expires time.Time) string {
 	exp := strconv.FormatInt(expires.Unix(), 10)
 	return uuidString(tenantID) + "." + exp + "." + u.mac(uuidString(tenantID), uuidString(id), exp)
 }
@@ -144,7 +143,7 @@ var (
 	errMismatch = apperror.Invalid("file", "The file isn't the one announced: its size or MD5 differs. Ask for a new link if it changed.")
 )
 
-func (u *Uploads) Receive(ctx context.Context, id pgtype.UUID, token, contentType string, body io.Reader) error {
+func (u *Uploads) Receive(ctx context.Context, id uuid.UUID, token, contentType string, body io.Reader) error {
 	parts := strings.Split(token, ".")
 	if len(parts) != 3 {
 		return errBadToken
@@ -153,7 +152,7 @@ func (u *Uploads) Receive(ctx context.Context, id pgtype.UUID, token, contentTyp
 	if err != nil || u.now().Unix() > exp || !hmac.Equal([]byte(parts[2]), []byte(u.mac(parts[0], uuidString(id), parts[1]))) {
 		return errBadToken
 	}
-	var tenantID pgtype.UUID
+	var tenantID uuid.UUID
 	if err := tenantID.Scan(parts[0]); err != nil {
 		return errBadToken
 	}
@@ -194,7 +193,7 @@ func (u *Uploads) Find(ctx context.Context, d proof.Driver, kind, key string) (p
 	if err != nil {
 		return proof.Upload{}, err
 	}
-	if !row.StoredAt.Valid {
+	if row.StoredAt == nil {
 		// Put straight into storage: there if storage has it.
 		r, err := u.files.Download(ctx, row.StorageKey)
 		if errors.Is(err, storage.ErrFileNotFound) {
@@ -212,7 +211,7 @@ func (u *Uploads) Find(ctx context.Context, d proof.Driver, kind, key string) (p
 }
 
 func (u *Uploads) Expire(ctx context.Context, before time.Time) (int, error) {
-	keys, err := u.q.DeleteUnusedUploads(ctx, pgtype.Timestamptz{Time: before, Valid: true})
+	keys, err := u.q.DeleteUnusedUploads(ctx, before)
 	if err != nil {
 		return 0, err
 	}
@@ -224,13 +223,13 @@ func (u *Uploads) Expire(ctx context.Context, before time.Time) (int, error) {
 	return len(keys), nil
 }
 
-func (u *Uploads) TenantKeys(ctx context.Context, conn database.Conn, tenantID pgtype.UUID) ([]string, error) {
+func (u *Uploads) TenantKeys(ctx context.Context, conn database.Conn, tenantID uuid.UUID) ([]string, error) {
 	return store.New(conn).ListTenantUploadKeys(ctx, tenantID)
 }
 
-func uuidString(id pgtype.UUID) string {
-	if !id.Valid {
+func uuidString(id uuid.UUID) string {
+	if id == uuid.Nil {
 		return ""
 	}
-	return uuid.UUID(id.Bytes).String()
+	return id.String()
 }

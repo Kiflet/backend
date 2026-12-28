@@ -7,8 +7,9 @@ package db
 
 import (
 	"context"
+	"time"
 
-	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/google/uuid"
 )
 
 const allowLogRewrite = `-- name: AllowLogRewrite :exec
@@ -29,9 +30,9 @@ WHERE actor_id = $2 AND tenant_id = $3
 `
 
 type AnonymiseActorNameParams struct {
-	ActorName string      `db:"actor_name" json:"actor_name"`
-	ActorID   pgtype.UUID `db:"actor_id" json:"actor_id"`
-	TenantID  pgtype.UUID `db:"tenant_id" json:"tenant_id"`
+	ActorName string     `db:"actor_name" json:"actor_name"`
+	ActorID   *uuid.UUID `db:"actor_id" json:"actor_id"`
+	TenantID  uuid.UUID  `db:"tenant_id" json:"tenant_id"`
 }
 
 func (q *Queries) AnonymiseActorName(ctx context.Context, arg AnonymiseActorNameParams) error {
@@ -47,7 +48,7 @@ WHERE shipment_id = ANY($1::uuid[])
 `
 
 // tenant: none, loads the caller has already chosen (one company's, or those past retention), by ID.
-func (q *Queries) AnonymisePODs(ctx context.Context, ids []pgtype.UUID) error {
+func (q *Queries) AnonymisePODs(ctx context.Context, ids []uuid.UUID) error {
 	_, err := q.db.Exec(ctx, anonymisePODs, ids)
 	return err
 }
@@ -62,7 +63,7 @@ WHERE shipment_id = ANY($1::uuid[])
 // tenant: none, loads the caller has already chosen (one company's, or those past retention), by ID.
 // Notes, positions and details may name the recipient; a customer's own
 // confirmation carries their name.
-func (q *Queries) AnonymiseShipmentEvents(ctx context.Context, ids []pgtype.UUID) error {
+func (q *Queries) AnonymiseShipmentEvents(ctx context.Context, ids []uuid.UUID) error {
 	_, err := q.db.Exec(ctx, anonymiseShipmentEvents, ids)
 	return err
 }
@@ -80,7 +81,7 @@ WHERE id = ANY($1::uuid[])
 // tenant: none, loads the caller has already chosen (one company's, or those past retention), by ID.
 // What reports count stays: dates, statuses, reasons, cities, driver,
 // vehicle and cargo.
-func (q *Queries) AnonymiseShipments(ctx context.Context, ids []pgtype.UUID) error {
+func (q *Queries) AnonymiseShipments(ctx context.Context, ids []uuid.UUID) error {
 	_, err := q.db.Exec(ctx, anonymiseShipments, ids)
 	return err
 }
@@ -91,9 +92,9 @@ WHERE author_id = $2 AND tenant_id = $3
 `
 
 type AnonymiseSupportAuthorParams struct {
-	AuthorName string      `db:"author_name" json:"author_name"`
-	AuthorID   pgtype.UUID `db:"author_id" json:"author_id"`
-	TenantID   pgtype.UUID `db:"tenant_id" json:"tenant_id"`
+	AuthorName string     `db:"author_name" json:"author_name"`
+	AuthorID   *uuid.UUID `db:"author_id" json:"author_id"`
+	TenantID   uuid.UUID  `db:"tenant_id" json:"tenant_id"`
 }
 
 func (q *Queries) AnonymiseSupportAuthor(ctx context.Context, arg AnonymiseSupportAuthorParams) error {
@@ -111,16 +112,16 @@ RETURNING id
 `
 
 type AnonymiseUserParams struct {
-	FullName string      `db:"full_name" json:"full_name"`
-	ID       pgtype.UUID `db:"id" json:"id"`
-	TenantID pgtype.UUID `db:"tenant_id" json:"tenant_id"`
+	FullName string    `db:"full_name" json:"full_name"`
+	ID       uuid.UUID `db:"id" json:"id"`
+	TenantID uuid.UUID `db:"tenant_id" json:"tenant_id"`
 }
 
 // A person who has left: what identifies them goes, their history stays
 // (AC-041.6).
-func (q *Queries) AnonymiseUser(ctx context.Context, arg AnonymiseUserParams) (pgtype.UUID, error) {
+func (q *Queries) AnonymiseUser(ctx context.Context, arg AnonymiseUserParams) (uuid.UUID, error) {
 	row := q.db.QueryRow(ctx, anonymiseUser, arg.FullName, arg.ID, arg.TenantID)
-	var id pgtype.UUID
+	var id uuid.UUID
 	err := row.Scan(&id)
 	return id, err
 }
@@ -130,7 +131,7 @@ DELETE FROM shipment_documents WHERE shipment_id = ANY($1::uuid[])
 `
 
 // tenant: none, loads the caller has already chosen (one company's, or those past retention), by ID.
-func (q *Queries) DeleteDocumentsForShipments(ctx context.Context, ids []pgtype.UUID) error {
+func (q *Queries) DeleteDocumentsForShipments(ctx context.Context, ids []uuid.UUID) error {
 	_, err := q.db.Exec(ctx, deleteDocumentsForShipments, ids)
 	return err
 }
@@ -143,9 +144,9 @@ DELETE FROM emails WHERE emails.tenant_id = $1 AND to_address = $2
 `
 
 type DeleteMessagesToPersonParams struct {
-	TenantID pgtype.UUID `db:"tenant_id" json:"tenant_id"`
-	Email    string      `db:"email" json:"email"`
-	Phone    string      `db:"phone" json:"phone"`
+	TenantID *uuid.UUID `db:"tenant_id" json:"tenant_id"`
+	Email    string     `db:"email" json:"email"`
+	Phone    string     `db:"phone" json:"phone"`
 }
 
 // Texts and emails that went to the person, with their number or address.
@@ -161,7 +162,7 @@ WHERE p.tenant_id = m.tenant_id AND p.id = m.pod_id AND p.shipment_id = ANY($1::
 `
 
 // tenant: none, loads the caller has already chosen (one company's, or those past retention), by ID.
-func (q *Queries) DeletePODMediaForShipments(ctx context.Context, ids []pgtype.UUID) error {
+func (q *Queries) DeletePODMediaForShipments(ctx context.Context, ids []uuid.UUID) error {
 	_, err := q.db.Exec(ctx, deletePODMediaForShipments, ids)
 	return err
 }
@@ -171,7 +172,7 @@ DELETE FROM sms_messages WHERE shipment_id = ANY($1::uuid[])
 `
 
 // tenant: none, loads the caller has already chosen (one company's, or those past retention), by ID.
-func (q *Queries) DeleteShipmentTexts(ctx context.Context, ids []pgtype.UUID) error {
+func (q *Queries) DeleteShipmentTexts(ctx context.Context, ids []uuid.UUID) error {
 	_, err := q.db.Exec(ctx, deleteShipmentTexts, ids)
 	return err
 }
@@ -181,7 +182,7 @@ DELETE FROM tenants WHERE id = $1
 `
 
 // tenant: none, deleting the company itself, by its ID, inside purgeTx.
-func (q *Queries) DeleteTenant(ctx context.Context, id pgtype.UUID) error {
+func (q *Queries) DeleteTenant(ctx context.Context, id uuid.UUID) error {
 	_, err := q.db.Exec(ctx, deleteTenant, id)
 	return err
 }
@@ -195,13 +196,13 @@ ORDER BY s.created_at, c.created_at
 `
 
 type ExportChargesRow struct {
-	TrackingNumber string             `db:"tracking_number" json:"tracking_number"`
-	Description    string             `db:"description" json:"description"`
-	AmountSantim   int64              `db:"amount_santim" json:"amount_santim"`
-	CreatedAt      pgtype.Timestamptz `db:"created_at" json:"created_at"`
+	TrackingNumber string    `db:"tracking_number" json:"tracking_number"`
+	Description    string    `db:"description" json:"description"`
+	AmountSantim   int64     `db:"amount_santim" json:"amount_santim"`
+	CreatedAt      time.Time `db:"created_at" json:"created_at"`
 }
 
-func (q *Queries) ExportCharges(ctx context.Context, tenantID pgtype.UUID) ([]ExportChargesRow, error) {
+func (q *Queries) ExportCharges(ctx context.Context, tenantID uuid.UUID) ([]ExportChargesRow, error) {
 	rows, err := q.db.Query(ctx, exportCharges, tenantID)
 	if err != nil {
 		return nil, err
@@ -235,16 +236,16 @@ ORDER BY s.created_at, d.created_at
 `
 
 type ExportDocumentsRow struct {
-	TrackingNumber string             `db:"tracking_number" json:"tracking_number"`
-	Kind           string             `db:"kind" json:"kind"`
-	Name           string             `db:"name" json:"name"`
-	StorageKey     string             `db:"storage_key" json:"storage_key"`
-	SizeBytes      int32              `db:"size_bytes" json:"size_bytes"`
-	UploadedByName string             `db:"uploaded_by_name" json:"uploaded_by_name"`
-	CreatedAt      pgtype.Timestamptz `db:"created_at" json:"created_at"`
+	TrackingNumber string    `db:"tracking_number" json:"tracking_number"`
+	Kind           string    `db:"kind" json:"kind"`
+	Name           string    `db:"name" json:"name"`
+	StorageKey     string    `db:"storage_key" json:"storage_key"`
+	SizeBytes      int32     `db:"size_bytes" json:"size_bytes"`
+	UploadedByName string    `db:"uploaded_by_name" json:"uploaded_by_name"`
+	CreatedAt      time.Time `db:"created_at" json:"created_at"`
 }
 
-func (q *Queries) ExportDocuments(ctx context.Context, tenantID pgtype.UUID) ([]ExportDocumentsRow, error) {
+func (q *Queries) ExportDocuments(ctx context.Context, tenantID uuid.UUID) ([]ExportDocumentsRow, error) {
 	rows, err := q.db.Query(ctx, exportDocuments, tenantID)
 	if err != nil {
 		return nil, err
@@ -290,25 +291,25 @@ ORDER BY p.recorded_at
 `
 
 type ExportPODsRow struct {
-	ID               pgtype.UUID        `db:"id" json:"id"`
-	TrackingNumber   string             `db:"tracking_number" json:"tracking_number"`
-	Status           string             `db:"status" json:"status"`
-	RecordedAt       pgtype.Timestamptz `db:"recorded_at" json:"recorded_at"`
-	SyncedAt         pgtype.Timestamptz `db:"synced_at" json:"synced_at"`
-	RecipientName    string             `db:"recipient_name" json:"recipient_name"`
-	RecipientPhone   string             `db:"recipient_phone" json:"recipient_phone"`
-	DriverName       string             `db:"driver_name" json:"driver_name"`
-	Latitude         float64            `db:"latitude" json:"latitude"`
-	Longitude        float64            `db:"longitude" json:"longitude"`
-	LocationVerified *bool              `db:"location_verified" json:"location_verified"`
-	MismatchMeters   float64            `db:"mismatch_meters" json:"mismatch_meters"`
-	LocationReason   string             `db:"location_reason" json:"location_reason"`
-	DeliveryNotes    string             `db:"delivery_notes" json:"delivery_notes"`
-	SignatureKey     string             `db:"signature_key" json:"signature_key"`
-	PhotoKeys        []string           `db:"photo_keys" json:"photo_keys"`
+	ID               uuid.UUID  `db:"id" json:"id"`
+	TrackingNumber   string     `db:"tracking_number" json:"tracking_number"`
+	Status           string     `db:"status" json:"status"`
+	RecordedAt       time.Time  `db:"recorded_at" json:"recorded_at"`
+	SyncedAt         *time.Time `db:"synced_at" json:"synced_at"`
+	RecipientName    string     `db:"recipient_name" json:"recipient_name"`
+	RecipientPhone   string     `db:"recipient_phone" json:"recipient_phone"`
+	DriverName       string     `db:"driver_name" json:"driver_name"`
+	Latitude         float64    `db:"latitude" json:"latitude"`
+	Longitude        float64    `db:"longitude" json:"longitude"`
+	LocationVerified *bool      `db:"location_verified" json:"location_verified"`
+	MismatchMeters   float64    `db:"mismatch_meters" json:"mismatch_meters"`
+	LocationReason   string     `db:"location_reason" json:"location_reason"`
+	DeliveryNotes    string     `db:"delivery_notes" json:"delivery_notes"`
+	SignatureKey     string     `db:"signature_key" json:"signature_key"`
+	PhotoKeys        []string   `db:"photo_keys" json:"photo_keys"`
 }
 
-func (q *Queries) ExportPODs(ctx context.Context, tenantID pgtype.UUID) ([]ExportPODsRow, error) {
+func (q *Queries) ExportPODs(ctx context.Context, tenantID uuid.UUID) ([]ExportPODsRow, error) {
 	rows, err := q.db.Query(ctx, exportPODs, tenantID)
 	if err != nil {
 		return nil, err
@@ -356,19 +357,19 @@ ORDER BY u.role = 'driver', u.full_name
 `
 
 type ExportPeopleRow struct {
-	FullName         string             `db:"full_name" json:"full_name"`
-	Role             string             `db:"role" json:"role"`
-	Phone            string             `db:"phone" json:"phone"`
-	Email            string             `db:"email" json:"email"`
-	IsActive         bool               `db:"is_active" json:"is_active"`
-	VehiclePlate     string             `db:"vehicle_plate" json:"vehicle_plate"`
-	CreatedAt        pgtype.Timestamptz `db:"created_at" json:"created_at"`
-	LastLoginAt      pgtype.Timestamptz `db:"last_login_at" json:"last_login_at"`
-	AnonymisedAt     pgtype.Timestamptz `db:"anonymised_at" json:"anonymised_at"`
-	LicenceExpiresOn pgtype.Date        `db:"licence_expires_on" json:"licence_expires_on"`
+	FullName         string     `db:"full_name" json:"full_name"`
+	Role             string     `db:"role" json:"role"`
+	Phone            string     `db:"phone" json:"phone"`
+	Email            string     `db:"email" json:"email"`
+	IsActive         bool       `db:"is_active" json:"is_active"`
+	VehiclePlate     string     `db:"vehicle_plate" json:"vehicle_plate"`
+	CreatedAt        time.Time  `db:"created_at" json:"created_at"`
+	LastLoginAt      *time.Time `db:"last_login_at" json:"last_login_at"`
+	AnonymisedAt     *time.Time `db:"anonymised_at" json:"anonymised_at"`
+	LicenceExpiresOn *time.Time `db:"licence_expires_on" json:"licence_expires_on"`
 }
 
-func (q *Queries) ExportPeople(ctx context.Context, tenantID pgtype.UUID) ([]ExportPeopleRow, error) {
+func (q *Queries) ExportPeople(ctx context.Context, tenantID uuid.UUID) ([]ExportPeopleRow, error) {
 	rows, err := q.db.Query(ctx, exportPeople, tenantID)
 	if err != nil {
 		return nil, err
@@ -411,20 +412,20 @@ ORDER BY s.created_at, e.occurred_at
 `
 
 type ExportShipmentEventsRow struct {
-	TrackingNumber string             `db:"tracking_number" json:"tracking_number"`
-	OccurredAt     pgtype.Timestamptz `db:"occurred_at" json:"occurred_at"`
-	EventType      string             `db:"event_type" json:"event_type"`
-	FromStatus     string             `db:"from_status" json:"from_status"`
-	ToStatus       string             `db:"to_status" json:"to_status"`
-	Reason         string             `db:"reason" json:"reason"`
-	Note           string             `db:"note" json:"note"`
-	ActorName      string             `db:"actor_name" json:"actor_name"`
-	Source         string             `db:"source" json:"source"`
-	Latitude       *float64           `db:"latitude" json:"latitude"`
-	Longitude      *float64           `db:"longitude" json:"longitude"`
+	TrackingNumber string    `db:"tracking_number" json:"tracking_number"`
+	OccurredAt     time.Time `db:"occurred_at" json:"occurred_at"`
+	EventType      string    `db:"event_type" json:"event_type"`
+	FromStatus     string    `db:"from_status" json:"from_status"`
+	ToStatus       string    `db:"to_status" json:"to_status"`
+	Reason         string    `db:"reason" json:"reason"`
+	Note           string    `db:"note" json:"note"`
+	ActorName      string    `db:"actor_name" json:"actor_name"`
+	Source         string    `db:"source" json:"source"`
+	Latitude       *float64  `db:"latitude" json:"latitude"`
+	Longitude      *float64  `db:"longitude" json:"longitude"`
 }
 
-func (q *Queries) ExportShipmentEvents(ctx context.Context, tenantID pgtype.UUID) ([]ExportShipmentEventsRow, error) {
+func (q *Queries) ExportShipmentEvents(ctx context.Context, tenantID uuid.UUID) ([]ExportShipmentEventsRow, error) {
 	rows, err := q.db.Query(ctx, exportShipmentEvents, tenantID)
 	if err != nil {
 		return nil, err
@@ -478,39 +479,39 @@ ORDER BY s.created_at
 `
 
 type ExportShipmentsRow struct {
-	TrackingNumber      string             `db:"tracking_number" json:"tracking_number"`
-	Status              string             `db:"status" json:"status"`
-	StatusReason        string             `db:"status_reason" json:"status_reason"`
-	Priority            string             `db:"priority" json:"priority"`
-	CreatedAt           pgtype.Timestamptz `db:"created_at" json:"created_at"`
-	PlannedPickupAt     pgtype.Timestamptz `db:"planned_pickup_at" json:"planned_pickup_at"`
-	PickedUpAt          pgtype.Timestamptz `db:"picked_up_at" json:"picked_up_at"`
-	EstimatedDelivery   pgtype.Timestamptz `db:"estimated_delivery" json:"estimated_delivery"`
-	ActualDelivery      pgtype.Timestamptz `db:"actual_delivery" json:"actual_delivery"`
-	OriginCity          string             `db:"origin_city" json:"origin_city"`
-	OriginAddress       string             `db:"origin_address" json:"origin_address"`
-	DestinationCity     string             `db:"destination_city" json:"destination_city"`
-	DestinationAddress  string             `db:"destination_address" json:"destination_address"`
-	CustomerName        string             `db:"customer_name" json:"customer_name"`
-	CustomerPhone       string             `db:"customer_phone" json:"customer_phone"`
-	ConsigneeName       string             `db:"consignee_name" json:"consignee_name"`
-	ConsigneePhone      string             `db:"consignee_phone" json:"consignee_phone"`
-	CargoDescription    string             `db:"cargo_description" json:"cargo_description"`
-	CargoWeightKg       float64            `db:"cargo_weight_kg" json:"cargo_weight_kg"`
-	CargoValueSantim    int64              `db:"cargo_value_santim" json:"cargo_value_santim"`
-	CargoPieces         int32              `db:"cargo_pieces" json:"cargo_pieces"`
-	CargoUnit           string             `db:"cargo_unit" json:"cargo_unit"`
-	SpecialInstructions string             `db:"special_instructions" json:"special_instructions"`
-	DriverName          string             `db:"driver_name" json:"driver_name"`
-	VehiclePlate        string             `db:"vehicle_plate" json:"vehicle_plate"`
-	CustomerConfirmedAt pgtype.Timestamptz `db:"customer_confirmed_at" json:"customer_confirmed_at"`
-	CustomerFeedback    string             `db:"customer_feedback" json:"customer_feedback"`
-	AnonymisedAt        pgtype.Timestamptz `db:"anonymised_at" json:"anonymised_at"`
+	TrackingNumber      string     `db:"tracking_number" json:"tracking_number"`
+	Status              string     `db:"status" json:"status"`
+	StatusReason        string     `db:"status_reason" json:"status_reason"`
+	Priority            string     `db:"priority" json:"priority"`
+	CreatedAt           time.Time  `db:"created_at" json:"created_at"`
+	PlannedPickupAt     *time.Time `db:"planned_pickup_at" json:"planned_pickup_at"`
+	PickedUpAt          *time.Time `db:"picked_up_at" json:"picked_up_at"`
+	EstimatedDelivery   *time.Time `db:"estimated_delivery" json:"estimated_delivery"`
+	ActualDelivery      *time.Time `db:"actual_delivery" json:"actual_delivery"`
+	OriginCity          string     `db:"origin_city" json:"origin_city"`
+	OriginAddress       string     `db:"origin_address" json:"origin_address"`
+	DestinationCity     string     `db:"destination_city" json:"destination_city"`
+	DestinationAddress  string     `db:"destination_address" json:"destination_address"`
+	CustomerName        string     `db:"customer_name" json:"customer_name"`
+	CustomerPhone       string     `db:"customer_phone" json:"customer_phone"`
+	ConsigneeName       string     `db:"consignee_name" json:"consignee_name"`
+	ConsigneePhone      string     `db:"consignee_phone" json:"consignee_phone"`
+	CargoDescription    string     `db:"cargo_description" json:"cargo_description"`
+	CargoWeightKg       float64    `db:"cargo_weight_kg" json:"cargo_weight_kg"`
+	CargoValueSantim    int64      `db:"cargo_value_santim" json:"cargo_value_santim"`
+	CargoPieces         int32      `db:"cargo_pieces" json:"cargo_pieces"`
+	CargoUnit           string     `db:"cargo_unit" json:"cargo_unit"`
+	SpecialInstructions string     `db:"special_instructions" json:"special_instructions"`
+	DriverName          string     `db:"driver_name" json:"driver_name"`
+	VehiclePlate        string     `db:"vehicle_plate" json:"vehicle_plate"`
+	CustomerConfirmedAt *time.Time `db:"customer_confirmed_at" json:"customer_confirmed_at"`
+	CustomerFeedback    string     `db:"customer_feedback" json:"customer_feedback"`
+	AnonymisedAt        *time.Time `db:"anonymised_at" json:"anonymised_at"`
 }
 
 // Data rights: a company's export, removing personal data after the keeping
 // period or on request, and deleting a company (FR-041, AC-049.3).
-func (q *Queries) ExportShipments(ctx context.Context, tenantID pgtype.UUID) ([]ExportShipmentsRow, error) {
+func (q *Queries) ExportShipments(ctx context.Context, tenantID uuid.UUID) ([]ExportShipmentsRow, error) {
 	rows, err := q.db.Query(ctx, exportShipments, tenantID)
 	if err != nil {
 		return nil, err
@@ -568,16 +569,16 @@ ORDER BY plate_number
 `
 
 type ExportVehiclesRow struct {
-	PlateNumber        string             `db:"plate_number" json:"plate_number"`
-	VehicleType        *string            `db:"vehicle_type" json:"vehicle_type"`
-	CapacityKg         float64            `db:"capacity_kg" json:"capacity_kg"`
-	IsActive           bool               `db:"is_active" json:"is_active"`
-	CreatedAt          pgtype.Timestamptz `db:"created_at" json:"created_at"`
-	InsuranceExpiresOn pgtype.Date        `db:"insurance_expires_on" json:"insurance_expires_on"`
-	InspectionDueOn    pgtype.Date        `db:"inspection_due_on" json:"inspection_due_on"`
+	PlateNumber        string     `db:"plate_number" json:"plate_number"`
+	VehicleType        *string    `db:"vehicle_type" json:"vehicle_type"`
+	CapacityKg         float64    `db:"capacity_kg" json:"capacity_kg"`
+	IsActive           bool       `db:"is_active" json:"is_active"`
+	CreatedAt          time.Time  `db:"created_at" json:"created_at"`
+	InsuranceExpiresOn *time.Time `db:"insurance_expires_on" json:"insurance_expires_on"`
+	InspectionDueOn    *time.Time `db:"inspection_due_on" json:"inspection_due_on"`
 }
 
-func (q *Queries) ExportVehicles(ctx context.Context, tenantID pgtype.UUID) ([]ExportVehiclesRow, error) {
+func (q *Queries) ExportVehicles(ctx context.Context, tenantID uuid.UUID) ([]ExportVehiclesRow, error) {
 	rows, err := q.db.Query(ctx, exportVehicles, tenantID)
 	if err != nil {
 		return nil, err
@@ -610,7 +611,7 @@ SELECT storage_key FROM shipment_documents WHERE shipment_id = ANY($1::uuid[])
 `
 
 // tenant: none, loads the caller has already chosen (one company's, or those past retention), by ID.
-func (q *Queries) ListDocumentKeysForShipments(ctx context.Context, ids []pgtype.UUID) ([]string, error) {
+func (q *Queries) ListDocumentKeysForShipments(ctx context.Context, ids []uuid.UUID) ([]string, error) {
 	rows, err := q.db.Query(ctx, listDocumentKeysForShipments, ids)
 	if err != nil {
 		return nil, err
@@ -638,7 +639,7 @@ WHERE p.shipment_id = ANY($1::uuid[])
 `
 
 // tenant: none, loads the caller has already chosen (one company's, or those past retention), by ID.
-func (q *Queries) ListPODMediaForShipments(ctx context.Context, ids []pgtype.UUID) ([]string, error) {
+func (q *Queries) ListPODMediaForShipments(ctx context.Context, ids []uuid.UUID) ([]string, error) {
 	rows, err := q.db.Query(ctx, listPODMediaForShipments, ids)
 	if err != nil {
 		return nil, err
@@ -667,23 +668,23 @@ LIMIT $2
 `
 
 type ListShipmentsToAnonymiseParams struct {
-	Before  pgtype.Timestamptz `db:"before" json:"before"`
-	MaxRows int32              `db:"max_rows" json:"max_rows"`
+	Before  *time.Time `db:"before" json:"before"`
+	MaxRows int32      `db:"max_rows" json:"max_rows"`
 }
 
 // tenant: none, anonymising, across every company, loads past retention.
 // Shipments that finished before the keeping period ended and still hold
 // customer and delivery details (AC-041.2, AC-041.3). Across companies: the
 // retention job runs for all of them.
-func (q *Queries) ListShipmentsToAnonymise(ctx context.Context, arg ListShipmentsToAnonymiseParams) ([]pgtype.UUID, error) {
+func (q *Queries) ListShipmentsToAnonymise(ctx context.Context, arg ListShipmentsToAnonymiseParams) ([]uuid.UUID, error) {
 	rows, err := q.db.Query(ctx, listShipmentsToAnonymise, arg.Before, arg.MaxRows)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []pgtype.UUID{}
+	items := []uuid.UUID{}
 	for rows.Next() {
-		var id pgtype.UUID
+		var id uuid.UUID
 		if err := rows.Scan(&id); err != nil {
 			return nil, err
 		}
@@ -699,7 +700,7 @@ const listTenantDocumentKeys = `-- name: ListTenantDocumentKeys :many
 SELECT storage_key FROM shipment_documents WHERE tenant_id = $1
 `
 
-func (q *Queries) ListTenantDocumentKeys(ctx context.Context, tenantID pgtype.UUID) ([]string, error) {
+func (q *Queries) ListTenantDocumentKeys(ctx context.Context, tenantID uuid.UUID) ([]string, error) {
 	rows, err := q.db.Query(ctx, listTenantDocumentKeys, tenantID)
 	if err != nil {
 		return nil, err
@@ -723,7 +724,7 @@ const listTenantPODMedia = `-- name: ListTenantPODMedia :many
 SELECT storage_key FROM pod_media WHERE tenant_id = $1
 `
 
-func (q *Queries) ListTenantPODMedia(ctx context.Context, tenantID pgtype.UUID) ([]string, error) {
+func (q *Queries) ListTenantPODMedia(ctx context.Context, tenantID uuid.UUID) ([]string, error) {
 	rows, err := q.db.Query(ctx, listTenantPODMedia, tenantID)
 	if err != nil {
 		return nil, err
@@ -755,15 +756,15 @@ FOR UPDATE
 `
 
 type TenantForDeletionRow struct {
-	ID        pgtype.UUID `db:"id" json:"id"`
-	Name      string      `db:"name" json:"name"`
-	Shipments int64       `db:"shipments" json:"shipments"`
-	People    int64       `db:"people" json:"people"`
-	Vehicles  int64       `db:"vehicles" json:"vehicles"`
-	Invoices  int64       `db:"invoices" json:"invoices"`
+	ID        uuid.UUID `db:"id" json:"id"`
+	Name      string    `db:"name" json:"name"`
+	Shipments int64     `db:"shipments" json:"shipments"`
+	People    int64     `db:"people" json:"people"`
+	Vehicles  int64     `db:"vehicles" json:"vehicles"`
+	Invoices  int64     `db:"invoices" json:"invoices"`
 }
 
-func (q *Queries) TenantForDeletion(ctx context.Context, id pgtype.UUID) (TenantForDeletionRow, error) {
+func (q *Queries) TenantForDeletion(ctx context.Context, id uuid.UUID) (TenantForDeletionRow, error) {
 	row := q.db.QueryRow(ctx, tenantForDeletion, id)
 	var i TenantForDeletionRow
 	err := row.Scan(
@@ -784,7 +785,7 @@ RETURNING number
 `
 
 // Invoices outlive a deleted company; those still open are cancelled.
-func (q *Queries) VoidTenantInvoices(ctx context.Context, tenantID pgtype.UUID) ([]string, error) {
+func (q *Queries) VoidTenantInvoices(ctx context.Context, tenantID *uuid.UUID) ([]string, error) {
 	rows, err := q.db.Query(ctx, voidTenantInvoices, tenantID)
 	if err != nil {
 		return nil, err

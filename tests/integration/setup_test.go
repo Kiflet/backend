@@ -29,8 +29,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/pressly/goose/v3"
 	"github.com/testcontainers/testcontainers-go"
@@ -478,10 +478,10 @@ func clientID() string { return fmt.Sprintf("c-%d", rand.Int64()) }
 func (e *env) position(shipmentID string, lat, lng float64, ago time.Duration) {
 	e.t.Helper()
 	b := service.PositionBatch{
-		TenantID: scalar[pgtype.UUID](e.t, `SELECT tenant_id FROM shipments WHERE id = $1`, shipmentID),
-		DriverID: scalar[pgtype.UUID](e.t, `SELECT driver_id FROM shipments WHERE id = $1`, shipmentID),
+		TenantID: scalar[uuid.UUID](e.t, `SELECT tenant_id FROM shipments WHERE id = $1`, shipmentID),
+		DriverID: scalar[uuid.UUID](e.t, `SELECT driver_id FROM shipments WHERE id = $1`, shipmentID),
 		Pings: []service.Ping{{
-			ClientID: clientID(), ShipmentID: scalar[pgtype.UUID](e.t, `SELECT $1::uuid`, shipmentID),
+			ClientID: clientID(), ShipmentID: scalar[uuid.UUID](e.t, `SELECT $1::uuid`, shipmentID),
 			Lat: lat, Lng: lng, RecordedAt: time.Now().Add(-ago),
 		}},
 	}

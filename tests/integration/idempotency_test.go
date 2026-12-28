@@ -6,7 +6,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/google/uuid"
 
 	"github.com/kiflet/backend/internal/service"
 )
@@ -19,9 +19,9 @@ func TestIdempotencyKeys(t *testing.T) {
 	e := newEnv(t)
 	ctx := everyone
 	idem := e.svc.Idempotency
-	uuidOf := func(sql string, args ...any) pgtype.UUID {
+	uuidOf := func(sql string, args ...any) uuid.UUID {
 		t.Helper()
-		var u pgtype.UUID
+		var u uuid.UUID
 		if err := u.Scan(scalar[string](t, sql, args...)); err != nil {
 			t.Fatal(err)
 		}

@@ -23,7 +23,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/google/uuid"
 
 	"github.com/kiflet/backend/internal/db"
 	"github.com/kiflet/backend/internal/model"
@@ -214,12 +214,12 @@ func SignWebhook(secret, id string, at time.Time, body []byte) string {
 // ---------------------------------------------------------------------------
 
 // Endpoints lists a company's endpoints with how each is doing.
-func (s *WebhookService) Endpoints(ctx context.Context, tenantID pgtype.UUID) ([]db.ListWebhookEndpointsRow, error) {
+func (s *WebhookService) Endpoints(ctx context.Context, tenantID uuid.UUID) ([]db.ListWebhookEndpointsRow, error) {
 	return s.q.ListWebhookEndpoints(ctx, tenantID)
 }
 
 // Endpoint is one of a company's endpoints.
-func (s *WebhookService) Endpoint(ctx context.Context, tenantID, id pgtype.UUID) (db.WebhookEndpoint, error) {
+func (s *WebhookService) Endpoint(ctx context.Context, tenantID, id uuid.UUID) (db.WebhookEndpoint, error) {
 	e, err := s.q.GetWebhookEndpoint(ctx, db.GetWebhookEndpointParams{ID: id, TenantID: tenantID})
 	if isNoRows(err) {
 		return e, notFound("That webhook doesn't exist.")
@@ -229,7 +229,7 @@ func (s *WebhookService) Endpoint(ctx context.Context, tenantID, id pgtype.UUID)
 
 // Deliveries is a page of the messages sent to an endpoint, newest first,
 // and whether there are older ones.
-func (s *WebhookService) Deliveries(ctx context.Context, tenantID, endpointID pgtype.UUID, page, perPage int) (rows []db.ListWebhookDeliveriesRow, more bool, err error) {
+func (s *WebhookService) Deliveries(ctx context.Context, tenantID, endpointID uuid.UUID, page, perPage int) (rows []db.ListWebhookDeliveriesRow, more bool, err error) {
 	limit, offset := pageBounds(page, perPage)
 	rows, err = s.q.ListWebhookDeliveries(ctx, db.ListWebhookDeliveriesParams{EndpointID: endpointID, TenantID: tenantID, Limit: limit + 1, Offset: offset})
 	if len(rows) > int(limit) {
@@ -264,7 +264,7 @@ func (s *WebhookService) CreateEndpoint(ctx context.Context, p *Principal, rawUR
 			return limitReached(fmt.Sprintf("A company can have %d webhooks. Remove one that is no longer used.", MaxWebhookEndpoints))
 		}
 		out, err = q.CreateWebhookEndpoint(ctx, db.CreateWebhookEndpointParams{
-			TenantID: p.TenantID, Url: u, Events: ev, Secret: newWebhookSecret(), CreatedBy: p.UserID,
+			TenantID: p.TenantID, Url: u, Events: ev, Secret: newWebhookSecret(), CreatedBy: database.OrNull(p.UserID),
 		})
 		if err != nil {
 			return err
@@ -277,7 +277,7 @@ func (s *WebhookService) CreateEndpoint(ctx context.Context, p *Principal, rawUR
 
 // UpdateEndpoint changes an endpoint's address or events. Messages still
 // waiting go to the new address.
-func (s *WebhookService) UpdateEndpoint(ctx context.Context, p *Principal, id pgtype.UUID, change func(rawURL *string, events *[]string), ci ClientInfo) (db.WebhookEndpoint, error) {
+func (s *WebhookService) UpdateEndpoint(ctx context.Context, p *Principal, id uuid.UUID, change func(rawURL *string, events *[]string), ci ClientInfo) (db.WebhookEndpoint, error) {
 	if !p.CanManageCompany() {
 		return db.WebhookEndpoint{}, ErrUnauthorized
 	}
@@ -316,7 +316,7 @@ func (s *WebhookService) UpdateEndpoint(ctx context.Context, p *Principal, id pg
 
 // SetActive pauses an endpoint or sends to it again. A paused endpoint's
 // messages are still written, and wait for it.
-func (s *WebhookService) SetActive(ctx context.Context, p *Principal, id pgtype.UUID, active bool, ci ClientInfo) error {
+func (s *WebhookService) SetActive(ctx context.Context, p *Principal, id uuid.UUID, active bool, ci ClientInfo) error {
 	if !p.CanManageCompany() {
 		return ErrUnauthorized
 	}
@@ -338,7 +338,7 @@ func (s *WebhookService) SetActive(ctx context.Context, p *Principal, id pgtype.
 
 // RollSecret gives an endpoint a new secret. Messages are signed with it
 // from now on, retries of older ones included.
-func (s *WebhookService) RollSecret(ctx context.Context, p *Principal, id pgtype.UUID, ci ClientInfo) error {
+func (s *WebhookService) RollSecret(ctx context.Context, p *Principal, id uuid.UUID, ci ClientInfo) error {
 	if !p.CanManageCompany() {
 		return ErrUnauthorized
 	}
@@ -354,7 +354,7 @@ func (s *WebhookService) RollSecret(ctx context.Context, p *Principal, id pgtype
 }
 
 // DeleteEndpoint removes an endpoint and its messages.
-func (s *WebhookService) DeleteEndpoint(ctx context.Context, p *Principal, id pgtype.UUID, ci ClientInfo) error {
+func (s *WebhookService) DeleteEndpoint(ctx context.Context, p *Principal, id uuid.UUID, ci ClientInfo) error {
 	if !p.CanManageCompany() {
 		return ErrUnauthorized
 	}
@@ -370,7 +370,7 @@ func (s *WebhookService) DeleteEndpoint(ctx context.Context, p *Principal, id pg
 }
 
 // SendTest sends an endpoint a test message, whatever events it asked for.
-func (s *WebhookService) SendTest(ctx context.Context, p *Principal, id pgtype.UUID) error {
+func (s *WebhookService) SendTest(ctx context.Context, p *Principal, id uuid.UUID) error {
 	if !p.CanManageCompany() {
 		return ErrUnauthorized
 	}
@@ -378,7 +378,7 @@ func (s *WebhookService) SendTest(ctx context.Context, p *Principal, id pgtype.U
 	if err != nil {
 		return err
 	}
-	eventID := newUUID()
+	eventID := uuid.New()
 	body := webhookBody(WebhookTest, s.now(), map[string]any{
 		"message": "A test from " + s.cfg.AppName + ", sent from the webhook's page by " + p.Name + ".",
 	})
@@ -388,13 +388,13 @@ func (s *WebhookService) SendTest(ctx context.Context, p *Principal, id pgtype.U
 	if err != nil {
 		return err
 	}
-	s.handOff(ctx, nil, WorkWebhooks, []pgtype.UUID{row.ID}, s.kick)
+	s.handOff(ctx, nil, WorkWebhooks, []uuid.UUID{row.ID}, s.kick)
 	return nil
 }
 
 // Resend sends a delivered or failed message again, from the start of its
 // retries (AC-047.4).
-func (s *WebhookService) Resend(ctx context.Context, p *Principal, endpointID, deliveryID pgtype.UUID) error {
+func (s *WebhookService) Resend(ctx context.Context, p *Principal, endpointID, deliveryID uuid.UUID) error {
 	if !p.CanManageCompany() {
 		return ErrUnauthorized
 	}
@@ -405,7 +405,7 @@ func (s *WebhookService) Resend(ctx context.Context, p *Principal, endpointID, d
 	if err != nil {
 		return err
 	}
-	s.handOff(ctx, nil, WorkWebhooks, []pgtype.UUID{row.ID}, s.kick)
+	s.handOff(ctx, nil, WorkWebhooks, []uuid.UUID{row.ID}, s.kick)
 	return nil
 }
 
@@ -464,10 +464,10 @@ func (c *core) enqueueWebhooks(ctx context.Context, q *db.Queries, after func(fu
 	event := NewEventJSON(text.English, e.Type, e.From, e.To, e.Reason)
 	event.Note, event.Source, event.Actor, event.Lat, event.Lng, event.At = e.Note, a.Source, a.Name, e.Lat, e.Lng, at.UTC()
 	data := map[string]any{"shipment": AsJSON(sh, c.cfg.BaseURL, text.English), "event": event}
-	var sent []pgtype.UUID
+	var sent []uuid.UUID
 	for _, t := range types {
 		ids, err := q.EnqueueWebhooks(ctx, db.EnqueueWebhooksParams{
-			EventID: newUUID(), EventType: t, ShipmentID: sh.ID, Payload: webhookBody(t, at, data), TenantID: sh.TenantID,
+			EventID: uuid.New(), EventType: t, ShipmentID: database.OrNull(sh.ID), Payload: webhookBody(t, at, data), TenantID: sh.TenantID,
 		})
 		if err != nil {
 			c.log.ErrorContext(ctx, "enqueue webhook", logger.Err(err), slog.String("event", t))
@@ -478,17 +478,6 @@ func (c *core) enqueueWebhooks(ctx context.Context, q *db.Queries, after func(fu
 	if len(sent) > 0 && after != nil {
 		c.handOff(ctx, after, WorkWebhooks, sent, c.webhooks.kick)
 	}
-}
-
-func newUUID() pgtype.UUID {
-	var u pgtype.UUID
-	if _, err := rand.Read(u.Bytes[:]); err != nil {
-		panic(fmt.Sprintf("crypto/rand: %v", err))
-	}
-	u.Bytes[6] = (u.Bytes[6] & 0x0f) | 0x40 // version 4
-	u.Bytes[8] = (u.Bytes[8] & 0x3f) | 0x80 // RFC 4122 variant
-	u.Valid = true
-	return u
 }
 
 // kick wakes the sender, here or in the worker processes.
@@ -560,7 +549,7 @@ func (s *WebhookService) drain(ctx context.Context) {
 }
 
 func (s *WebhookService) release(batch []db.WebhookDelivery) {
-	ids := make([]pgtype.UUID, len(batch))
+	ids := make([]uuid.UUID, len(batch))
 	for i, m := range batch {
 		ids[i] = m.ID
 	}
@@ -615,7 +604,7 @@ func (s *WebhookService) deliver(ctx context.Context, m db.WebhookDelivery) {
 	metrics.Messages.WithLabelValues("webhook", "http", "retry").Inc()
 	next := s.now().Add(webhookBackoff[m.Attempts-1])
 	_ = s.q.MarkWebhookRetry(ctx, db.MarkWebhookRetryParams{
-		ID: m.ID, ResponseStatus: code, ResponseBody: respBody, DurationMs: &ms, LastError: &msg, NextAttemptAt: toTimestamp(next),
+		ID: m.ID, ResponseStatus: code, ResponseBody: respBody, DurationMs: &ms, LastError: &msg, NextAttemptAt: next,
 	})
 }
 

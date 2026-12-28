@@ -11,12 +11,13 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
-	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/google/uuid"
 
 	"github.com/kiflet/backend/internal/db"
 	"github.com/kiflet/backend/internal/model"
 	"github.com/kiflet/backend/internal/modules/audit"
 	"github.com/kiflet/backend/internal/platform/api"
+	"github.com/kiflet/backend/internal/platform/database"
 	"github.com/kiflet/backend/internal/platform/text"
 	"github.com/kiflet/backend/internal/service"
 	"github.com/kiflet/backend/migrations"
@@ -49,9 +50,9 @@ func (s *Server) mountPlatformAPI(r chi.Router) {
 }
 
 // companyRef names a company, or one that was deleted, which has no ID.
-func companyRef(id pgtype.UUID, name string) api.CompanyRef {
+func companyRef(id uuid.UUID, name string) api.CompanyRef {
 	ref := api.CompanyRef{Name: name}
-	if id.Valid {
+	if id != uuid.Nil {
 		u := uuidOf(id.String())
 		ref.Id = &u
 	}
@@ -64,10 +65,10 @@ func companyRef(id pgtype.UUID, name string) api.CompanyRef {
 
 func companyRow(t db.ListTenantsWithStatsRow, now time.Time) api.CompanyRow {
 	out := api.CompanyRow{
-		Id: t.ID.Bytes, Name: t.Name, City: t.RegionCity, Phone: t.ContactPhone, Since: t.CreatedAt.Time.UTC(), Active: t.IsActive,
-		Plan: planCode(t.Plan), Standing: *standing(service.CompanyStanding(t, now), false), PeriodEnd: utcSet(t.PeriodEnd.Time),
+		Id: t.ID, Name: t.Name, City: t.RegionCity, Phone: t.ContactPhone, Since: t.CreatedAt.UTC(), Active: t.IsActive,
+		Plan: planCode(t.Plan), Standing: *standing(service.CompanyStanding(t, now), false), PeriodEnd: utc(t.PeriodEnd),
 		Drivers: api.Allowance{Used: int(t.Drivers), Allowed: int(t.MaxDrivers)}, Staff: int(t.Staff),
-		Shipments30Days: int(t.Shipments30d), LastShipmentAt: utcSet(t.LastShipmentAt.Time),
+		Shipments30Days: int(t.Shipments30d), LastShipmentAt: utcSet(t.LastShipmentAt),
 	}
 	if t.Plan != model.PlanTrial {
 		cycle := officeCode(text.KindCycle, t.BillingCycle)
@@ -124,7 +125,7 @@ func (s *Server) apiPlatformCompany(w http.ResponseWriter, r *http.Request) {
 
 // writeCompany answers with a company as the operator manages it, or with
 // what went wrong changing it.
-func (s *Server) writeCompany(w http.ResponseWriter, r *http.Request, id pgtype.UUID, err error) {
+func (s *Server) writeCompany(w http.ResponseWriter, r *http.Request, id uuid.UUID, err error) {
 	if err != nil {
 		s.apiError(w, r, err)
 		return
@@ -137,7 +138,7 @@ func (s *Server) writeCompany(w http.ResponseWriter, r *http.Request, id pgtype.
 	writeJSON(w, http.StatusOK, out)
 }
 
-func (s *Server) platformCompany(r *http.Request, id pgtype.UUID) (*api.PlatformCompany, error) {
+func (s *Server) platformCompany(r *http.Request, id uuid.UUID) (*api.PlatformCompany, error) {
 	ctx, p, now := r.Context(), principal(r), time.Now()
 	t, err := s.svc.Tenants.Company(ctx, p, id)
 	if err != nil {
@@ -259,9 +260,9 @@ func (s *Server) apiDeleteCompany(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) platformPayment(p db.ListRecentPaymentsRow) api.PlatformPayment {
 	return api.PlatformPayment{
-		Id: p.ID.Bytes, Company: companyRef(p.TenantID, p.TenantName), Invoice: api.PaymentInvoice{Id: p.InvoiceID.Bytes, Number: p.InvoiceNumber},
+		Id: p.ID, Company: companyRef(database.OrZero(p.TenantID), p.TenantName), Invoice: api.PaymentInvoice{Id: p.InvoiceID, Number: p.InvoiceNumber},
 		Provider: s.providerCode(p.Provider), Status: officeCode(text.KindPayment, p.Status), AmountSantim: int(p.AmountSantim),
-		At: cmp.Or(p.CompletedAt.Time, p.CreatedAt.Time).UTC(), Reference: p.Reference, PayerPhone: p.PayerPhone, Note: p.Note, RefundDue: p.RefundDue,
+		At: cmp.Or(database.OrZero(p.CompletedAt), p.CreatedAt).UTC(), Reference: p.Reference, PayerPhone: p.PayerPhone, Note: p.Note, RefundDue: p.RefundDue,
 	}
 }
 
@@ -284,7 +285,7 @@ func (s *Server) apiPlatformBilling(w http.ResponseWriter, r *http.Request) {
 	now := time.Now()
 	for i, inv := range b.Open {
 		out.Unpaid[i] = api.PlatformInvoiceRow{
-			Company: companyRef(inv.TenantID, inv.TenantName), Plan: planCode(inv.Plan),
+			Company: companyRef(database.OrZero(inv.TenantID), inv.TenantName), Plan: planCode(inv.Plan),
 			Invoice: invoiceSummary(db.Invoice{ID: inv.ID, Number: inv.Number, Kind: inv.Kind, Status: inv.Status, IssuedAt: inv.IssuedAt, DueAt: inv.DueAt, PaidAt: inv.PaidAt, TotalSantim: inv.TotalSantim}, now),
 		}
 	}
@@ -300,7 +301,7 @@ func (s *Server) apiPlatformInvoice(w http.ResponseWriter, r *http.Request) {
 	s.writePlatformInvoice(w, r, id, nil)
 }
 
-func (s *Server) writePlatformInvoice(w http.ResponseWriter, r *http.Request, id pgtype.UUID, err error) {
+func (s *Server) writePlatformInvoice(w http.ResponseWriter, r *http.Request, id uuid.UUID, err error) {
 	if err != nil {
 		s.apiError(w, r, err)
 		return
@@ -310,7 +311,7 @@ func (s *Server) writePlatformInvoice(w http.ResponseWriter, r *http.Request, id
 		s.apiError(w, r, err)
 		return
 	}
-	out := api.PlatformInvoice{Company: companyRef(d.Invoice.TenantID, d.TenantName), Invoice: s.invoiceJSON(d), Actions: []string{}}
+	out := api.PlatformInvoice{Company: companyRef(database.OrZero(d.Invoice.TenantID), d.TenantName), Invoice: s.invoiceJSON(d), Actions: []string{}}
 	if d.Invoice.Status == "open" {
 		out.Actions = append(out.Actions, "mark_paid", "cancel")
 	}
@@ -445,18 +446,18 @@ func (s *Server) apiPlatformAudit(w http.ResponseWriter, r *http.Request) {
 		s.apiError(w, r, err)
 		return
 	}
-	companies := make(map[pgtype.UUID]string, len(tenants))
+	companies := make(map[uuid.UUID]string, len(tenants))
 	for _, t := range tenants {
 		companies[t.ID] = t.Name
 	}
-	var ids []pgtype.UUID
+	var ids []uuid.UUID
 	for _, l := range logs {
 		ids = append(ids, l.UserID)
 		if l.EntityType == "user" {
 			ids = append(ids, l.EntityID)
 		}
 	}
-	people, err := s.svc.Users.Names(ctx, p, slices.DeleteFunc(ids, func(id pgtype.UUID) bool { return !id.Valid }))
+	people, err := s.svc.Users.Names(ctx, p, slices.DeleteFunc(ids, func(id uuid.UUID) bool { return id == uuid.Nil }))
 	if err != nil {
 		s.apiError(w, r, err)
 		return
@@ -472,7 +473,7 @@ func (s *Server) apiPlatformAudit(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, out)
 }
 
-func platformAuditJSON(l audit.Record, companies, people map[pgtype.UUID]string) api.PlatformAuditEntry {
+func platformAuditJSON(l audit.Record, companies, people map[uuid.UUID]string) api.PlatformAuditEntry {
 	out := api.PlatformAuditEntry{Entry: auditEntry(l)}
 	if name, ok := companies[l.TenantID]; ok {
 		c := companyRef(l.TenantID, name)
@@ -481,10 +482,10 @@ func platformAuditJSON(l audit.Record, companies, people map[pgtype.UUID]string)
 	if name, ok := people[l.UserID]; ok {
 		out.Entry.Who = &name
 	}
-	if !l.EntityID.Valid {
+	if l.EntityID == uuid.Nil {
 		return out
 	}
-	out.Entry.Subject = &api.AuditSubject{Type: l.EntityType, Id: l.EntityID.Bytes}
+	out.Entry.Subject = &api.AuditSubject{Type: l.EntityType, Id: l.EntityID}
 	name, named := people[l.EntityID]
 	switch l.EntityType {
 	case "user":
@@ -527,7 +528,7 @@ func (s *Server) apiPlatformHealth(w http.ResponseWriter, r *http.Request) {
 		out.Jobs[i] = healthJob(j)
 	}
 	for i, m := range h.Outbox {
-		out.Messages[i] = api.HealthMessages{Channel: officeCode(text.KindService, m.Channel), Status: officeCode(text.KindSMSState, m.Status), Count: int(m.Messages), OldestAt: m.Oldest.Time.UTC()}
+		out.Messages[i] = api.HealthMessages{Channel: officeCode(text.KindService, m.Channel), Status: officeCode(text.KindSMSState, m.Status), Count: int(m.Messages), OldestAt: m.Oldest.UTC()}
 	}
 	writeJSON(w, http.StatusOK, out)
 }
@@ -536,7 +537,7 @@ func healthJob(j service.JobHealth) api.HealthJob {
 	out := api.HealthJob{Job: api.CodeLabel{Code: j.Name, Label: j.Label}, State: officeCode(text.KindJobState, j.State()), EverySeconds: int(j.Every.Seconds())}
 	if j.Run != nil {
 		took := int(j.Run.DurationMs)
-		out.LastRunAt, out.TookMs, out.LastOkAt = utcSet(j.Run.StartedAt.Time), &took, utcSet(j.Run.LastOkAt.Time)
+		out.LastRunAt, out.TookMs, out.LastOkAt = utcSet(j.Run.StartedAt), &took, utc(j.Run.LastOkAt)
 		out.Runs, out.Failures, out.Error = int(j.Run.Runs), int(j.Run.Failures), j.Run.Error
 	}
 	return out

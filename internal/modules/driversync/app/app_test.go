@@ -3,21 +3,22 @@ package app
 import (
 	"testing"
 
-	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/google/uuid"
 
 	"github.com/kiflet/backend/internal/modules/driversync"
 	"github.com/kiflet/backend/internal/modules/identity"
 	"github.com/kiflet/backend/internal/modules/shipments"
+	"github.com/kiflet/backend/internal/platform/database"
 )
 
-func id(b byte) pgtype.UUID { return pgtype.UUID{Bytes: [16]byte{b}, Valid: true} }
+func id(b byte) uuid.UUID { return uuid.UUID{b} }
 
 func TestForChange(t *testing.T) {
 	load, abebe, selam, office, event := id(1), id(2), id(3), id(4), id(5)
-	changed := func(status string, driver pgtype.UUID, actor pgtype.UUID, c shipments.Change) shipments.Changed {
+	changed := func(status string, driver uuid.UUID, actor uuid.UUID, c shipments.Change) shipments.Changed {
 		return shipments.Changed{
 			EventID:  event,
-			Shipment: shipments.Shipment{ID: load, Status: status, DriverID: driver},
+			Shipment: shipments.Shipment{ID: load, Status: status, DriverID: database.OrNull(driver)},
 			Actor:    identity.Actor{UserID: actor},
 			Change:   c,
 		}
@@ -34,10 +35,10 @@ func TestForChange(t *testing.T) {
 				{DriverID: abebe, Kind: driversync.KindShipment, RefID: load, Op: driversync.OpRemove, Reason: driversync.Reassigned},
 			}},
 		{"unassigned",
-			changed("pending", pgtype.UUID{}, office, shipments.Change{Type: "unassigned", PreviousDriverID: abebe}),
+			changed("pending", uuid.Nil, office, shipments.Change{Type: "unassigned", PreviousDriverID: abebe}),
 			[]driversync.Entry{{DriverID: abebe, Kind: driversync.KindShipment, RefID: load, Op: driversync.OpRemove, Reason: driversync.Unassigned}}},
 		{"cancelled and taken away",
-			changed("cancelled", pgtype.UUID{}, office, shipments.Change{Type: "unassigned", PreviousDriverID: abebe}),
+			changed("cancelled", uuid.Nil, office, shipments.Change{Type: "unassigned", PreviousDriverID: abebe}),
 			[]driversync.Entry{{DriverID: abebe, Kind: driversync.KindShipment, RefID: load, Op: driversync.OpRemove, Reason: driversync.Cancelled}}},
 		{"cancelled, still the driver's: the load and the office's word",
 			changed("cancelled", abebe, office, shipments.Change{Type: "status_changed", DriverID: abebe, VisibleToDriver: true}),
@@ -52,7 +53,7 @@ func TestForChange(t *testing.T) {
 			changed("in_transit", abebe, abebe, shipments.Change{Type: "status_changed", DriverID: abebe, VisibleToDriver: true}),
 			[]driversync.Entry{{DriverID: abebe, Kind: driversync.KindShipment, RefID: load, Op: driversync.OpUpsert}}},
 		{"a load no one drives",
-			changed("pending", pgtype.UUID{}, office, shipments.Change{Type: "edited"}),
+			changed("pending", uuid.Nil, office, shipments.Change{Type: "edited"}),
 			nil},
 	}
 	for _, tt := range tests {

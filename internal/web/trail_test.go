@@ -4,8 +4,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgtype"
-
 	"github.com/kiflet/backend/internal/db"
 )
 
@@ -15,7 +13,7 @@ import (
 func TestTrailGaps(t *testing.T) {
 	start := time.Date(2026, 11, 18, 8, 0, 0, 0, time.UTC)
 	at := func(min int, lat float64) db.ListShipmentRouteRow {
-		return db.ListShipmentRouteRow{Latitude: lat, Longitude: 38.74, RecordedAt: pgtype.Timestamptz{Time: start.Add(time.Duration(min) * time.Minute), Valid: true}}
+		return db.ListShipmentRouteRow{Latitude: lat, Longitude: 38.74, RecordedAt: start.Add(time.Duration(min) * time.Minute)}
 	}
 	route, gaps := trail([]db.ListShipmentRouteRow{
 		at(0, 9.00),

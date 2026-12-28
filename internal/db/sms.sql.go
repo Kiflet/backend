@@ -7,8 +7,9 @@ package db
 
 import (
 	"context"
+	"time"
 
-	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/google/uuid"
 )
 
 const addSMSOptOut = `-- name: AddSMSOptOut :exec
@@ -127,7 +128,7 @@ RETURNING id, tenant_id, shipment_id, direction, phone, body, purpose, sensitive
 // ClaimQueuedSMS for the messages RabbitMQ named (notify.sms): those still
 // queued and due. One sent already, held by another worker or waiting for
 // a retry is left alone.
-func (q *Queries) ClaimSMSByIDs(ctx context.Context, ids []pgtype.UUID) ([]SmsMessage, error) {
+func (q *Queries) ClaimSMSByIDs(ctx context.Context, ids []uuid.UUID) ([]SmsMessage, error) {
 	rows, err := q.db.Query(ctx, claimSMSByIDs, ids)
 	if err != nil {
 		return nil, err
@@ -175,7 +176,7 @@ WHERE purpose = 'otp' AND direction = 'outbound' AND status IN ('queued', 'sendi
 // tenant: none, a limit across the platform, on texted codes.
 // Verification codes queued or sent across the platform, for the daily
 // budget.
-func (q *Queries) CountCodesTextedSince(ctx context.Context, createdAt pgtype.Timestamptz) (int64, error) {
+func (q *Queries) CountCodesTextedSince(ctx context.Context, createdAt time.Time) (int64, error) {
 	row := q.db.QueryRow(ctx, countCodesTextedSince, createdAt)
 	var count int64
 	err := row.Scan(&count)
@@ -186,7 +187,7 @@ const countSMSByTenant = `-- name: CountSMSByTenant :one
 SELECT COUNT(*) FROM sms_messages WHERE tenant_id = $1
 `
 
-func (q *Queries) CountSMSByTenant(ctx context.Context, tenantID pgtype.UUID) (int64, error) {
+func (q *Queries) CountSMSByTenant(ctx context.Context, tenantID *uuid.UUID) (int64, error) {
 	row := q.db.QueryRow(ctx, countSMSByTenant, tenantID)
 	var count int64
 	err := row.Scan(&count)
@@ -199,8 +200,8 @@ WHERE tenant_id = $1 AND direction = 'outbound' AND status = 'sent' AND sent_at 
 `
 
 type CountSMSSentSinceParams struct {
-	TenantID pgtype.UUID        `db:"tenant_id" json:"tenant_id"`
-	SentAt   pgtype.Timestamptz `db:"sent_at" json:"sent_at"`
+	TenantID *uuid.UUID `db:"tenant_id" json:"tenant_id"`
+	SentAt   *time.Time `db:"sent_at" json:"sent_at"`
 }
 
 // In SMS parts: a long text counts as several.
@@ -217,9 +218,9 @@ WHERE phone = $1 AND purpose = $2 AND direction = 'outbound' AND created_at >= $
 `
 
 type CountSMSToPhoneSinceParams struct {
-	Phone     string             `db:"phone" json:"phone"`
-	Purpose   string             `db:"purpose" json:"purpose"`
-	CreatedAt pgtype.Timestamptz `db:"created_at" json:"created_at"`
+	Phone     string    `db:"phone" json:"phone"`
+	Purpose   string    `db:"purpose" json:"purpose"`
+	CreatedAt time.Time `db:"created_at" json:"created_at"`
 }
 
 // tenant: none, a limit on one phone number, before any company is known.
@@ -236,8 +237,8 @@ WHERE tenant_id = $1 AND direction = 'outbound' AND status IN ('queued', 'sendin
 `
 
 type CountTenantSMSSegmentsSinceParams struct {
-	TenantID  pgtype.UUID        `db:"tenant_id" json:"tenant_id"`
-	CreatedAt pgtype.Timestamptz `db:"created_at" json:"created_at"`
+	TenantID  *uuid.UUID `db:"tenant_id" json:"tenant_id"`
+	CreatedAt time.Time  `db:"created_at" json:"created_at"`
 }
 
 // A company's texts queued or sent since a time, in SMS parts, for its
@@ -254,7 +255,7 @@ DELETE FROM sms_early_reports WHERE received_at < $1
 `
 
 // tenant: none, retention of the platform's own table.
-func (q *Queries) DeleteOldEarlySMSReports(ctx context.Context, before pgtype.Timestamptz) error {
+func (q *Queries) DeleteOldEarlySMSReports(ctx context.Context, before time.Time) error {
 	_, err := q.db.Exec(ctx, deleteOldEarlySMSReports, before)
 	return err
 }
@@ -264,7 +265,7 @@ DELETE FROM sms_messages WHERE created_at < $1
 `
 
 // tenant: none, retention, across every company.
-func (q *Queries) DeleteOldSMS(ctx context.Context, createdAt pgtype.Timestamptz) error {
+func (q *Queries) DeleteOldSMS(ctx context.Context, createdAt time.Time) error {
 	_, err := q.db.Exec(ctx, deleteOldSMS, createdAt)
 	return err
 }
@@ -286,15 +287,15 @@ type DueSMSIDsParams struct {
 // Messages due to be sent, for the sweeper to hand to RabbitMQ: retries
 // whose time has come, and any whose message was lost. codes as in
 // ClaimQueuedSMS.
-func (q *Queries) DueSMSIDs(ctx context.Context, arg DueSMSIDsParams) ([]pgtype.UUID, error) {
+func (q *Queries) DueSMSIDs(ctx context.Context, arg DueSMSIDsParams) ([]uuid.UUID, error) {
 	rows, err := q.db.Query(ctx, dueSMSIDs, arg.Codes, arg.MaxMessages)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []pgtype.UUID{}
+	items := []uuid.UUID{}
 	for rows.Next() {
-		var id pgtype.UUID
+		var id uuid.UUID
 		if err := rows.Scan(&id); err != nil {
 			return nil, err
 		}
@@ -313,13 +314,13 @@ RETURNING id, tenant_id, shipment_id, direction, phone, body, purpose, sensitive
 `
 
 type EnqueueSMSParams struct {
-	TenantID   pgtype.UUID `db:"tenant_id" json:"tenant_id"`
-	ShipmentID pgtype.UUID `db:"shipment_id" json:"shipment_id"`
-	Phone      string      `db:"phone" json:"phone"`
-	Body       string      `db:"body" json:"body"`
-	Purpose    string      `db:"purpose" json:"purpose"`
-	Sensitive  bool        `db:"sensitive" json:"sensitive"`
-	Segments   int32       `db:"segments" json:"segments"`
+	TenantID   *uuid.UUID `db:"tenant_id" json:"tenant_id"`
+	ShipmentID *uuid.UUID `db:"shipment_id" json:"shipment_id"`
+	Phone      string     `db:"phone" json:"phone"`
+	Body       string     `db:"body" json:"body"`
+	Purpose    string     `db:"purpose" json:"purpose"`
+	Sensitive  bool       `db:"sensitive" json:"sensitive"`
+	Segments   int32      `db:"segments" json:"segments"`
 }
 
 func (q *Queries) EnqueueSMS(ctx context.Context, arg EnqueueSMSParams) (SmsMessage, error) {
@@ -383,11 +384,11 @@ WHERE sms_early_reports.delivery = 'undelivered'
 `
 
 type KeepEarlySMSReportParams struct {
-	Provider          string             `db:"provider" json:"provider"`
-	ProviderMessageID string             `db:"provider_message_id" json:"provider_message_id"`
-	Delivery          string             `db:"delivery" json:"delivery"`
-	DeliveryAt        pgtype.Timestamptz `db:"delivery_at" json:"delivery_at"`
-	LastError         *string            `db:"last_error" json:"last_error"`
+	Provider          string    `db:"provider" json:"provider"`
+	ProviderMessageID string    `db:"provider_message_id" json:"provider_message_id"`
+	Delivery          string    `db:"delivery" json:"delivery"`
+	DeliveryAt        time.Time `db:"delivery_at" json:"delivery_at"`
+	LastError         *string   `db:"last_error" json:"last_error"`
 }
 
 // tenant: none, a provider's report names its message, not a company.
@@ -415,32 +416,32 @@ LIMIT $2 OFFSET $3
 `
 
 type ListSMSByTenantParams struct {
-	TenantID pgtype.UUID `db:"tenant_id" json:"tenant_id"`
-	Limit    int32       `db:"limit" json:"limit"`
-	Offset   int32       `db:"offset" json:"offset"`
+	TenantID *uuid.UUID `db:"tenant_id" json:"tenant_id"`
+	Limit    int32      `db:"limit" json:"limit"`
+	Offset   int32      `db:"offset" json:"offset"`
 }
 
 type ListSMSByTenantRow struct {
-	ID                pgtype.UUID        `db:"id" json:"id"`
-	TenantID          pgtype.UUID        `db:"tenant_id" json:"tenant_id"`
-	ShipmentID        pgtype.UUID        `db:"shipment_id" json:"shipment_id"`
-	Direction         string             `db:"direction" json:"direction"`
-	Phone             string             `db:"phone" json:"phone"`
-	Body              string             `db:"body" json:"body"`
-	Purpose           string             `db:"purpose" json:"purpose"`
-	Sensitive         bool               `db:"sensitive" json:"sensitive"`
-	Status            string             `db:"status" json:"status"`
-	Attempts          int32              `db:"attempts" json:"attempts"`
-	LastError         *string            `db:"last_error" json:"last_error"`
-	Provider          *string            `db:"provider" json:"provider"`
-	NextAttemptAt     pgtype.Timestamptz `db:"next_attempt_at" json:"next_attempt_at"`
-	SentAt            pgtype.Timestamptz `db:"sent_at" json:"sent_at"`
-	CreatedAt         pgtype.Timestamptz `db:"created_at" json:"created_at"`
-	ProviderMessageID *string            `db:"provider_message_id" json:"provider_message_id"`
-	Delivery          *string            `db:"delivery" json:"delivery"`
-	DeliveryAt        pgtype.Timestamptz `db:"delivery_at" json:"delivery_at"`
-	Segments          int32              `db:"segments" json:"segments"`
-	TrackingNumber    *string            `db:"tracking_number" json:"tracking_number"`
+	ID                uuid.UUID  `db:"id" json:"id"`
+	TenantID          *uuid.UUID `db:"tenant_id" json:"tenant_id"`
+	ShipmentID        *uuid.UUID `db:"shipment_id" json:"shipment_id"`
+	Direction         string     `db:"direction" json:"direction"`
+	Phone             string     `db:"phone" json:"phone"`
+	Body              string     `db:"body" json:"body"`
+	Purpose           string     `db:"purpose" json:"purpose"`
+	Sensitive         bool       `db:"sensitive" json:"sensitive"`
+	Status            string     `db:"status" json:"status"`
+	Attempts          int32      `db:"attempts" json:"attempts"`
+	LastError         *string    `db:"last_error" json:"last_error"`
+	Provider          *string    `db:"provider" json:"provider"`
+	NextAttemptAt     time.Time  `db:"next_attempt_at" json:"next_attempt_at"`
+	SentAt            *time.Time `db:"sent_at" json:"sent_at"`
+	CreatedAt         time.Time  `db:"created_at" json:"created_at"`
+	ProviderMessageID *string    `db:"provider_message_id" json:"provider_message_id"`
+	Delivery          *string    `db:"delivery" json:"delivery"`
+	DeliveryAt        *time.Time `db:"delivery_at" json:"delivery_at"`
+	Segments          int32      `db:"segments" json:"segments"`
+	TrackingNumber    *string    `db:"tracking_number" json:"tracking_number"`
 }
 
 func (q *Queries) ListSMSByTenant(ctx context.Context, arg ListSMSByTenantParams) ([]ListSMSByTenantRow, error) {
@@ -493,8 +494,8 @@ WHERE id = $1
 `
 
 type MarkSMSFailedParams struct {
-	ID        pgtype.UUID `db:"id" json:"id"`
-	LastError *string     `db:"last_error" json:"last_error"`
+	ID        uuid.UUID `db:"id" json:"id"`
+	LastError *string   `db:"last_error" json:"last_error"`
 }
 
 // tenant: none, the outbound queue, which sends every company's texts.
@@ -510,9 +511,9 @@ WHERE id = $1
 `
 
 type MarkSMSRetryParams struct {
-	ID            pgtype.UUID        `db:"id" json:"id"`
-	LastError     *string            `db:"last_error" json:"last_error"`
-	NextAttemptAt pgtype.Timestamptz `db:"next_attempt_at" json:"next_attempt_at"`
+	ID            uuid.UUID `db:"id" json:"id"`
+	LastError     *string   `db:"last_error" json:"last_error"`
+	NextAttemptAt time.Time `db:"next_attempt_at" json:"next_attempt_at"`
 }
 
 // tenant: none, the outbound queue, which sends every company's texts.
@@ -533,9 +534,9 @@ WHERE id = $3
 `
 
 type MarkSMSSentParams struct {
-	Provider          *string     `db:"provider" json:"provider"`
-	ProviderMessageID *string     `db:"provider_message_id" json:"provider_message_id"`
-	ID                pgtype.UUID `db:"id" json:"id"`
+	Provider          *string   `db:"provider" json:"provider"`
+	ProviderMessageID *string   `db:"provider_message_id" json:"provider_message_id"`
+	ID                uuid.UUID `db:"id" json:"id"`
 }
 
 // tenant: none, the outbound queue, which sends every company's texts.
@@ -553,8 +554,8 @@ WHERE id = $1
 `
 
 type MarkSMSSkippedParams struct {
-	ID        pgtype.UUID `db:"id" json:"id"`
-	LastError *string     `db:"last_error" json:"last_error"`
+	ID        uuid.UUID `db:"id" json:"id"`
+	LastError *string   `db:"last_error" json:"last_error"`
 }
 
 // tenant: none, the outbound queue, which sends every company's texts.
@@ -572,16 +573,16 @@ RETURNING id, tenant_id, shipment_id, direction, phone, body, purpose, sensitive
 `
 
 type RecordSMSParams struct {
-	TenantID          pgtype.UUID `db:"tenant_id" json:"tenant_id"`
-	ShipmentID        pgtype.UUID `db:"shipment_id" json:"shipment_id"`
-	Direction         string      `db:"direction" json:"direction"`
-	Phone             string      `db:"phone" json:"phone"`
-	Body              string      `db:"body" json:"body"`
-	Purpose           string      `db:"purpose" json:"purpose"`
-	Status            string      `db:"status" json:"status"`
-	LastError         *string     `db:"last_error" json:"last_error"`
-	Provider          *string     `db:"provider" json:"provider"`
-	ProviderMessageID *string     `db:"provider_message_id" json:"provider_message_id"`
+	TenantID          *uuid.UUID `db:"tenant_id" json:"tenant_id"`
+	ShipmentID        *uuid.UUID `db:"shipment_id" json:"shipment_id"`
+	Direction         string     `db:"direction" json:"direction"`
+	Phone             string     `db:"phone" json:"phone"`
+	Body              string     `db:"body" json:"body"`
+	Purpose           string     `db:"purpose" json:"purpose"`
+	Status            string     `db:"status" json:"status"`
+	LastError         *string    `db:"last_error" json:"last_error"`
+	Provider          *string    `db:"provider" json:"provider"`
+	ProviderMessageID *string    `db:"provider_message_id" json:"provider_message_id"`
 }
 
 // For messages that are logged rather than sent through the queue: inbound
@@ -635,11 +636,11 @@ WHERE provider = $4 AND provider_message_id = $5
 `
 
 type RecordSMSDeliveryParams struct {
-	Delivery          *string            `db:"delivery" json:"delivery"`
-	DeliveryAt        pgtype.Timestamptz `db:"delivery_at" json:"delivery_at"`
-	LastError         *string            `db:"last_error" json:"last_error"`
-	Provider          *string            `db:"provider" json:"provider"`
-	ProviderMessageID *string            `db:"provider_message_id" json:"provider_message_id"`
+	Delivery          *string    `db:"delivery" json:"delivery"`
+	DeliveryAt        *time.Time `db:"delivery_at" json:"delivery_at"`
+	LastError         *string    `db:"last_error" json:"last_error"`
+	Provider          *string    `db:"provider" json:"provider"`
+	ProviderMessageID *string    `db:"provider_message_id" json:"provider_message_id"`
 }
 
 // tenant: none, a provider's report names its message, not a company.
@@ -670,7 +671,7 @@ WHERE id = ANY($1::uuid[]) AND status = 'sending'
 // tenant: none, the outbound queue, which sends every company's texts.
 // Hands back messages claimed but not yet attempted when the process stops,
 // so the next one sends them at once instead of after the lease.
-func (q *Queries) ReleaseSMS(ctx context.Context, ids []pgtype.UUID) error {
+func (q *Queries) ReleaseSMS(ctx context.Context, ids []uuid.UUID) error {
 	_, err := q.db.Exec(ctx, releaseSMS, ids)
 	return err
 }
@@ -704,9 +705,9 @@ WHERE id = $3 AND direction = 'inbound'
 `
 
 type SetInboundSubjectParams struct {
-	TenantID   pgtype.UUID `db:"tenant_id" json:"tenant_id"`
-	ShipmentID pgtype.UUID `db:"shipment_id" json:"shipment_id"`
-	ID         pgtype.UUID `db:"id" json:"id"`
+	TenantID   *uuid.UUID `db:"tenant_id" json:"tenant_id"`
+	ShipmentID *uuid.UUID `db:"shipment_id" json:"shipment_id"`
+	ID         uuid.UUID  `db:"id" json:"id"`
 }
 
 // Files an inbound message under the company and shipment it turned out to

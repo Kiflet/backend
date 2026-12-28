@@ -6,8 +6,8 @@ import (
 	"regexp"
 	"testing"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/kiflet/backend/internal/modules/tenancy"
 	"github.com/kiflet/backend/internal/platform/apperror"
@@ -51,15 +51,15 @@ func TestACompanyThatIsntThereIsNotFound(t *testing.T) {
 	broken := errors.New("the connection broke")
 	for name, read := range map[string]func(c *conn) error{
 		"read": func(c *conn) error {
-			_, err := New().Get(t.Context(), c, pgtype.UUID{})
+			_, err := New().Get(t.Context(), c, uuid.Nil)
 			return err
 		},
 		"read to change it": func(c *conn) error {
-			_, err := New().ForUpdate(t.Context(), c, pgtype.UUID{})
+			_, err := New().ForUpdate(t.Context(), c, uuid.Nil)
 			return err
 		},
 		"changed": func(c *conn) error {
-			_, _, err := New().UpdateSettings(t.Context(), c, pgtype.UUID{}, tenancy.Settings{})
+			_, _, err := New().UpdateSettings(t.Context(), c, uuid.Nil, tenancy.Settings{})
 			return err
 		},
 	} {

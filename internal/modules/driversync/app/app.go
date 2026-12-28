@@ -9,8 +9,8 @@ import (
 	"slices"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/kiflet/backend/internal/modules/driversync"
 	"github.com/kiflet/backend/internal/modules/driversync/store"
@@ -52,19 +52,19 @@ func ForChange(m shipments.Changed) []driversync.Entry {
 	sh, c := m.Shipment, m.Change
 	var out []driversync.Entry
 	// A note leaves the load as it was.
-	if sh.DriverID.Valid && c.Type != "note" && c.Type != "message" {
+	if sh.DriverID != nil && c.Type != "note" && c.Type != "message" {
 		out = append(out, driversync.Entry{
-			TenantID: sh.TenantID, DriverID: sh.DriverID, Kind: driversync.KindShipment, RefID: sh.ID, Op: driversync.OpUpsert,
+			TenantID: sh.TenantID, DriverID: database.OrZero(sh.DriverID), Kind: driversync.KindShipment, RefID: sh.ID, Op: driversync.OpUpsert,
 		})
 	}
-	if c.PreviousDriverID.Valid && c.PreviousDriverID != sh.DriverID {
+	if c.PreviousDriverID != uuid.Nil && c.PreviousDriverID != database.OrZero(sh.DriverID) {
 		out = append(out, driversync.Entry{
 			TenantID: sh.TenantID, DriverID: c.PreviousDriverID, Kind: driversync.KindShipment, RefID: sh.ID,
-			Op: driversync.OpRemove, Reason: driversync.RemovalReason(sh.Status, sh.DriverID.Valid),
+			Op: driversync.OpRemove, Reason: driversync.RemovalReason(sh.Status, sh.DriverID != nil),
 		})
 	}
 	// What the office addressed to the driver; never the driver's own.
-	if c.VisibleToDriver && c.DriverID.Valid && m.EventID.Valid && m.Actor.UserID != c.DriverID {
+	if c.VisibleToDriver && c.DriverID != uuid.Nil && m.EventID != uuid.Nil && m.Actor.UserID != c.DriverID {
 		out = append(out, driversync.Entry{
 			TenantID: sh.TenantID, DriverID: c.DriverID, Kind: driversync.KindMessage, RefID: m.EventID, Op: driversync.OpUpsert,
 		})
@@ -104,17 +104,17 @@ func write(ctx context.Context, conn database.Conn, entries []driversync.Entry) 
 	}
 	last := map[record]int{}
 	for i, e := range entries {
-		last[record{e.DriverID.Bytes, e.Kind, e.RefID.Bytes}] = i
+		last[record{e.DriverID, e.Kind, e.RefID}] = i
 	}
 	byDriver := map[[16]byte]*store.AddFeedEntriesParams{}
 	for i, e := range entries {
-		if last[record{e.DriverID.Bytes, e.Kind, e.RefID.Bytes}] != i || !e.DriverID.Valid {
+		if last[record{e.DriverID, e.Kind, e.RefID}] != i || e.DriverID == uuid.Nil {
 			continue
 		}
-		p := byDriver[e.DriverID.Bytes]
+		p := byDriver[e.DriverID]
 		if p == nil {
 			p = &store.AddFeedEntriesParams{DriverID: e.DriverID, TenantID: e.TenantID}
-			byDriver[e.DriverID.Bytes] = p
+			byDriver[e.DriverID] = p
 		}
 		p.Kinds = append(p.Kinds, e.Kind)
 		p.RefIds = append(p.RefIds, e.RefID)
@@ -135,7 +135,7 @@ func write(ctx context.Context, conn database.Conn, entries []driversync.Entry) 
 	return nil
 }
 
-func (s *Service) Head(ctx context.Context, conn database.Conn, tenantID, driverID pgtype.UUID) (driversync.Head, error) {
+func (s *Service) Head(ctx context.Context, conn database.Conn, tenantID, driverID uuid.UUID) (driversync.Head, error) {
 	h, err := store.New(conn).GetFeedHead(ctx, store.GetFeedHeadParams{DriverID: driverID, TenantID: tenantID})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return driversync.Head{}, nil
@@ -143,7 +143,7 @@ func (s *Service) Head(ctx context.Context, conn database.Conn, tenantID, driver
 	return driversync.Head{Seq: h.Seq, PrunedThrough: h.PrunedThrough}, err
 }
 
-func (s *Service) Since(ctx context.Context, conn database.Conn, tenantID, driverID pgtype.UUID, after int64, max int) ([]driversync.Item, error) {
+func (s *Service) Since(ctx context.Context, conn database.Conn, tenantID, driverID uuid.UUID, after int64, max int) ([]driversync.Item, error) {
 	rows, err := store.New(conn).ListFeedEntries(ctx, store.ListFeedEntriesParams{
 		DriverID: driverID, TenantID: tenantID, After: after, MaxEntries: int32(max),
 	})
@@ -158,5 +158,5 @@ func (s *Service) Since(ctx context.Context, conn database.Conn, tenantID, drive
 }
 
 func (s *Service) Prune(ctx context.Context, before time.Time) (int64, error) {
-	return s.q.PruneFeed(ctx, pgtype.Timestamptz{Time: before, Valid: true})
+	return s.q.PruneFeed(ctx, before)
 }

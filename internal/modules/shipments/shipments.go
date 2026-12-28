@@ -12,7 +12,7 @@ package shipments
 import (
 	"context"
 
-	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/google/uuid"
 
 	"github.com/kiflet/backend/internal/modules/shipments/store"
 	"github.com/kiflet/backend/internal/platform/apperror"
@@ -69,10 +69,10 @@ var ErrNoShipment = apperror.NotFound("Shipment not found.")
 type Shipments interface {
 	History
 	// Get finds one of a company's shipments; one not there is ErrNoShipment.
-	Get(ctx context.Context, conn database.Conn, tenantID, id pgtype.UUID) (Shipment, error)
+	Get(ctx context.Context, conn database.Conn, tenantID, id uuid.UUID) (Shipment, error)
 
 	// GetForUpdate is Get, locking the shipment in conn's transaction.
-	GetForUpdate(ctx context.Context, conn database.Conn, tenantID, id pgtype.UUID) (Shipment, error)
+	GetForUpdate(ctx context.Context, conn database.Conn, tenantID, id uuid.UUID) (Shipment, error)
 
 	// ByTrackingNumber finds a shipment by its public number, in any company.
 	ByTrackingNumber(ctx context.Context, conn database.Conn, trackingNumber string) (Shipment, error)
@@ -128,13 +128,13 @@ type Shipments interface {
 	ForDriverSync(ctx context.Context, conn database.Conn, arg SyncQuery) ([]Shipment, error)
 
 	// ByIDs are a company's shipments of the IDs given, as they are now.
-	ByIDs(ctx context.Context, conn database.Conn, tenantID pgtype.UUID, ids []pgtype.UUID) ([]Shipment, error)
+	ByIDs(ctx context.Context, conn database.Conn, tenantID uuid.UUID, ids []uuid.UUID) ([]Shipment, error)
 
 	// RecentForDriver are a driver's latest shipments.
 	RecentForDriver(ctx context.Context, conn database.Conn, arg DriverRecent) ([]Shipment, error)
 
 	// CountByStatus counts a company's shipments in each status.
-	CountByStatus(ctx context.Context, conn database.Conn, tenantID pgtype.UUID) ([]StatusCount, error)
+	CountByStatus(ctx context.Context, conn database.Conn, tenantID uuid.UUID) ([]StatusCount, error)
 
 	// CountDeliveredSince counts deliveries since a time.
 	CountDeliveredSince(ctx context.Context, conn database.Conn, arg DeliveredSince) (int64, error)
@@ -152,7 +152,7 @@ type Shipments interface {
 	Events(ctx context.Context, conn database.Conn, arg EventsQuery) ([]Event, error)
 
 	// PublicEvents are the history a customer sees.
-	PublicEvents(ctx context.Context, conn database.Conn, shipmentID pgtype.UUID) ([]PublicEvent, error)
+	PublicEvents(ctx context.Context, conn database.Conn, shipmentID uuid.UUID) ([]PublicEvent, error)
 
 	// Activity is a company's latest history, newest first.
 	Activity(ctx context.Context, conn database.Conn, arg ActivityQuery) ([]ActivityEntry, error)
@@ -161,12 +161,12 @@ type Shipments interface {
 	DriverMessages(ctx context.Context, conn database.Conn, arg DriverMessagesQuery) ([]DriverMessage, error)
 
 	// UnassignedFromDriverSince are the shipments taken from a driver since a time and not handed back.
-	UnassignedFromDriverSince(ctx context.Context, conn database.Conn, arg UnassignedQuery) ([]pgtype.UUID, error)
+	UnassignedFromDriverSince(ctx context.Context, conn database.Conn, arg UnassignedQuery) ([]uuid.UUID, error)
 
 	// WasAssignedTo says whether a driver ever had a shipment.
 	WasAssignedTo(ctx context.Context, conn database.Conn, arg AssignedQuery) (bool, error)
 	// HeldAmong are those of some shipments a driver has or ever had.
-	HeldAmong(ctx context.Context, conn database.Conn, arg HeldQuery) ([]pgtype.UUID, error)
+	HeldAmong(ctx context.Context, conn database.Conn, arg HeldQuery) ([]uuid.UUID, error)
 
 	// WasRefused says whether a device's change was refused, if it was recorded: with no rows, it wasn't.
 	WasRefused(ctx context.Context, conn database.Conn, arg ClientEventQuery) (bool, error)

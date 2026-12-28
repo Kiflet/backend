@@ -7,8 +7,9 @@ package db
 
 import (
 	"context"
+	"time"
 
-	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/google/uuid"
 )
 
 const acknowledgeAlert = `-- name: AcknowledgeAlert :execrows
@@ -21,10 +22,10 @@ WHERE id = $1 AND tenant_id = $2
 `
 
 type AcknowledgeAlertParams struct {
-	ID             pgtype.UUID `db:"id" json:"id"`
-	TenantID       pgtype.UUID `db:"tenant_id" json:"tenant_id"`
-	AcknowledgedBy pgtype.UUID `db:"acknowledged_by" json:"acknowledged_by"`
-	ResolutionNote *string     `db:"resolution_note" json:"resolution_note"`
+	ID             uuid.UUID  `db:"id" json:"id"`
+	TenantID       uuid.UUID  `db:"tenant_id" json:"tenant_id"`
+	AcknowledgedBy *uuid.UUID `db:"acknowledged_by" json:"acknowledged_by"`
+	ResolutionNote *string    `db:"resolution_note" json:"resolution_note"`
 }
 
 func (q *Queries) AcknowledgeAlert(ctx context.Context, arg AcknowledgeAlertParams) (int64, error) {
@@ -47,8 +48,8 @@ WHERE driver_id = $1 AND alert_type = $2 AND acknowledged_at IS NULL
 `
 
 type AcknowledgeDriverAlertsParams struct {
-	DriverID  pgtype.UUID `db:"driver_id" json:"driver_id"`
-	AlertType string      `db:"alert_type" json:"alert_type"`
+	DriverID  *uuid.UUID `db:"driver_id" json:"driver_id"`
+	AlertType string     `db:"alert_type" json:"alert_type"`
 }
 
 // tenant: none, the driver's own alerts, by the driver's ID, which belongs to one company.
@@ -67,7 +68,7 @@ WHERE alert_type = 'long_stop' AND acknowledged_at IS NULL
 
 // tenant: none, the alerts job, across every company; each alert is matched to its own load.
 // A truck that has moved on is no longer on a long stop.
-func (q *Queries) AcknowledgeMovedStops(ctx context.Context, stillStopped []pgtype.UUID) error {
+func (q *Queries) AcknowledgeMovedStops(ctx context.Context, stillStopped []uuid.UUID) error {
 	_, err := q.db.Exec(ctx, acknowledgeMovedStops, stillStopped)
 	return err
 }
@@ -81,11 +82,11 @@ WHERE tenant_id = $1 AND alert_type = $2 AND acknowledged_at IS NULL
 `
 
 type AcknowledgePapersAlertsParams struct {
-	TenantID    pgtype.UUID `db:"tenant_id" json:"tenant_id"`
-	AlertType   string      `db:"alert_type" json:"alert_type"`
-	DriverID    pgtype.UUID `db:"driver_id" json:"driver_id"`
-	VehicleID   pgtype.UUID `db:"vehicle_id" json:"vehicle_id"`
-	KeepEpisode *string     `db:"keep_episode" json:"keep_episode"`
+	TenantID    uuid.UUID  `db:"tenant_id" json:"tenant_id"`
+	AlertType   string     `db:"alert_type" json:"alert_type"`
+	DriverID    *uuid.UUID `db:"driver_id" json:"driver_id"`
+	VehicleID   *uuid.UUID `db:"vehicle_id" json:"vehicle_id"`
+	KeepEpisode *string    `db:"keep_episode" json:"keep_episode"`
 }
 
 // Papers renewed: what was open about the old date is resolved.
@@ -109,7 +110,7 @@ WHERE alert_type = 'recording_stopped' AND acknowledged_at IS NULL
 
 // tenant: none, the alerts job, across every company; each alert is matched to its own load.
 // A phone recording again, or a load no longer on the road.
-func (q *Queries) AcknowledgeRecordingAgain(ctx context.Context, stillStopped []pgtype.UUID) error {
+func (q *Queries) AcknowledgeRecordingAgain(ctx context.Context, stillStopped []uuid.UUID) error {
 	_, err := q.db.Exec(ctx, acknowledgeRecordingAgain, stillStopped)
 	return err
 }
@@ -122,9 +123,9 @@ WHERE tenant_id = $1 AND shipment_id = $2 AND acknowledged_at IS NULL
 `
 
 type AcknowledgeShipmentAlertsParams struct {
-	TenantID   pgtype.UUID `db:"tenant_id" json:"tenant_id"`
-	ShipmentID pgtype.UUID `db:"shipment_id" json:"shipment_id"`
-	AlertTypes []string    `db:"alert_types" json:"alert_types"`
+	TenantID   uuid.UUID  `db:"tenant_id" json:"tenant_id"`
+	ShipmentID *uuid.UUID `db:"shipment_id" json:"shipment_id"`
+	AlertTypes []string   `db:"alert_types" json:"alert_types"`
 }
 
 // A shipment that reaches a final state resolves whatever was open on it.
@@ -183,11 +184,11 @@ WHERE tenant_id = $1
 `
 
 type CountAlertsParams struct {
-	TenantID      pgtype.UUID        `db:"tenant_id" json:"tenant_id"`
-	OpenOnly      bool               `db:"open_only" json:"open_only"`
-	Severities    []string           `db:"severities" json:"severities"`
-	AlertType     *string            `db:"alert_type" json:"alert_type"`
-	ResolvedSince pgtype.Timestamptz `db:"resolved_since" json:"resolved_since"`
+	TenantID      uuid.UUID  `db:"tenant_id" json:"tenant_id"`
+	OpenOnly      bool       `db:"open_only" json:"open_only"`
+	Severities    []string   `db:"severities" json:"severities"`
+	AlertType     *string    `db:"alert_type" json:"alert_type"`
+	ResolvedSince *time.Time `db:"resolved_since" json:"resolved_since"`
 }
 
 func (q *Queries) CountAlerts(ctx context.Context, arg CountAlertsParams) (int64, error) {
@@ -212,8 +213,8 @@ WHERE a.tenant_id = $1 AND a.read_at IS NULL
 `
 
 type CountUnreadAlertsParams struct {
-	TenantID pgtype.UUID `db:"tenant_id" json:"tenant_id"`
-	UserID   pgtype.UUID `db:"user_id" json:"user_id"`
+	TenantID uuid.UUID `db:"tenant_id" json:"tenant_id"`
+	UserID   uuid.UUID `db:"user_id" json:"user_id"`
 }
 
 // One person's badge: open alerts raised since they last opened the list.
@@ -232,14 +233,14 @@ RETURNING id, tenant_id, shipment_id, driver_id, alert_type, severity, message, 
 `
 
 type CreateAlertParams struct {
-	TenantID   pgtype.UUID `db:"tenant_id" json:"tenant_id"`
-	ShipmentID pgtype.UUID `db:"shipment_id" json:"shipment_id"`
-	DriverID   pgtype.UUID `db:"driver_id" json:"driver_id"`
-	AlertType  string      `db:"alert_type" json:"alert_type"`
-	Severity   string      `db:"severity" json:"severity"`
-	Message    string      `db:"message" json:"message"`
-	VehicleID  pgtype.UUID `db:"vehicle_id" json:"vehicle_id"`
-	Episode    *string     `db:"episode" json:"episode"`
+	TenantID   uuid.UUID  `db:"tenant_id" json:"tenant_id"`
+	ShipmentID *uuid.UUID `db:"shipment_id" json:"shipment_id"`
+	DriverID   *uuid.UUID `db:"driver_id" json:"driver_id"`
+	AlertType  string     `db:"alert_type" json:"alert_type"`
+	Severity   string     `db:"severity" json:"severity"`
+	Message    string     `db:"message" json:"message"`
+	VehicleID  *uuid.UUID `db:"vehicle_id" json:"vehicle_id"`
+	Episode    *string    `db:"episode" json:"episode"`
 }
 
 // An open alert for the same subject and type already covers this one, and
@@ -281,7 +282,7 @@ DELETE FROM alerts WHERE created_at < $1
 `
 
 // tenant: none, retention, across every company.
-func (q *Queries) DeleteOldAlerts(ctx context.Context, createdAt pgtype.Timestamptz) error {
+func (q *Queries) DeleteOldAlerts(ctx context.Context, createdAt time.Time) error {
 	_, err := q.db.Exec(ctx, deleteOldAlerts, createdAt)
 	return err
 }
@@ -290,7 +291,7 @@ const getAlertRules = `-- name: GetAlertRules :one
 SELECT tenant_id, problems_on, late_on, late_minutes, offline_on, offline_minutes, stop_on, stop_minutes, route_on, route_km, updated_at, updated_by, version FROM alert_rules WHERE tenant_id = $1
 `
 
-func (q *Queries) GetAlertRules(ctx context.Context, tenantID pgtype.UUID) (AlertRule, error) {
+func (q *Queries) GetAlertRules(ctx context.Context, tenantID uuid.UUID) (AlertRule, error) {
 	row := q.db.QueryRow(ctx, getAlertRules, tenantID)
 	var i AlertRule
 	err := row.Scan(
@@ -329,38 +330,38 @@ LIMIT $7 OFFSET $6
 `
 
 type ListAlertsParams struct {
-	TenantID      pgtype.UUID        `db:"tenant_id" json:"tenant_id"`
-	OpenOnly      bool               `db:"open_only" json:"open_only"`
-	Severities    []string           `db:"severities" json:"severities"`
-	AlertType     *string            `db:"alert_type" json:"alert_type"`
-	ResolvedSince pgtype.Timestamptz `db:"resolved_since" json:"resolved_since"`
-	RowOffset     int32              `db:"row_offset" json:"row_offset"`
-	RowLimit      int32              `db:"row_limit" json:"row_limit"`
+	TenantID      uuid.UUID  `db:"tenant_id" json:"tenant_id"`
+	OpenOnly      bool       `db:"open_only" json:"open_only"`
+	Severities    []string   `db:"severities" json:"severities"`
+	AlertType     *string    `db:"alert_type" json:"alert_type"`
+	ResolvedSince *time.Time `db:"resolved_since" json:"resolved_since"`
+	RowOffset     int32      `db:"row_offset" json:"row_offset"`
+	RowLimit      int32      `db:"row_limit" json:"row_limit"`
 }
 
 type ListAlertsRow struct {
-	ID              pgtype.UUID        `db:"id" json:"id"`
-	TenantID        pgtype.UUID        `db:"tenant_id" json:"tenant_id"`
-	ShipmentID      pgtype.UUID        `db:"shipment_id" json:"shipment_id"`
-	DriverID        pgtype.UUID        `db:"driver_id" json:"driver_id"`
-	AlertType       string             `db:"alert_type" json:"alert_type"`
-	Severity        string             `db:"severity" json:"severity"`
-	Message         string             `db:"message" json:"message"`
-	CreatedAt       pgtype.Timestamptz `db:"created_at" json:"created_at"`
-	ReadAt          pgtype.Timestamptz `db:"read_at" json:"read_at"`
-	AcknowledgedAt  pgtype.Timestamptz `db:"acknowledged_at" json:"acknowledged_at"`
-	AcknowledgedBy  pgtype.UUID        `db:"acknowledged_by" json:"acknowledged_by"`
-	Episode         *string            `db:"episode" json:"episode"`
-	VehicleID       pgtype.UUID        `db:"vehicle_id" json:"vehicle_id"`
-	ResolutionNote  *string            `db:"resolution_note" json:"resolution_note"`
-	TrackingNumber  *string            `db:"tracking_number" json:"tracking_number"`
-	DestinationCity *string            `db:"destination_city" json:"destination_city"`
-	CustomerName    *string            `db:"customer_name" json:"customer_name"`
-	CustomerPhone   *string            `db:"customer_phone" json:"customer_phone"`
-	DriverName      *string            `db:"driver_name" json:"driver_name"`
-	DriverPhone     *string            `db:"driver_phone" json:"driver_phone"`
-	VehiclePlate    *string            `db:"vehicle_plate" json:"vehicle_plate"`
-	ResolvedByName  *string            `db:"resolved_by_name" json:"resolved_by_name"`
+	ID              uuid.UUID  `db:"id" json:"id"`
+	TenantID        uuid.UUID  `db:"tenant_id" json:"tenant_id"`
+	ShipmentID      *uuid.UUID `db:"shipment_id" json:"shipment_id"`
+	DriverID        *uuid.UUID `db:"driver_id" json:"driver_id"`
+	AlertType       string     `db:"alert_type" json:"alert_type"`
+	Severity        string     `db:"severity" json:"severity"`
+	Message         string     `db:"message" json:"message"`
+	CreatedAt       time.Time  `db:"created_at" json:"created_at"`
+	ReadAt          *time.Time `db:"read_at" json:"read_at"`
+	AcknowledgedAt  *time.Time `db:"acknowledged_at" json:"acknowledged_at"`
+	AcknowledgedBy  *uuid.UUID `db:"acknowledged_by" json:"acknowledged_by"`
+	Episode         *string    `db:"episode" json:"episode"`
+	VehicleID       *uuid.UUID `db:"vehicle_id" json:"vehicle_id"`
+	ResolutionNote  *string    `db:"resolution_note" json:"resolution_note"`
+	TrackingNumber  *string    `db:"tracking_number" json:"tracking_number"`
+	DestinationCity *string    `db:"destination_city" json:"destination_city"`
+	CustomerName    *string    `db:"customer_name" json:"customer_name"`
+	CustomerPhone   *string    `db:"customer_phone" json:"customer_phone"`
+	DriverName      *string    `db:"driver_name" json:"driver_name"`
+	DriverPhone     *string    `db:"driver_phone" json:"driver_phone"`
+	VehiclePlate    *string    `db:"vehicle_plate" json:"vehicle_plate"`
+	ResolvedByName  *string    `db:"resolved_by_name" json:"resolved_by_name"`
 }
 
 func (q *Queries) ListAlerts(ctx context.Context, arg ListAlertsParams) ([]ListAlertsRow, error) {
@@ -435,14 +436,14 @@ ORDER BY s.driver_id, s.picked_up_at, s.id
 `
 
 type ListRecordingStoppedRow struct {
-	ID                 pgtype.UUID        `db:"id" json:"id"`
-	TenantID           pgtype.UUID        `db:"tenant_id" json:"tenant_id"`
-	TrackingNumber     string             `db:"tracking_number" json:"tracking_number"`
-	DriverID           pgtype.UUID        `db:"driver_id" json:"driver_id"`
-	DriverName         string             `db:"driver_name" json:"driver_name"`
-	StoppedAt          pgtype.Timestamptz `db:"stopped_at" json:"stopped_at"`
-	LocationPermission string             `db:"location_permission" json:"location_permission"`
-	Episode            string             `db:"episode" json:"episode"`
+	ID                 uuid.UUID  `db:"id" json:"id"`
+	TenantID           uuid.UUID  `db:"tenant_id" json:"tenant_id"`
+	TrackingNumber     string     `db:"tracking_number" json:"tracking_number"`
+	DriverID           *uuid.UUID `db:"driver_id" json:"driver_id"`
+	DriverName         string     `db:"driver_name" json:"driver_name"`
+	StoppedAt          time.Time  `db:"stopped_at" json:"stopped_at"`
+	LocationPermission string     `db:"location_permission" json:"location_permission"`
+	Episode            string     `db:"episode" json:"episode"`
 }
 
 // tenant: none, the alerts job, across every company; each phone is matched to its own driver's loads.
@@ -486,8 +487,8 @@ WHERE id = $1 AND tenant_id = $2
 `
 
 type MarkAlertsSeenParams struct {
-	UserID   pgtype.UUID `db:"user_id" json:"user_id"`
-	TenantID pgtype.UUID `db:"tenant_id" json:"tenant_id"`
+	UserID   uuid.UUID `db:"user_id" json:"user_id"`
+	TenantID uuid.UUID `db:"tenant_id" json:"tenant_id"`
 }
 
 func (q *Queries) MarkAlertsSeen(ctx context.Context, arg MarkAlertsSeenParams) error {
@@ -501,10 +502,10 @@ WHERE id = $3 AND tenant_id = $4 AND role <> 'driver'
 `
 
 type SetAlertChannelsParams struct {
-	AlertEmails []string    `db:"alert_emails" json:"alert_emails"`
-	AlertSms    []string    `db:"alert_sms" json:"alert_sms"`
-	ID          pgtype.UUID `db:"id" json:"id"`
-	TenantID    pgtype.UUID `db:"tenant_id" json:"tenant_id"`
+	AlertEmails []string  `db:"alert_emails" json:"alert_emails"`
+	AlertSms    []string  `db:"alert_sms" json:"alert_sms"`
+	ID          uuid.UUID `db:"id" json:"id"`
+	TenantID    uuid.UUID `db:"tenant_id" json:"tenant_id"`
 }
 
 // Which alert types a member of staff is emailed and texted.
@@ -533,17 +534,17 @@ SET problems_on = EXCLUDED.problems_on, late_on = EXCLUDED.late_on, late_minutes
 `
 
 type UpsertAlertRulesParams struct {
-	TenantID       pgtype.UUID `db:"tenant_id" json:"tenant_id"`
-	ProblemsOn     bool        `db:"problems_on" json:"problems_on"`
-	LateOn         bool        `db:"late_on" json:"late_on"`
-	LateMinutes    int32       `db:"late_minutes" json:"late_minutes"`
-	OfflineOn      bool        `db:"offline_on" json:"offline_on"`
-	OfflineMinutes int32       `db:"offline_minutes" json:"offline_minutes"`
-	StopOn         bool        `db:"stop_on" json:"stop_on"`
-	StopMinutes    int32       `db:"stop_minutes" json:"stop_minutes"`
-	RouteOn        bool        `db:"route_on" json:"route_on"`
-	RouteKm        int32       `db:"route_km" json:"route_km"`
-	UpdatedBy      pgtype.UUID `db:"updated_by" json:"updated_by"`
+	TenantID       uuid.UUID  `db:"tenant_id" json:"tenant_id"`
+	ProblemsOn     bool       `db:"problems_on" json:"problems_on"`
+	LateOn         bool       `db:"late_on" json:"late_on"`
+	LateMinutes    int32      `db:"late_minutes" json:"late_minutes"`
+	OfflineOn      bool       `db:"offline_on" json:"offline_on"`
+	OfflineMinutes int32      `db:"offline_minutes" json:"offline_minutes"`
+	StopOn         bool       `db:"stop_on" json:"stop_on"`
+	StopMinutes    int32      `db:"stop_minutes" json:"stop_minutes"`
+	RouteOn        bool       `db:"route_on" json:"route_on"`
+	RouteKm        int32      `db:"route_km" json:"route_km"`
+	UpdatedBy      *uuid.UUID `db:"updated_by" json:"updated_by"`
 }
 
 func (q *Queries) UpsertAlertRules(ctx context.Context, arg UpsertAlertRulesParams) error {

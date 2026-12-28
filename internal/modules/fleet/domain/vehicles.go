@@ -42,8 +42,8 @@ type Vehicle struct {
 	Type       *string
 	CapacityKg pgtype.Numeric
 	Active     bool
-	Insurance  pgtype.Date
-	Inspection pgtype.Date
+	Insurance  *time.Time
+	Inspection *time.Time
 }
 
 // NormalisePlate is a plate number as stored: upper case, single spaces.
@@ -87,14 +87,14 @@ func (f VehicleForm) Clean() (Vehicle, error) {
 
 // ParseDay reads a date from a form (2026-12-02). Empty is no date; what
 // says which date, for the message.
-func ParseDay(field, what, s string) (pgtype.Date, error) {
+func ParseDay(field, what, s string) (*time.Time, error) {
 	s = strings.TrimSpace(s)
 	if s == "" {
-		return pgtype.Date{}, nil
+		return nil, nil
 	}
 	t, err := time.Parse("2006-01-02", s)
 	if err != nil || t.Year() < 2000 || t.Year() > 2100 {
-		return pgtype.Date{}, apperror.Invalid(field, "Enter the date "+what+" as a day, month and year.")
+		return nil, apperror.Invalid(field, "Enter the date "+what+" as a day, month and year.")
 	}
-	return pgtype.Date{Time: t, Valid: true}, nil
+	return new(t), nil
 }

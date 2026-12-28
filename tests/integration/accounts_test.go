@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/google/uuid"
 
 	"github.com/kiflet/backend/internal/platform/api"
 	"github.com/kiflet/backend/internal/service"
@@ -283,7 +283,7 @@ func TestLiveFeedSessionCheck(t *testing.T) {
 	e := newEnv(t)
 	ctx := everyone
 	office := e.company("Live Feed Logistics")
-	session := scalar[pgtype.UUID](t, `SELECT s.id FROM sessions s JOIN users u ON u.id = s.user_id
+	session := scalar[uuid.UUID](t, `SELECT s.id FROM sessions s JOIN users u ON u.id = s.user_id
 		WHERE u.email = $1 AND s.revoked_at IS NULL ORDER BY s.created_at DESC LIMIT 1`, office.email)
 	active := func(want bool, when string) {
 		t.Helper()

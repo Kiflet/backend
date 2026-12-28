@@ -8,7 +8,7 @@ package store
 import (
 	"context"
 
-	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/google/uuid"
 )
 
 const countShipmentCharges = `-- name: CountShipmentCharges :one
@@ -16,8 +16,8 @@ SELECT count(*) FROM shipment_charges WHERE tenant_id = $1 AND shipment_id = $2
 `
 
 type CountShipmentChargesParams struct {
-	TenantID   pgtype.UUID `db:"tenant_id" json:"tenant_id"`
-	ShipmentID pgtype.UUID `db:"shipment_id" json:"shipment_id"`
+	TenantID   uuid.UUID `db:"tenant_id" json:"tenant_id"`
+	ShipmentID uuid.UUID `db:"shipment_id" json:"shipment_id"`
 }
 
 func (q *Queries) CountShipmentCharges(ctx context.Context, arg CountShipmentChargesParams) (int64, error) {
@@ -32,8 +32,8 @@ SELECT count(*) FROM shipment_documents WHERE tenant_id = $1 AND shipment_id = $
 `
 
 type CountShipmentDocumentsParams struct {
-	TenantID   pgtype.UUID `db:"tenant_id" json:"tenant_id"`
-	ShipmentID pgtype.UUID `db:"shipment_id" json:"shipment_id"`
+	TenantID   uuid.UUID `db:"tenant_id" json:"tenant_id"`
+	ShipmentID uuid.UUID `db:"shipment_id" json:"shipment_id"`
 }
 
 func (q *Queries) CountShipmentDocuments(ctx context.Context, arg CountShipmentDocumentsParams) (int64, error) {
@@ -50,11 +50,11 @@ RETURNING id, tenant_id, shipment_id, description, amount, created_by, created_a
 `
 
 type CreateShipmentChargeParams struct {
-	TenantID     pgtype.UUID `db:"tenant_id" json:"tenant_id"`
-	ShipmentID   pgtype.UUID `db:"shipment_id" json:"shipment_id"`
-	Description  string      `db:"description" json:"description"`
-	AmountSantim int64       `db:"amount_santim" json:"amount_santim"`
-	CreatedBy    pgtype.UUID `db:"created_by" json:"created_by"`
+	TenantID     uuid.UUID  `db:"tenant_id" json:"tenant_id"`
+	ShipmentID   uuid.UUID  `db:"shipment_id" json:"shipment_id"`
+	Description  string     `db:"description" json:"description"`
+	AmountSantim int64      `db:"amount_santim" json:"amount_santim"`
+	CreatedBy    *uuid.UUID `db:"created_by" json:"created_by"`
 }
 
 func (q *Queries) CreateShipmentCharge(ctx context.Context, arg CreateShipmentChargeParams) (ShipmentCharge, error) {
@@ -86,15 +86,15 @@ RETURNING id, tenant_id, shipment_id, kind, name, storage_key, content_type, siz
 `
 
 type CreateShipmentDocumentParams struct {
-	TenantID       pgtype.UUID `db:"tenant_id" json:"tenant_id"`
-	ShipmentID     pgtype.UUID `db:"shipment_id" json:"shipment_id"`
-	Kind           string      `db:"kind" json:"kind"`
-	Name           string      `db:"name" json:"name"`
-	StorageKey     string      `db:"storage_key" json:"storage_key"`
-	ContentType    string      `db:"content_type" json:"content_type"`
-	SizeBytes      int32       `db:"size_bytes" json:"size_bytes"`
-	UploadedBy     pgtype.UUID `db:"uploaded_by" json:"uploaded_by"`
-	UploadedByName string      `db:"uploaded_by_name" json:"uploaded_by_name"`
+	TenantID       uuid.UUID  `db:"tenant_id" json:"tenant_id"`
+	ShipmentID     uuid.UUID  `db:"shipment_id" json:"shipment_id"`
+	Kind           string     `db:"kind" json:"kind"`
+	Name           string     `db:"name" json:"name"`
+	StorageKey     string     `db:"storage_key" json:"storage_key"`
+	ContentType    string     `db:"content_type" json:"content_type"`
+	SizeBytes      int32      `db:"size_bytes" json:"size_bytes"`
+	UploadedBy     *uuid.UUID `db:"uploaded_by" json:"uploaded_by"`
+	UploadedByName string     `db:"uploaded_by_name" json:"uploaded_by_name"`
 }
 
 func (q *Queries) CreateShipmentDocument(ctx context.Context, arg CreateShipmentDocumentParams) (ShipmentDocument, error) {
@@ -132,9 +132,9 @@ WHERE tenant_id = $1 AND shipment_id = $2 AND id = $3
 `
 
 type DeleteShipmentChargeParams struct {
-	TenantID   pgtype.UUID `db:"tenant_id" json:"tenant_id"`
-	ShipmentID pgtype.UUID `db:"shipment_id" json:"shipment_id"`
-	ID         pgtype.UUID `db:"id" json:"id"`
+	TenantID   uuid.UUID `db:"tenant_id" json:"tenant_id"`
+	ShipmentID uuid.UUID `db:"shipment_id" json:"shipment_id"`
+	ID         uuid.UUID `db:"id" json:"id"`
 }
 
 func (q *Queries) DeleteShipmentCharge(ctx context.Context, arg DeleteShipmentChargeParams) (int64, error) {
@@ -152,9 +152,9 @@ RETURNING storage_key
 `
 
 type DeleteShipmentDocumentParams struct {
-	TenantID   pgtype.UUID `db:"tenant_id" json:"tenant_id"`
-	ShipmentID pgtype.UUID `db:"shipment_id" json:"shipment_id"`
-	ID         pgtype.UUID `db:"id" json:"id"`
+	TenantID   uuid.UUID `db:"tenant_id" json:"tenant_id"`
+	ShipmentID uuid.UUID `db:"shipment_id" json:"shipment_id"`
+	ID         uuid.UUID `db:"id" json:"id"`
 }
 
 func (q *Queries) DeleteShipmentDocument(ctx context.Context, arg DeleteShipmentDocumentParams) (string, error) {
@@ -170,9 +170,9 @@ WHERE tenant_id = $1 AND shipment_id = $2 AND id = $3
 `
 
 type GetShipmentDocumentParams struct {
-	TenantID   pgtype.UUID `db:"tenant_id" json:"tenant_id"`
-	ShipmentID pgtype.UUID `db:"shipment_id" json:"shipment_id"`
-	ID         pgtype.UUID `db:"id" json:"id"`
+	TenantID   uuid.UUID `db:"tenant_id" json:"tenant_id"`
+	ShipmentID uuid.UUID `db:"shipment_id" json:"shipment_id"`
+	ID         uuid.UUID `db:"id" json:"id"`
 }
 
 func (q *Queries) GetShipmentDocument(ctx context.Context, arg GetShipmentDocumentParams) (ShipmentDocument, error) {
@@ -201,8 +201,8 @@ ORDER BY created_at, id
 `
 
 type ListShipmentChargesParams struct {
-	TenantID   pgtype.UUID `db:"tenant_id" json:"tenant_id"`
-	ShipmentID pgtype.UUID `db:"shipment_id" json:"shipment_id"`
+	TenantID   uuid.UUID `db:"tenant_id" json:"tenant_id"`
+	ShipmentID uuid.UUID `db:"shipment_id" json:"shipment_id"`
 }
 
 func (q *Queries) ListShipmentCharges(ctx context.Context, arg ListShipmentChargesParams) ([]ShipmentCharge, error) {
@@ -242,8 +242,8 @@ ORDER BY created_at DESC
 `
 
 type ListShipmentDocumentsParams struct {
-	TenantID   pgtype.UUID `db:"tenant_id" json:"tenant_id"`
-	ShipmentID pgtype.UUID `db:"shipment_id" json:"shipment_id"`
+	TenantID   uuid.UUID `db:"tenant_id" json:"tenant_id"`
+	ShipmentID uuid.UUID `db:"shipment_id" json:"shipment_id"`
 }
 
 // A shipment's documents and charges. Every query names the tenant.

@@ -7,11 +7,12 @@ import (
 	"strings"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/kiflet/backend/internal/db"
 	"github.com/kiflet/backend/internal/model"
+	"github.com/kiflet/backend/internal/platform/database"
 )
 
 // DataService covers what happens to a company's data (FR-041): its export,
@@ -110,7 +111,7 @@ func (s *DataService) export(ctx context.Context, p *Principal) (*Export, error)
 // them. Their shipments, deliveries and history stay, under "Former driver"
 // or "Former staff member" (AC-041.6). The audit log keeps its record of
 // what they did.
-func (s *DataService) AnonymisePerson(ctx context.Context, p *Principal, id pgtype.UUID, ci ClientInfo) (string, error) {
+func (s *DataService) AnonymisePerson(ctx context.Context, p *Principal, id uuid.UUID, ci ClientInfo) (string, error) {
 	if !p.CanManageCompany() || p.IsPlatformAdmin() {
 		return "", ErrUnauthorized
 	}
@@ -126,7 +127,7 @@ func (s *DataService) AnonymisePerson(ctx context.Context, p *Principal, id pgty
 		if err != nil {
 			return err
 		}
-		if u.AnonymisedAt.Valid {
+		if u.AnonymisedAt != nil {
 			return conflict("This person's details were already removed.")
 		}
 		if u.IsActive {
@@ -140,10 +141,10 @@ func (s *DataService) AnonymisePerson(ctx context.Context, p *Principal, id pgty
 		if _, err := q.AnonymiseUser(ctx, db.AnonymiseUserParams{FullName: name, ID: id, TenantID: p.TenantID}); err != nil {
 			return err
 		}
-		if err := q.AnonymiseActorName(ctx, db.AnonymiseActorNameParams{ActorName: name, ActorID: id, TenantID: p.TenantID}); err != nil {
+		if err := q.AnonymiseActorName(ctx, db.AnonymiseActorNameParams{ActorName: name, ActorID: database.OrNull(id), TenantID: p.TenantID}); err != nil {
 			return err
 		}
-		if err := q.AnonymiseSupportAuthor(ctx, db.AnonymiseSupportAuthorParams{AuthorName: name, AuthorID: id, TenantID: p.TenantID}); err != nil {
+		if err := q.AnonymiseSupportAuthor(ctx, db.AnonymiseSupportAuthorParams{AuthorName: name, AuthorID: database.OrNull(id), TenantID: p.TenantID}); err != nil {
 			return err
 		}
 		if err := s.devices.Forget(ctx, q.Conn(), p.TenantID, id); err != nil {
@@ -153,7 +154,7 @@ func (s *DataService) AnonymisePerson(ctx context.Context, p *Principal, id pgty
 			return err
 		}
 		if err := q.DeleteMessagesToPerson(ctx, db.DeleteMessagesToPersonParams{
-			TenantID: p.TenantID, Phone: deref(u.Phone), Email: deref(u.Email),
+			TenantID: database.OrNull(p.TenantID), Phone: deref(u.Phone), Email: deref(u.Email),
 		}); err != nil {
 			return err
 		}
@@ -170,7 +171,7 @@ func (s *DataService) AnonymisePerson(ctx context.Context, p *Principal, id pgty
 // vehicles, shipments, deliveries and their photos (AC-049.3). Its invoices
 // stay for the accounts, the open ones cancelled, and the audit log records
 // the deletion. The platform admin confirms by typing the company's name.
-func (s *DataService) DeleteCompany(ctx context.Context, p *Principal, id pgtype.UUID, confirm string, ci ClientInfo) (string, error) {
+func (s *DataService) DeleteCompany(ctx context.Context, p *Principal, id uuid.UUID, confirm string, ci ClientInfo) (string, error) {
 	if !p.IsPlatformAdmin() {
 		return "", ErrUnauthorized
 	}
@@ -208,7 +209,7 @@ func (s *DataService) DeleteCompany(ctx context.Context, p *Principal, id pgtype
 			}
 			keys = append(keys, uploaded...)
 		}
-		voided, err := q.VoidTenantInvoices(ctx, id)
+		voided, err := q.VoidTenantInvoices(ctx, database.OrNull(id))
 		if err != nil {
 			return err
 		}
@@ -245,7 +246,7 @@ const anonymiseBatch = 500
 func (s *DataService) AnonymiseFinished(ctx context.Context, before time.Time) (int, error) {
 	total := 0
 	for range 20 { // at most 10,000 an hour
-		ids, err := s.q.ListShipmentsToAnonymise(ctx, db.ListShipmentsToAnonymiseParams{Before: toTimestamp(before), MaxRows: anonymiseBatch})
+		ids, err := s.q.ListShipmentsToAnonymise(ctx, db.ListShipmentsToAnonymiseParams{Before: database.OrNull(before), MaxRows: anonymiseBatch})
 		if err != nil || len(ids) == 0 {
 			return total, err
 		}

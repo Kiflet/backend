@@ -6,7 +6,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/google/uuid"
 
 	"github.com/kiflet/backend/pkg/logger"
 )
@@ -31,7 +31,7 @@ type WorkQueue interface {
 	// work in process (WORKER_SMS, WORKER_MAIL, WORKER_WEBHOOKS).
 	Has(kind string) bool
 	// Publish names rows due to be sent.
-	Publish(ctx context.Context, kind string, ids []pgtype.UUID) error
+	Publish(ctx context.Context, kind string, ids []uuid.UUID) error
 	// Ready is how many messages wait in a sender's queue, not yet taken.
 	Ready(ctx context.Context, kind string) (int, error)
 }
@@ -44,7 +44,7 @@ func (c *core) queued(kind string) bool { return c.work != nil && c.work.Has(kin
 // sender. A publish that fails wakes the sweeper instead, which publishes
 // what is due. With no transaction (after nil), it hands them off now. It is
 // seen through even when whoever asked has gone.
-func (c *core) handOff(ctx context.Context, after func(func()), kind string, ids []pgtype.UUID, kick func()) {
+func (c *core) handOff(ctx context.Context, after func(func()), kind string, ids []uuid.UUID, kick func()) {
 	do := func(f func()) { f() }
 	if after != nil {
 		do = after
@@ -72,7 +72,7 @@ const sweepBatch = 500
 // that are due, which are retries whose time has come and any whose
 // message was lost. Woken by kick (a paused webhook resumed, a publish
 // that failed), or every interval.
-func (c *core) sweep(ctx context.Context, kind string, wake <-chan struct{}, every time.Duration, due func(context.Context, int32) ([]pgtype.UUID, error)) {
+func (c *core) sweep(ctx context.Context, kind string, wake <-chan struct{}, every time.Duration, due func(context.Context, int32) ([]uuid.UUID, error)) {
 	tick := time.NewTicker(every)
 	defer tick.Stop()
 	for {
@@ -102,7 +102,7 @@ func (c *core) sweep(ctx context.Context, kind string, wake <-chan struct{}, eve
 // that are still due. Told to stop, it finishes the texts in hand and hands
 // back the rest, as drain does, and returns ctx's error so the message is
 // left for another worker.
-func (s *SMSService) DeliverQueued(ctx context.Context, ids []pgtype.UUID) error {
+func (s *SMSService) DeliverQueued(ctx context.Context, ids []uuid.UUID) error {
 	batch, err := s.q.ClaimSMSByIDs(context.WithoutCancel(ctx), ids)
 	if err != nil {
 		return err
@@ -112,7 +112,7 @@ func (s *SMSService) DeliverQueued(ctx context.Context, ids []pgtype.UUID) error
 
 // DeliverQueued sends the email a notify.email message names, stopping as
 // SMSService.DeliverQueued does.
-func (s *MailService) DeliverQueued(ctx context.Context, ids []pgtype.UUID) error {
+func (s *MailService) DeliverQueued(ctx context.Context, ids []uuid.UUID) error {
 	batch, err := s.q.ClaimEmailsByIDs(context.WithoutCancel(ctx), ids)
 	if err != nil {
 		return err
@@ -129,7 +129,7 @@ func (s *MailService) DeliverQueued(ctx context.Context, ids []pgtype.UUID) erro
 
 // DeliverQueued sends the webhooks a webhook.deliver message names,
 // webhookSenders at a time, stopping as SMSService.DeliverQueued does.
-func (s *WebhookService) DeliverQueued(ctx context.Context, ids []pgtype.UUID) error {
+func (s *WebhookService) DeliverQueued(ctx context.Context, ids []uuid.UUID) error {
 	batch, err := s.q.ClaimWebhooksByIDs(context.WithoutCancel(ctx), ids)
 	if err != nil {
 		return err

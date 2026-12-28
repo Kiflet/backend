@@ -7,8 +7,9 @@ package store
 
 import (
 	"context"
+	"time"
 
-	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/google/uuid"
 )
 
 const createPendingSignup = `-- name: CreatePendingSignup :exec
@@ -18,16 +19,16 @@ VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
 `
 
 type CreatePendingSignupParams struct {
-	TokenHash    string             `db:"token_hash" json:"token_hash"`
-	Company      string             `db:"company" json:"company"`
-	City         string             `db:"city" json:"city"`
-	FullName     string             `db:"full_name" json:"full_name"`
-	Email        string             `db:"email" json:"email"`
-	Phone        string             `db:"phone" json:"phone"`
-	PasswordHash string             `db:"password_hash" json:"password_hash"`
-	Plan         string             `db:"plan" json:"plan"`
-	BillingCycle string             `db:"billing_cycle" json:"billing_cycle"`
-	ExpiresAt    pgtype.Timestamptz `db:"expires_at" json:"expires_at"`
+	TokenHash    string    `db:"token_hash" json:"token_hash"`
+	Company      string    `db:"company" json:"company"`
+	City         string    `db:"city" json:"city"`
+	FullName     string    `db:"full_name" json:"full_name"`
+	Email        string    `db:"email" json:"email"`
+	Phone        string    `db:"phone" json:"phone"`
+	PasswordHash string    `db:"password_hash" json:"password_hash"`
+	Plan         string    `db:"plan" json:"plan"`
+	BillingCycle string    `db:"billing_cycle" json:"billing_cycle"`
+	ExpiresAt    time.Time `db:"expires_at" json:"expires_at"`
 }
 
 // Sign-ups waiting for their SMS code.
@@ -53,7 +54,7 @@ DELETE FROM pending_signups WHERE expires_at < $1
 `
 
 // tenant: none, retention, across every company.
-func (q *Queries) DeleteExpiredPendingSignups(ctx context.Context, expiresAt pgtype.Timestamptz) error {
+func (q *Queries) DeleteExpiredPendingSignups(ctx context.Context, expiresAt time.Time) error {
 	_, err := q.db.Exec(ctx, deleteExpiredPendingSignups, expiresAt)
 	return err
 }
@@ -63,7 +64,7 @@ DELETE FROM pending_signups WHERE id = $1
 `
 
 // tenant: none, a sign-up has no company until it is verified.
-func (q *Queries) DeletePendingSignup(ctx context.Context, id pgtype.UUID) error {
+func (q *Queries) DeletePendingSignup(ctx context.Context, id uuid.UUID) error {
 	_, err := q.db.Exec(ctx, deletePendingSignup, id)
 	return err
 }

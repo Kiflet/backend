@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/google/uuid"
 
 	"github.com/kiflet/backend/internal/platform/database"
 )
@@ -58,8 +58,8 @@ type Health struct {
 
 // Device is a driver's phone, as its app last reported it.
 type Device struct {
-	TenantID pgtype.UUID
-	DriverID pgtype.UUID
+	TenantID uuid.UUID
+	DriverID uuid.UUID
 	ID       string
 	App      App
 	Health   Health
@@ -80,9 +80,9 @@ type Device struct {
 
 // Diagnostics is a report a driver sent from their app's Help.
 type Diagnostics struct {
-	ID        pgtype.UUID
-	TenantID  pgtype.UUID
-	DriverID  pgtype.UUID
+	ID        uuid.UUID
+	TenantID  uuid.UUID
+	DriverID  uuid.UUID
 	DeviceID  string
 	App       App
 	Report    json.RawMessage // left out of a list
@@ -94,15 +94,15 @@ type Devices interface {
 	// Report keeps what a phone says with a sync.
 	Report(ctx context.Context, d Device) error
 	// List is a driver's phones, the one used last first.
-	List(ctx context.Context, tenantID, driverID pgtype.UUID) ([]Device, error)
+	List(ctx context.Context, tenantID, driverID uuid.UUID) ([]Device, error)
 	// AddDiagnostics keeps a driver's report and says its ID.
-	AddDiagnostics(ctx context.Context, d Diagnostics) (pgtype.UUID, error)
+	AddDiagnostics(ctx context.Context, d Diagnostics) (uuid.UUID, error)
 	// ListDiagnostics are a driver's reports, newest first.
-	ListDiagnostics(ctx context.Context, tenantID, driverID pgtype.UUID) ([]Diagnostics, error)
+	ListDiagnostics(ctx context.Context, tenantID, driverID uuid.UUID) ([]Diagnostics, error)
 	// Diagnostics is one report's contents, as the app sent it.
-	Diagnostics(ctx context.Context, tenantID, driverID, id pgtype.UUID) (json.RawMessage, error)
+	Diagnostics(ctx context.Context, tenantID, driverID, id uuid.UUID) (json.RawMessage, error)
 	// PruneDevices deletes every company's reports and phones past keeping.
 	PruneDevices(ctx context.Context, now time.Time) error
 	// Forget deletes all of a driver's, in conn's transaction.
-	Forget(ctx context.Context, conn database.Conn, tenantID, driverID pgtype.UUID) error
+	Forget(ctx context.Context, conn database.Conn, tenantID, driverID uuid.UUID) error
 }

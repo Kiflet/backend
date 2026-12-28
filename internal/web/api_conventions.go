@@ -11,7 +11,7 @@ import (
 	"strings"
 
 	chimw "github.com/go-chi/chi/v5/middleware"
-	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/google/uuid"
 
 	"github.com/kiflet/backend/internal/modules/shipments"
 	"github.com/kiflet/backend/internal/service"
@@ -58,7 +58,7 @@ func (s *Server) writeShipment(w http.ResponseWriter, r *http.Request, status in
 // apiChangeError answers a change the service refused. A version
 // mismatch is answered 412 with the shipment as it is now, so the client
 // can show it and try again from it.
-func (s *Server) apiChangeError(w http.ResponseWriter, r *http.Request, id pgtype.UUID, err error) {
+func (s *Server) apiChangeError(w http.ResponseWriter, r *http.Request, id uuid.UUID, err error) {
 	s.changeRefused(w, r, err, func() (int32, any, error) {
 		cur, err := s.svc.Shipments.Get(r.Context(), apiActor(r).TenantID, id)
 		return cur.Version, s.toAPIShipment(r, cur), err
@@ -116,7 +116,7 @@ func (s *Server) idempotent(next http.HandlerFunc) http.HandlerFunc {
 		}
 		a := apiActor(r)
 		caller := a.UserID
-		if !caller.Valid {
+		if caller == uuid.Nil {
 			caller = a.KeyID
 		}
 		body, err := io.ReadAll(r.Body)

@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/google/uuid"
 
 	"github.com/kiflet/backend/internal/db"
 	"github.com/kiflet/backend/internal/model"
@@ -24,10 +24,10 @@ func (s *BillingService) Run(ctx context.Context) error {
 		return err
 	}
 	now := s.now()
-	if err := s.q.ExpirePendingPayments(ctx, toTimestamp(now.Add(-paymentPromptTTL))); err != nil {
+	if err := s.q.ExpirePendingPayments(ctx, now.Add(-paymentPromptTTL)); err != nil {
 		return err
 	}
-	if _, err := s.q.VoidLapsedPlanInvoices(ctx, toTimestamp(now)); err != nil {
+	if _, err := s.q.VoidLapsedPlanInvoices(ctx, now); err != nil {
 		return err
 	}
 	if err := s.Renew(ctx); err != nil {
@@ -43,7 +43,7 @@ func (s *BillingService) Run(ctx context.Context) error {
 // a pending change applies (a downgrade only if the drivers fit), and the
 // period's invoice is issued.
 func (s *BillingService) Renew(ctx context.Context) error {
-	due, err := s.q.ListTenantsToRenew(ctx, toTimestamp(s.now()))
+	due, err := s.q.ListTenantsToRenew(ctx, database.OrNull(s.now()))
 	if err != nil {
 		return err
 	}
@@ -55,21 +55,21 @@ func (s *BillingService) Renew(ctx context.Context) error {
 	return nil
 }
 
-func (s *BillingService) renew(ctx context.Context, id pgtype.UUID) error {
+func (s *BillingService) renew(ctx context.Context, id uuid.UUID) error {
 	return s.tx(ctx, func(q *db.Queries, after *afterCommit) error {
 		t, err := q.GetTenantForUpdate(ctx, id)
 		if err != nil {
 			return err
 		}
 		now := s.now()
-		if !subscribed(t) || t.PeriodEnd.Time.After(now) || t.RenewalCancelledAt.Valid {
+		if !subscribed(t) || database.OrZero(t.PeriodEnd).After(now) || t.RenewalCancelledAt != nil {
 			return nil
 		}
-		if n, err := q.CountOpenRenewals(ctx, t.ID); err != nil || n > 0 {
+		if n, err := q.CountOpenRenewals(ctx, database.OrNull(t.ID)); err != nil || n > 0 {
 			return err
 		}
 		// An unpaid upgrade was priced for the period that has ended.
-		if err := q.VoidOpenPlanInvoices(ctx, t.ID); err != nil {
+		if err := q.VoidOpenPlanInvoices(ctx, database.OrNull(t.ID)); err != nil {
 			return err
 		}
 		plan, cycle := t.Plan, t.BillingCycle
@@ -100,7 +100,7 @@ func (s *BillingService) renew(ctx context.Context, id pgtype.UUID) error {
 		// The next period follows on from the last, unless that ended more
 		// than a day ago: the company was suspended (or the job wasn't
 		// running), and time already gone by isn't billed.
-		start := t.PeriodEnd.Time
+		start := database.OrZero(t.PeriodEnd)
 		anchor := s.anchorOf(t)
 		if now.Sub(start) > lateRenewal {
 			start = now
@@ -110,7 +110,7 @@ func (s *BillingService) renew(ctx context.Context, id pgtype.UUID) error {
 		sub := withTerms(subscriptionOf(t), tm)
 		sub.BillingAnchorDay = &anchor
 		sub.BillingCycle = cycle
-		sub.PeriodStart, sub.PeriodEnd = toTimestamp(start), toTimestamp(end)
+		sub.PeriodStart, sub.PeriodEnd = database.OrNull(start), database.OrNull(end)
 		sub.PendingPlan, sub.PendingCycle = nil, nil
 		if err := q.SaveSubscription(ctx, sub); err != nil {
 			return err
@@ -140,7 +140,7 @@ func (s *BillingService) renew(ctx context.Context, id pgtype.UUID) error {
 // Trials aren't billed for texts.
 func (s *BillingService) BillUsage(ctx context.Context) error {
 	current := monthStart(s.now(), s.cfg.Location)
-	tenants, err := s.q.ListTenantsForUsageBilling(ctx, toDate(current))
+	tenants, err := s.q.ListTenantsForUsageBilling(ctx, new(toDate(current)))
 	if err != nil {
 		return err
 	}
@@ -152,24 +152,24 @@ func (s *BillingService) BillUsage(ctx context.Context) error {
 	return nil
 }
 
-func (s *BillingService) billUsage(ctx context.Context, id pgtype.UUID, current time.Time) error {
+func (s *BillingService) billUsage(ctx context.Context, id uuid.UUID, current time.Time) error {
 	return s.tx(ctx, func(q *db.Queries, after *afterCommit) error {
 		t, err := q.GetTenantForUpdate(ctx, id)
 		if err != nil {
 			return err
 		}
-		if t.SmsBilledMonth.Valid && !fromDate(t.SmsBilledMonth, s.cfg.Location).Before(current) {
+		if t.SmsBilledMonth != nil && !fromDate(*t.SmsBilledMonth, s.cfg.Location).Before(current) {
 			return nil
 		}
-		if t.SmsBilledMonth.Valid && t.Plan != model.PlanTrial && t.SubscribedAt.Valid {
+		if t.SmsBilledMonth != nil && t.Plan != model.PlanTrial && t.SubscribedAt != nil {
 			quota := t.SmsMonthQuota
-			for m := fromDate(t.SmsBilledMonth, s.cfg.Location); m.Before(current); m = m.AddDate(0, 1, 0) {
+			for m := fromDate(*t.SmsBilledMonth, s.cfg.Location); m.Before(current); m = m.AddDate(0, 1, 0) {
 				since, until := m, m.AddDate(0, 1, 0)
-				if t.SubscribedAt.Time.After(since) {
-					since = t.SubscribedAt.Time
+				if t.SubscribedAt.After(since) {
+					since = *t.SubscribedAt
 				}
 				if since.Before(until) {
-					sent, err := q.CountSMSSentBetween(ctx, db.CountSMSSentBetweenParams{TenantID: t.ID, Since: toTimestamp(since), Until: toTimestamp(until)})
+					sent, err := q.CountSMSSentBetween(ctx, db.CountSMSSentBetweenParams{TenantID: database.OrNull(t.ID), Since: database.OrNull(since), Until: database.OrNull(until)})
 					if err != nil {
 						return err
 					}
@@ -190,7 +190,7 @@ func (s *BillingService) billUsage(ctx context.Context, id pgtype.UUID, current 
 				quota = t.SmsQuota
 			}
 		}
-		return q.SetSMSBilledMonth(ctx, db.SetSMSBilledMonthParams{ID: t.ID, SmsBilledMonth: toDate(current)})
+		return q.SetSMSBilledMonth(ctx, db.SetSMSBilledMonthParams{ID: t.ID, SmsBilledMonth: new(toDate(current))})
 	})
 }
 
@@ -199,7 +199,7 @@ func (s *BillingService) billUsage(ctx context.Context, id pgtype.UUID, current 
 // Each is sent once per trial end or invoice.
 func (s *BillingService) Remind(ctx context.Context) error {
 	now := s.now()
-	trials, err := s.q.ListTrialsEnding(ctx, toTimestamp(now.Add(trialNoticeWindow)))
+	trials, err := s.q.ListTrialsEnding(ctx, database.OrNull(now.Add(trialNoticeWindow)))
 	if err != nil {
 		return err
 	}
@@ -208,12 +208,12 @@ func (s *BillingService) Remind(ctx context.Context) error {
 			s.log.ErrorContext(ctx, "trial notice", logger.Err(err), slog.String("tenant", t.ID.String()))
 		}
 	}
-	debts, err := s.q.ListOverdueDebts(ctx, toTimestamp(now))
+	debts, err := s.q.ListOverdueDebts(ctx, now)
 	if err != nil {
 		return err
 	}
 	for _, inv := range debts {
-		if err := s.debtNotice(database.ForCompany(ctx, inv.TenantID), inv, now); err != nil {
+		if err := s.debtNotice(database.ForCompany(ctx, database.OrZero(inv.TenantID)), inv, now); err != nil {
 			s.log.ErrorContext(ctx, "overdue notice", logger.Err(err), slog.String("invoice", inv.Number))
 		}
 	}
@@ -221,7 +221,7 @@ func (s *BillingService) Remind(ctx context.Context) error {
 }
 
 func (s *BillingService) trialNotice(ctx context.Context, t db.Tenant, now time.Time) error {
-	end := t.TrialEndsAt.Time
+	end := database.OrZero(t.TrialEndsAt)
 	billing := s.cfg.BaseURL + "/app/billing"
 	from := money(model.Plans[1].MonthlyETB * 100)
 	kind, subject := noticeTrial3Days, "Your free trial ends on "+s.date(end)
@@ -252,11 +252,11 @@ func (s *BillingService) trialNotice(ctx context.Context, t db.Tenant, now time.
 }
 
 func (s *BillingService) debtNotice(ctx context.Context, inv db.Invoice, now time.Time) error {
-	readOnlyAt := inv.DueAt.Time.AddDate(0, 0, model.GraceDays)
+	readOnlyAt := inv.DueAt.AddDate(0, 0, model.GraceDays)
 	kind, subject := noticeOverdue, "Invoice "+inv.Number+" is overdue"
 	paragraphs := []string{
 		fmt.Sprintf("Invoice %s for %s was due on %s and is still unpaid. If it is not paid by %s, your account becomes read-only: shipments on the road carry on, but booking new ones waits until it is paid.",
-			inv.Number, money(inv.TotalSantim), s.date(inv.DueAt.Time), s.when(readOnlyAt)),
+			inv.Number, money(inv.TotalSantim), s.date(inv.DueAt), s.when(readOnlyAt)),
 		"Pay it here: " + s.invoiceURL(inv),
 	}
 	if !now.Before(readOnlyAt) {
@@ -268,11 +268,11 @@ func (s *BillingService) debtNotice(ctx context.Context, inv db.Invoice, now tim
 		}
 	}
 	return s.tx(ctx, func(q *db.Queries, after *afterCommit) error {
-		n, err := q.AddBillingNotice(ctx, db.AddBillingNoticeParams{TenantID: inv.TenantID, Kind: kind, Episode: inv.Number})
+		n, err := q.AddBillingNotice(ctx, db.AddBillingNoticeParams{TenantID: database.OrZero(inv.TenantID), Kind: kind, Episode: inv.Number})
 		if err != nil || n == 0 {
 			return err
 		}
-		return s.emailBilling(ctx, q, after, inv.TenantID, EmailBilling, subject, paragraphs...)
+		return s.emailBilling(ctx, q, after, database.OrZero(inv.TenantID), EmailBilling, subject, paragraphs...)
 	})
 }
 
@@ -280,7 +280,7 @@ func (s *BillingService) debtNotice(ctx context.Context, inv db.Invoice, now tim
 // places, once per billing period, or of the month's texts, once a month.
 func (s *BillingService) CheckUsage(ctx context.Context) error {
 	month := monthStart(s.now(), s.cfg.Location)
-	near, err := s.q.ListTenantsNearLimits(ctx, toTimestamp(month))
+	near, err := s.q.ListTenantsNearLimits(ctx, month)
 	if err != nil || len(near) == 0 {
 		return err
 	}
@@ -289,8 +289,8 @@ func (s *BillingService) CheckUsage(ctx context.Context) error {
 			plan := model.PlanName(t.Plan)
 			if t.MaxDrivers > 0 && t.ActiveDrivers*5 >= int64(t.MaxDrivers)*4 {
 				period := "trial"
-				if t.PeriodStart.Valid {
-					period = strconv.FormatInt(t.PeriodStart.Time.Unix(), 10)
+				if t.PeriodStart != nil {
+					period = strconv.FormatInt(t.PeriodStart.Unix(), 10)
 				}
 				s.raise(ctx, q, after, newAlert{
 					TenantID: t.ID, Type: AlertDriverLimitNear, Severity: SeverityInfo,

@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/google/uuid"
 
 	"github.com/kiflet/backend/internal/db"
 	"github.com/kiflet/backend/internal/model"
@@ -40,22 +40,22 @@ func (c *core) Today() time.Time {
 }
 
 // FormatDay writes a date as "2 Dec 2026".
-func FormatDay(d pgtype.Date) string {
-	if !d.Valid {
+func FormatDay(d *time.Time) string {
+	if d == nil {
 		return ""
 	}
-	return d.Time.Format("2 Jan 2006")
+	return d.Format("2 Jan 2006")
 }
 
 // parseDay reads a date from a form (2026-12-02). Empty is no date.
 var parseDay = fleetdomain.ParseDay
 
-func sameDay(a, b pgtype.Date) bool {
-	return a.Valid == b.Valid && (!a.Valid || a.Time.Equal(b.Time))
+func sameDay(a, b *time.Time) bool {
+	return database.OrZero(a).Equal(database.OrZero(b))
 }
 
 // papersMessage is what the alert about papers says.
-func papersMessage(kind, name string, due pgtype.Date, lapsed bool) string {
+func papersMessage(kind, name string, due *time.Time, lapsed bool) string {
 	day := FormatDay(due)
 	switch kind {
 	case "licence":
@@ -89,7 +89,7 @@ func (j *Jobs) CheckPapers(ctx context.Context) error {
 	for _, r := range rows {
 		ctx := database.ForCompany(ctx, r.TenantID)
 		lapsed := PaperState(r.DueOn, today) == PaperLapsed
-		episode, severity := r.DueOn.Time.Format("2006-01-02"), SeverityWarning
+		episode, severity := database.OrZero(r.DueOn).Format("2006-01-02"), SeverityWarning
 		if lapsed {
 			episode, severity = episode+"/lapsed", SeverityCritical
 		}
@@ -104,7 +104,7 @@ func (j *Jobs) CheckPapers(ctx context.Context) error {
 			// The reminder that it was coming gives way to the one that it
 			// has come.
 			if err := q.AcknowledgePapersAlerts(ctx, db.AcknowledgePapersAlertsParams{
-				TenantID: r.TenantID, AlertType: a.Type, DriverID: a.DriverID, VehicleID: a.VehicleID, KeepEpisode: &episode,
+				TenantID: r.TenantID, AlertType: a.Type, DriverID: database.OrNull(a.DriverID), VehicleID: database.OrNull(a.VehicleID), KeepEpisode: &episode,
 			}); err != nil {
 				return err
 			}
@@ -119,9 +119,9 @@ func (j *Jobs) CheckPapers(ctx context.Context) error {
 }
 
 // papersRenewed resolves the alerts about papers whose date has changed.
-func (c *core) papersRenewed(ctx context.Context, q *db.Queries, tenantID pgtype.UUID, alertType string, driverID, vehicleID pgtype.UUID) error {
+func (c *core) papersRenewed(ctx context.Context, q *db.Queries, tenantID uuid.UUID, alertType string, driverID, vehicleID uuid.UUID) error {
 	return q.AcknowledgePapersAlerts(ctx, db.AcknowledgePapersAlertsParams{
-		TenantID: tenantID, AlertType: alertType, DriverID: driverID, VehicleID: vehicleID,
+		TenantID: tenantID, AlertType: alertType, DriverID: database.OrNull(driverID), VehicleID: database.OrNull(vehicleID),
 	})
 }
 
@@ -136,7 +136,7 @@ func (c *core) licenceLapsed(d db.User) error {
 
 // RemindLicence texts a driver whose licence runs out soon, or has, to
 // renew it.
-func (s *UserService) RemindLicence(ctx context.Context, p *Principal, id pgtype.UUID, ci ClientInfo) error {
+func (s *UserService) RemindLicence(ctx context.Context, p *Principal, id uuid.UUID, ci ClientInfo) error {
 	if !p.CanManageFleet() {
 		return ErrUnauthorized
 	}

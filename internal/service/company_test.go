@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/google/uuid"
 
 	"github.com/kiflet/backend/internal/db"
 	"github.com/kiflet/backend/internal/modules/identity"
@@ -23,7 +23,7 @@ type countingCompanies struct {
 	reads int
 }
 
-func (c *countingCompanies) Get(_ context.Context, _ database.Conn, id pgtype.UUID) (tenancy.Tenant, error) {
+func (c *countingCompanies) Get(_ context.Context, _ database.Conn, id uuid.UUID) (tenancy.Tenant, error) {
 	c.reads++
 	return tenancy.Tenant{ID: id, Name: "Abay Freight", SmsOnCreated: true}, nil
 }
@@ -47,13 +47,13 @@ func TestCompanyReadOncePerTransaction(t *testing.T) {
 	companies, history := &countingCompanies{}, &recordingHistory{}
 	s := &ShipmentService{core: &core{tenancy: companies, shipmentData: history, log: logger.Discard(), now: time.Now}}
 	q := db.New(nil)
-	id := pgtype.UUID{Bytes: [16]byte{1}, Valid: true}
+	id := uuid.UUID{1}
 	after := &afterCommit{scope: &events.Scope{}}
 
 	if _, err := s.tenantIn(ctx, q, after, id); err != nil { // as Create and Assign do
 		t.Fatal(err)
 	}
-	sh := shipments.Shipment{ID: pgtype.UUID{Bytes: [16]byte{2}, Valid: true}, TenantID: id}
+	sh := shipments.Shipment{ID: uuid.UUID{2}, TenantID: id}
 	s.event(ctx, q, after, Actor{}, sh, shipments.Change{Type: "created"})
 	s.event(ctx, q, after, Actor{}, sh, shipments.Change{Type: "assigned"})
 	if companies.reads != 1 {

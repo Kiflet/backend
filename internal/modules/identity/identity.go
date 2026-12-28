@@ -8,7 +8,7 @@ import (
 	"context"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/google/uuid"
 
 	"github.com/kiflet/backend/internal/modules/identity/domain"
 	"github.com/kiflet/backend/internal/platform/apperror"
@@ -18,9 +18,9 @@ import (
 // Principal is the authenticated caller of a request, with what the
 // request needs to know of their company.
 type Principal struct {
-	SessionID  pgtype.UUID
-	UserID     pgtype.UUID
-	TenantID   pgtype.UUID
+	SessionID  uuid.UUID
+	UserID     uuid.UUID
+	TenantID   uuid.UUID
 	Role       string
 	Name       string
 	Phone      string
@@ -58,10 +58,10 @@ func (p *Principal) Actor(source, ip, userAgent string) Actor {
 
 // Actor is who performed an action and through what channel.
 type Actor struct {
-	UserID pgtype.UUID
+	UserID uuid.UUID
 	// KeyID is the API key that acted, when one did.
-	KeyID     pgtype.UUID
-	TenantID  pgtype.UUID
+	KeyID     uuid.UUID
+	TenantID  uuid.UUID
 	Name      string
 	Role      string
 	Source    string
@@ -85,7 +85,7 @@ const (
 
 // SystemActor is the platform acting on its own, such as a scheduled
 // check.
-func SystemActor(tenantID pgtype.UUID) Actor {
+func SystemActor(tenantID uuid.UUID) Actor {
 	return Actor{TenantID: tenantID, Name: "System", Source: SourceSystem}
 }
 
@@ -125,8 +125,8 @@ func Suspended(supportEmail string) error {
 
 // Session is a signed-in device or browser.
 type Session struct {
-	ID        pgtype.UUID
-	UserID    pgtype.UUID
+	ID        uuid.UUID
+	UserID    uuid.UUID
 	DeviceID  string
 	UserAgent string
 	IP        string
@@ -142,24 +142,24 @@ type Session struct {
 type Sessions interface {
 	// Start signs a user in: a new session, of kind SessionAPI or
 	// SessionWeb, and the caller it is.
-	Start(ctx context.Context, conn database.Conn, userID, tenantID pgtype.UUID, kind string, remember bool, ci ClientInfo) (*LoginResult, error)
+	Start(ctx context.Context, conn database.Conn, userID, tenantID uuid.UUID, kind string, remember bool, ci ClientInfo) (*LoginResult, error)
 	// Authenticate is the caller a token belongs to, keeping the session
 	// alive. A session that has ended is ErrSessionRevoked or
 	// ErrSessionIdle; a deactivated account ErrAccountInactive (and its
 	// sessions end); a suspended company Suspended.
 	Authenticate(ctx context.Context, token, kind string) (*Principal, error)
 	// Active says whether a session is still good.
-	Active(ctx context.Context, id pgtype.UUID) (bool, error)
+	Active(ctx context.Context, id uuid.UUID) (bool, error)
 	// List is a user's active sessions.
-	List(ctx context.Context, userID pgtype.UUID) ([]Session, error)
+	List(ctx context.Context, userID uuid.UUID) ([]Session, error)
 	// End ends a session.
-	End(ctx context.Context, id pgtype.UUID) error
+	End(ctx context.Context, id uuid.UUID) error
 	// EndUsers ends a user's session, if it is theirs.
-	EndUsers(ctx context.Context, userID, id pgtype.UUID) error
+	EndUsers(ctx context.Context, userID, id uuid.UUID) error
 	// EndAll ends every session of a user.
-	EndAll(ctx context.Context, conn database.Conn, userID pgtype.UUID) error
+	EndAll(ctx context.Context, conn database.Conn, userID uuid.UUID) error
 	// EndOthers ends every session of a user but one.
-	EndOthers(ctx context.Context, conn database.Conn, userID, keep pgtype.UUID) error
+	EndOthers(ctx context.Context, conn database.Conn, userID, keep uuid.UUID) error
 	// DeleteExpired removes sessions that ended.
 	DeleteExpired(ctx context.Context) error
 }

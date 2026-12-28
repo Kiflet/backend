@@ -15,7 +15,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/redis/go-redis/v9"
 
@@ -258,7 +258,7 @@ func New(cfg *config.Config, raw *pgxpool.Pool, log *slog.Logger, opts Options) 
 				a.broker.Consume(ctx, "tracking.ingest", trackingPrefetch, storePositions(svc.Tracking))
 			})
 		}
-		deliver := map[string]func(context.Context, []pgtype.UUID) error{
+		deliver := map[string]func(context.Context, []uuid.UUID) error{
 			service.WorkSMS: svc.SMS.DeliverQueued, service.WorkCodes: svc.SMS.DeliverQueued, service.WorkMail: svc.Mail.DeliverQueued,
 			service.WorkWebhooks: svc.Webhooks.DeliverQueued,
 		}

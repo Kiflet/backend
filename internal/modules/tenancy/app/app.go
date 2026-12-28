@@ -10,8 +10,8 @@ import (
 	"strings"
 	"unicode"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/kiflet/backend/internal/modules/tenancy"
 	"github.com/kiflet/backend/internal/modules/tenancy/store"
@@ -27,7 +27,7 @@ var _ tenancy.Companies = Service{}
 // New is the tenancy module.
 func New() Service { return Service{} }
 
-func (Service) Get(ctx context.Context, conn database.Conn, id pgtype.UUID) (tenancy.Tenant, error) {
+func (Service) Get(ctx context.Context, conn database.Conn, id uuid.UUID) (tenancy.Tenant, error) {
 	t, err := store.New(conn).GetTenantByID(ctx, id)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return t, apperror.NotFound("Company not found.")
@@ -35,7 +35,7 @@ func (Service) Get(ctx context.Context, conn database.Conn, id pgtype.UUID) (ten
 	return t, err
 }
 
-func (Service) ForUpdate(ctx context.Context, conn database.Conn, id pgtype.UUID) (tenancy.Tenant, error) {
+func (Service) ForUpdate(ctx context.Context, conn database.Conn, id uuid.UUID) (tenancy.Tenant, error) {
 	t, err := store.New(conn).GetTenantForUpdate(ctx, id)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return t, apperror.NotFound("Company not found.")
@@ -54,7 +54,7 @@ func (Service) Create(ctx context.Context, conn database.Conn, c tenancy.NewComp
 		t, err := q.CreateTenant(ctx, store.CreateTenantParams{
 			Name: c.Name, Slug: slug, Plan: c.Plan, MaxDrivers: c.MaxDrivers,
 			ContactPhone: text(c.ContactPhone), ContactEmail: text(c.ContactEmail), RegionCity: c.City,
-			TrialEndsAt: pgtype.Timestamptz{Time: c.TrialEndsAt, Valid: !c.TrialEndsAt.IsZero()},
+			TrialEndsAt: database.OrNull(c.TrialEndsAt),
 		})
 		if errors.Is(err, pgx.ErrNoRows) && attempt < 5 { // the slug is taken
 			continue
@@ -63,7 +63,7 @@ func (Service) Create(ctx context.Context, conn database.Conn, c tenancy.NewComp
 	}
 }
 
-func (s Service) UpdateSettings(ctx context.Context, conn database.Conn, id pgtype.UUID, in tenancy.Settings) (before, after tenancy.Tenant, err error) {
+func (s Service) UpdateSettings(ctx context.Context, conn database.Conn, id uuid.UUID, in tenancy.Settings) (before, after tenancy.Tenant, err error) {
 	if before, err = s.Get(ctx, conn, id); err != nil {
 		return before, after, err
 	}
@@ -82,7 +82,7 @@ func (s Service) UpdateSettings(ctx context.Context, conn database.Conn, id pgty
 	return before, after, err
 }
 
-func (Service) SetActive(ctx context.Context, conn database.Conn, id pgtype.UUID, active bool) error {
+func (Service) SetActive(ctx context.Context, conn database.Conn, id uuid.UUID, active bool) error {
 	return store.New(conn).SetTenantActive(ctx, store.SetTenantActiveParams{ID: id, IsActive: active})
 }
 

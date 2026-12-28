@@ -8,14 +8,14 @@ package db
 import (
 	"context"
 
-	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/google/uuid"
 )
 
 const countActiveAPIKeys = `-- name: CountActiveAPIKeys :one
 SELECT COUNT(*) FROM api_keys WHERE tenant_id = $1 AND revoked_at IS NULL
 `
 
-func (q *Queries) CountActiveAPIKeys(ctx context.Context, tenantID pgtype.UUID) (int64, error) {
+func (q *Queries) CountActiveAPIKeys(ctx context.Context, tenantID uuid.UUID) (int64, error) {
 	row := q.db.QueryRow(ctx, countActiveAPIKeys, tenantID)
 	var count int64
 	err := row.Scan(&count)
@@ -30,11 +30,11 @@ RETURNING id, tenant_id, name, prefix, key_hash, created_by, created_at, last_us
 `
 
 type CreateAPIKeyParams struct {
-	TenantID  pgtype.UUID `db:"tenant_id" json:"tenant_id"`
-	Name      string      `db:"name" json:"name"`
-	Prefix    string      `db:"prefix" json:"prefix"`
-	KeyHash   string      `db:"key_hash" json:"key_hash"`
-	CreatedBy pgtype.UUID `db:"created_by" json:"created_by"`
+	TenantID  uuid.UUID  `db:"tenant_id" json:"tenant_id"`
+	Name      string     `db:"name" json:"name"`
+	Prefix    string     `db:"prefix" json:"prefix"`
+	KeyHash   string     `db:"key_hash" json:"key_hash"`
+	CreatedBy *uuid.UUID `db:"created_by" json:"created_by"`
 }
 
 // The public API's keys (FR-046).
@@ -69,10 +69,10 @@ WHERE k.key_hash = $1 AND k.revoked_at IS NULL
 `
 
 type GetAPIKeyByHashRow struct {
-	ID           pgtype.UUID `db:"id" json:"id"`
-	TenantID     pgtype.UUID `db:"tenant_id" json:"tenant_id"`
-	Name         string      `db:"name" json:"name"`
-	TenantActive bool        `db:"tenant_active" json:"tenant_active"`
+	ID           uuid.UUID `db:"id" json:"id"`
+	TenantID     uuid.UUID `db:"tenant_id" json:"tenant_id"`
+	Name         string    `db:"name" json:"name"`
+	TenantActive bool      `db:"tenant_active" json:"tenant_active"`
 }
 
 // The one query not scoped by company: the key is what says which company.
@@ -92,7 +92,7 @@ const listAPIKeys = `-- name: ListAPIKeys :many
 SELECT id, tenant_id, name, prefix, key_hash, created_by, created_at, last_used_at, revoked_at FROM api_keys WHERE tenant_id = $1 ORDER BY revoked_at IS NOT NULL, created_at DESC
 `
 
-func (q *Queries) ListAPIKeys(ctx context.Context, tenantID pgtype.UUID) ([]ApiKey, error) {
+func (q *Queries) ListAPIKeys(ctx context.Context, tenantID uuid.UUID) ([]ApiKey, error) {
 	rows, err := q.db.Query(ctx, listAPIKeys, tenantID)
 	if err != nil {
 		return nil, err
@@ -129,8 +129,8 @@ RETURNING id, tenant_id, name, prefix, key_hash, created_by, created_at, last_us
 `
 
 type RevokeAPIKeyParams struct {
-	ID       pgtype.UUID `db:"id" json:"id"`
-	TenantID pgtype.UUID `db:"tenant_id" json:"tenant_id"`
+	ID       uuid.UUID `db:"id" json:"id"`
+	TenantID uuid.UUID `db:"tenant_id" json:"tenant_id"`
 }
 
 func (q *Queries) RevokeAPIKey(ctx context.Context, arg RevokeAPIKeyParams) (ApiKey, error) {
@@ -157,7 +157,7 @@ WHERE id = $1 AND (last_used_at IS NULL OR last_used_at < NOW() - INTERVAL '1 mi
 
 // tenant: none, the key that was just authenticated, by its ID.
 // At most one write a minute, however busy the key.
-func (q *Queries) TouchAPIKey(ctx context.Context, id pgtype.UUID) error {
+func (q *Queries) TouchAPIKey(ctx context.Context, id uuid.UUID) error {
 	_, err := q.db.Exec(ctx, touchAPIKey, id)
 	return err
 }

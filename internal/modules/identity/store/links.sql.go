@@ -7,8 +7,9 @@ package store
 
 import (
 	"context"
+	"time"
 
-	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/google/uuid"
 )
 
 const countEmailTokensSince = `-- name: CountEmailTokensSince :one
@@ -17,10 +18,10 @@ WHERE tenant_id = $1 AND user_id = $2 AND purpose = $3 AND created_at > $4
 `
 
 type CountEmailTokensSinceParams struct {
-	TenantID  pgtype.UUID        `db:"tenant_id" json:"tenant_id"`
-	UserID    pgtype.UUID        `db:"user_id" json:"user_id"`
-	Purpose   string             `db:"purpose" json:"purpose"`
-	CreatedAt pgtype.Timestamptz `db:"created_at" json:"created_at"`
+	TenantID  uuid.UUID `db:"tenant_id" json:"tenant_id"`
+	UserID    uuid.UUID `db:"user_id" json:"user_id"`
+	Purpose   string    `db:"purpose" json:"purpose"`
+	CreatedAt time.Time `db:"created_at" json:"created_at"`
 }
 
 func (q *Queries) CountEmailTokensSince(ctx context.Context, arg CountEmailTokensSinceParams) (int64, error) {
@@ -42,12 +43,12 @@ VALUES ($1, $2, $3, $4, $5, $6)
 `
 
 type CreateEmailTokenParams struct {
-	TenantID  pgtype.UUID        `db:"tenant_id" json:"tenant_id"`
-	UserID    pgtype.UUID        `db:"user_id" json:"user_id"`
-	Purpose   string             `db:"purpose" json:"purpose"`
-	Email     string             `db:"email" json:"email"`
-	TokenHash string             `db:"token_hash" json:"token_hash"`
-	ExpiresAt pgtype.Timestamptz `db:"expires_at" json:"expires_at"`
+	TenantID  uuid.UUID `db:"tenant_id" json:"tenant_id"`
+	UserID    uuid.UUID `db:"user_id" json:"user_id"`
+	Purpose   string    `db:"purpose" json:"purpose"`
+	Email     string    `db:"email" json:"email"`
+	TokenHash string    `db:"token_hash" json:"token_hash"`
+	ExpiresAt time.Time `db:"expires_at" json:"expires_at"`
 }
 
 // Links sent by email: password resets and address checks.
@@ -68,7 +69,7 @@ DELETE FROM email_tokens WHERE created_at < $1
 `
 
 // tenant: none, retention, across every company.
-func (q *Queries) DeleteOldEmailTokens(ctx context.Context, createdAt pgtype.Timestamptz) error {
+func (q *Queries) DeleteOldEmailTokens(ctx context.Context, createdAt time.Time) error {
 	_, err := q.db.Exec(ctx, deleteOldEmailTokens, createdAt)
 	return err
 }
@@ -79,9 +80,9 @@ WHERE tenant_id = $1 AND user_id = $2 AND purpose = $3 AND used_at IS NULL
 `
 
 type ExpireEmailTokensParams struct {
-	TenantID pgtype.UUID `db:"tenant_id" json:"tenant_id"`
-	UserID   pgtype.UUID `db:"user_id" json:"user_id"`
-	Purpose  string      `db:"purpose" json:"purpose"`
+	TenantID uuid.UUID `db:"tenant_id" json:"tenant_id"`
+	UserID   uuid.UUID `db:"user_id" json:"user_id"`
+	Purpose  string    `db:"purpose" json:"purpose"`
 }
 
 // Once a reset link is used, the others sent to that person stop working.
@@ -105,14 +106,14 @@ type GetEmailTokenParams struct {
 }
 
 type GetEmailTokenRow struct {
-	ID           pgtype.UUID `db:"id" json:"id"`
-	TenantID     pgtype.UUID `db:"tenant_id" json:"tenant_id"`
-	UserID       pgtype.UUID `db:"user_id" json:"user_id"`
-	Email        string      `db:"email" json:"email"`
-	FullName     string      `db:"full_name" json:"full_name"`
-	Role         string      `db:"role" json:"role"`
-	IsActive     bool        `db:"is_active" json:"is_active"`
-	CurrentEmail *string     `db:"current_email" json:"current_email"`
+	ID           uuid.UUID `db:"id" json:"id"`
+	TenantID     uuid.UUID `db:"tenant_id" json:"tenant_id"`
+	UserID       uuid.UUID `db:"user_id" json:"user_id"`
+	Email        string    `db:"email" json:"email"`
+	FullName     string    `db:"full_name" json:"full_name"`
+	Role         string    `db:"role" json:"role"`
+	IsActive     bool      `db:"is_active" json:"is_active"`
+	CurrentEmail *string   `db:"current_email" json:"current_email"`
 }
 
 // A link that still works. Whoever follows it is not signed in, so the

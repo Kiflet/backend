@@ -7,7 +7,9 @@ package db
 
 import (
 	"context"
+	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
@@ -44,17 +46,17 @@ ON CONFLICT (driver_id, recorded_at, client_id) DO NOTHING
 `
 
 type CreateTrackingEventsParams struct {
-	TenantIds   []pgtype.UUID        `db:"tenant_ids" json:"tenant_ids"`
-	DriverIds   []pgtype.UUID        `db:"driver_ids" json:"driver_ids"`
-	ShipmentIds []pgtype.UUID        `db:"shipment_ids" json:"shipment_ids"`
-	Longitudes  []float64            `db:"longitudes" json:"longitudes"`
-	Latitudes   []float64            `db:"latitudes" json:"latitudes"`
-	Accuracies  []float32            `db:"accuracies" json:"accuracies"`
-	Speeds      []float32            `db:"speeds" json:"speeds"`
-	Headings    []float32            `db:"headings" json:"headings"`
-	Batteries   []int16              `db:"batteries" json:"batteries"`
-	Recorded    []pgtype.Timestamptz `db:"recorded" json:"recorded"`
-	ClientIds   []pgtype.UUID        `db:"client_ids" json:"client_ids"`
+	TenantIds   []uuid.UUID `db:"tenant_ids" json:"tenant_ids"`
+	DriverIds   []uuid.UUID `db:"driver_ids" json:"driver_ids"`
+	ShipmentIds []uuid.UUID `db:"shipment_ids" json:"shipment_ids"`
+	Longitudes  []float64   `db:"longitudes" json:"longitudes"`
+	Latitudes   []float64   `db:"latitudes" json:"latitudes"`
+	Accuracies  []float32   `db:"accuracies" json:"accuracies"`
+	Speeds      []float32   `db:"speeds" json:"speeds"`
+	Headings    []float32   `db:"headings" json:"headings"`
+	Batteries   []int16     `db:"batteries" json:"batteries"`
+	Recorded    []time.Time `db:"recorded" json:"recorded"`
+	ClientIds   []uuid.UUID `db:"client_ids" json:"client_ids"`
 }
 
 // tenant: none, a batch holds many companies' fixes, each with its own
@@ -98,7 +100,7 @@ SELECT tracking_events_drop_partitions($1::timestamptz)::int AS dropped
 // tenant: none, tracking partitions are shared by every company.
 // Retention: drops each day's partition that ends before the cut-off, and
 // deletes older rows from the default partition. Returns how many days.
-func (q *Queries) DropOldTrackingPartitions(ctx context.Context, before pgtype.Timestamptz) (int32, error) {
+func (q *Queries) DropOldTrackingPartitions(ctx context.Context, before time.Time) (int32, error) {
 	row := q.db.QueryRow(ctx, dropOldTrackingPartitions, before)
 	var dropped int32
 	err := row.Scan(&dropped)
@@ -114,18 +116,18 @@ LIMIT 1
 `
 
 type GetLatestDriverLocationParams struct {
-	TenantID pgtype.UUID `db:"tenant_id" json:"tenant_id"`
-	DriverID pgtype.UUID `db:"driver_id" json:"driver_id"`
+	TenantID uuid.UUID `db:"tenant_id" json:"tenant_id"`
+	DriverID uuid.UUID `db:"driver_id" json:"driver_id"`
 }
 
 type GetLatestDriverLocationRow struct {
-	Latitude       float64            `db:"latitude" json:"latitude"`
-	Longitude      float64            `db:"longitude" json:"longitude"`
-	AccuracyMeters *float32           `db:"accuracy_meters" json:"accuracy_meters"`
-	SpeedKph       *float32           `db:"speed_kph" json:"speed_kph"`
-	BatteryLevel   *int16             `db:"battery_level" json:"battery_level"`
-	RecordedAt     pgtype.Timestamptz `db:"recorded_at" json:"recorded_at"`
-	SyncedAt       pgtype.Timestamptz `db:"synced_at" json:"synced_at"`
+	Latitude       float64    `db:"latitude" json:"latitude"`
+	Longitude      float64    `db:"longitude" json:"longitude"`
+	AccuracyMeters *float32   `db:"accuracy_meters" json:"accuracy_meters"`
+	SpeedKph       *float32   `db:"speed_kph" json:"speed_kph"`
+	BatteryLevel   *int16     `db:"battery_level" json:"battery_level"`
+	RecordedAt     time.Time  `db:"recorded_at" json:"recorded_at"`
+	SyncedAt       *time.Time `db:"synced_at" json:"synced_at"`
 }
 
 func (q *Queries) GetLatestDriverLocation(ctx context.Context, arg GetLatestDriverLocationParams) (GetLatestDriverLocationRow, error) {
@@ -162,21 +164,21 @@ ORDER BY p.driver_id
 `
 
 type GetLatestDriverLocationsRow struct {
-	DriverID       pgtype.UUID        `db:"driver_id" json:"driver_id"`
-	DriverName     string             `db:"driver_name" json:"driver_name"`
-	DriverPhone    *string            `db:"driver_phone" json:"driver_phone"`
-	Latitude       float64            `db:"latitude" json:"latitude"`
-	Longitude      float64            `db:"longitude" json:"longitude"`
-	SpeedKph       pgtype.Numeric     `db:"speed_kph" json:"speed_kph"`
-	BatteryLevel   *int32             `db:"battery_level" json:"battery_level"`
-	RecordedAt     pgtype.Timestamptz `db:"recorded_at" json:"recorded_at"`
-	LastSyncAt     pgtype.Timestamptz `db:"last_sync_at" json:"last_sync_at"`
-	TrackingPaused *bool              `db:"tracking_paused" json:"tracking_paused"`
-	PowerSaving    bool               `db:"power_saving" json:"power_saving"`
+	DriverID       uuid.UUID      `db:"driver_id" json:"driver_id"`
+	DriverName     string         `db:"driver_name" json:"driver_name"`
+	DriverPhone    *string        `db:"driver_phone" json:"driver_phone"`
+	Latitude       float64        `db:"latitude" json:"latitude"`
+	Longitude      float64        `db:"longitude" json:"longitude"`
+	SpeedKph       pgtype.Numeric `db:"speed_kph" json:"speed_kph"`
+	BatteryLevel   *int32         `db:"battery_level" json:"battery_level"`
+	RecordedAt     time.Time      `db:"recorded_at" json:"recorded_at"`
+	LastSyncAt     *time.Time     `db:"last_sync_at" json:"last_sync_at"`
+	TrackingPaused *bool          `db:"tracking_paused" json:"tracking_paused"`
+	PowerSaving    bool           `db:"power_saving" json:"power_saving"`
 }
 
 // The fleet map: where each active driver was last seen, within a week.
-func (q *Queries) GetLatestDriverLocations(ctx context.Context, tenantID pgtype.UUID) ([]GetLatestDriverLocationsRow, error) {
+func (q *Queries) GetLatestDriverLocations(ctx context.Context, tenantID uuid.UUID) ([]GetLatestDriverLocationsRow, error) {
 	rows, err := q.db.Query(ctx, getLatestDriverLocations, tenantID)
 	if err != nil {
 		return nil, err
@@ -228,16 +230,16 @@ LIMIT 1
 `
 
 type GetLatestShipmentPositionParams struct {
-	TenantID    pgtype.UUID        `db:"tenant_id" json:"tenant_id"`
-	DriverID    pgtype.UUID        `db:"driver_id" json:"driver_id"`
-	WindowStart pgtype.Timestamptz `db:"window_start" json:"window_start"`
-	ShipmentID  pgtype.UUID        `db:"shipment_id" json:"shipment_id"`
+	TenantID    uuid.UUID  `db:"tenant_id" json:"tenant_id"`
+	DriverID    *uuid.UUID `db:"driver_id" json:"driver_id"`
+	WindowStart time.Time  `db:"window_start" json:"window_start"`
+	ShipmentID  uuid.UUID  `db:"shipment_id" json:"shipment_id"`
 }
 
 type GetLatestShipmentPositionRow struct {
-	Latitude   float64            `db:"latitude" json:"latitude"`
-	Longitude  float64            `db:"longitude" json:"longitude"`
-	RecordedAt pgtype.Timestamptz `db:"recorded_at" json:"recorded_at"`
+	Latitude   float64   `db:"latitude" json:"latitude"`
+	Longitude  float64   `db:"longitude" json:"longitude"`
+	RecordedAt time.Time `db:"recorded_at" json:"recorded_at"`
 }
 
 // Where a shipment on the road was last seen, for the public tracking page:
@@ -275,22 +277,22 @@ ORDER BY latest.recorded_at ASC
 `
 
 type ListShipmentRouteParams struct {
-	TenantID    pgtype.UUID        `db:"tenant_id" json:"tenant_id"`
-	NotBefore   pgtype.Timestamptz `db:"not_before" json:"not_before"`
-	ShipmentID  pgtype.UUID        `db:"shipment_id" json:"shipment_id"`
-	DriverID    pgtype.UUID        `db:"driver_id" json:"driver_id"`
-	WindowStart pgtype.Timestamptz `db:"window_start" json:"window_start"`
-	WindowEnd   pgtype.Timestamptz `db:"window_end" json:"window_end"`
-	MaxPoints   int32              `db:"max_points" json:"max_points"`
+	TenantID    uuid.UUID  `db:"tenant_id" json:"tenant_id"`
+	NotBefore   time.Time  `db:"not_before" json:"not_before"`
+	ShipmentID  uuid.UUID  `db:"shipment_id" json:"shipment_id"`
+	DriverID    *uuid.UUID `db:"driver_id" json:"driver_id"`
+	WindowStart time.Time  `db:"window_start" json:"window_start"`
+	WindowEnd   time.Time  `db:"window_end" json:"window_end"`
+	MaxPoints   int32      `db:"max_points" json:"max_points"`
 }
 
 type ListShipmentRouteRow struct {
-	Latitude       float64            `db:"latitude" json:"latitude"`
-	Longitude      float64            `db:"longitude" json:"longitude"`
-	AccuracyMeters *float32           `db:"accuracy_meters" json:"accuracy_meters"`
-	SpeedKph       *float32           `db:"speed_kph" json:"speed_kph"`
-	BatteryLevel   *int16             `db:"battery_level" json:"battery_level"`
-	RecordedAt     pgtype.Timestamptz `db:"recorded_at" json:"recorded_at"`
+	Latitude       float64   `db:"latitude" json:"latitude"`
+	Longitude      float64   `db:"longitude" json:"longitude"`
+	AccuracyMeters *float32  `db:"accuracy_meters" json:"accuracy_meters"`
+	SpeedKph       *float32  `db:"speed_kph" json:"speed_kph"`
+	BatteryLevel   *int16    `db:"battery_level" json:"battery_level"`
+	RecordedAt     time.Time `db:"recorded_at" json:"recorded_at"`
 }
 
 // A truck carries several shipments at once and its pings are attributed to
@@ -346,17 +348,17 @@ FOR UPDATE
 `
 
 type LockDriverPositionsRow struct {
-	DriverID      pgtype.UUID        `db:"driver_id" json:"driver_id"`
-	RecordedAt    pgtype.Timestamptz `db:"recorded_at" json:"recorded_at"`
-	StandingLat   float64            `db:"standing_lat" json:"standing_lat"`
-	StandingLng   float64            `db:"standing_lng" json:"standing_lng"`
-	StandingSince pgtype.Timestamptz `db:"standing_since" json:"standing_since"`
+	DriverID      uuid.UUID `db:"driver_id" json:"driver_id"`
+	RecordedAt    time.Time `db:"recorded_at" json:"recorded_at"`
+	StandingLat   float64   `db:"standing_lat" json:"standing_lat"`
+	StandingLng   float64   `db:"standing_lng" json:"standing_lng"`
+	StandingSince time.Time `db:"standing_since" json:"standing_since"`
 }
 
 // tenant: none, as CreateTrackingEvents.
 // What is known of where these drivers are, held until the transaction
 // ends, so that two workers with positions of one driver take turns.
-func (q *Queries) LockDriverPositions(ctx context.Context, driverIds []pgtype.UUID) ([]LockDriverPositionsRow, error) {
+func (q *Queries) LockDriverPositions(ctx context.Context, driverIds []uuid.UUID) ([]LockDriverPositionsRow, error) {
 	rows, err := q.db.Query(ctx, lockDriverPositions, driverIds)
 	if err != nil {
 		return nil, err
@@ -428,16 +430,16 @@ RETURNING driver_id
 `
 
 type SetDriverPositionsParams struct {
-	DriverIds     []pgtype.UUID        `db:"driver_ids" json:"driver_ids"`
-	TenantIds     []pgtype.UUID        `db:"tenant_ids" json:"tenant_ids"`
-	Longitudes    []float64            `db:"longitudes" json:"longitudes"`
-	Latitudes     []float64            `db:"latitudes" json:"latitudes"`
-	Speeds        []float64            `db:"speeds" json:"speeds"`
-	Batteries     []int32              `db:"batteries" json:"batteries"`
-	Recorded      []pgtype.Timestamptz `db:"recorded" json:"recorded"`
-	StandingLngs  []float64            `db:"standing_lngs" json:"standing_lngs"`
-	StandingLats  []float64            `db:"standing_lats" json:"standing_lats"`
-	StandingSince []pgtype.Timestamptz `db:"standing_since" json:"standing_since"`
+	DriverIds     []uuid.UUID `db:"driver_ids" json:"driver_ids"`
+	TenantIds     []uuid.UUID `db:"tenant_ids" json:"tenant_ids"`
+	Longitudes    []float64   `db:"longitudes" json:"longitudes"`
+	Latitudes     []float64   `db:"latitudes" json:"latitudes"`
+	Speeds        []float64   `db:"speeds" json:"speeds"`
+	Batteries     []int32     `db:"batteries" json:"batteries"`
+	Recorded      []time.Time `db:"recorded" json:"recorded"`
+	StandingLngs  []float64   `db:"standing_lngs" json:"standing_lngs"`
+	StandingLats  []float64   `db:"standing_lats" json:"standing_lats"`
+	StandingSince []time.Time `db:"standing_since" json:"standing_since"`
 }
 
 // tenant: none, as CreateTrackingEvents.
@@ -446,7 +448,7 @@ type SetDriverPositionsParams struct {
 // saved while offline, changes nothing. A driver is in the arrays once; -1
 // stands for a missing number. Returns the drivers who moved.
 // In one order, so that two workers never wait for each other.
-func (q *Queries) SetDriverPositions(ctx context.Context, arg SetDriverPositionsParams) ([]pgtype.UUID, error) {
+func (q *Queries) SetDriverPositions(ctx context.Context, arg SetDriverPositionsParams) ([]uuid.UUID, error) {
 	rows, err := q.db.Query(ctx, setDriverPositions,
 		arg.DriverIds,
 		arg.TenantIds,
@@ -463,9 +465,9 @@ func (q *Queries) SetDriverPositions(ctx context.Context, arg SetDriverPositions
 		return nil, err
 	}
 	defer rows.Close()
-	items := []pgtype.UUID{}
+	items := []uuid.UUID{}
 	for rows.Next() {
-		var driver_id pgtype.UUID
+		var driver_id uuid.UUID
 		if err := rows.Scan(&driver_id); err != nil {
 			return nil, err
 		}

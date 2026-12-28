@@ -9,9 +9,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
-	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/kiflet/backend/internal/platform/database"
@@ -128,7 +128,7 @@ func TestAForgottenCompany(t *testing.T) {
 		theirs.book("Addis Ababa", "Mekelle", driver)
 	}
 	mine, _ := ours.book("Addis Ababa", "Adama", "")
-	var us, them pgtype.UUID
+	var us, them uuid.UUID
 	if err := errors.Join(us.Scan(ours.tenant()), them.Scan(theirs.tenant())); err != nil {
 		t.Fatal(err)
 	}
@@ -152,7 +152,7 @@ func TestAForgottenCompany(t *testing.T) {
 	})
 }
 
-func forgets(t *testing.T, raw *pgxpool.Pool, us, them pgtype.UUID, mine string) {
+func forgets(t *testing.T, raw *pgxpool.Pool, us, them uuid.UUID, mine string) {
 	p, ctx := database.Guard(raw, nil), context.Background()
 	our, every := database.ForCompany(ctx, us), database.ForEveryCompany(ctx)
 	number := func(conn database.Conn, ctx context.Context, sql string, args ...any) int {
@@ -183,7 +183,7 @@ func forgets(t *testing.T, raw *pgxpool.Pool, us, them pgtype.UUID, mine string)
 	if n := number(p, our, loads+` WHERE tenant_id = $1`, them); n != 0 {
 		t.Errorf("a query for another company saw %d of its loads", n)
 	}
-	if n := number(p, every, loads+` WHERE tenant_id = ANY($1)`, []pgtype.UUID{us, them}); n != 4 {
+	if n := number(p, every, loads+` WHERE tenant_id = ANY($1)`, []uuid.UUID{us, them}); n != 4 {
 		t.Errorf("work for every company saw %d loads, want 4", n)
 	}
 	for _, name := range all[string](t, `SELECT relname::text FROM pg_class c WHERE relnamespace = 'public'::regnamespace AND relkind IN ('r', 'p') AND NOT relispartition

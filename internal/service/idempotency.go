@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/google/uuid"
 
 	"github.com/kiflet/backend/internal/db"
 )
@@ -40,7 +40,7 @@ type IdempotencyService struct {
 // IdempotentRequest is a request sent with an Idempotency-Key: who sent it
 // (the user or the API key) and a hash of what was sent (RequestHash).
 type IdempotentRequest struct {
-	TenantID, CallerID pgtype.UUID
+	TenantID, CallerID uuid.UUID
 	Key                string
 	Hash               [sha256.Size]byte
 }
@@ -77,7 +77,7 @@ func (s *IdempotencyService) Begin(ctx context.Context, r IdempotentRequest) (*I
 	now := s.now()
 	n, err := s.q.ClaimIdempotencyKey(ctx, db.ClaimIdempotencyKeyParams{
 		TenantID: r.TenantID, CallerID: r.CallerID, Key: r.Key, RequestHash: r.Hash[:],
-		ExpiredBefore: toTimestamp(now.Add(-keepIdempotencyKeys)), AbandonedBefore: toTimestamp(now.Add(-abandonIdempotencyKeys)),
+		ExpiredBefore: now.Add(-keepIdempotencyKeys), AbandonedBefore: now.Add(-abandonIdempotencyKeys),
 	})
 	if err != nil || n == 1 {
 		return nil, err

@@ -7,6 +7,7 @@ import (
 
 	"github.com/kiflet/backend/internal/db"
 	"github.com/kiflet/backend/internal/model"
+	"github.com/kiflet/backend/internal/platform/database"
 )
 
 // terms are what a plan costs a company and what it allows.
@@ -68,7 +69,7 @@ func withTerms(sub db.SaveSubscriptionParams, tm terms) db.SaveSubscriptionParam
 
 // subscribed reports whether t has a paid period, as opposed to a trial (or
 // the platform's own account, which never pays).
-func subscribed(t db.Tenant) bool { return t.Plan != model.PlanTrial && t.PeriodEnd.Valid }
+func subscribed(t db.Tenant) bool { return t.Plan != model.PlanTrial && t.PeriodEnd != nil }
 
 // PlanOption is a plan as the billing page offers it.
 type PlanOption struct {
@@ -117,11 +118,11 @@ func (s *BillingService) Overview(ctx context.Context, p *Principal) (*BillingOv
 	}
 	now := s.now()
 	o := &BillingOverview{Tenant: t, Subscribed: subscribed(t) && !ended(t, now)}
-	o.Ending = o.Subscribed && t.RenewalCancelledAt.Valid
+	o.Ending = o.Subscribed && t.RenewalCancelledAt != nil
 	if o.ActiveDrivers, err = s.users.CountDrivers(ctx, s.q.Conn(), t.ID); err != nil {
 		return nil, err
 	}
-	if o.Invoices, err = s.q.ListInvoices(ctx, db.ListInvoicesParams{TenantID: t.ID, Limit: 50}); err != nil {
+	if o.Invoices, err = s.q.ListInvoices(ctx, db.ListInvoicesParams{TenantID: database.OrNull(t.ID), Limit: 50}); err != nil {
 		return nil, err
 	}
 	var debtNumber string
@@ -132,11 +133,11 @@ func (s *BillingService) Overview(ctx context.Context, p *Principal) (*BillingOv
 			continue
 		}
 		o.Open = append(o.Open, inv)
-		if (inv.Kind == invoiceRenewal || inv.Kind == invoiceUsage) && (debtDue == nil || inv.DueAt.Time.Before(*debtDue)) {
-			debtNumber, debtDue = inv.Number, &inv.DueAt.Time
+		if (inv.Kind == invoiceRenewal || inv.Kind == invoiceUsage) && (debtDue == nil || inv.DueAt.Before(*debtDue)) {
+			debtNumber, debtDue = inv.Number, &inv.DueAt
 		}
 	}
-	o.Standing = standingOf(t.Plan, timePtr(t.TrialEndsAt), subscriptionEnds(t), debtNumber, debtDue, now)
+	o.Standing = standingOf(t.Plan, t.TrialEndsAt, subscriptionEnds(t), debtNumber, debtDue, now)
 
 	cur, curErr := s.planTerms(t, t.Plan)
 	for _, plan := range model.Plans {

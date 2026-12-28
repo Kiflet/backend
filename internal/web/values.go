@@ -14,16 +14,16 @@ import (
 var errBadID = errors.New("malformed id")
 
 // pathID parses a UUID route parameter.
-func pathID(r *http.Request, name string) (pgtype.UUID, error) {
+func pathID(r *http.Request, name string) (uuid.UUID, error) {
 	return parseID(chi.URLParam(r, name))
 }
 
-func parseID(s string) (pgtype.UUID, error) {
+func parseID(s string) (uuid.UUID, error) {
 	id, err := uuid.Parse(s)
 	if err != nil {
-		return pgtype.UUID{}, errBadID
+		return uuid.Nil, errBadID
 	}
-	return pgtype.UUID{Bytes: id, Valid: true}, nil
+	return id, nil
 }
 
 // toTime unwraps the time representations templates receive.
@@ -36,10 +36,6 @@ func toTime(v any) (time.Time, bool) {
 			return time.Time{}, false
 		}
 		return *t, !t.IsZero()
-	case pgtype.Timestamptz:
-		return t.Time, t.Valid
-	case pgtype.Date:
-		return t.Time, t.Valid
 	}
 	return time.Time{}, false
 }

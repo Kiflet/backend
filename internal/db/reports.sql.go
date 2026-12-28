@@ -7,8 +7,9 @@ package db
 
 import (
 	"context"
+	"time"
 
-	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/google/uuid"
 )
 
 const reportCancellations = `-- name: ReportCancellations :many
@@ -28,12 +29,12 @@ ORDER BY total DESC, reason
 `
 
 type ReportCancellationsParams struct {
-	TenantID    pgtype.UUID        `db:"tenant_id" json:"tenant_id"`
-	DateFrom    pgtype.Timestamptz `db:"date_from" json:"date_from"`
-	DateTo      pgtype.Timestamptz `db:"date_to" json:"date_to"`
-	DriverID    pgtype.UUID        `db:"driver_id" json:"driver_id"`
-	Origin      *string            `db:"origin" json:"origin"`
-	Destination *string            `db:"destination" json:"destination"`
+	TenantID    uuid.UUID  `db:"tenant_id" json:"tenant_id"`
+	DateFrom    *time.Time `db:"date_from" json:"date_from"`
+	DateTo      *time.Time `db:"date_to" json:"date_to"`
+	DriverID    *uuid.UUID `db:"driver_id" json:"driver_id"`
+	Origin      *string    `db:"origin" json:"origin"`
+	Destination *string    `db:"destination" json:"destination"`
 }
 
 type ReportCancellationsRow struct {
@@ -89,20 +90,20 @@ LIMIT 20
 `
 
 type ReportCustomersParams struct {
-	TenantID    pgtype.UUID        `db:"tenant_id" json:"tenant_id"`
-	DateFrom    pgtype.Timestamptz `db:"date_from" json:"date_from"`
-	DateTo      pgtype.Timestamptz `db:"date_to" json:"date_to"`
-	DriverID    pgtype.UUID        `db:"driver_id" json:"driver_id"`
-	Origin      *string            `db:"origin" json:"origin"`
-	Destination *string            `db:"destination" json:"destination"`
+	TenantID    uuid.UUID  `db:"tenant_id" json:"tenant_id"`
+	DateFrom    time.Time  `db:"date_from" json:"date_from"`
+	DateTo      time.Time  `db:"date_to" json:"date_to"`
+	DriverID    *uuid.UUID `db:"driver_id" json:"driver_id"`
+	Origin      *string    `db:"origin" json:"origin"`
+	Destination *string    `db:"destination" json:"destination"`
 }
 
 type ReportCustomersRow struct {
-	CustomerName   string             `db:"customer_name" json:"customer_name"`
-	CustomerPhone  string             `db:"customer_phone" json:"customer_phone"`
-	Shipments      int64              `db:"shipments" json:"shipments"`
-	Delivered      int64              `db:"delivered" json:"delivered"`
-	LastShipmentAt pgtype.Timestamptz `db:"last_shipment_at" json:"last_shipment_at"`
+	CustomerName   string    `db:"customer_name" json:"customer_name"`
+	CustomerPhone  string    `db:"customer_phone" json:"customer_phone"`
+	Shipments      int64     `db:"shipments" json:"shipments"`
+	Delivered      int64     `db:"delivered" json:"delivered"`
+	LastShipmentAt time.Time `db:"last_shipment_at" json:"last_shipment_at"`
 }
 
 func (q *Queries) ReportCustomers(ctx context.Context, arg ReportCustomersParams) ([]ReportCustomersRow, error) {
@@ -156,19 +157,19 @@ ORDER BY 1
 `
 
 type ReportDeliveriesPerDayParams struct {
-	Tz          string             `db:"tz" json:"tz"`
-	TenantID    pgtype.UUID        `db:"tenant_id" json:"tenant_id"`
-	DateFrom    pgtype.Timestamptz `db:"date_from" json:"date_from"`
-	DateTo      pgtype.Timestamptz `db:"date_to" json:"date_to"`
-	DriverID    pgtype.UUID        `db:"driver_id" json:"driver_id"`
-	Origin      *string            `db:"origin" json:"origin"`
-	Destination *string            `db:"destination" json:"destination"`
+	Tz          string     `db:"tz" json:"tz"`
+	TenantID    uuid.UUID  `db:"tenant_id" json:"tenant_id"`
+	DateFrom    *time.Time `db:"date_from" json:"date_from"`
+	DateTo      *time.Time `db:"date_to" json:"date_to"`
+	DriverID    *uuid.UUID `db:"driver_id" json:"driver_id"`
+	Origin      *string    `db:"origin" json:"origin"`
+	Destination *string    `db:"destination" json:"destination"`
 }
 
 type ReportDeliveriesPerDayRow struct {
-	Day       pgtype.Date `db:"day" json:"day"`
-	Delivered int64       `db:"delivered" json:"delivered"`
-	OnTime    int64       `db:"on_time" json:"on_time"`
+	Day       time.Time `db:"day" json:"day"`
+	Delivered int64     `db:"delivered" json:"delivered"`
+	OnTime    int64     `db:"on_time" json:"on_time"`
 }
 
 // Reports cover the half-open interval [from, to). Days are bucketed in the
@@ -238,22 +239,22 @@ ORDER BY delivered DESC, u.full_name
 `
 
 type ReportDriverPerformanceParams struct {
-	TenantID    pgtype.UUID        `db:"tenant_id" json:"tenant_id"`
-	DateFrom    pgtype.Timestamptz `db:"date_from" json:"date_from"`
-	DateTo      pgtype.Timestamptz `db:"date_to" json:"date_to"`
-	Origin      *string            `db:"origin" json:"origin"`
-	Destination *string            `db:"destination" json:"destination"`
-	DriverID    pgtype.UUID        `db:"driver_id" json:"driver_id"`
+	TenantID    uuid.UUID  `db:"tenant_id" json:"tenant_id"`
+	DateFrom    *time.Time `db:"date_from" json:"date_from"`
+	DateTo      *time.Time `db:"date_to" json:"date_to"`
+	Origin      *string    `db:"origin" json:"origin"`
+	Destination *string    `db:"destination" json:"destination"`
+	DriverID    *uuid.UUID `db:"driver_id" json:"driver_id"`
 }
 
 type ReportDriverPerformanceRow struct {
-	DriverID        pgtype.UUID `db:"driver_id" json:"driver_id"`
-	DriverName      string      `db:"driver_name" json:"driver_name"`
-	Delivered       int64       `db:"delivered" json:"delivered"`
-	OnTime          int64       `db:"on_time" json:"on_time"`
-	WithEta         int64       `db:"with_eta" json:"with_eta"`
-	AvgTransitHours float64     `db:"avg_transit_hours" json:"avg_transit_hours"`
-	Issues          int64       `db:"issues" json:"issues"`
+	DriverID        uuid.UUID `db:"driver_id" json:"driver_id"`
+	DriverName      string    `db:"driver_name" json:"driver_name"`
+	Delivered       int64     `db:"delivered" json:"delivered"`
+	OnTime          int64     `db:"on_time" json:"on_time"`
+	WithEta         int64     `db:"with_eta" json:"with_eta"`
+	AvgTransitHours float64   `db:"avg_transit_hours" json:"avg_transit_hours"`
+	Issues          int64     `db:"issues" json:"issues"`
 }
 
 // Every active driver, and any other who delivered in the period; with a
@@ -315,12 +316,12 @@ LIMIT 20
 `
 
 type ReportRoutesParams struct {
-	TenantID    pgtype.UUID        `db:"tenant_id" json:"tenant_id"`
-	DateFrom    pgtype.Timestamptz `db:"date_from" json:"date_from"`
-	DateTo      pgtype.Timestamptz `db:"date_to" json:"date_to"`
-	DriverID    pgtype.UUID        `db:"driver_id" json:"driver_id"`
-	Origin      *string            `db:"origin" json:"origin"`
-	Destination *string            `db:"destination" json:"destination"`
+	TenantID    uuid.UUID  `db:"tenant_id" json:"tenant_id"`
+	DateFrom    *time.Time `db:"date_from" json:"date_from"`
+	DateTo      *time.Time `db:"date_to" json:"date_to"`
+	DriverID    *uuid.UUID `db:"driver_id" json:"driver_id"`
+	Origin      *string    `db:"origin" json:"origin"`
+	Destination *string    `db:"destination" json:"destination"`
 }
 
 type ReportRoutesRow struct {
@@ -408,12 +409,12 @@ WHERE tenant_id = $1
 `
 
 type ReportSummaryParams struct {
-	TenantID    pgtype.UUID        `db:"tenant_id" json:"tenant_id"`
-	DateFrom    pgtype.Timestamptz `db:"date_from" json:"date_from"`
-	DateTo      pgtype.Timestamptz `db:"date_to" json:"date_to"`
-	DriverID    pgtype.UUID        `db:"driver_id" json:"driver_id"`
-	Origin      *string            `db:"origin" json:"origin"`
-	Destination *string            `db:"destination" json:"destination"`
+	TenantID    uuid.UUID  `db:"tenant_id" json:"tenant_id"`
+	DateFrom    time.Time  `db:"date_from" json:"date_from"`
+	DateTo      time.Time  `db:"date_to" json:"date_to"`
+	DriverID    *uuid.UUID `db:"driver_id" json:"driver_id"`
+	Origin      *string    `db:"origin" json:"origin"`
+	Destination *string    `db:"destination" json:"destination"`
 }
 
 type ReportSummaryRow struct {

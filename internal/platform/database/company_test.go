@@ -5,8 +5,8 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgtype"
 )
 
 func TestBegin(t *testing.T) {
@@ -23,7 +23,7 @@ func TestBegin(t *testing.T) {
 
 // Whose work it is: the last one said, and no one until someone says.
 func TestScope(t *testing.T) {
-	us := pgtype.UUID{Bytes: [16]byte{1}, Valid: true}
+	us := uuid.UUID{1}
 	ctx := context.Background()
 	if scopeOf(ctx).said() {
 		t.Error("a context that says nothing has a scope")
@@ -31,11 +31,11 @@ func TestScope(t *testing.T) {
 	if s := scopeOf(ForCompany(ctx, us)); !s.said() || s.every || s.company != us {
 		t.Errorf("a company's: %+v", s)
 	}
-	if s := scopeOf(ForEveryCompany(ForCompany(ctx, us))); !s.every || s.company.Valid {
+	if s := scopeOf(ForEveryCompany(ForCompany(ctx, us))); !s.every || s.company != uuid.Nil {
 		t.Errorf("every company's, within one's: %+v", s)
 	}
 	// No company is not every company.
-	if scopeOf(ForCompany(ctx, pgtype.UUID{})).said() || scopeOf(ForCompany(ForEveryCompany(ctx), pgtype.UUID{})).said() {
+	if scopeOf(ForCompany(ctx, uuid.Nil)).said() || scopeOf(ForCompany(ForEveryCompany(ctx), uuid.Nil)).said() {
 		t.Error("work for a company that has no ID is let through")
 	}
 }

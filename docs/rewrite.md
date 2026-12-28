@@ -361,9 +361,9 @@ shorter, and it is empty at the end.
 ### Step 3: the foundations (6)
 
 - `pkg/logger`, and zerolog out (done).
-- Plain types from sqlc, set once for every module. Trialled for this plan
-  on Postgres 17: IDs, missing values, dates and lists of IDs all come
-  back right.
+- Plain types from sqlc, set once for every module (done). sqlc can't tell
+  that an expression may be NULL, so a query says "none" there with the zero
+  value (`COALESCE(…, '0001-01-01 00:00:00+00')`).
 - `database.InTx` and one transaction type.
 - Config in groups (`cfg.Database`, `cfg.SMS`, `cfg.Storage`…), each
   checking itself, with the same environment variables.

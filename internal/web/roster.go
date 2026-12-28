@@ -5,11 +5,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgtype"
-
 	"github.com/kiflet/backend/internal/db"
 	"github.com/kiflet/backend/internal/model"
 	fleet "github.com/kiflet/backend/internal/modules/fleet/domain"
+	"github.com/kiflet/backend/internal/platform/database"
 	"github.com/kiflet/backend/internal/platform/geo"
 	"github.com/kiflet/backend/internal/service"
 )
@@ -19,7 +18,7 @@ import (
 type paperView struct {
 	State string // service.PaperValid, PaperDue, PaperLapsed, or empty
 	Text  string
-	Date  pgtype.Date
+	Date  *time.Time
 }
 
 // urgent is whether papers want attention.
@@ -27,15 +26,15 @@ func (p paperView) urgent() bool {
 	return p.State == service.PaperDue || p.State == service.PaperLapsed
 }
 
-func (s *Server) paper(d pgtype.Date) paperView {
+func (s *Server) paper(d *time.Time) paperView {
 	st := service.PaperState(d, time.Now().In(s.cfg.Timezone))
 	switch st {
 	case service.PaperNone:
 		return paperView{}
 	case service.PaperValid:
-		return paperView{State: st, Text: d.Time.Format("Jan 2006"), Date: d}
+		return paperView{State: st, Text: database.OrZero(d).Format("Jan 2006"), Date: d}
 	}
-	return paperView{State: st, Text: d.Time.Format("2 Jan 2006"), Date: d}
+	return paperView{State: st, Text: database.OrZero(d).Format("2 Jan 2006"), Date: d}
 }
 
 type driverRow struct {
@@ -63,7 +62,7 @@ func (s *Server) driverRows(rows []db.ListDriversWithStatusRow) []driverRow {
 // lastTown is the town a driver was last in, or near, when that was within
 // the week.
 func lastTown(d db.ListDriversWithStatusRow) (town string, inside, ok bool) {
-	if !d.PositionAt.Valid || time.Since(d.PositionAt.Time) >= 7*24*time.Hour {
+	if d.PositionAt == nil || time.Since(*d.PositionAt) >= 7*24*time.Hour {
 		return "", false, false
 	}
 	place, m := geo.Nearest(d.PositionLat, d.PositionLng)
@@ -122,7 +121,9 @@ func (s *Server) vehicleRows(all []db.ListVehiclesWithDriversRow, tab, search st
 			out.shown = append(out.shown, row)
 		}
 	}
-	sort.SliceStable(out.due, func(i, j int) bool { return out.due[i].Paper.Date.Time.Before(out.due[j].Paper.Date.Time) })
+	sort.SliceStable(out.due, func(i, j int) bool {
+		return database.OrZero(out.due[i].Paper.Date).Before(database.OrZero(out.due[j].Paper.Date))
+	})
 	return out
 }
 
@@ -137,9 +138,9 @@ func groupStaff(staff []db.User, search string) (members, waiting, former []db.U
 			continue
 		}
 		switch {
-		case !u.IsActive || u.AnonymisedAt.Valid:
+		case !u.IsActive || u.AnonymisedAt != nil:
 			former = append(former, u)
-		case u.PasswordResetRequired && !u.LastLoginAt.Valid:
+		case u.PasswordResetRequired && u.LastLoginAt == nil:
 			waiting = append(waiting, u)
 		default:
 			members = append(members, u)
@@ -149,9 +150,9 @@ func groupStaff(staff []db.User, search string) (members, waiting, former []db.U
 }
 
 // formDay is a date as a date input holds it.
-func formDay(d pgtype.Date) string {
-	if !d.Valid {
+func formDay(d *time.Time) string {
+	if d == nil {
 		return ""
 	}
-	return d.Time.Format("2006-01-02")
+	return d.Format("2006-01-02")
 }

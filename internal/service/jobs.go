@@ -7,12 +7,11 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgtype"
-
 	"github.com/kiflet/backend/internal/db"
 	"github.com/kiflet/backend/internal/model"
 	"github.com/kiflet/backend/internal/modules/driversync"
 	"github.com/kiflet/backend/internal/modules/proof"
+	"github.com/kiflet/backend/internal/platform/database"
 	"github.com/kiflet/backend/pkg/logger"
 	"github.com/kiflet/backend/pkg/metrics"
 )
@@ -147,8 +146,8 @@ func (j *Jobs) observeOutbox(ctx context.Context) error {
 	for _, r := range rows {
 		metrics.OutboxWaiting.WithLabelValues(r.Channel).Set(float64(r.Waiting))
 		var age float64
-		if r.Oldest.Valid {
-			age = time.Since(r.Oldest.Time).Seconds()
+		if !r.Oldest.IsZero() {
+			age = time.Since(r.Oldest).Seconds()
 		}
 		metrics.OutboxOldest.WithLabelValues(r.Channel).Set(age)
 	}
@@ -178,8 +177,8 @@ func (j *Jobs) observeDatabase(ctx context.Context) error {
 		return err
 	}
 	var at float64
-	if last.Valid {
-		at = float64(last.Time.Unix())
+	if last != nil {
+		at = float64(last.Unix())
 	}
 	metrics.BackupLastSuccess.Set(at)
 	return nil
@@ -199,9 +198,9 @@ func (j *Jobs) CheckDrivers(ctx context.Context) error {
 	return j.tx(ctx, func(q *db.Queries, after *afterCommit) error {
 		for _, d := range stale {
 			j.raise(ctx, q, after, newAlert{
-				TenantID: d.TenantID, DriverID: d.DriverID, Type: AlertDriverOffline, Severity: SeverityWarning,
+				TenantID: d.TenantID, DriverID: database.OrZero(d.DriverID), Type: AlertDriverOffline, Severity: SeverityWarning,
 				Message: fmt.Sprintf("%s has not been in touch for %s while carrying %s.",
-					d.DriverName, humanDuration(now.Sub(d.LastContact.Time)), d.TrackingNumber),
+					d.DriverName, humanDuration(now.Sub(d.LastContact)), d.TrackingNumber),
 				Episode: d.Episode,
 			})
 		}
@@ -226,8 +225,8 @@ func (j *Jobs) CheckETAs(ctx context.Context) error {
 	return j.tx(ctx, func(q *db.Queries, after *afterCommit) error {
 		for _, s := range late {
 			j.raise(ctx, q, after, newAlert{
-				TenantID: s.TenantID, ShipmentID: s.ID, DriverID: s.DriverID, Type: AlertETAExceeded, Severity: SeverityWarning,
-				Message: fmt.Sprintf("%s is past its estimated delivery of %s.", s.TrackingNumber, j.formatWhen(s.EstimatedDelivery.Time)),
+				TenantID: s.TenantID, ShipmentID: s.ID, DriverID: database.OrZero(s.DriverID), Type: AlertETAExceeded, Severity: SeverityWarning,
+				Message: fmt.Sprintf("%s is past its estimated delivery of %s.", s.TrackingNumber, j.formatWhen(database.OrZero(s.EstimatedDelivery))),
 				Episode: s.Episode,
 			})
 		}
@@ -241,7 +240,7 @@ func (j *Jobs) CheckPickups(ctx context.Context) error {
 	if err := j.q.AcknowledgeStalePickupAlerts(ctx); err != nil {
 		return err
 	}
-	waiting, err := j.q.ListPickupOverdue(ctx, toTimestamp(j.now().Add(-pickupGrace)))
+	waiting, err := j.q.ListPickupOverdue(ctx, database.OrNull(j.now().Add(-pickupGrace)))
 	if err != nil {
 		return err
 	}
@@ -255,8 +254,8 @@ func (j *Jobs) CheckPickups(ctx context.Context) error {
 				why = "the driver has not set off"
 			}
 			j.raise(ctx, q, after, newAlert{
-				TenantID: s.TenantID, ShipmentID: s.ID, DriverID: s.DriverID, Type: AlertPickupOverdue, Severity: SeverityWarning,
-				Message: fmt.Sprintf("%s was due for pickup at %s and %s.", s.TrackingNumber, j.formatWhen(s.PlannedPickupAt.Time), why),
+				TenantID: s.TenantID, ShipmentID: s.ID, DriverID: database.OrZero(s.DriverID), Type: AlertPickupOverdue, Severity: SeverityWarning,
+				Message: fmt.Sprintf("%s was due for pickup at %s and %s.", s.TrackingNumber, j.formatWhen(database.OrZero(s.PlannedPickupAt)), why),
 				Episode: s.Episode,
 			})
 		}
@@ -269,7 +268,7 @@ func (j *Jobs) CheckPickups(ctx context.Context) error {
 // that fails doesn't keep the others from their work.
 func (j *Jobs) Retention(ctx context.Context) error {
 	now := j.now()
-	before := func(keep time.Duration) pgtype.Timestamptz { return toTimestamp(now.Add(-keep)) }
+	before := func(keep time.Duration) time.Time { return now.Add(-keep) }
 	var errs []error
 	part := func(what string, err error) {
 		if err != nil {
@@ -288,7 +287,7 @@ func (j *Jobs) Retention(ctx context.Context) error {
 	some("customer details of old shipments", int64(shipments), err)
 	days, err := j.q.DropOldTrackingPartitions(ctx, before(retainTracking))
 	some("days of positions", int64(days), err)
-	part("sent events", j.q.DeleteSentOutboxEvents(ctx, before(retainOutbox)))
+	part("sent events", j.q.DeleteSentOutboxEvents(ctx, new(before(retainOutbox))))
 	part("messages handled", j.q.DeleteOldProcessedMessages(ctx, before(retainProcessed)))
 	part("alerts", j.q.DeleteOldAlerts(ctx, before(retainAlerts)))
 	part("early SMS reports", j.q.DeleteOldEarlySMSReports(ctx, before(retainEarlySMSReports)))

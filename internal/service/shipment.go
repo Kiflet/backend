@@ -12,6 +12,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/kiflet/backend/internal/db"
@@ -20,6 +21,7 @@ import (
 	"github.com/kiflet/backend/internal/modules/shipments"
 	"github.com/kiflet/backend/internal/modules/tenancy"
 	"github.com/kiflet/backend/internal/platform/apperror"
+	"github.com/kiflet/backend/internal/platform/database"
 	"github.com/kiflet/backend/internal/platform/events"
 	"github.com/kiflet/backend/internal/platform/geo"
 	"github.com/kiflet/backend/internal/platform/phone"
@@ -278,16 +280,9 @@ func validateShipment(in ShipmentInput, now time.Time) (validShipment, error) {
 	return v, p.Err()
 }
 
-func timestampPtr(t *time.Time) pgtype.Timestamptz {
-	if t == nil {
-		return pgtype.Timestamptz{}
-	}
-	return toTimestamp(*t)
-}
-
 // estimateArrival predicts delivery for a shipment leaving at start, from the
 // tenant's history on the route when there is enough of it.
-func (s *ShipmentService) estimateArrival(ctx context.Context, q *db.Queries, tenantID pgtype.UUID,
+func (s *ShipmentService) estimateArrival(ctx context.Context, q *db.Queries, tenantID uuid.UUID,
 	originCity, destCity *string, oLat, oLng, dLat, dLng float64, start time.Time) time.Time {
 	var history []float64
 	if originCity != nil && destCity != nil {
@@ -312,7 +307,7 @@ type Estimate struct {
 
 // Estimate works out an Estimate between two known towns, leaving at start
 // (now, when start is zero or past). ok is false when either town is unknown.
-func (s *ShipmentService) Estimate(ctx context.Context, tenantID pgtype.UUID, from, to string, start time.Time) (Estimate, bool, error) {
+func (s *ShipmentService) Estimate(ctx context.Context, tenantID uuid.UUID, from, to string, start time.Time) (Estimate, bool, error) {
 	a, okA := geo.Lookup(from)
 	b, okB := geo.Lookup(to)
 	if !okA || !okB {
@@ -359,15 +354,15 @@ func (s *ShipmentService) Create(ctx context.Context, a Actor, in ShipmentInput)
 // the caller's transaction.
 func (s *ShipmentService) book(ctx context.Context, q *db.Queries, after *afterCommit, a Actor, tenant db.Tenant, in ShipmentInput, v validShipment, now time.Time) (out shipments.Shipment, err error) {
 	var driver *db.User
-	var vehicleID pgtype.UUID
+	var vehicleID uuid.UUID
 	status := model.StatusPending
 	if strings.TrimSpace(in.DriverID) != "" {
-		d, err := s.assignableDriver(ctx, q, tenant, in.DriverID, pgtype.UUID{})
+		d, err := s.assignableDriver(ctx, q, tenant, in.DriverID, uuid.Nil)
 		if err != nil {
 			return out, err
 		}
 		driver = &d
-		if vehicleID, err = s.assignableVehicle(ctx, q, a.TenantID, in.VehicleID, d, pgtype.UUID{}, in.CargoWeightKg); err != nil {
+		if vehicleID, err = s.assignableVehicle(ctx, q, a.TenantID, in.VehicleID, d, uuid.Nil, in.CargoWeightKg); err != nil {
 			return out, err
 		}
 		status = model.StatusAssigned
@@ -401,15 +396,15 @@ func (s *ShipmentService) book(ctx context.Context, q *db.Queries, after *afterC
 		CargoPieces:         v.pieces,
 		CargoUnit:           v.unit,
 		SpecialInstructions: v.instructions,
-		VehicleID:           vehicleID,
+		VehicleID:           database.OrNull(vehicleID),
 		Status:              status,
-		EstimatedDelivery:   toTimestamp(*eta),
+		EstimatedDelivery:   database.OrNull(*eta),
 		EtaManual:           v.etaManual != nil,
-		CreatedBy:           a.UserID,
-		PlannedPickupAt:     timestampPtr(v.pickup),
+		CreatedBy:           database.OrNull(a.UserID),
+		PlannedPickupAt:     v.pickup,
 	}
 	if driver != nil {
-		params.DriverID = driver.ID
+		params.DriverID = database.OrNull(driver.ID)
 	}
 	// Ten characters drawn at random: two the same on one day is a
 	// 1-in-2^50 event, refused by the table's unique key.
@@ -428,7 +423,7 @@ func (s *ShipmentService) book(ctx context.Context, q *db.Queries, after *afterC
 // Update edits a shipment's details: change is given them as they are, on
 // the locked shipment, and leaves them as they should be. Delivered and
 // cancelled shipments are records and stay as they were.
-func (s *ShipmentService) Update(ctx context.Context, a Actor, id pgtype.UUID, change func(*ShipmentInput)) (shipments.Shipment, error) {
+func (s *ShipmentService) Update(ctx context.Context, a Actor, id uuid.UUID, change func(*ShipmentInput)) (shipments.Shipment, error) {
 	now := s.now()
 	var out shipments.Shipment
 	err := s.tx(ctx, func(q *db.Queries, after *afterCommit) error {
@@ -443,7 +438,7 @@ func (s *ShipmentService) Update(ctx context.Context, a Actor, id pgtype.UUID, c
 		change(&in)
 		// The form writes times to the minute.
 		in.dueKept = cur.EtaManual && in.EstimatedDelivery != nil &&
-			in.EstimatedDelivery.Truncate(time.Minute).Equal(cur.EstimatedDelivery.Time.Truncate(time.Minute))
+			in.EstimatedDelivery.Truncate(time.Minute).Equal(database.OrZero(cur.EstimatedDelivery).Truncate(time.Minute))
 		v, err := validateShipment(in, now)
 		if err != nil {
 			return err
@@ -453,17 +448,17 @@ func (s *ShipmentService) Update(ctx context.Context, a Actor, id pgtype.UUID, c
 		manual := eta != nil
 		if !manual {
 			start := v.start(now)
-			if cur.PickedUpAt.Valid {
-				start = cur.PickedUpAt.Time
+			if cur.PickedUpAt != nil {
+				start = *cur.PickedUpAt
 			}
 			routeChanged := deref(cur.OriginCity) != deref(v.origin.City) || deref(cur.DestinationCity) != deref(v.dest.City) ||
 				deref(cur.DestinationLat) != v.dest.Lat || deref(cur.DestinationLng) != v.dest.Lng
-			pickupChanged := !cur.PickedUpAt.Valid && !sameTime(cur.PlannedPickupAt, timestampPtr(v.pickup))
-			if cur.EtaManual || routeChanged || pickupChanged || !cur.EstimatedDelivery.Valid {
+			pickupChanged := cur.PickedUpAt == nil && !sameTime(cur.PlannedPickupAt, v.pickup)
+			if cur.EtaManual || routeChanged || pickupChanged || cur.EstimatedDelivery == nil {
 				e := s.estimateArrival(ctx, q, a.TenantID, v.origin.City, v.dest.City, v.origin.Lat, v.origin.Lng, v.dest.Lat, v.dest.Lng, start)
 				eta = &e
 			} else {
-				e := cur.EstimatedDelivery.Time
+				e := *cur.EstimatedDelivery
 				eta = &e
 			}
 		}
@@ -491,9 +486,9 @@ func (s *ShipmentService) Update(ctx context.Context, a Actor, id pgtype.UUID, c
 			CargoPieces:         v.pieces,
 			CargoUnit:           v.unit,
 			SpecialInstructions: v.instructions,
-			EstimatedDelivery:   toTimestamp(*eta),
+			EstimatedDelivery:   database.OrNull(*eta),
 			EtaManual:           manual,
-			PlannedPickupAt:     timestampPtr(v.pickup),
+			PlannedPickupAt:     v.pickup,
 		})
 		if err != nil {
 			return err
@@ -506,8 +501,8 @@ func (s *ShipmentService) Update(ctx context.Context, a Actor, id pgtype.UUID, c
 		ev := shipments.Change{Type: "edited", Details: map[string]any{"fields": changed}}
 		// The driver needs to know when where they're going or who they're
 		// meeting changes under them.
-		if cur.DriverID.Valid && driverRelevant(changed) {
-			ev.DriverID = cur.DriverID
+		if cur.DriverID != nil && driverRelevant(changed) {
+			ev.DriverID = database.OrZero(cur.DriverID)
 			ev.VisibleToDriver = true
 			ev.Note = "Shipment details updated: " + strings.Join(changed, ", ")
 		}
@@ -542,8 +537,8 @@ func changedFields(a, b shipments.Shipment) []string {
 }
 
 // sameTime compares two optional instants to the second.
-func sameTime(a, b pgtype.Timestamptz) bool {
-	return a.Valid == b.Valid && (!a.Valid || a.Time.Unix() == b.Time.Unix())
+func sameTime(a, b *time.Time) bool {
+	return database.OrZero(a).Unix() == database.OrZero(b).Unix()
 }
 
 func driverRelevant(fields []string) bool {
@@ -558,7 +553,7 @@ func driverRelevant(fields []string) bool {
 
 // Assign gives a shipment to a driver, or hands it to another one. The
 // vehicle defaults to the driver's usual truck.
-func (s *ShipmentService) Assign(ctx context.Context, a Actor, id pgtype.UUID, driverID, vehicleID string) (shipments.Shipment, error) {
+func (s *ShipmentService) Assign(ctx context.Context, a Actor, id uuid.UUID, driverID, vehicleID string) (shipments.Shipment, error) {
 	var out shipments.Shipment
 	err := s.tx(ctx, func(q *db.Queries, after *afterCommit) error {
 		cur, err := s.lock(ctx, q, a.TenantID, id)
@@ -588,7 +583,7 @@ func (s *ShipmentService) Assign(ctx context.Context, a Actor, id pgtype.UUID, d
 		if err != nil {
 			return err
 		}
-		if cur.DriverID == driver.ID && cur.VehicleID == vid {
+		if database.OrZero(cur.DriverID) == driver.ID && database.OrZero(cur.VehicleID) == vid {
 			out = cur
 			return nil
 		}
@@ -598,7 +593,7 @@ func (s *ShipmentService) Assign(ctx context.Context, a Actor, id pgtype.UUID, d
 			status = model.StatusAssigned
 		}
 		out, err = s.shipmentData.SetAssignment(ctx, q.Conn(), shipments.Assignment{
-			ID: id, TenantID: a.TenantID, DriverID: driver.ID, VehicleID: vid, Status: status,
+			ID: id, TenantID: a.TenantID, DriverID: database.OrNull(driver.ID), VehicleID: database.OrNull(vid), Status: status,
 		})
 		if err != nil {
 			return err
@@ -606,10 +601,10 @@ func (s *ShipmentService) Assign(ctx context.Context, a Actor, id pgtype.UUID, d
 
 		ev := shipments.Change{
 			Type: "assigned", From: cur.Status, To: status, DriverID: driver.ID, Public: cur.Status == model.StatusPending,
-			NewDriver: cur.DriverID != driver.ID,
+			NewDriver: database.OrZero(cur.DriverID) != driver.ID,
 		}
-		if cur.DriverID.Valid && cur.DriverID != driver.ID {
-			ev.PreviousDriverID = cur.DriverID
+		if cur.DriverID != nil && database.OrZero(cur.DriverID) != driver.ID {
+			ev.PreviousDriverID = database.OrZero(cur.DriverID)
 		}
 		if v, err := s.vehicle(ctx, q, a.TenantID, vid); err == nil {
 			ev.Details = map[string]any{"vehicle": v.PlateNumber}
@@ -621,14 +616,14 @@ func (s *ShipmentService) Assign(ctx context.Context, a Actor, id pgtype.UUID, d
 }
 
 // Unassign takes the driver off a shipment that has not left yet.
-func (s *ShipmentService) Unassign(ctx context.Context, a Actor, id pgtype.UUID) (shipments.Shipment, error) {
+func (s *ShipmentService) Unassign(ctx context.Context, a Actor, id uuid.UUID) (shipments.Shipment, error) {
 	var out shipments.Shipment
 	err := s.tx(ctx, func(q *db.Queries, after *afterCommit) error {
 		cur, err := s.lock(ctx, q, a.TenantID, id)
 		if err != nil {
 			return err
 		}
-		if !cur.DriverID.Valid {
+		if cur.DriverID == nil {
 			out = cur
 			return nil
 		}
@@ -642,7 +637,7 @@ func (s *ShipmentService) Unassign(ctx context.Context, a Actor, id pgtype.UUID)
 			return err
 		}
 		s.event(ctx, q, after, a, out, shipments.Change{
-			Type: "unassigned", From: cur.Status, To: model.StatusPending, PreviousDriverID: cur.DriverID,
+			Type: "unassigned", From: cur.Status, To: model.StatusPending, PreviousDriverID: database.OrZero(cur.DriverID),
 		})
 		return nil
 	})
@@ -652,7 +647,7 @@ func (s *ShipmentService) Unassign(ctx context.Context, a Actor, id pgtype.UUID)
 // assignableDriver loads a driver of this tenant who can take another
 // shipment. exclude is the shipment being assigned, which does not count
 // against the driver's limit if they already have it.
-func (s *ShipmentService) assignableDriver(ctx context.Context, q *db.Queries, tenant db.Tenant, driverID string, exclude pgtype.UUID) (db.User, error) {
+func (s *ShipmentService) assignableDriver(ctx context.Context, q *db.Queries, tenant db.Tenant, driverID string, exclude uuid.UUID) (db.User, error) {
 	id, err := parseUUID(driverID)
 	if err != nil {
 		return db.User{}, invalid("driver_id", "Choose a driver.")
@@ -674,13 +669,13 @@ func (s *ShipmentService) assignableDriver(ctx context.Context, q *db.Queries, t
 	if err := s.licenceLapsed(d); err != nil {
 		return db.User{}, err
 	}
-	active, err := s.shipmentData.CountActiveForDriver(ctx, q.Conn(), shipments.DriverCount{DriverID: d.ID, TenantID: tenant.ID})
+	active, err := s.shipmentData.CountActiveForDriver(ctx, q.Conn(), shipments.DriverCount{DriverID: database.OrNull(d.ID), TenantID: tenant.ID})
 	if err != nil {
 		return db.User{}, err
 	}
-	if exclude.Valid {
+	if exclude != uuid.Nil {
 		if cur, err := s.shipmentData.Get(ctx, q.Conn(), tenant.ID, exclude); err == nil &&
-			cur.DriverID == d.ID && model.IsActiveStatus(cur.Status) {
+			database.OrZero(cur.DriverID) == d.ID && model.IsActiveStatus(cur.Status) {
 			active--
 		}
 	}
@@ -698,23 +693,23 @@ func (s *ShipmentService) assignableDriver(ctx context.Context, q *db.Queries, t
 // load would take over its capacity is refused when chosen. The driver's
 // usual truck in that state is left off instead, so that assigning the
 // driver still works.
-func (s *ShipmentService) assignableVehicle(ctx context.Context, q *db.Queries, tenantID pgtype.UUID, vehicleID string, driver db.User, shipment pgtype.UUID, weightKg float64) (pgtype.UUID, error) {
+func (s *ShipmentService) assignableVehicle(ctx context.Context, q *db.Queries, tenantID uuid.UUID, vehicleID string, driver db.User, shipment uuid.UUID, weightKg float64) (uuid.UUID, error) {
 	chosen := strings.TrimSpace(vehicleID) != ""
-	refuse := func(msg string) (pgtype.UUID, error) {
+	refuse := func(msg string) (uuid.UUID, error) {
 		if !chosen {
-			return pgtype.UUID{}, nil
+			return uuid.Nil, nil
 		}
-		return pgtype.UUID{}, invalid("vehicle_id", msg)
+		return uuid.Nil, invalid("vehicle_id", msg)
 	}
-	id := driver.VehicleID
+	id := database.OrZero(driver.VehicleID)
 	if chosen {
 		var err error
 		if id, err = parseUUID(vehicleID); err != nil {
 			return refuse("Choose a vehicle.")
 		}
 	}
-	if !id.Valid {
-		return pgtype.UUID{}, nil
+	if id == uuid.Nil {
+		return uuid.Nil, nil
 	}
 	v, err := s.vehicle(ctx, q, tenantID, id)
 	if err != nil {
@@ -723,9 +718,9 @@ func (s *ShipmentService) assignableVehicle(ctx context.Context, q *db.Queries, 
 	if !v.IsActive {
 		return refuse(v.PlateNumber + " is out of service.")
 	}
-	load, err := q.GetVehicleLoad(ctx, db.GetVehicleLoadParams{TenantID: tenantID, VehicleID: v.ID, DriverID: driver.ID, Exclude: shipment})
+	load, err := q.GetVehicleLoad(ctx, db.GetVehicleLoadParams{TenantID: tenantID, VehicleID: database.OrNull(v.ID), DriverID: driver.ID, Exclude: database.OrNull(shipment)})
 	if err != nil {
-		return pgtype.UUID{}, err
+		return uuid.Nil, err
 	}
 	if load.OtherDriver != "" {
 		return refuse(fmt.Sprintf("%s is on %s's trip. Choose another vehicle, or finish or reassign that trip first.", v.PlateNumber, load.OtherDriver))
@@ -741,7 +736,7 @@ func (s *ShipmentService) assignableVehicle(ctx context.Context, q *db.Queries, 
 	return v.ID, nil
 }
 
-func (s *ShipmentService) lock(ctx context.Context, q *db.Queries, tenantID, id pgtype.UUID) (shipments.Shipment, error) {
+func (s *ShipmentService) lock(ctx context.Context, q *db.Queries, tenantID, id uuid.UUID) (shipments.Shipment, error) {
 	sh, err := s.shipmentData.GetForUpdate(ctx, q.Conn(), tenantID, id)
 	if isNoRows(err) {
 		return sh, notFound("Shipment not found.")
@@ -780,7 +775,7 @@ var ShipmentSorts = []string{
 
 // Exported is a page of shipments for a file of them all, from the copy of
 // the database when there is one.
-func (s *ShipmentService) Exported(ctx context.Context, tenantID pgtype.UUID, f ShipmentFilter) (rows []db.ListShipmentsRow, err error) {
+func (s *ShipmentService) Exported(ctx context.Context, tenantID uuid.UUID, f ShipmentFilter) (rows []db.ListShipmentsRow, err error) {
 	err = s.pool.FromCopy(ctx, func(ctx context.Context) error {
 		rows, _, err = s.List(ctx, tenantID, f)
 		return err
@@ -789,7 +784,7 @@ func (s *ShipmentService) Exported(ctx context.Context, tenantID pgtype.UUID, f 
 }
 
 // List returns a page of shipments and the total matching.
-func (s *ShipmentService) List(ctx context.Context, tenantID pgtype.UUID, f ShipmentFilter) ([]db.ListShipmentsRow, int64, error) {
+func (s *ShipmentService) List(ctx context.Context, tenantID uuid.UUID, f ShipmentFilter) ([]db.ListShipmentsRow, int64, error) {
 	limit, offset := pageBounds(f.Page, f.PerPage)
 	statuses := []string{}
 	for _, st := range f.Statuses {
@@ -800,12 +795,12 @@ func (s *ShipmentService) List(ctx context.Context, tenantID pgtype.UUID, f Ship
 	if !contains(ShipmentSorts, f.Sort) {
 		f.Sort = "created_desc"
 	}
-	var from, to pgtype.Timestamptz
+	var from, to *time.Time
 	if f.From != nil {
-		from = toTimestamp(*f.From)
+		from = database.OrNull(*f.From)
 	}
 	if f.To != nil {
-		to = toTimestamp(*f.To)
+		to = database.OrNull(*f.To)
 	}
 	var priority *string
 	if contains(model.Priorities, f.Priority) {
@@ -820,8 +815,8 @@ func (s *ShipmentService) List(ctx context.Context, tenantID pgtype.UUID, f Ship
 	list := db.ListShipmentsParams{
 		TenantID:    tenantID,
 		Statuses:    statuses,
-		DriverID:    toUUID(f.DriverID),
-		VehicleID:   toUUID(f.VehicleID),
+		DriverID:    database.OrNull(toUUID(f.DriverID)),
+		VehicleID:   database.OrNull(toUUID(f.VehicleID)),
 		Priority:    priority,
 		DateFrom:    from,
 		DateTo:      to,
@@ -851,7 +846,7 @@ func escapeLike(s string) string {
 }
 
 // Get loads one shipment of a tenant.
-func (s *ShipmentService) Get(ctx context.Context, tenantID, id pgtype.UUID) (shipments.Shipment, error) {
+func (s *ShipmentService) Get(ctx context.Context, tenantID, id uuid.UUID) (shipments.Shipment, error) {
 	sh, err := s.shipmentData.Get(ctx, s.q.Conn(), tenantID, id)
 	if isNoRows(err) {
 		return sh, notFound("Shipment not found.")
@@ -860,7 +855,7 @@ func (s *ShipmentService) Get(ctx context.Context, tenantID, id pgtype.UUID) (sh
 }
 
 // ByNumber finds a company's shipment by its tracking number.
-func (s *ShipmentService) ByNumber(ctx context.Context, tenantID pgtype.UUID, number string) (shipments.Shipment, error) {
+func (s *ShipmentService) ByNumber(ctx context.Context, tenantID uuid.UUID, number string) (shipments.Shipment, error) {
 	sh, err := s.shipmentData.ByTrackingNumber(ctx, s.q.Conn(), strings.ToUpper(strings.TrimSpace(number)))
 	// Another company's shipment is no more to be found than one that
 	// doesn't exist.
@@ -884,7 +879,7 @@ func InputOf(sh shipments.Shipment) ShipmentInput {
 		CargoDescription: deref(sh.CargoDescription), CargoWeightKg: numericOr(sh.CargoWeight), CargoValue: BirrText(sh.CargoValueSantim),
 		CargoPieces: int(derefInt(sh.CargoPieces)), CargoUnit: deref(sh.CargoUnit),
 		SpecialInstructions: deref(sh.SpecialInstructions),
-		PlannedPickup:       timePtr(sh.PlannedPickupAt),
+		PlannedPickup:       sh.PlannedPickupAt,
 	}
 	if sh.DestinationPrecise {
 		in.DestinationLat, in.DestinationLng = sh.DestinationLat, sh.DestinationLng
@@ -895,7 +890,7 @@ func InputOf(sh shipments.Shipment) ShipmentInput {
 		}
 	}
 	if sh.EtaManual {
-		in.EstimatedDelivery = timePtr(sh.EstimatedDelivery)
+		in.EstimatedDelivery = sh.EstimatedDelivery
 	}
 	return in
 }
@@ -905,7 +900,7 @@ type ShipmentDetail struct {
 	Shipment shipments.Shipment
 	Driver   *db.User
 	// LastSync is when the driver's phone last synced.
-	LastSync pgtype.Timestamptz
+	LastSync *time.Time
 	Vehicle  *db.Vehicle
 	Events   []shipments.Event
 	POD      *db.GetPODByShipmentIDRow
@@ -925,37 +920,37 @@ const (
 )
 
 // Detail assembles the shipment page.
-func (s *ShipmentService) Detail(ctx context.Context, tenantID, id pgtype.UUID) (*ShipmentDetail, error) {
+func (s *ShipmentService) Detail(ctx context.Context, tenantID, id uuid.UUID) (*ShipmentDetail, error) {
 	return s.detail(ctx, tenantID, id, routePoints)
 }
 
 // Overview is Detail with only the last position of the trail, for a
 // client that draws the trail from Trail, once, and asks for the rest at
 // every change.
-func (s *ShipmentService) Overview(ctx context.Context, tenantID, id pgtype.UUID) (*ShipmentDetail, error) {
+func (s *ShipmentService) Overview(ctx context.Context, tenantID, id uuid.UUID) (*ShipmentDetail, error) {
 	return s.detail(ctx, tenantID, id, 1)
 }
 
-func (s *ShipmentService) detail(ctx context.Context, tenantID, id pgtype.UUID, points int32) (*ShipmentDetail, error) {
+func (s *ShipmentService) detail(ctx context.Context, tenantID, id uuid.UUID, points int32) (*ShipmentDetail, error) {
 	sh, err := s.Get(ctx, tenantID, id)
 	if err != nil {
 		return nil, err
 	}
 	d := &ShipmentDetail{Shipment: sh, Next: model.AllowedTransitions(sh.Status, model.ActorDispatcher)}
-	if sh.DriverID.Valid {
-		if u, err := s.user(ctx, s.q, tenantID, sh.DriverID); err == nil {
+	if sh.DriverID != nil {
+		if u, err := s.user(ctx, s.q, tenantID, *sh.DriverID); err == nil {
 			d.Driver = &u
 		} else if !IsNotFound(err) {
 			return nil, err
 		}
-		if m, err := s.q.GetSyncMetadata(ctx, sh.DriverID); err == nil {
+		if m, err := s.q.GetSyncMetadata(ctx, *sh.DriverID); err == nil {
 			d.LastSync = m.LastSyncAt
 		} else if !isNoRows(err) {
 			return nil, err
 		}
 	}
-	if sh.VehicleID.Valid {
-		if v, err := s.vehicle(ctx, s.q, tenantID, sh.VehicleID); err == nil {
+	if sh.VehicleID != nil {
+		if v, err := s.vehicle(ctx, s.q, tenantID, *sh.VehicleID); err == nil {
 			d.Vehicle = &v
 		} else if !IsNotFound(err) {
 			return nil, err
@@ -977,14 +972,14 @@ func (s *ShipmentService) detail(ctx context.Context, tenantID, id pgtype.UUID, 
 }
 
 // Events is a shipment's history, oldest first.
-func (s *ShipmentService) Events(ctx context.Context, tenantID, id pgtype.UUID) ([]shipments.Event, error) {
+func (s *ShipmentService) Events(ctx context.Context, tenantID, id uuid.UUID) ([]shipments.Event, error) {
 	return s.shipmentData.Events(ctx, s.q.Conn(), shipments.EventsQuery{ShipmentID: id, TenantID: tenantID})
 }
 
 // Positions is every recorded position of a shipment's trip, oldest first, for
 // the location export (AC-030.7), from the copy of the database when there is
 // one.
-func (s *ShipmentService) Positions(ctx context.Context, tenantID, id pgtype.UUID) (sh shipments.Shipment, pts []db.ListShipmentRouteRow, err error) {
+func (s *ShipmentService) Positions(ctx context.Context, tenantID, id uuid.UUID) (sh shipments.Shipment, pts []db.ListShipmentRouteRow, err error) {
 	err = s.pool.FromCopy(ctx, func(ctx context.Context) error {
 		if sh, err = s.Get(ctx, tenantID, id); err != nil {
 			return err
@@ -998,7 +993,7 @@ func (s *ShipmentService) Positions(ctx context.Context, tenantID, id pgtype.UUI
 // Trail is the shipment's GPS trail as its page draws it (the newest
 // routePoints positions, oldest first), and whether older ones were left
 // out.
-func (s *ShipmentService) Trail(ctx context.Context, tenantID, id pgtype.UUID) (pts []db.ListShipmentRouteRow, capped bool, err error) {
+func (s *ShipmentService) Trail(ctx context.Context, tenantID, id uuid.UUID) (pts []db.ListShipmentRouteRow, capped bool, err error) {
 	sh, err := s.Get(ctx, tenantID, id)
 	if err != nil {
 		return nil, false, err
@@ -1010,38 +1005,38 @@ func (s *ShipmentService) Trail(ctx context.Context, tenantID, id pgtype.UUID) (
 func (s *ShipmentService) route(ctx context.Context, sh shipments.Shipment, max int32) ([]db.ListShipmentRouteRow, error) {
 	start, end := shipmentWindow(sh, s.now())
 	since := start // the load may be booked after it left
-	if sh.CreatedAt.Time.Before(since) {
-		since = sh.CreatedAt.Time
+	if sh.CreatedAt.Before(since) {
+		since = sh.CreatedAt
 	}
 	return s.q.ListShipmentRoute(ctx, db.ListShipmentRouteParams{
 		TenantID: sh.TenantID, ShipmentID: sh.ID, DriverID: sh.DriverID,
-		NotBefore: toTimestamp(since), WindowStart: toTimestamp(start), WindowEnd: toTimestamp(end), MaxPoints: max,
+		NotBefore: since, WindowStart: start, WindowEnd: end, MaxPoints: max,
 	})
 }
 
 // shipmentWindow is the span during which the shipment was on its driver's
 // truck, for attributing the driver's GPS track to it.
 func shipmentWindow(sh shipments.Shipment, now time.Time) (time.Time, time.Time) {
-	start := sh.CreatedAt.Time
-	if sh.PickedUpAt.Valid {
-		start = sh.PickedUpAt.Time
+	start := sh.CreatedAt
+	if sh.PickedUpAt != nil {
+		start = *sh.PickedUpAt
 	}
 	end := now
-	if sh.ActualDelivery.Valid {
-		end = sh.ActualDelivery.Time
-	} else if model.IsFinalStatus(sh.Status) && sh.StatusChangedAt.Valid {
-		end = sh.StatusChangedAt.Time
+	if sh.ActualDelivery != nil {
+		end = *sh.ActualDelivery
+	} else if model.IsFinalStatus(sh.Status) && sh.StatusChangedAt != nil {
+		end = *sh.StatusChangedAt
 	}
 	return start, end
 }
 
 // Activity is the dashboard's recent-events feed.
-func (s *ShipmentService) Activity(ctx context.Context, tenantID pgtype.UUID, limit int32) ([]shipments.ActivityEntry, error) {
+func (s *ShipmentService) Activity(ctx context.Context, tenantID uuid.UUID, limit int32) ([]shipments.ActivityEntry, error) {
 	return s.shipmentData.Activity(ctx, s.q.Conn(), shipments.ActivityQuery{TenantID: tenantID, Limit: limit})
 }
 
 // StatusCounts returns how many shipments are in each status.
-func (s *ShipmentService) StatusCounts(ctx context.Context, tenantID pgtype.UUID) (map[string]int64, error) {
+func (s *ShipmentService) StatusCounts(ctx context.Context, tenantID uuid.UUID) (map[string]int64, error) {
 	rows, err := s.shipmentData.CountByStatus(ctx, s.q.Conn(), tenantID)
 	if err != nil {
 		return nil, err
@@ -1054,8 +1049,8 @@ func (s *ShipmentService) StatusCounts(ctx context.Context, tenantID pgtype.UUID
 }
 
 // DeliveredSince counts deliveries since a moment, for "delivered today".
-func (s *ShipmentService) DeliveredSince(ctx context.Context, tenantID pgtype.UUID, since time.Time) (int64, error) {
-	return s.shipmentData.CountDeliveredSince(ctx, s.q.Conn(), shipments.DeliveredSince{TenantID: tenantID, ActualDelivery: toTimestamp(since)})
+func (s *ShipmentService) DeliveredSince(ctx context.Context, tenantID uuid.UUID, since time.Time) (int64, error) {
+	return s.shipmentData.CountDeliveredSince(ctx, s.q.Conn(), shipments.DeliveredSince{TenantID: tenantID, ActualDelivery: database.OrNull(since)})
 }
 
 // ---------------------------------------------------------------------------
@@ -1071,7 +1066,7 @@ func (s *ShipmentService) event(ctx context.Context, q *db.Queries, after *after
 	}
 	// The company rides on the event, read once in the transaction
 	// (audit D9).
-	if !e.Company.ID.Valid {
+	if e.Company.ID == uuid.Nil {
 		if t, err := s.tenantIn(ctx, q, after, sh.TenantID); err == nil {
 			e.Company = tenancy.Tenant(t)
 		}

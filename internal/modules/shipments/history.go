@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/google/uuid"
 
 	"github.com/kiflet/backend/internal/modules/identity"
 	"github.com/kiflet/backend/internal/modules/shipments/domain"
@@ -18,8 +18,8 @@ import (
 type Change struct {
 	Type             string // "status_changed": published as shipment.status_changed
 	From, To         string // statuses
-	DriverID         pgtype.UUID
-	PreviousDriverID pgtype.UUID
+	DriverID         uuid.UUID
+	PreviousDriverID uuid.UUID
 	Note             string
 	Reason           string
 	Lat, Lng         *float64
@@ -45,7 +45,7 @@ type Change struct {
 // PODCheck is how the place a proof of delivery was recorded compares with
 // the destination.
 type PODCheck struct {
-	Driver            pgtype.UUID // who recorded it
+	Driver            uuid.UUID // who recorded it
 	HaveFix, Verified bool
 	Distance          float64 // metres from the destination
 	Reason            string  // the driver's, for being elsewhere
@@ -81,7 +81,7 @@ type Changed struct {
 
 	// For the subscribers in this process: the history's row, the shipment
 	// as it is after the change, who made it, and the change in full.
-	EventID  pgtype.UUID    `json:"-"`
+	EventID  uuid.UUID      `json:"-"`
 	Shipment Shipment       `json:"-"`
 	Actor    identity.Actor `json:"-"`
 	Change   Change         `json:"-"`

@@ -7,8 +7,9 @@ package store
 
 import (
 	"context"
+	"time"
 
-	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/google/uuid"
 )
 
 const consumeVerificationCode = `-- name: ConsumeVerificationCode :execrows
@@ -16,7 +17,7 @@ UPDATE verification_codes SET consumed_at = NOW() WHERE id = $1 AND consumed_at 
 `
 
 // tenant: none, codes are sent to a phone before any company is known (sign-in, sign-up).
-func (q *Queries) ConsumeVerificationCode(ctx context.Context, id pgtype.UUID) (int64, error) {
+func (q *Queries) ConsumeVerificationCode(ctx context.Context, id uuid.UUID) (int64, error) {
 	result, err := q.db.Exec(ctx, consumeVerificationCode, id)
 	if err != nil {
 		return 0, err
@@ -31,8 +32,8 @@ RETURNING attempts
 `
 
 type CountVerificationAttemptParams struct {
-	ID          pgtype.UUID `db:"id" json:"id"`
-	MaxAttempts int32       `db:"max_attempts" json:"max_attempts"`
+	ID          uuid.UUID `db:"id" json:"id"`
+	MaxAttempts int32     `db:"max_attempts" json:"max_attempts"`
 }
 
 // tenant: none, codes are sent to a phone before any company is known (sign-in, sign-up).
@@ -50,9 +51,9 @@ WHERE phone = $1 AND purpose = $2 AND created_at > $3
 `
 
 type CountVerificationCodesSinceParams struct {
-	Phone     string             `db:"phone" json:"phone"`
-	Purpose   string             `db:"purpose" json:"purpose"`
-	CreatedAt pgtype.Timestamptz `db:"created_at" json:"created_at"`
+	Phone     string    `db:"phone" json:"phone"`
+	Purpose   string    `db:"purpose" json:"purpose"`
+	CreatedAt time.Time `db:"created_at" json:"created_at"`
 }
 
 // tenant: none, codes are sent to a phone before any company is known (sign-in, sign-up).
@@ -70,10 +71,10 @@ RETURNING id, phone, purpose, code_hash, attempts, expires_at, consumed_at, crea
 `
 
 type CreateVerificationCodeParams struct {
-	Phone     string             `db:"phone" json:"phone"`
-	Purpose   string             `db:"purpose" json:"purpose"`
-	CodeHash  string             `db:"code_hash" json:"code_hash"`
-	ExpiresAt pgtype.Timestamptz `db:"expires_at" json:"expires_at"`
+	Phone     string    `db:"phone" json:"phone"`
+	Purpose   string    `db:"purpose" json:"purpose"`
+	CodeHash  string    `db:"code_hash" json:"code_hash"`
+	ExpiresAt time.Time `db:"expires_at" json:"expires_at"`
 }
 
 // tenant: none, codes are sent to a phone before any company is known (sign-in, sign-up).

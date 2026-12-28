@@ -76,7 +76,7 @@ func (s *Server) apiReport(w http.ResponseWriter, r *http.Request) {
 		out.Presets = append(out.Presets, api.ReportPreset{Label: p.Label, From: day(p.From), To: day(p.To)})
 	}
 	for _, d := range drivers {
-		out.Options.Drivers = append(out.Options.Drivers, api.ReportDriverOption{Id: d.ID.Bytes, Name: d.FullName})
+		out.Options.Drivers = append(out.Options.Drivers, api.ReportDriverOption{Id: d.ID, Name: d.FullName})
 	}
 	for _, p := range geo.Places() {
 		out.Options.Towns = append(out.Options.Towns, p.Name)
@@ -86,7 +86,7 @@ func (s *Server) apiReport(w http.ResponseWriter, r *http.Request) {
 	}
 	for _, x := range rep.Drivers {
 		out.Drivers = append(out.Drivers, api.ReportDriverRow{
-			Id: x.DriverID.Bytes, Name: x.DriverName, Delivered: int(x.Delivered), Issues: int(x.Issues),
+			Id: x.DriverID, Name: x.DriverName, Delivered: int(x.Delivered), Issues: int(x.Issues),
 			OnTimeRate: onTimeRate(x.OnTime, x.WithEta), AverageTransitHours: transitHours(x.AvgTransitHours),
 		})
 	}
@@ -98,7 +98,7 @@ func (s *Server) apiReport(w http.ResponseWriter, r *http.Request) {
 	}
 	for _, x := range rep.Customers {
 		out.Customers = append(out.Customers, api.ReportCustomerRow{
-			Name: x.CustomerName, Phone: x.CustomerPhone, Shipments: int(x.Shipments), Delivered: int(x.Delivered), LastShipmentAt: x.LastShipmentAt.Time.UTC(),
+			Name: x.CustomerName, Phone: x.CustomerPhone, Shipments: int(x.Shipments), Delivered: int(x.Delivered), LastShipmentAt: x.LastShipmentAt.UTC(),
 		})
 	}
 	for _, x := range rep.Cancellations {
