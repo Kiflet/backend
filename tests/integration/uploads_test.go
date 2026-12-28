@@ -147,7 +147,7 @@ func TestUploadsThroughTheAPI(t *testing.T) {
 	}
 
 	// What can't be prepared, each field named; and only by a driver.
-	var fail apiFailure
+	var fail apiFault
 	bad := []proof.File{{Kind: "video", Size: proof.MaxSize + 1, MD5: "abc"}}
 	if st := e.api(http.MethodPost, "/api/v1/driver/uploads", d.token, map[string]any{"files": bad}, &fail); st != http.StatusBadRequest ||
 		fail.Error.Fields["files[0].kind"] == "" || fail.Error.Fields["files[0].size"] == "" || fail.Error.Fields["files[0].md5"] == "" {
@@ -304,8 +304,8 @@ func TestDeliveryByUploadedFiles(t *testing.T) {
 	if rows[2].Taken != nil || rows[2].Lat != nil {
 		t.Errorf("the second photo has a time or place it wasn't given: %+v", rows[2])
 	}
-	if p := office.get("/app/shipments/" + shipmentID + "/media/1"); p.Status != http.StatusOK || p.Body != string(photo) {
-		t.Errorf("the office opening the photo: status %d", p.Status)
+	if got := office.proofPicture(shipmentID, 1); !bytes.Equal(got, photo) {
+		t.Errorf("the photo the office opens has %d bytes, want the %d sent", len(got), len(photo))
 	}
 
 	// Sent again: the same, and the files stay.
@@ -386,7 +386,7 @@ func TestDeliveryByPresignedFiles(t *testing.T) {
 	if r := d.podResult(delivery); !r.OK {
 		t.Fatalf("after the upload: %+v", r)
 	}
-	if p := office.get("/app/shipments/" + shipmentID + "/media/0"); p.Status != http.StatusOK || p.Body != string(signature) {
-		t.Errorf("the office opening the signature: status %d", p.Status)
+	if got := office.proofPicture(shipmentID, 0); !bytes.Equal(got, signature) {
+		t.Errorf("the signature the office opens has %d bytes, want the %d sent", len(got), len(signature))
 	}
 }

@@ -4,8 +4,6 @@ package integration
 
 import (
 	"net/http"
-	"net/url"
-	"regexp"
 	"strings"
 	"testing"
 )
@@ -53,42 +51,6 @@ type apiShipment struct {
 	TrackingURL  string  `json:"tracking_url"`
 }
 
-// apiFailure is the API's error: its code, its message, every invalid
-// field and the request's ID.
-type apiFailure struct {
-	Error struct {
-		Code      string            `json:"code"`
-		Message   string            `json:"message"`
-		Fields    map[string]string `json:"fields"`
-		RequestID string            `json:"request_id"`
-	} `json:"error"`
-}
-
-// field is the one invalid field the error names, or "" when it names
-// none or several.
-func (f apiFailure) field() string {
-	if len(f.Error.Fields) != 1 {
-		return ""
-	}
-	for k := range f.Error.Fields {
-		return k
-	}
-	return ""
-}
-
-var apiKeyRe = regexp.MustCompile(`data-secret>(kf_[a-z0-9]+)<`)
-
-// makeAPIKey makes a key on the dashboard and returns it.
-func (b *browser) makeAPIKey(name string) string {
-	b.e.t.Helper()
-	p := b.post("/app/settings/api", url.Values{"name": {name}})
-	m := apiKeyRe.FindStringSubmatch(p.Body)
-	if p.Status != http.StatusOK || m == nil {
-		b.e.t.Fatalf("make API key: status %d %s", p.Status, errorText(p.Body))
-	}
-	return m[1]
-}
-
 // TestPublicAPI (FR-046): a company's own system books and follows its
 // shipments with a key, under the dashboard's rules, and a revoked key
 // stops at once.
@@ -98,26 +60,20 @@ func TestPublicAPI(t *testing.T) {
 	driverID, _, _ := office.addDriver("Abebe Kebede")
 
 	// Without a key, or with a wrong one, nothing is answered.
-	var fail apiFailure
+	var fail apiFault
 	for _, key := range []string{"", "kf_notakeyatallnotakeyatall", "the dashboard password"} {
 		if st := e.api(http.MethodGet, "/api/v1/shipments", key, nil, &fail); st != http.StatusUnauthorized || fail.Error.Code != "unauthorized" {
 			t.Errorf("key %q: status %d %+v", key, st, fail)
 		}
 	}
 	// The document is public.
-	if p := e.browser().get("/api/v1/openapi.json"); p.Status != http.StatusOK || !strings.Contains(p.Body, `"openapi"`) {
-		t.Errorf("openapi.json: status %d", p.Status)
+	if res, body := e.browser().fetch("/api/v1/openapi.json"); res.StatusCode != http.StatusOK || !strings.Contains(string(body), `"openapi"`) {
+		t.Errorf("openapi.json: status %d", res.StatusCode)
 	}
 
-	if p := office.get("/app/settings/api"); p.Status != http.StatusOK || !strings.Contains(p.Body, "No keys yet") {
-		t.Fatalf("the keys page: status %d", p.Status)
-	}
-	if p := office.post("/app/settings/api", url.Values{"name": {"  "}}); p.Status != http.StatusBadRequest {
-		t.Errorf("a key without a name: status %d", p.Status)
-	}
 	key := office.makeAPIKey("Warehouse system")
-	if p := office.get("/app/settings/api"); strings.Contains(p.Body, key) || !strings.Contains(p.Body, key[:9]+"…") {
-		t.Error("the list should show the key's start, never the key")
+	if _, list := office.fetch("/api/v1/api-keys"); strings.Contains(string(list), key) || !strings.Contains(string(list), key[:9]) {
+		t.Errorf("the list should show the key's start, never the key: %s", list)
 	}
 
 	// Booking: checked as the form checks it, and a field the API doesn't
@@ -148,7 +104,7 @@ func TestPublicAPI(t *testing.T) {
 		for k, v := range c.change {
 			body[k] = v
 		}
-		fail = apiFailure{}
+		fail = apiFault{}
 		if st := e.api(http.MethodPost, "/api/v1/shipments", key, body, &fail); st != http.StatusBadRequest || fail.field() != c.field || fail.Error.Code != "validation_error" {
 			t.Errorf("%s: status %d, code %q, fields %v, want %q: %s", why, st, fail.Error.Code, fail.Error.Fields, c.field, fail.Error.Message)
 		}
@@ -159,7 +115,7 @@ func TestPublicAPI(t *testing.T) {
 		body[k] = v
 	}
 	body["priority"], body["customer"] = "whenever", map[string]any{"name": "", "phone": "12"}
-	fail = apiFailure{}
+	fail = apiFault{}
 	st, h := e.apiWithHeaders(http.MethodPost, "/api/v1/shipments", key, body, &fail)
 	if st != http.StatusBadRequest || len(fail.Error.Fields) != 3 || fail.Error.Fields["priority"] == "" || fail.Error.Fields["customer_name"] == "" || fail.Error.Fields["customer_phone"] == "" {
 		t.Errorf("three invalid fields: status %d, fields %v", st, fail.Error.Fields)
@@ -240,7 +196,7 @@ func TestPublicAPI(t *testing.T) {
 	if st := e.api(http.MethodGet, "/api/v1/shipments?status=pending,assigned&per_page=1", key, nil, &list); st != http.StatusOK || list.Total != 2 || len(list.Data) != 1 {
 		t.Errorf("two statuses, a page of one: status %d %+v", st, list)
 	}
-	fail = apiFailure{}
+	fail = apiFault{}
 	if st := e.api(http.MethodGet, "/api/v1/shipments?status=lost", key, nil, &fail); st != http.StatusBadRequest || fail.field() != "status" {
 		t.Errorf("an unknown status: status %d", st)
 	}
@@ -293,16 +249,13 @@ func TestPublicAPI(t *testing.T) {
 		t.Error("the key's last use should be recorded")
 	}
 	id := scalar[string](t, `SELECT id::text FROM api_keys WHERE name = 'Warehouse system'`)
-	if p := rival.post("/app/settings/api/"+id+"/revoke", nil); p.Status != http.StatusNotFound {
-		t.Errorf("another company revoking the key: status %d", p.Status)
-	}
-	office.mustPost("/app/settings/api/"+id+"/revoke", nil)
+	revoke := "/api/v1/api-keys/" + id + "/revoke"
+	rival.refused("another company revoking the key", http.StatusNotFound, "not_found", "POST", revoke, nil, nil)
+	office.call(http.StatusOK, "POST", revoke, nil, nil)
 	if st := e.api(http.MethodGet, "/api/v1/shipments", key, nil, &fail); st != http.StatusUnauthorized {
 		t.Errorf("a revoked key: status %d", st)
 	}
-	if p := office.get("/app/audit"); !strings.Contains(p.Body, "Made an API key") || !strings.Contains(p.Body, "Revoked an API key") {
-		t.Error("the audit log should record making and revoking the key")
-	}
+	office.audited("Made an API key", "Revoked an API key")
 
 	// A suspended company's keys stop too.
 	exec(t, `UPDATE tenants SET is_active = false WHERE id = (SELECT tenant_id FROM api_keys WHERE name = 'Their system')`)
@@ -317,23 +270,9 @@ func TestAPIKeysAreTheAdminsAlone(t *testing.T) {
 	e := newEnv(t)
 	office := e.company("Careful Freight")
 	office.makeAPIKey("Ours")
-	email := "dispatch" + phoneNumber() + "@example.et"
-	p := office.post("/app/team", url.Values{"full_name": {"Dawit Bekele"}, "email": {email}, "phone": {phoneNumber()}, "role": {"dispatcher"}})
-	m := secretRe.FindStringSubmatch(p.Body)
-	if m == nil {
-		t.Fatalf("add dispatcher: status %d %s", p.Status, errorText(p.Body))
-	}
-	dispatcher := e.browser()
-	dispatcher.mustPost("/login", url.Values{"identifier": {email}, "password": {strings.TrimSpace(m[1])}})
-	dispatcher.mustPost("/app/account/password", url.Values{
-		"current_password": {strings.TrimSpace(m[1])}, "new_password": {"dispatch-pass-9"}, "confirm_password": {"dispatch-pass-9"},
-	})
-	if p := dispatcher.get("/app/settings/api"); p.Status != http.StatusForbidden {
-		t.Errorf("a dispatcher on the keys page: status %d", p.Status)
-	}
-	if p := dispatcher.post("/app/settings/api", url.Values{"name": {"Mine"}}); p.Status != http.StatusForbidden {
-		t.Errorf("a dispatcher making a key: status %d", p.Status)
-	}
+	dispatcher := office.dispatcher()
+	dispatcher.refused("a dispatcher reading the keys", http.StatusForbidden, "forbidden", "GET", "/api/v1/api-keys", nil, nil)
+	dispatcher.refused("a dispatcher making a key", http.StatusForbidden, "forbidden", "POST", "/api/v1/api-keys", nil, fields{"name": "Mine"})
 	if n := scalar[int64](t, `SELECT count(*) FROM api_keys WHERE name = 'Mine'`); n != 0 {
 		t.Error("a dispatcher made a key")
 	}

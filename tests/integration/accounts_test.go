@@ -50,10 +50,7 @@ func TestDriverPINReset(t *testing.T) {
 	}
 }
 
-var (
-	verifyLinkRe = regexp.MustCompile(`/verify-email/[A-Za-z0-9_-]+`)
-	resetLinkRe  = regexp.MustCompile(`/reset/[A-Za-z0-9_-]+`)
-)
+var resetLinkRe = regexp.MustCompile(`/reset/[A-Za-z0-9_-]+`)
 
 // TestSignupConfirmsPhoneAndEmail (FR-001, FR-048): a company exists only
 // once the code texted to its admin's phone comes back to the browser that
@@ -255,7 +252,7 @@ func TestRateLimits(t *testing.T) {
 		if p.Status != http.StatusTooManyRequests || !strings.Contains(p.Body, "Wait a minute") {
 			return fmt.Sprintf("the 31st sign-in in a minute: status %d, want 429", p.Status)
 		}
-		var api apiFailure
+		var api apiFault
 		code, h := e.apiWithHeaders("POST", "/api/v1/driver/login", "", map[string]string{"phone": phoneNumber(), "pin": "1234", "device_id": "d"}, &api)
 		if code != http.StatusTooManyRequests || api.Error.Code != "rate_limited" {
 			return fmt.Sprintf("a driver signing in from the same address: status %d %q, want 429", code, api.Error.Code)

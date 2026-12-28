@@ -6,7 +6,6 @@ import (
 	"context"
 	"maps"
 	"net/http"
-	"net/url"
 	"regexp"
 	"slices"
 	"strings"
@@ -134,9 +133,9 @@ func TestBackgroundWorkIsWalledOff(t *testing.T) {
 	neighbour, _, _ := second.addDriver("Dawit Alemu")
 
 	rc := newReceiver(t)
-	hook := office.mustPost("/app/settings/webhooks", url.Values{"url": {rc.srv.URL}, "events": {service.WebhookDelivered}}).Location
+	hook := office.addWebhook(rc.srv.URL, service.WebhookDelivered)
 	w.forget()
-	office.mustPost(hook+"/test", nil)
+	office.call(http.StatusOK, "POST", hook+"/test", nil, nil)
 	rc.next(service.WebhookTest)
 	waitFor(t, "the webhook recorded as delivered", func() bool {
 		return scalar[int64](t, `SELECT count(*) FROM webhook_deliveries WHERE tenant_id = $1 AND status = 'delivered'`, ours) == 1

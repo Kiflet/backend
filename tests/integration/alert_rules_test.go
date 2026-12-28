@@ -3,28 +3,29 @@
 package integration
 
 import (
+	"maps"
 	"net/http"
-	"net/url"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/kiflet/backend/internal/platform/api"
 	"github.com/kiflet/backend/internal/service"
 )
 
-func rulesForm(over map[string]string) url.Values {
-	v := url.Values{
-		"problems_on": {"1"}, "late_on": {"1"}, "late_minutes": {"0"}, "offline_on": {"1"}, "offline_minutes": {"240"},
-		"stop_on": {"1"}, "stop_minutes": {"45"}, "route_on": {"1"}, "route_km": {"20"},
+const (
+	alertsPath     = "/api/v1/alerts"
+	alertRulesPath = "/api/v1/alert-rules"
+)
+
+// alertRules are the rules a company starts with, changed by over.
+func alertRules(over fields) fields {
+	rules := fields{
+		"problems_on": true, "late_on": true, "late_minutes": 0, "offline_on": true, "offline_minutes": 240,
+		"stop_on": true, "stop_minutes": 45, "route_on": true, "route_km": 20,
 	}
-	for k, x := range over {
-		if x == "" {
-			v.Del(k)
-		} else {
-			v.Set(k, x)
-		}
-	}
-	return v
+	maps.Copy(rules, over)
+	return rules
 }
 
 // TestAlertRules (FR-033): a company decides what it is alerted about, and
@@ -44,17 +45,15 @@ func TestAlertRules(t *testing.T) {
 	}
 
 	// Out of bounds, and not for a dispatcher.
-	if p := office.post("/app/alerts/rules", rulesForm(map[string]string{"stop_minutes": "2"})); !strings.Contains(office.get("/app/alerts").Body, "A long stop takes 10 to 720 minutes") {
-		t.Errorf("a two-minute long stop was taken: %d", p.Status)
+	if why := office.invalid("a two-minute long stop", "stop_minutes", "PUT", alertRulesPath, alertRules(fields{"stop_minutes": 2})); !strings.Contains(why, "10 to 720 minutes") {
+		t.Errorf("a two-minute long stop: %q", why)
 	}
-	if p := office.dispatcher().post("/app/alerts/rules", rulesForm(nil)); p.Status != http.StatusForbidden {
-		t.Errorf("a dispatcher changing the rules: status %d, want 403", p.Status)
-	}
+	office.dispatcher().refused("a dispatcher changing the rules", http.StatusForbidden, "forbidden", "PUT", alertRulesPath, nil, alertRules(nil))
 
 	// Late only after an hour; problems reported by drivers off.
-	office.mustPost("/app/alerts/rules", rulesForm(map[string]string{"late_minutes": "60", "problems_on": ""}))
-	if p := office.get("/app/alerts"); !strings.Contains(p.Body, `name="late_minutes" type="number" inputmode="numeric" min="0" max="1440" value="60"`) {
-		t.Error("the page should show the saved rule")
+	office.call(http.StatusOK, "PUT", alertRulesPath, alertRules(fields{"late_minutes": 60, "problems_on": false}), nil)
+	if rules := read[api.AlertRules](office, alertRulesPath); rules.LateMinutes != 60 || rules.ProblemsOn {
+		t.Errorf("the rules saved: %+v", rules)
 	}
 	exec(t, `UPDATE shipments SET estimated_delivery = NOW() - INTERVAL '30 minutes' WHERE id = $1`, id)
 	if err := e.svc.Jobs.CheckETAs(ctx); err != nil {
@@ -84,7 +83,7 @@ func TestAlertRules(t *testing.T) {
 	}
 
 	// Phone offline after the company's time.
-	office.mustPost("/app/alerts/rules", rulesForm(map[string]string{"offline_minutes": "30"}))
+	office.call(http.StatusOK, "PUT", alertRulesPath, alertRules(fields{"offline_minutes": 30}), nil)
 	exec(t, `UPDATE sync_metadata SET last_sync_at = NOW() - INTERVAL '40 minutes' WHERE driver_id = $1`, driverID)
 	exec(t, `UPDATE shipments SET status_changed_at = NOW() - INTERVAL '40 minutes', created_at = NOW() - INTERVAL '1 hour' WHERE id = $1`, id)
 	if err := e.svc.Jobs.CheckDrivers(ctx); err != nil {
@@ -137,12 +136,12 @@ func TestLongStop(t *testing.T) {
 	if n := open(); n != 0 {
 		t.Errorf("the alert stayed open after the truck moved: %d", n)
 	}
-	if p := office.get("/app/alerts?tab=resolved"); !strings.Contains(p.Body, "Resolved by itself") {
-		t.Error("the alert should be listed as resolved by itself")
+	if l := read[api.AlertList](office, alertsPath+"?tab=resolved"); len(l.Alerts) != 1 || l.Alerts[0].Resolved == nil || l.Alerts[0].Resolved.By != nil {
+		t.Errorf("the alert should be listed as resolved by nobody: %+v", l.Alerts)
 	}
 
 	// With the rule off, a stop raises nothing.
-	office.mustPost("/app/alerts/rules", rulesForm(map[string]string{"stop_on": ""}))
+	office.call(http.StatusOK, "PUT", alertRulesPath, alertRules(fields{"stop_on": false}), nil)
 	exec(t, `DELETE FROM alerts WHERE shipment_id = $1`, id)
 	exec(t, `DELETE FROM driver_positions WHERE driver_id = $1`, driverID)
 	for m := 60; m >= 0; m -= 5 {
@@ -171,12 +170,10 @@ func TestResolveAndRecipients(t *testing.T) {
 	}
 
 	// Problems only, by SMS, to the owner.
-	if p := office.get("/app/alerts/recipients"); !strings.Contains(p.Body, "Alerts by SMS for Owner of Notified Logistics") {
-		t.Fatal("the recipients page should list the owner")
-	}
-	office.mustPost("/app/alerts/recipients", url.Values{"email_" + owner: {"none"}, "sms_" + owner: {"problems"}})
-	if p := office.get("/app/alerts"); !strings.Contains(p.Body, "problems only by SMS") {
-		t.Error("who gets them should say the owner gets problems by SMS")
+	var who api.AlertRecipients
+	office.call(http.StatusOK, "PUT", "/api/v1/alert-recipients", fields{"people": []any{fields{"id": owner, "emails": "none", "texts": "problems"}}}, &who)
+	if len(who.People) != 1 || who.People[0].Name != "Owner of Notified Logistics" || who.People[0].Texts.Code != "problems" {
+		t.Errorf("who gets alerts: %+v", who.People)
 	}
 	texts := func() int64 {
 		return scalar[int64](t, `SELECT count(*) FROM sms_messages WHERE phone = $1 AND purpose = 'alert'`, office.phone)
@@ -201,20 +198,12 @@ func TestResolveAndRecipients(t *testing.T) {
 	// Resolved with a note.
 	alertID := scalar[string](t, `SELECT id::text FROM alerts WHERE shipment_id = $1 AND alert_type = 'issue_reported'`, id)
 	other := e.company("Meddling Logistics")
-	other.post("/app/alerts/"+alertID+"/ack", url.Values{"note": {"Not mine"}})
-	office.mustPost("/app/alerts/"+alertID+"/ack", url.Values{"note": {"Tyre changed, back on the road"}})
-	if got := scalar[string](t, `SELECT COALESCE(resolution_note, '') FROM alerts WHERE id = $1`, alertID); got != "Tyre changed, back on the road" {
-		t.Errorf("note %q", got)
-	}
-	p := office.get("/app/alerts")
-	if !strings.Contains(p.Body, "Resolved today") || !strings.Contains(p.Body, "Tyre changed, back on the road") || !strings.Contains(p.Body, "Owner of Notified Logistics") {
-		t.Error("the alerts page should list the resolved alert with its note and who resolved it")
-	}
-	if p := office.get("/app/alerts?type=issue_reported&tab=all"); strings.Contains(p.Body, "is past its estimated delivery") {
-		t.Error("filtering by type still lists other types")
-	}
-	if p := office.dispatcher().get("/app/alerts/recipients"); p.Status != http.StatusForbidden {
-		t.Errorf("a dispatcher opening who gets alerts: status %d, want 403", p.Status)
+	resolve := alertsPath + "/" + alertID + "/resolve"
+	other.refused("another company's alert", http.StatusNotFound, "not_found", "POST", resolve, nil, fields{"note": "Not mine"})
+	office.call(http.StatusOK, "POST", resolve, fields{"note": "Tyre changed, back on the road"}, nil)
+	l := read[api.AlertList](office, alertsPath+"?tab=resolved")
+	if len(l.Alerts) != 1 || l.Alerts[0].Resolved == nil || l.Alerts[0].Resolved.Note != "Tyre changed, back on the road" || orEmpty(l.Alerts[0].Resolved.By) != "Owner of Notified Logistics" {
+		t.Errorf("the resolved alert, its note and who resolved it: %+v", l.Alerts)
 	}
 }
 
@@ -253,7 +242,7 @@ func TestAlertsFromTheRoad(t *testing.T) {
 	if r := d.status(clientID(), second, "in_transit"); !r.OK {
 		t.Fatalf("depart: %+v", r)
 	}
-	office.mustPost("/app/settings/sms/simulate", url.Values{"from": {phone}, "body": {"ET " + service.ShortRef(tracking) + " 4"}})
+	office.call(http.StatusOK, "POST", "/api/v1/sms/simulate", fields{"from": phone, "body": "ET " + service.ShortRef(tracking) + " 4"}, nil)
 	if got := alert(second, "delivered_without_pod"); !strings.Contains(got, "without a signature") {
 		t.Fatalf("delivered by SMS: alert %q", got)
 	}

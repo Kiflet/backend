@@ -19,14 +19,14 @@ end-to-end test names one; unit tests may.
 | FR-003 Session Management | TestAccountAPI, TestDeactivatedDriverIsSignedOut, TestLiveFeedSessionCheck, TestMe, TestPasswordReset, TestPasswordResetAPI, TestSessionAPI |  |  |
 | FR-004 Role-Based Access Control | TestAPIKeysAreTheAdminsAlone, TestDriversAPI, TestLiveUpdatesByRole, TestStaffRoles, TestTeamAPI, TestTeamPage |  |  |
 | FR-005 Multi-Tenant Isolation | TestAForgottenCompany, TestAnotherCompanysRowsAreRefused, TestBackgroundWorkIsWalledOff, TestCompaniesAreIsolated, TestEveryTableIsWalledOff, TestLiveSocketForTheWeb, TestReferencesCarryTheTenant, TestTwoInstances, TestVehiclesAPI |  |  |
-| FR-006 Shipment Creation | TestAmharicNamesFit, TestBookingAPI, TestBookingEstimate, TestCargoPieces, TestCargoValueInSantim, TestConsignee, TestDeliveryLifecycle, TestPlannedPickup, TestShipmentCharges | TestDelivery |  |
-| FR-007 Shipment Assignment | TestAssignManyAPI, TestBulkAssign, TestDeliveryLifecycle, TestLoadLimitUnderALock, TestPushes, TestVehicleOnOneTripWithinCapacity | TestDelivery |  |
+| FR-006 Shipment Creation | TestAmharicNamesFit, TestBookingAPI, TestCargoPieces, TestConsignee, TestDeliveryLifecycle, TestPlannedPickup | TestDelivery |  |
+| FR-007 Shipment Assignment | TestAssignManyAPI, TestDeliveryLifecycle, TestLoadLimitUnderALock, TestPushes, TestVehicleOnOneTripWithinCapacity | TestDelivery |  |
 | FR-008 Shipment Status Updates | TestDeliveryLifecycle, TestShipmentMovesAPI |  |  |
-| FR-009 Shipment Search & Filtering | TestPhoneHealth, TestSavedViews, TestSavedViewsAPI, TestSearchByPhoneInAnyForm, TestShipmentBoardAPI, TestShipmentSearch, TestSyncNamesTheTruck |  |  |
-| FR-010 Shipment Details View | TestShipmentDocuments, TestShipmentFilesAPI, TestShipmentPageAPI |  |  |
+| FR-009 Shipment Search & Filtering | TestPhoneHealth, TestSavedViewsAPI, TestSearchByPhoneInAnyForm, TestShipmentBoardAPI, TestShipmentSearch, TestSyncNamesTheTruck |  |  |
+| FR-010 Shipment Details View | TestDocumentsExportedAndRemoved, TestShipmentFilesAPI, TestShipmentPageAPI |  |  |
 | FR-011 Shipment Editing | TestBookingAPI, TestNewDestinationTextsTheDriver, TestPushes |  |  |
 | FR-012 Shipment Cancellation | TestCancelReasonsFollowTheRoad, TestPushes, TestReopenFollowsTheRules |  |  |
-| FR-013 Bulk Shipment Operations (in part not built: Appendix D) | TestBulkAssign, TestImportAPI, TestImportShipments |  |  |
+| FR-013 Bulk Shipment Operations (in part not built: Appendix D) | TestImportAPI, TestImportShipments |  |  |
 | FR-014 Offline Data Storage |  | TestDriverApp, TestDriverAppInABrowser |  |
 | FR-015 Connectivity Detection & Handling |  | TestDriverAppInABrowser |  |
 | FR-016 Shipment List View (Driver) |  | TestDriverAppInABrowser |  |
@@ -42,19 +42,19 @@ end-to-end test names one; unit tests may.
 | FR-026 App Settings | TestDriverSettingsFollowTheDriver, TestLivePositions, TestPositionsInBatches |  |  |
 | FR-027 Dashboard Overview | TestLivePositions, TestLiveSocketForTheWeb, TestLiveUpdatesByRole, TestOverviewAPI, TestTwoInstances |  |  |
 | FR-028 Live Map View | TestFleetMapAPI, TestFleetMapKeepsTheNewestPosition |  |  |
-| FR-029 Shipment List View (Dispatcher) | TestSavedViews, TestShipmentBoardAPI |  |  |
+| FR-029 Shipment List View (Dispatcher) | TestShipmentBoardAPI |  |  |
 | FR-030 Shipment Detail View (Dispatcher) | TestALongTripEndsWhereTheTruckIs, TestSMSLogAPI, TestShipmentMovesAPI, TestShipmentPageAPI |  |  |
 | FR-031 Driver Management | TestAmharicNamesFit, TestDeactivatedDriverIsSignedOut, TestDriverLicence, TestPhoneTakenElsewhereIsExplained, TestRosterAPI, TestVehiclesAPI |  |  |
 | FR-032 Vehicle Management | TestVehicleOnOneTripWithinCapacity, TestVehiclePapers |  |  |
 | FR-033 Notifications & Alerts | TestAlertBadgeIsPerPerson, TestAlertEmails, TestAlertRules, TestAlertsAPI, TestAlertsFromTheRoad, TestDeliveredAlertCanBeTurnedOff, TestDismissedAlertsStayDismissed, TestHeadingAwayFromTheDestination, TestLongStop, TestPhoneHealth, TestPlannedPickup, TestRepeatDelayIsRecorded, TestResolveAndRecipients |  |  |
-| FR-034 Reports & Analytics | TestCancelReasonsFollowTheRoad, TestReportFilters, TestReportsAPI |  |  |
-| FR-035 Dispatcher Messaging | TestAlertsFromTheRoad, TestBroadcastsAPI, TestDriverMessagesAreTheOffice, TestFeedBroadcasts, TestManyMessagesArriveInPages, TestMessageEveryDriverOnTheRoad, TestOfficeMessageFallsBackToSMS, TestPushes, TestShipmentMovesAPI |  |  |
-| FR-036 Shipment Tracking (Customer) | TestCodeLimitsLookTheSame, TestCodeTriesCannotRace, TestCustomersInAmharic, TestDeliveryLifecycle, TestPublicTrackingIsMinimal, TestTrackByPhoneAPI, TestTrackingAPI, TestTrackingPageDetails | TestDelivery |  |
+| FR-034 Reports & Analytics | TestCancelReasonsFollowTheRoad, TestReportsAPI |  |  |
+| FR-035 Dispatcher Messaging | TestAlertsFromTheRoad, TestBroadcastsAPI, TestDriverMessagesAreTheOffice, TestFeedBroadcasts, TestManyMessagesArriveInPages, TestOfficeMessageFallsBackToSMS, TestPushes, TestShipmentMovesAPI |  |  |
+| FR-036 Shipment Tracking (Customer) | TestCodeLimitsLookTheSame, TestCodeTriesCannotRace, TestCustomersInAmharic, TestDeliveryLifecycle, TestTrackByPhoneAPI, TestTrackingAPI | TestDelivery |  |
 | FR-037 SMS Notifications (Customer) | TestConsignee, TestCustomersInAmharic, TestCustomersInEnglishByDefault, TestDeliveryReportBeforeTheTextIsSaved, TestGatewayFaults, TestSMSTexts, TestSettingsAPI, TestTextsThroughTheGateway | TestDelivery |  |
 | FR-038 Delivery Confirmation (Customer) | TestConfirmDeliveryAPI, TestDeliveryLifecycle | TestDelivery |  |
 | FR-039 Automatic Sync Protocol | TestDriverConfig, TestFeedBroadcasts, TestFeedDeliversLateCommits, TestFeedFullDownloads, TestFeedPageOfExactlyTheLimit, TestFeedRemovesWithReasons, TestManyMessagesArriveInPages, TestPositionsSentAgain, TestSlowPhoneClock, TestSyncRefusals, TestSyncReplayIsIdempotent |  |  |
 | FR-040 Conflict Resolution | TestEveryMoveTexted, TestHeldDeliveryAPI, TestHeldPODAfterReassignment, TestHeldPODOnCancelledShipment, TestOfficeDecisionWinsOverStaleDriverUpdate, TestOfficeStillWinsOverATextedMove, TestResentSyncIsNotAConflict, TestSyncRefusals, TestTextOvertakesAnUnsentMove, TestTextedMovesAreNotConflicts, TestTextedStartKeepsTheArrival, TestVersionsRaisedByEdits |  |  |
-| FR-041 Data Retention | TestExportAPI, TestExportHoldsEverything, TestRemovePersonDetails, TestRetentionClearsAccountLinks, TestRetentionRemovesOldCustomerDetails |  |  |
+| FR-041 Data Retention | TestDocumentsExportedAndRemoved, TestExportAPI, TestExportHoldsEverything, TestRemovePersonDetails, TestRetentionClearsAccountLinks, TestRetentionRemovesOldCustomerDetails |  |  |
 | FR-042 Audit Logging | TestAuditAPI, TestHistoryIsAppendOnly, TestPlatformAuditAPI, TestPlatformAuditAndHealth |  |  |
 | FR-043 Subscription Plans | TestBillingAPI, TestCancelSubscription, TestCancelWithRenewalUnpaid, TestDowngradeWaitsForTheEndOfThePeriod, TestEnterpriseTerms, TestPayingForAPlan, TestPlansAPI, TestTrialEndMakesTheAccountReadOnly, TestTrialNotices, TestUpgradeIsProrated |  |  |
 | FR-044 Billing Management | TestBillingAPI, TestCancelWithRenewalUnpaid, TestMe, TestPayingByReference, TestPayingByReferenceThroughCBEBirr, TestPayingForAPlan, TestPayingThroughTelebirr, TestPaymentForAPaidInvoiceIsRefunded, TestPlanChangesAPI, TestPlatformBillingAPI, TestRenewalAfterSuspension, TestRenewalKeepsTheBillingDay, TestRenewalOverdueAndBankTransfer, TestSignupWithAPaidPlan, TestTelebirrNotificationFaults, TestTextOverageIsInvoiced, TestUpgradeIsProrated | TestPayingWithCBEBirr, TestPayingWithTelebirr |  |
@@ -92,6 +92,7 @@ None.
 | TestMonitoring | end to end |
 | TestNoCopyToRead | integration |
 | TestOneSchedulerLeadsBehindPgBouncer | integration |
+| TestPagesOpen | integration |
 | TestParkedMessages | integration |
 | TestPointInTimeRestore | end to end |
 | TestProvidersWithOtherSettings | integration |

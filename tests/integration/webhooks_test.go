@@ -4,18 +4,16 @@ package integration
 
 import (
 	"encoding/json"
-	"html"
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"net/url"
-	"regexp"
 	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/kiflet/backend/internal/platform/api"
 	"github.com/kiflet/backend/internal/service"
 )
 
@@ -111,16 +109,15 @@ func (h hook) verify(t *testing.T, secret string) {
 
 func privateWebhooks(s *setup) { s.cfg.PrivateWebhooks = true }
 
-var webhookSecretRe = regexp.MustCompile(`data-secret>(whsec_[^<]+)<`)
+const webhooksPath = "/api/v1/webhooks"
 
-// webhookSecret reads a webhook's secret off its page.
-func (b *browser) webhookSecret(page string) string {
+// addWebhook asks for these events to be sent to url, and returns the
+// webhook's path.
+func (b *browser) addWebhook(url string, events ...string) string {
 	b.e.t.Helper()
-	m := webhookSecretRe.FindStringSubmatch(b.get(page).Body)
-	if m == nil {
-		b.e.t.Fatal("the webhook's page should show its secret")
-	}
-	return html.UnescapeString(m[1]) // base64's + is written &#43;
+	var added api.Webhook
+	b.call(http.StatusCreated, "POST", webhooksPath, fields{"url": url, "events": events}, &added)
+	return webhooksPath + "/" + added.Id.String()
 }
 
 // TestWebhooks (FR-047): a company's system is told as its shipments
@@ -131,20 +128,16 @@ func TestWebhooks(t *testing.T) {
 	office := e.company("Hooked Freight")
 	driverID, driverPhone, pin := office.addDriver("Hana Girma")
 
-	if p := office.get("/app/settings/webhooks"); p.Status != http.StatusOK || !strings.Contains(p.Body, "No webhooks yet") {
-		t.Fatalf("the webhooks page: status %d", p.Status)
+	office.invalid("a webhook without events", "events", "POST", webhooksPath, fields{"url": rc.srv.URL, "events": []string{}})
+	webhook := office.addWebhook(rc.srv.URL+"/hooks", service.WebhookShipmentCreated, service.WebhookStatusChanged, service.WebhookDelivered, service.WebhookIssueReported)
+	do := func(b *browser, action string) {
+		t.Helper()
+		b.call(http.StatusOK, "POST", webhook+action, nil, nil)
 	}
-	if p := office.post("/app/settings/webhooks", url.Values{"url": {rc.srv.URL}}); p.Status != http.StatusBadRequest || !strings.Contains(p.Body, "Choose at least one event") {
-		t.Errorf("a webhook without events: status %d", p.Status)
-	}
-	p := office.mustPost("/app/settings/webhooks", url.Values{"url": {rc.srv.URL + "/hooks"}, "events": {
-		service.WebhookShipmentCreated, service.WebhookStatusChanged, service.WebhookDelivered, service.WebhookIssueReported,
-	}})
-	page := p.Location
-	secret := office.webhookSecret(page)
+	secret := read[api.WebhookSecret](office, webhook+"/secret").Secret
 
 	// A test, on request.
-	office.mustPost(page+"/test", nil)
+	do(office, "/test")
 	rc.next(service.WebhookTest).verify(t, secret)
 
 	// Booked: created, with the shipment as the API sends it.
@@ -178,8 +171,9 @@ func TestWebhooks(t *testing.T) {
 	waitFor(t, "the failed attempt recorded", func() bool {
 		return scalar[int64](t, `SELECT count(*) FROM webhook_deliveries WHERE event_id = $1 AND status = 'queued' AND attempts = 1 AND response_status = 503`, first.ID) == 1
 	})
-	if p := office.get(page); !strings.Contains(p.Body, "Trying again") || !strings.Contains(p.Body, "503 Service Unavailable") {
-		t.Error("the page should show the failed attempt and the retry")
+	if sent := read[api.WebhookDeliveries](office, webhook+"/deliveries").Deliveries; sent[0].MessageId.String() != first.ID || sent[0].Status.Label != "Trying again" ||
+		sent[0].ResponseStatus == nil || *sent[0].ResponseStatus != http.StatusServiceUnavailable || sent[0].NextAttemptAt == nil {
+		t.Errorf("the failed attempt and its retry: %+v", sent[0])
 	}
 	rc.answer.Store(http.StatusOK)
 	exec(t, `UPDATE webhook_deliveries SET next_attempt_at = now() WHERE event_id = $1`, first.ID)
@@ -215,59 +209,52 @@ func TestWebhooks(t *testing.T) {
 		customer = "0" + rest // as the inbox shows it
 	}
 	asked := e.received("sms", customer, "Confirm receipt").Body
-	e.browser().mustPost(asked[strings.Index(asked, "/c/"):], url.Values{"answer": {"problem"}, "feedback": {"Two bags torn"}})
+	e.browser().call(http.StatusOK, "POST", confirmPath(t, asked), fields{"answer": "problem", "note": "Two bags torn"}, nil)
 	h = rc.next(service.WebhookIssueReported)
 	if ev := h.payload.Data.Event; ev.Type != "customer_issue" || ev.Note != "Two bags torn" || ev.Source != "customer" {
 		t.Errorf("issue: %s", h.Body)
 	}
 
 	// Paused, messages wait; resumed, they go.
-	office.mustPost(page+"/pause", nil)
+	do(office, "/pause")
 	_, other := office.book("Addis Ababa", "Adama", "")
 	rc.quiet()
-	office.mustPost(page+"/resume", nil)
+	do(office, "/resume")
 	if h := rc.next(service.WebhookShipmentCreated); h.payload.Data.Shipment.TrackingNumber != other {
 		t.Errorf("after resuming: %s", h.Body)
 	}
 
 	// Sent again on request, under the same webhook-id.
 	delivered := scalar[string](t, `SELECT id::text FROM webhook_deliveries WHERE event_id = $1`, first.ID)
-	office.mustPost(page+"/deliveries/"+delivered+"/resend", nil)
+	do(office, "/deliveries/"+delivered+"/resend")
 	if h := rc.next(service.WebhookStatusChanged); h.ID != first.ID {
 		t.Errorf("resent with webhook-id %s, want %s", h.ID, first.ID)
 	}
 
 	// A new secret signs what follows.
-	office.mustPost(page+"/secret", nil)
-	newSecret := office.webhookSecret(page)
+	do(office, "/secret")
+	newSecret := read[api.WebhookSecret](office, webhook+"/secret").Secret
 	if newSecret == secret {
 		t.Fatal("the secret should change")
 	}
-	office.mustPost(page+"/test", nil)
+	do(office, "/test")
 	rc.next(service.WebhookTest).verify(t, newSecret)
 
 	// Only the events asked for.
-	office.mustPost(page, url.Values{"url": {rc.srv.URL + "/hooks"}, "events": {service.WebhookDelivered}})
+	office.call(http.StatusOK, "PATCH", webhook, fields{"events": []string{service.WebhookDelivered}}, nil)
 	office.book("Addis Ababa", "Adama", "")
 	rc.quiet()
 
 	// Another company can neither see it nor use it.
 	rival := e.company("Rival Freight")
-	if p := rival.get(page); p.Status != http.StatusNotFound {
-		t.Errorf("another company on the webhook's page: status %d", p.Status)
-	}
-	rival.post(page+"/test", nil)
-	rival.post(page+"/delete", nil)
+	rival.refused("another company's webhook", http.StatusNotFound, "not_found", "GET", webhook, nil, nil)
+	rival.refused("testing another company's webhook", http.StatusNotFound, "not_found", "POST", webhook+"/test", nil, nil)
+	rival.refused("removing another company's webhook", http.StatusNotFound, "not_found", "DELETE", webhook, nil, nil)
 	rc.quiet()
-	if n := scalar[int64](t, `SELECT count(*) FROM webhook_endpoints WHERE url = $1`, rc.srv.URL+"/hooks"); n != 1 {
-		t.Error("another company removed the webhook")
-	}
 
 	// The audit log, and removing it.
-	if p := office.get("/app/audit"); !strings.Contains(p.Body, "Added a webhook") || !strings.Contains(p.Body, "Gave a webhook a new secret") {
-		t.Error("the audit log should record the webhook's changes")
-	}
-	office.mustPost(page+"/delete", nil)
+	office.audited("Added a webhook", "Gave a webhook a new secret")
+	office.call(http.StatusOK, "DELETE", webhook, nil, nil)
 	if n := scalar[int64](t, `SELECT count(*) FROM webhook_deliveries d JOIN webhook_endpoints w ON w.id = d.endpoint_id WHERE w.url = $1`, rc.srv.URL+"/hooks"); n != 0 {
 		t.Errorf("%d messages left after removing the webhook", n)
 	}
@@ -282,9 +269,7 @@ func TestWebhooksStayOnTheInternet(t *testing.T) {
 	e := newEnv(t)
 	office := e.company("Curious Freight")
 	for _, u := range []string{"http://example.com/hooks", "https://127.0.0.1/hooks", "https://localhost:5434/", "https://169.254.169.254/latest/meta-data"} {
-		if p := office.post("/app/settings/webhooks", url.Values{"url": {u}, "events": {service.WebhookShipmentCreated}}); p.Status != http.StatusBadRequest {
-			t.Errorf("%s: status %d, want 400", u, p.Status)
-		}
+		office.invalid(u, "url", "POST", webhooksPath, fields{"url": u, "events": []string{service.WebhookShipmentCreated}})
 	}
 }
 

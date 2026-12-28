@@ -16,14 +16,6 @@ import (
 // A person's own account, the questions a company asks Kiflet, and its
 // audit log through the API (Kiflet/web's wave 3).
 
-// call is a call that must be answered with status.
-func (b *browser) call(status int, method, path string, body, out any) {
-	b.e.t.Helper()
-	if got, _ := b.api(method, path, nil, body, out); got != status {
-		b.e.t.Fatalf("%s %s: status %d, want %d", method, path, got, status)
-	}
-}
-
 // TestAccountAPI (FR-001, FR-002, FR-003): someone changes their own
 // details, password and alert emails, and signs their other browsers out;
 // with a password they were given they can only choose their own.
@@ -283,9 +275,16 @@ func TestReportsAPI(t *testing.T) {
 		t.Errorf("another company's report: %+v", empty)
 	}
 
-	csv := office.get("/api/v1/reports.csv?section=routes&driver=" + a)
-	if csv.Status != http.StatusOK || !strings.Contains(csv.Body, "Adama,Addis Ababa,1,100.0,4.0") || !strings.Contains(csv.Body, "Addis Ababa,Hawassa,1,0.0,4.0") {
-		t.Errorf("the routes' spreadsheet: status %d\n%s", csv.Status, csv.Body)
+	res, csv := office.fetch("/api/v1/reports.csv?section=routes&driver=" + a)
+	if res.StatusCode != http.StatusOK || !strings.Contains(string(csv), "Adama,Addis Ababa,1,100.0,4.0") || !strings.Contains(string(csv), "Addis Ababa,Hawassa,1,0.0,4.0") {
+		t.Errorf("the routes' spreadsheet: status %d\n%s", res.StatusCode, csv)
+	}
+	month := scalar[string](t, `SELECT to_char((NOW() - INTERVAL '1 hour') AT TIME ZONE 'Africa/Addis_Ababa', 'YYYY-MM')`)
+	if _, csv := office.fetch("/api/v1/reports.csv?section=daily&group=month"); !strings.Contains(string(csv), "Month,Delivered,On time") || !strings.Contains(string(csv), month+",3,") {
+		t.Errorf("the months' spreadsheet:\n%s", csv)
+	}
+	if _, csv := office.fetch("/api/v1/reports.csv?section=drivers&destination=hawassa"); !strings.Contains(string(csv), "Alemitu Bekele,1,") || strings.Contains(string(csv), "Birhanu") {
+		t.Errorf("the spreadsheet of drivers to Hawassa:\n%s", csv)
 	}
 	office.refused("no such table", http.StatusBadRequest, "validation_error", "GET", "/api/v1/reports.csv?section=secrets", nil, nil)
 	e.operator().refused("the operator", http.StatusForbidden, "forbidden", "GET", "/api/v1/reports", nil, nil)

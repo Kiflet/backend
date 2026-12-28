@@ -19,14 +19,6 @@ import (
 // The operations of the pages customers see (Kiflet/web's wave 1). Every
 // answer is checked against the specification by newEnv.
 
-type apiFault struct {
-	Error struct {
-		Code    string            `json:"code"`
-		Message string            `json:"message"`
-		Fields  map[string]string `json:"fields"`
-	} `json:"error"`
-}
-
 // confirmPath is the API's path for the confirmation link in a text.
 func confirmPath(t *testing.T, sms string) string {
 	t.Helper()

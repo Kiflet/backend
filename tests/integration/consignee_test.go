@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/kiflet/backend/internal/platform/api"
 	"github.com/kiflet/backend/internal/service"
 )
 
@@ -20,28 +21,25 @@ func TestConsignee(t *testing.T) {
 	office := e.company("Two Party Freight")
 	driverID, driverPhone, pin := office.addDriver("Hana Girma")
 	customer, receiver := phoneNumber(), phoneNumber()
-	form := func(name, number string) url.Values {
-		return url.Values{
-			"priority": {"normal"}, "origin_city": {"Addis Ababa"}, "origin_address": {"Main depot"},
-			"destination_city": {"Hawassa"}, "destination_address": {"Lakeside store"},
-			"customer_name": {"Abyssinia Traders"}, "customer_phone": {customer},
-			"consignee_name": {name}, "consignee_phone": {number},
-			"cargo_description": {"Cement, 200 bags"}, "cargo_weight": {"10000"}, "driver_id": {driverID},
-		}
+	load := func(name, number string) fields {
+		out := booking()
+		out["destination"] = fields{"city": "Hawassa", "address": "Lakeside store"}
+		out["customer"] = fields{"name": "Abyssinia Traders", "phone": customer}
+		out["receiver"], out["driver_id"] = fields{"name": name, "phone": number}, driverID
+		return out
 	}
-	for why, f := range map[string]url.Values{
-		"a receiver with no phone":        form("Lakeside Hardware", ""),
-		"a phone with no name":            form("", receiver),
-		"a bad phone":                     form("Lakeside Hardware", "12"),
-		"the customer's own number again": form("Lakeside Hardware", customer),
+	for why, c := range map[string]struct {
+		load  fields
+		field string
+	}{
+		"a receiver with no phone":        {load("Lakeside Hardware", ""), "consignee_phone"},
+		"a phone with no name":            {load("", receiver), "consignee_name"},
+		"a bad phone":                     {load("Lakeside Hardware", "12"), "consignee_phone"},
+		"the customer's own number again": {load("Lakeside Hardware", customer), "consignee_phone"},
 	} {
-		if p := office.post("/app/shipments", f); p.Status != http.StatusBadRequest {
-			t.Errorf("%s: status %d, want 400", why, p.Status)
-		}
+		office.invalid(why, c.field, "POST", shipmentsPath, c.load)
 	}
-	p := office.mustPost("/app/shipments", form("Lakeside Hardware", receiver))
-	id := strings.TrimPrefix(p.Location, "/app/shipments/")
-	tracking := scalar[string](t, `SELECT tracking_number FROM shipments WHERE id = $1`, id)
+	id, tracking := office.bookLoad(load("Lakeside Hardware", receiver))
 
 	// Both are told it is booked, and the driver is told who to deliver to.
 	e.received("sms", customer, "is booked")
@@ -51,19 +49,21 @@ func TestConsignee(t *testing.T) {
 	}
 
 	// The office sees both, finds the shipment by either, and prints both.
-	if p := office.get("/app/shipments/" + id); !strings.Contains(p.Body, "<dt>Receiver</dt><dd>Lakeside Hardware") {
-		t.Error("the shipment page should show the receiver")
+	lakeside := api.Party{Name: "Lakeside Hardware", Phone: receiver}
+	if sh := office.overview(id).Shipment; sh.Receiver == nil || *sh.Receiver != lakeside {
+		t.Errorf("the shipment's receiver: %+v", sh.Receiver)
 	}
 	for _, q := range []string{"Lakeside", receiver, "Abyssinia"} {
-		if p := office.get("/app/shipments?q=" + url.QueryEscape(q)); !strings.Contains(p.Body, tracking) {
+		if !office.lists("q="+url.QueryEscape(q), id) {
 			t.Errorf("searching for %q should find the shipment", q)
 		}
 	}
-	if p := office.get("/app/shipments/" + id + "/waybill"); !strings.Contains(p.Body, "Shipper / ላኪ") || !strings.Contains(p.Body, "<strong>Lakeside Hardware</strong>") {
-		t.Error("the waybill should name the shipper and the consignee")
+	paper := read[api.Waybill](office, shipmentsPath+"/"+id+"/waybill").Shipment
+	if paper.Customer.Name != "Abyssinia Traders" || paper.Receiver == nil || *paper.Receiver != lakeside {
+		t.Errorf("the waybill names the shipper %+v and the consignee %+v", paper.Customer, paper.Receiver)
 	}
-	if p := office.get("/app/shipments?format=csv"); !strings.Contains(p.Body, "Receiver,Receiver phone") || !strings.Contains(p.Body, "Lakeside Hardware,"+receiver) {
-		t.Error("the export should carry the receiver")
+	if _, list := office.fetch(shipmentsPath + ".csv"); !strings.Contains(string(list), "Receiver,Receiver phone") || !strings.Contains(string(list), "Lakeside Hardware,"+receiver) {
+		t.Errorf("the export should carry the receiver:\n%s", list)
 	}
 
 	// The driver app is given both.
@@ -96,9 +96,7 @@ func TestConsignee(t *testing.T) {
 		t.Errorf("the customer's text should carry the tracking link, not the confirmation link: %q", told)
 	}
 	asked := e.received("sms", receiver, "Confirm receipt").Body
-	link := asked[strings.Index(asked, "/c/"):]
-	receiverBrowser := e.browser()
-	receiverBrowser.mustPost(link, url.Values{"answer": {"problem"}, "feedback": {"Two bags torn"}})
+	e.browser().call(http.StatusOK, "POST", confirmPath(t, asked), fields{"answer": "problem", "note": "Two bags torn"}, nil)
 	if got := scalar[string](t, `SELECT message FROM alerts WHERE shipment_id = $1 AND alert_type = 'customer_reported_problem'`, id); !strings.HasPrefix(got, "Lakeside Hardware reported a problem") {
 		t.Errorf("the alert should name the receiver: %q", got)
 	}
@@ -109,16 +107,17 @@ func TestConsignee(t *testing.T) {
 	// Each finds the shipment with their own phone.
 	for _, number := range []string{customer, receiver} {
 		b := e.browser()
-		b.post("/track/phone", url.Values{"phone": {number}})
-		b.mustPost("/track/phone/verify", url.Values{"phone": {number}, "code": {e.code(number)}})
-		if p := b.get("/track/mine"); !strings.Contains(p.Body, tracking) {
-			t.Errorf("%s should find the shipment by phone", number)
+		b.call(http.StatusOK, "POST", "/api/v1/track/phone", fields{"phone": number}, nil)
+		b.call(http.StatusOK, "POST", "/api/v1/track/phone/verify", fields{"phone": number, "code": e.code(number)}, nil)
+		var mine struct{ Shipments []api.TrackedShipmentSummary }
+		b.callFrom("/track", http.StatusOK, "GET", "/api/v1/track/mine", nil, &mine)
+		if len(mine.Shipments) != 1 || mine.Shipments[0].TrackingNumber != tracking {
+			t.Errorf("%s should find the shipment by phone: %+v", number, mine)
 		}
 	}
 
 	// The next delivery to the same receiver suggests who signed last time.
-	next := office.mustPost("/app/shipments", form("Lakeside Hardware", receiver))
-	nextID := strings.TrimPrefix(next.Location, "/app/shipments/")
+	nextID, _ := office.bookLoad(load("Lakeside Hardware", receiver))
 	resp, _ = d.sync(service.SyncRequest{})
 	var suggested []string
 	for _, sh := range resp.Shipments {
@@ -131,9 +130,7 @@ func TestConsignee(t *testing.T) {
 	}
 
 	// Clearing the receiver on edit gives the shipment back to the customer.
-	edit := form("", "")
-	edit.Del("driver_id")
-	office.mustPost("/app/shipments/"+nextID+"/edit", edit)
+	office.edit(nextID, fields{"receiver": nil})
 	if n := scalar[int64](t, `SELECT count(*) FROM shipments WHERE id = $1 AND consignee_name IS NULL AND consignee_phone IS NULL`, nextID); n != 1 {
 		t.Error("clearing the receiver should clear both columns")
 	}

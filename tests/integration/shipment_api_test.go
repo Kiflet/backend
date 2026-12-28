@@ -17,12 +17,6 @@ import (
 
 // A shipment's page through the API (Kiflet/web's wave 5).
 
-func (b *browser) overview(ref string) (out api.ShipmentOverview) {
-	b.e.t.Helper()
-	b.call(http.StatusOK, "GET", shipmentsPath+"/"+ref+"/overview", nil, &out)
-	return out
-}
-
 func moveCodes(o api.ShipmentOverview) []string {
 	out := []string{}
 	for _, m := range o.Moves {
@@ -88,8 +82,8 @@ func TestShipmentPageAPI(t *testing.T) {
 	if positions.Total != 3 || len(positions.Positions) != 3 || positions.Positions[0].Lat != 7.93 {
 		t.Errorf("the positions, newest first: %+v", positions)
 	}
-	if p := office.get("/api/v1/shipments/" + number + "/positions.csv"); p.Status != http.StatusOK || strings.Count(p.Body, "\n") != 4 {
-		t.Errorf("the positions as a spreadsheet: status %d %s", p.Status, p.Body)
+	if res, list := office.fetch(shipmentsPath + "/" + number + "/positions.csv"); res.StatusCode != http.StatusOK || bytes.Count(list, []byte("\n")) != 4 {
+		t.Errorf("the positions as a spreadsheet: status %d %s", res.StatusCode, list)
 	}
 	var paper api.Waybill
 	office.call(http.StatusOK, "GET", shipmentsPath+"/"+number+"/waybill", nil, &paper)
@@ -348,6 +342,9 @@ func TestShipmentFilesAPI(t *testing.T) {
 	}
 	if f := office.refused("a charge of nothing", http.StatusBadRequest, "validation_error", "POST", charges, nil, map[string]any{"description": "Loading", "amount_santim": 0}); f.Error.Fields["amount_santim"] == "" {
 		t.Errorf("the amount isn't named: %v", f.Error.Fields)
+	}
+	for what, description := range map[string]string{"a charge for nothing": " ", "a charge for too much": strings.Repeat("x", 121)} {
+		office.invalid(what, "description", "POST", charges, fields{"description": description, "amount_santim": 100})
 	}
 	if o := office.overview(id); o.DocumentCount != 1 || o.ChargesSantim == nil || *o.ChargesSantim != 849950 {
 		t.Errorf("the tabs: %d documents, %v charged", o.DocumentCount, o.ChargesSantim)

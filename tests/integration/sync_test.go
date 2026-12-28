@@ -9,13 +9,13 @@ import (
 	"fmt"
 	"math"
 	"net/http"
-	"net/url"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
 
+	"github.com/kiflet/backend/internal/platform/api"
 	"github.com/kiflet/backend/internal/service"
 )
 
@@ -51,7 +51,7 @@ func TestOfficeDecisionWinsOverStaleDriverUpdate(t *testing.T) {
 
 	tappedOffline := time.Now()
 	time.Sleep(10 * time.Millisecond)
-	office.mustPost("/app/shipments/"+shipmentID+"/cancel", url.Values{"reason": {"customer_request"}})
+	office.cancel(shipmentID, "customer_request")
 
 	// Made before the cancellation, sent after it.
 	r := d.statusAt(clientID(), shipmentID, "in_transit", tappedOffline)
@@ -127,7 +127,7 @@ func TestResentSyncIsNotAConflict(t *testing.T) {
 
 	// A change refused as out of date is refused again, once.
 	stale := clientID()
-	office.mustPost("/app/shipments/"+shipmentID+"/status", url.Values{"status": {"in_transit"}})
+	office.move(shipmentID, "in_transit")
 	for i := range 2 {
 		if r := d.statusAt(stale, shipmentID, "issue", now.Add(-time.Minute)); r.OK || r.Code != "stale" {
 			t.Errorf("attempt %d: %+v, want STALE", i+1, r)
@@ -154,7 +154,7 @@ func TestDriverMessagesAreTheOffice(t *testing.T) {
 	if code != http.StatusOK || len(resp.Results) != 1 || !resp.Results[0].OK {
 		t.Fatalf("send note: status %d, results %+v", code, resp.Results)
 	}
-	office.mustPost("/app/shipments/"+shipmentID+"/cancel", url.Values{"reason": {"customer_request"}})
+	office.cancel(shipmentID, "customer_request")
 
 	resp, _ = d.sync(service.SyncRequest{})
 	var cancelled *service.DriverMessage
@@ -223,7 +223,7 @@ func TestPositionsKeptAfterReassignment(t *testing.T) {
 	if r := d.status(clientID(), shipmentID, "in_transit"); !r.OK {
 		t.Fatalf("depart: %+v", r)
 	}
-	office.mustPost("/app/shipments/"+shipmentID+"/assign", url.Values{"driver_id": {secondID}})
+	office.assign(shipmentID, secondID)
 
 	resp, code := d.sync(service.SyncRequest{Locations: []service.SyncLocation{{
 		ClientID: clientID(), ShipmentID: shipmentID, Lat: 8.75, Lng: 38.98, RecordedAt: time.Now().Add(-10 * time.Minute),
@@ -324,19 +324,9 @@ func TestFleetMapKeepsTheNewestPosition(t *testing.T) {
 	}
 	pin1 := func() (lat float64, at time.Time, n int) {
 		t.Helper()
-		var m struct {
-			Drivers []struct {
-				ID  string    `json:"id"`
-				Lat float64   `json:"lat"`
-				At  time.Time `json:"at"`
-			} `json:"drivers"`
-		}
-		p := office.get("/app/api/map")
-		if err := json.Unmarshal([]byte(p.Body), &m); err != nil {
-			t.Fatalf("map data: %v\n%s", err, p.Body)
-		}
+		m := read[api.FleetMap](office, "/api/v1/map/fleet")
 		for _, dr := range m.Drivers {
-			if dr.ID == driverID {
+			if dr.Id.String() == driverID {
 				return dr.Lat, dr.At, len(m.Drivers)
 			}
 		}
@@ -413,9 +403,9 @@ func TestSyncRefusals(t *testing.T) {
 	d := e.signIn(phone, pin)
 
 	cancelled, _ := office.book("Addis Ababa", "Adama", driverID)
-	office.mustPost("/app/shipments/"+cancelled+"/cancel", url.Values{"reason": {"duplicate"}})
+	office.cancel(cancelled, "duplicate")
 	given, _ := office.book("Addis Ababa", "Hawassa", driverID)
-	office.mustPost("/app/shipments/"+given+"/assign", url.Values{"driver_id": {otherID}})
+	office.assign(given, otherID)
 	nobodys, _ := office.book("Addis Ababa", "Dire Dawa", "")
 	mine, _ := office.book("Addis Ababa", "Bahir Dar", driverID)
 
@@ -448,7 +438,7 @@ func TestSyncRefusals(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var fail apiFailure
+	var fail apiFault
 	_ = json.NewDecoder(res.Body).Decode(&fail)
 	res.Body.Close()
 	if res.StatusCode != http.StatusRequestEntityTooLarge || fail.Error.Code != "too_large" {
@@ -457,7 +447,7 @@ func TestSyncRefusals(t *testing.T) {
 
 	// A paused company.
 	exec(t, `UPDATE tenants SET is_active = false WHERE id = (SELECT tenant_id FROM users WHERE id = $1)`, driverID)
-	fail = apiFailure{}
+	fail = apiFault{}
 	if st := e.api(http.MethodPost, "/api/v1/driver/sync", d.token, service.SyncRequest{DeviceID: "d"}, &fail); st != http.StatusForbidden || fail.Error.Code != "tenant_suspended" {
 		t.Errorf("a suspended company's driver: status %d %q", st, fail.Error.Code)
 	}

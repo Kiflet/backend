@@ -5,11 +5,12 @@ package integration
 import (
 	"context"
 	"net/http"
-	"net/url"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/kiflet/backend/internal/platform/api"
 	"github.com/kiflet/backend/internal/service"
 )
 
@@ -139,13 +140,15 @@ func TestTextedStartKeepsTheArrival(t *testing.T) {
 
 	// The customer sees one start, before the arrival; the office, both
 	// reports of it.
-	page := r.e.browser().get("/track/" + r.tracking).Body
-	started, arrived := `<p class="tl-title">In transit</p>`, `<p class="tl-title">Arrived`
-	if n := strings.Count(page, started); n != 1 || strings.Index(page, started) > strings.Index(page, arrived) {
-		t.Errorf("the tracking page says %d times that the load left, or after it arrived", n)
+	var updates []string
+	for _, u := range read[api.TrackedShipment](r.e.browser(), "/api/v1/track/"+r.tracking).Updates {
+		updates = append(updates, u.Event.Code)
 	}
-	if page := r.office.get("/app/shipments/" + r.shipmentID).Body; !strings.Contains(page, "First told by SMS") {
-		t.Error("the shipment's page doesn't say the start was told by SMS first")
+	if !slices.Equal(updates, []string{"booked", "assigned", "in_transit", "arrived"}) {
+		t.Errorf("the customer is told %v", updates)
+	}
+	if h := r.office.timeline(r.shipmentID); !slices.ContainsFunc(h, func(it api.TimelineItem) bool { return strings.Contains(it.Detail+it.Note, "First told by SMS") }) {
+		t.Errorf("the history doesn't say the start was told by SMS first: %+v", h)
 	}
 	if n := scalar[int64](t, `SELECT count(*) FROM alerts WHERE shipment_id = $1`, r.shipmentID); n != 0 {
 		t.Errorf("%d alerts, want none", n)
@@ -241,7 +244,7 @@ func TestTextOvertakesAnUnsentMove(t *testing.T) {
 // for a move made before the office's own change.
 func TestOfficeStillWinsOverATextedMove(t *testing.T) {
 	r := newTextedTrip(t, "Office First Freight")
-	r.office.mustPost("/app/shipments/"+r.shipmentID+"/status", url.Values{"status": {"in_transit"}})
+	r.office.move(r.shipmentID, "in_transit")
 	r.text("3", "recorded")
 	delay := r.move("delayed", 60)
 	delay.Reason = "traffic"

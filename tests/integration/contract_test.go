@@ -47,6 +47,10 @@ func loadSpec(t *testing.T) (*openapi3.T, routers.Router) {
 	return spec, specRouter
 }
 
+// expectFault is the header of a request the test makes fail inside the
+// server, which no operation lists.
+const expectFault = "X-Test-Expects-Fault"
+
 // contract checks every answer under /api/v1 against the specification:
 // its status is one the operation lists, and its body has the shape the
 // specification gives it, no field more or less than it says.
@@ -69,6 +73,9 @@ func contract(t *testing.T, next http.Handler) http.Handler {
 		w.WriteHeader(rec.Code)
 		_, _ = w.Write(rec.Body.Bytes())
 
+		if rec.Code == http.StatusInternalServerError && r.Header.Get(expectFault) != "" {
+			return
+		}
 		route, params, err := router.FindRoute(req)
 		if err != nil {
 			t.Errorf("%s %s isn't in api/openapi/v1.yaml: %v", r.Method, r.URL.Path, err)

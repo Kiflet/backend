@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"math/rand/v2"
 	"net/http"
-	"net/url"
 	"slices"
 	"strings"
 	"testing"
@@ -28,10 +27,6 @@ func countOf(tabs []api.Tab, code string) int {
 	return -1
 }
 
-func newKey() map[string]string {
-	return map[string]string{"Idempotency-Key": "key-" + clientID()}
-}
-
 // TestRosterAPI (FR-031): the drivers page: each driver in the group of
 // what they are doing, the tabs' counts, the search, the pages, and the
 // licences running out.
@@ -49,7 +44,7 @@ func TestRosterAPI(t *testing.T) {
 	e.position(load, 8.541, 39.27, time.Minute)
 	exec(t, `UPDATE users SET licence_expires_on = CURRENT_DATE + 5 WHERE id = $1`, free)
 	exec(t, `UPDATE users SET licence_expires_on = CURRENT_DATE - 1 WHERE id = $1`, trip)
-	office.mustPost("/app/drivers/"+left+"/active", url.Values{"active": {"false"}})
+	office.call(http.StatusOK, "POST", "/api/v1/drivers/"+left+"/active", fields{"active": false}, nil)
 
 	roster := func(b *browser, query string) (out api.DriverRoster) {
 		t.Helper()
@@ -466,6 +461,9 @@ func TestBroadcastsAPI(t *testing.T) {
 		}
 	}
 	e.received("sms", silentPhone, "The road at Modjo is closed")
+	if resp, _ := app.sync(service.SyncRequest{}); len(resp.Messages) != 1 || !strings.Contains(resp.Messages[0].Text, "The road at Modjo is closed") || resp.Messages[0].From == "" {
+		t.Errorf("the driver's app should show it: %+v", resp.Messages)
+	}
 	dispatcher.call(http.StatusOK, "GET", broadcasts, nil, &page)
 	if len(page.Sent) != 1 || page.Sent[0].Drivers != 2 || page.Sent[0].BySms != 1 || page.Sent[0].Body != message["body"] {
 		t.Errorf("sent: %+v", page.Sent)

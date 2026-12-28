@@ -3,10 +3,12 @@
 package integration
 
 import (
-	"net/url"
+	"net/http"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/kiflet/backend/internal/platform/api"
 )
 
 func inDays(n int) string { return time.Now().AddDate(0, 0, n).Format("2006-01-02") }
@@ -20,8 +22,10 @@ func TestDriverLicence(t *testing.T) {
 	ctx := everyone
 	office := e.company("Licensed Haulage")
 	driverID, phone, _ := office.addDriver("Birhanu Tadesse")
-	edit := func(licence string) page {
-		return office.post("/app/drivers/"+driverID+"/edit", url.Values{"full_name": {"Birhanu Tadesse"}, "phone": {phone}, "licence_expires_on": {licence}})
+	path := "/api/v1/drivers/" + driverID
+	edit := func(licence string) {
+		t.Helper()
+		office.call(http.StatusOK, "PATCH", path, fields{"licence_expires_on": licence}, nil)
 	}
 	licence := func() string {
 		return scalar[string](t, `SELECT COALESCE(licence_expires_on::text, '') FROM users WHERE id = $1`, driverID)
@@ -30,16 +34,15 @@ func TestDriverLicence(t *testing.T) {
 		return scalar[string](t, `SELECT COALESCE(string_agg(severity, ','), '') FROM alerts WHERE driver_id = $1 AND alert_type = 'licence_due' AND acknowledged_at IS NULL`, driverID)
 	}
 
-	if edit("2026-02-31"); licence() != "" {
+	if office.invalid("a day that doesn't exist", "licence_expires_on", "PATCH", path, fields{"licence_expires_on": "2026-02-31"}); licence() != "" {
 		t.Errorf("a day that doesn't exist was kept: %q", licence())
 	}
 	edit(inDays(10))
 	if licence() != inDays(10) {
 		t.Fatalf("licence %q, want %s", licence(), inDays(10))
 	}
-	if p := office.get("/app/drivers"); !strings.Contains(p.Body, "driving licence runs out on") {
-		i := strings.Index(p.Body, "notice")
-		t.Errorf("the drivers page should say the licence runs out soon: %d %.400s", p.Status, p.Body[max(i, 0):])
+	if due := read[api.DriverRoster](office, "/api/v1/drivers/roster").LicencesDue; len(due) != 1 || due[0].Id.String() != driverID || due[0].Licence.State.Code != "due" {
+		t.Errorf("the roster should say the licence runs out soon: %+v", due)
 	}
 
 	for range 2 {
@@ -52,12 +55,12 @@ func TestDriverLicence(t *testing.T) {
 	}
 
 	// The office texts them to renew it.
-	office.mustPost("/app/drivers/"+driverID+"/licence-reminder", nil)
+	office.call(http.StatusOK, "POST", path+"/licence-reminder", nil, nil)
 	if n := scalar[int64](t, `SELECT count(*) FROM sms_messages WHERE phone = $1 AND body LIKE '%your driving licence runs out%'`, phone); n != 1 {
 		t.Errorf("%d reminders texted, want 1", n)
 	}
 	other := e.company("Prying Haulage")
-	other.post("/app/drivers/"+driverID+"/licence-reminder", nil)
+	other.refused("another company's driver", http.StatusNotFound, "not_found", "POST", path+"/licence-reminder", nil, nil)
 	if n := scalar[int64](t, `SELECT count(*) FROM sms_messages WHERE phone = $1 AND body LIKE '%licence%'`, phone); n != 1 {
 		t.Error("another company texted the driver")
 	}
@@ -72,12 +75,12 @@ func TestDriverLicence(t *testing.T) {
 		t.Errorf("open licence alerts %q, want one critical", got)
 	}
 	id, _ := office.book("Addis Ababa", "Adama", "")
-	office.post("/app/shipments/"+id+"/assign", url.Values{"driver_id": {driverID}})
+	why := office.invalid("a driver whose licence ran out", "driver_id", "POST", shipmentsPath+"/"+id+"/assign", fields{"driver_id": driverID})
+	if !strings.Contains(why, "driving licence ran out on") {
+		t.Errorf("the refusal should say why: %q", why)
+	}
 	if assigned := scalar[string](t, `SELECT COALESCE(driver_id::text, '') FROM shipments WHERE id = $1`, id); assigned != "" {
 		t.Error("a driver whose licence ran out was given a trip")
-	}
-	if p := office.get("/app/shipments/" + id); !strings.Contains(p.Body, "driving licence ran out on") {
-		t.Errorf("the refusal should say why: %s", errorText(p.Body))
 	}
 
 	// Renewed: the alert is resolved and the trip can be given.
@@ -85,7 +88,7 @@ func TestDriverLicence(t *testing.T) {
 	if got := open(); got != "" {
 		t.Errorf("open licence alerts after renewal: %q", got)
 	}
-	office.mustPost("/app/shipments/"+id+"/assign", url.Values{"driver_id": {driverID}})
+	office.assign(id, driverID)
 	if assigned := scalar[string](t, `SELECT COALESCE(driver_id::text, '') FROM shipments WHERE id = $1`, id); assigned != driverID {
 		t.Error("the renewed driver couldn't be given the trip")
 	}
@@ -97,17 +100,17 @@ func TestVehiclePapers(t *testing.T) {
 	e := newEnv(t)
 	ctx := everyone
 	office := e.company("Inspected Freight")
-	form := func(insurance, inspection string) url.Values {
-		return url.Values{"plate_number": {"3-B21876 AA"}, "vehicle_type": {"light_truck"}, "capacity_kg": {"3500"}, "active": {"on"},
-			"insurance_expires_on": {insurance}, "inspection_due_on": {inspection}}
-	}
-	office.mustPost("/app/vehicles", form(inDays(400), inDays(6)))
-	vehicleID := scalar[string](t, `SELECT id::text FROM vehicles WHERE plate_number = '3-B21876 AA' AND tenant_id = $1`, office.tenant())
+	var truck api.VehicleDetail
+	office.call(http.StatusCreated, "POST", "/api/v1/vehicles", fields{
+		"plate": "3-B21876 AA", "type": "light_truck", "capacity_kg": 3500, "insurance_expires_on": inDays(400), "inspection_due_on": inDays(6),
+	}, &truck)
+	vehicleID := truck.Id.String()
+	path := "/api/v1/vehicles/" + vehicleID
 	if got := scalar[string](t, `SELECT insurance_expires_on::text || '|' || inspection_due_on::text FROM vehicles WHERE id = $1`, vehicleID); got != inDays(400)+"|"+inDays(6) {
 		t.Fatalf("stored %q", got)
 	}
-	if p := office.get("/app/vehicles"); !strings.Contains(p.Body, "is due on") || !strings.Contains(p.Body, "Papers due in 30 days") {
-		t.Error("the vehicles page should say the inspection is due")
+	if due := read[api.Vehicles](office, "/api/v1/vehicles").PapersDue; len(due) != 1 || due[0].Paper.Code != "inspection" || due[0].Vehicle.Id != truck.Id {
+		t.Errorf("the vehicles page should say the inspection is due: %+v", due)
 	}
 
 	if err := e.svc.Jobs.CheckPapers(ctx); err != nil {
@@ -119,12 +122,12 @@ func TestVehiclePapers(t *testing.T) {
 	if got := open(); got != "inspection_due:warning" {
 		t.Errorf("open alerts %q, want the inspection's", got)
 	}
-	if p := office.get("/app/alerts"); !strings.Contains(p.Body, "/app/vehicles/"+vehicleID) {
-		t.Error("the alert should link to the vehicle")
+	if l := read[api.AlertList](office, "/api/v1/alerts"); len(l.Alerts) != 1 || l.Alerts[0].Vehicle == nil || l.Alerts[0].Vehicle.Id != truck.Id {
+		t.Errorf("the alert should be about the vehicle: %+v", l.Alerts)
 	}
 
 	// Insurance lapses too: each paper has its own alert.
-	office.mustPost("/app/vehicles/"+vehicleID+"/edit", form(inDays(-1), inDays(6)))
+	office.call(http.StatusOK, "PATCH", path, fields{"insurance_expires_on": inDays(-1)}, nil)
 	if err := e.svc.Jobs.CheckPapers(ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -133,11 +136,9 @@ func TestVehiclePapers(t *testing.T) {
 	}
 
 	// Inspection done: only its alert is resolved.
-	office.mustPost("/app/vehicles/"+vehicleID+"/edit", form(inDays(-1), inDays(365)))
+	office.call(http.StatusOK, "PATCH", path, fields{"inspection_due_on": inDays(365)}, nil)
 	if got := open(); got != "insurance_due:critical" {
 		t.Errorf("after the inspection: %q", got)
 	}
-	if p := office.post("/app/vehicles/"+vehicleID+"/edit", form("next year", inDays(365))); !strings.Contains(p.Body, "Enter the date the insurance runs out") {
-		t.Errorf("a date that isn't one: %s", errorText(p.Body))
-	}
+	office.invalid("a date that isn't one", "insurance_expires_on", "PATCH", path, fields{"insurance_expires_on": "next year"})
 }

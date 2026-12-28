@@ -9,16 +9,6 @@ import (
 	"testing"
 )
 
-// booking is a public API booking for a new customer.
-func booking() map[string]any {
-	return map[string]any{
-		"origin":      map[string]any{"city": "Addis Ababa", "address": "Kality, gate 3"},
-		"destination": map[string]any{"city": "Adama", "address": "Industrial zone"},
-		"customer":    map[string]any{"name": "Abyssinia Traders", "phone": phoneNumber()},
-		"cargo":       map[string]any{"description": "Cement, 200 bags", "weight_kg": 10000},
-	}
-}
-
 // TestShipmentVersions (FR-046): a shipment's version is its ETag, and a
 // change sent with If-Match goes ahead only if no one has changed the
 // shipment since; otherwise it is refused 412 with the shipment as it is
@@ -45,7 +35,7 @@ func TestShipmentVersions(t *testing.T) {
 
 	// One from the old copy is refused, with the shipment as it is now.
 	var stale struct {
-		apiFailure
+		apiFault
 		Current apiShipment `json:"current"`
 	}
 	st, h = e.apiSending(http.MethodPatch, path, key, map[string]string{"If-Match": `"1"`}, map[string]any{"instructions": "Overwrite"}, &stale)
@@ -109,7 +99,7 @@ func TestCreateWithIdempotencyKey(t *testing.T) {
 	}
 
 	// The key with another booking.
-	var fail apiFailure
+	var fail apiFault
 	changed := booking()
 	if st, _ := e.apiSending(http.MethodPost, "/api/v1/shipments", key, idem, changed, &fail); st != http.StatusUnprocessableEntity || fail.Error.Code != "idempotency_key_reused" {
 		t.Errorf("the key with another booking: status %d %q", st, fail.Error.Code)
@@ -124,7 +114,7 @@ func TestCreateWithIdempotencyKey(t *testing.T) {
 	retry := map[string]string{"Idempotency-Key": "order-4472"}
 	wrong := booking()
 	wrong["priority"] = "whenever"
-	fail = apiFailure{}
+	fail = apiFault{}
 	if st, _ := e.apiSending(http.MethodPost, "/api/v1/shipments", key, retry, wrong, &fail); st != http.StatusBadRequest || fail.Error.Code != "validation_error" {
 		t.Errorf("a wrong booking: status %d %q", st, fail.Error.Code)
 	}
@@ -134,7 +124,7 @@ func TestCreateWithIdempotencyKey(t *testing.T) {
 	}
 
 	// A key too long.
-	fail = apiFailure{}
+	fail = apiFault{}
 	long := map[string]string{"Idempotency-Key": strings.Repeat("k", 256)}
 	if st, _ := e.apiSending(http.MethodPost, "/api/v1/shipments", key, long, booking(), &fail); st != http.StatusBadRequest {
 		t.Errorf("a key of 256 characters: status %d", st)

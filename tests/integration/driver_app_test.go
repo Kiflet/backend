@@ -9,12 +9,12 @@ import (
 	"encoding/binary"
 	"hash/crc32"
 	"net/http"
-	"net/url"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/kiflet/backend/internal/platform/api"
 	"github.com/kiflet/backend/internal/service"
 )
 
@@ -59,11 +59,8 @@ func TestDriverSettingsFollowTheDriver(t *testing.T) {
 	if _, code := second.sync(service.SyncRequest{PowerSaving: true, StorageKB: &kb}); code != http.StatusOK {
 		t.Fatalf("sync: %d", code)
 	}
-	page := office.get("/app/drivers/" + driverID)
-	for _, want := range []string{"Saving battery: a position every 15 minutes", "Amharic", "48 MB"} {
-		if !strings.Contains(page.Body, want) {
-			t.Errorf("the driver page should show %q", want)
-		}
+	if app := read[api.DriverDetail](office, "/api/v1/drivers/"+driverID).App; app == nil || !app.PowerSaving || orEmpty(app.Language) != "am" || app.StorageKb == nil || *app.StorageKb != kb {
+		t.Errorf("the driver's phone as the office sees it: %+v", app)
 	}
 }
 
@@ -94,9 +91,9 @@ func TestDeliveryAwayFromTheDestination(t *testing.T) {
 	if !strings.Contains(msg, "The driver's reason: Recipient met the truck elsewhere.") {
 		t.Errorf("alert %q should give the driver's reason", msg)
 	}
-	page := office.get("/app/shipments/" + shipmentID)
-	if !strings.Contains(page.Body, "Away from the destination because") || !strings.Contains(page.Body, "Recipient met the truck elsewhere") {
-		t.Error("the shipment page should show why the delivery was away from the destination")
+	proof := office.overview(shipmentID).Proof
+	if proof.LocationVerified == nil || *proof.LocationVerified || proof.LocationReason == nil || proof.LocationReason.Label != "Recipient met the truck elsewhere" {
+		t.Errorf("why the delivery was away from the destination: %+v", proof)
 	}
 }
 
@@ -178,7 +175,7 @@ func TestHeldPODAfterReassignment(t *testing.T) {
 	cursor := resp.Cursor
 
 	delivered := time.Now().Add(-30 * time.Minute)
-	office.mustPost("/app/shipments/"+shipmentID+"/assign", url.Values{"driver_id": {secondID}})
+	office.assign(shipmentID, secondID)
 
 	pod := service.SyncPOD{ClientID: clientID(), ShipmentID: shipmentID, RecipientName: "Almaz Desta", RecordedAt: delivered}
 	for i := range 2 { // the second time is a replay
@@ -196,15 +193,16 @@ func TestHeldPODAfterReassignment(t *testing.T) {
 	}
 	scalar[string](t, `SELECT id::text FROM alerts WHERE shipment_id = $1 AND alert_type = 'delivery_held' AND severity = 'critical' AND acknowledged_at IS NULL`, shipmentID)
 
-	page := office.get("/app/shipments/" + shipmentID)
-	if !strings.Contains(page.Body, "Delivery to review") || !strings.Contains(page.Body, "Almaz Desta") {
-		t.Fatal("the shipment page should offer the held proof for review")
+	review := office.overview(shipmentID).ToReview
+	if len(review) != 1 || review[0].Id.String() != podID || review[0].ReceivedBy != "Almaz Desta" || len(review[0].Media) != 1 {
+		t.Fatalf("the office should be offered the held proof for review: %+v", review)
 	}
-	if p := office.get("/app/shipments/" + shipmentID + "/pods/" + podID + "/media/0"); p.Status != http.StatusOK || !strings.HasPrefix(p.Body, "\x89PNG") {
-		t.Errorf("held signature: status %d", p.Status)
+	if res, signature := office.fetch(review[0].Media[0].Url); res.StatusCode != http.StatusOK || !bytes.HasPrefix(signature, []byte("\x89PNG")) {
+		t.Errorf("held signature: status %d", res.StatusCode)
 	}
 
-	office.mustPost("/app/shipments/"+shipmentID+"/pods/"+podID+"/accept", nil)
+	accept := shipmentsPath + "/" + shipmentID + "/pods/" + podID + "/accept"
+	office.call(http.StatusOK, "POST", accept, nil, nil)
 	if got := scalar[string](t, `SELECT status || ' ' || driver_id::text FROM shipments WHERE id = $1`, shipmentID); got != "delivered "+firstID {
 		t.Errorf("after accepting: %q, want delivered by the first driver", got)
 	}
@@ -217,9 +215,7 @@ func TestHeldPODAfterReassignment(t *testing.T) {
 	if n := scalar[int64](t, `SELECT count(*) FROM alerts WHERE shipment_id = $1 AND alert_type = 'delivery_held' AND acknowledged_at IS NULL`, shipmentID); n != 0 {
 		t.Error("the review alert should close once the proof is accepted")
 	}
-	if p := office.post("/app/shipments/"+shipmentID+"/pods/"+podID+"/accept", nil); p.Status != http.StatusSeeOther {
-		t.Errorf("accepting twice: status %d", p.Status)
-	}
+	office.refused("accepting twice", http.StatusConflict, "conflict", "POST", accept, nil, nil)
 
 	// The second driver's phone lets go of the shipment.
 	resp, _ = second.sync(service.SyncRequest{Since: cursor})
@@ -242,14 +238,14 @@ func TestHeldPODOnCancelledShipment(t *testing.T) {
 	if r := d.status(clientID(), shipmentID, "in_transit"); !r.OK {
 		t.Fatalf("depart: %+v", r)
 	}
-	office.mustPost("/app/shipments/"+shipmentID+"/cancel", url.Values{"reason": {"returned_to_origin"}})
+	office.cancel(shipmentID, "returned_to_origin")
 
 	r := d.pod(service.SyncPOD{ShipmentID: shipmentID, RecipientName: "Gebre Hailu"})
 	if r.OK || r.Code != "held_for_review" || !strings.Contains(r.Message, "cancelled") {
 		t.Fatalf("proof on a cancelled shipment: %+v", r)
 	}
 	podID := scalar[string](t, `SELECT id::text FROM proof_of_deliveries WHERE shipment_id = $1 AND status = 'held' AND held_reason = 'cancelled'`, shipmentID)
-	office.mustPost("/app/shipments/"+shipmentID+"/pods/"+podID+"/dismiss", nil)
+	office.call(http.StatusOK, "POST", shipmentsPath+"/"+shipmentID+"/pods/"+podID+"/dismiss", nil, nil)
 
 	if got := scalar[string](t, `SELECT status FROM shipments WHERE id = $1`, shipmentID); got != "cancelled" {
 		t.Errorf("status %q after dismissing, want cancelled", got)
@@ -260,8 +256,8 @@ func TestHeldPODOnCancelledShipment(t *testing.T) {
 	if n := scalar[int64](t, `SELECT count(*) FROM alerts WHERE shipment_id = $1 AND alert_type = 'delivery_held' AND acknowledged_at IS NULL`, shipmentID); n != 0 {
 		t.Error("the review alert should close once the proof is dismissed")
 	}
-	if p := office.get("/app/shipments/" + shipmentID); !strings.Contains(p.Body, "Dismissed delivery record") {
-		t.Error("a dismissed proof should stay on the shipment page")
+	if left := office.overview(shipmentID).ToReview; len(left) != 1 || left[0].State != "dismissed" {
+		t.Errorf("a dismissed proof should stay with the shipment: %+v", left)
 	}
 }
 
@@ -407,7 +403,7 @@ func TestDeliveryNotes(t *testing.T) {
 	if got := scalar[string](t, `SELECT delivery_notes FROM proof_of_deliveries WHERE shipment_id = $1`, id); got != note {
 		t.Errorf("the note kept with the proof is %q, want %q", got, note)
 	}
-	if p := office.get("/app/shipments/" + id); p.Status != http.StatusOK || !strings.Contains(p.Body, "Driver's note") || !strings.Contains(p.Body, note) {
-		t.Errorf("the shipment page doesn't show the driver's note: status %d", p.Status)
+	if proof := office.overview(id).Proof; proof == nil || proof.Notes != note {
+		t.Errorf("the office isn't shown the driver's note: %+v", proof)
 	}
 }

@@ -12,7 +12,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"net/url"
 	"slices"
 	"strings"
 	"sync"
@@ -166,8 +165,8 @@ func TestRabbitMQ(t *testing.T) {
 
 	t.Run("webhooks through webhook.deliver, retried by the sweeper", func(t *testing.T) {
 		rc := newReceiver(t)
-		p := office.mustPost("/app/settings/webhooks", url.Values{"url": {rc.srv.URL}, "events": {service.WebhookShipmentCreated}})
-		office.mustPost(p.Location+"/test", nil)
+		webhook := office.addWebhook(rc.srv.URL, service.WebhookShipmentCreated)
+		office.call(http.StatusOK, "POST", webhook+"/test", nil, nil)
 		rc.next(service.WebhookTest)
 
 		rc.answer.Store(http.StatusServiceUnavailable)
@@ -228,7 +227,7 @@ func TestRabbitMQ(t *testing.T) {
 					})
 				}
 				eventually(t, "the request and its text in the event's trace, "+env.TraceID, func() bool {
-					return inTrace("POST /app/shipments") && inTrace("handle notify.sms")
+					return inTrace("POST /api/v1/shipments") && inTrace("handle notify.sms")
 				})
 				return
 			case <-deadline:

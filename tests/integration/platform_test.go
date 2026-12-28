@@ -515,23 +515,6 @@ func (b *browser) download(path string) (*http.Response, []byte) {
 	return res, body
 }
 
-// dispatcher adds a dispatcher to the admin's company and signs them in.
-func (b *browser) dispatcher() *browser {
-	b.e.t.Helper()
-	email := "dispatch" + phoneNumber() + "@example.et"
-	p := b.post("/app/team", url.Values{"full_name": {"Dawit Bekele"}, "email": {email}, "phone": {phoneNumber()}, "role": {"dispatcher"}})
-	m := secretRe.FindStringSubmatch(p.Body)
-	if m == nil {
-		b.e.t.Fatalf("add dispatcher: status %d %s", p.Status, errorText(p.Body))
-	}
-	d := b.e.browser()
-	d.mustPost("/login", url.Values{"identifier": {email}, "password": {strings.TrimSpace(m[1])}})
-	d.mustPost("/app/account/password", url.Values{
-		"current_password": {strings.TrimSpace(m[1])}, "new_password": {"dispatch-pass-9"}, "confirm_password": {"dispatch-pass-9"},
-	})
-	return d
-}
-
 // photoJPEG is a small photo as a data URL, as the driver app sends it.
 func photoJPEG(t *testing.T) string {
 	t.Helper()

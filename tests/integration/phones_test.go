@@ -3,12 +3,14 @@
 package integration
 
 import (
+	"fmt"
 	"net/http"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/kiflet/backend/internal/modules/driversync"
+	"github.com/kiflet/backend/internal/platform/api"
 	"github.com/kiflet/backend/internal/service"
 )
 
@@ -49,10 +51,17 @@ func TestPhoneHealth(t *testing.T) {
 		}
 	}
 	d.syncAs(androidApp, service.SyncRequest{Battery: &battery, Device: health(&yes)})
-	page := office.get("/app/drivers/" + driverID).Body
-	for _, want := range []string{"Kiflet for Android, version 1.2.0", "Tecno Spark 10, Android 13", "The phone may stop Kiflet to save battery", "last position 25 min ago", "62%"} {
-		if !strings.Contains(page, want) {
-			t.Errorf("the driver's page doesn't say %q", want)
+	app := func() *api.DriverApp {
+		t.Helper()
+		return read[api.DriverDetail](office, "/api/v1/drivers/"+driverID).App
+	}
+	got := app()
+	if got == nil || got.Battery == nil || *got.Battery != battery {
+		t.Fatalf("the driver's phone: %+v", got)
+	}
+	for _, want := range []string{"Kiflet for Android, version 1.2.0", "Tecno Spark 10, Android 13", "The phone may stop Kiflet to save battery", "last position 25 min ago"} {
+		if facts := fmt.Sprint(got.Facts); !strings.Contains(facts, want) {
+			t.Errorf("the driver's phone doesn't say %q: %s", want, facts)
 		}
 	}
 
@@ -81,8 +90,8 @@ func TestPhoneHealth(t *testing.T) {
 	if msg := scalar[string](t, `SELECT message FROM alerts WHERE shipment_id = $1 AND alert_type = 'recording_stopped'`, id); !strings.Contains(msg, "Hana Girma's phone hasn't recorded the trip of "+tracking+" for 15 minutes") {
 		t.Errorf("message %q", msg)
 	}
-	if p := office.get("/app/alerts"); !strings.Contains(p.Body, "Trip not being recorded") {
-		t.Error("the alert isn't on the alerts page")
+	if l := read[api.AlertList](office, alertsPath); len(l.Alerts) != 1 || l.Alerts[0].Type.Label != "Trip not being recorded" {
+		t.Errorf("the alerts page: %+v", l.Alerts)
 	}
 	d.syncAs(androidApp, service.SyncRequest{Device: health(&yes)})
 	check("recording again", 0)
@@ -99,8 +108,8 @@ func TestPhoneHealth(t *testing.T) {
 	d.device = clientID()
 	d.syncAs(nil, service.SyncRequest{AppVersion: "pwa-1"})
 	check("the driver has changed phones", 0)
-	if page := office.get("/app/drivers/" + driverID).Body; !strings.Contains(page, "In the browser, version pwa-1") || !strings.Contains(page, "Other phones") {
-		t.Error("the page doesn't show the phone used last, and that there is another")
+	if facts := fmt.Sprint(app().Facts); !strings.Contains(facts, "In the browser, version pwa-1") || !strings.Contains(facts, "Other phones") {
+		t.Errorf("the phone used last, and that there is another, aren't both there: %s", facts)
 	}
 
 	// A phone's strange numbers never hold up a sync.
@@ -138,16 +147,14 @@ func TestDriverDiagnostics(t *testing.T) {
 	if st, h := e.apiSending(http.MethodPost, path, d.token, headers, report, &again); st != http.StatusCreated || again.ID != first.ID || h.Get("Idempotent-Replayed") != "true" {
 		t.Errorf("sent again: status %d, %q, want %q", st, again.ID, first.ID)
 	}
-	link := "/app/drivers/" + driverID + "/reports/" + first.ID
-	if p := office.get("/app/drivers/" + driverID); !strings.Contains(p.Body, link) {
-		t.Error("the driver's page has no link to the report")
+	if list := read[api.DriverDetail](office, "/api/v1/drivers/"+driverID).Reports; len(list) != 1 || list[0].Id.String() != first.ID {
+		t.Errorf("the driver's reports: %+v", list)
 	}
-	if p := office.get(link); p.Status != http.StatusOK || !strings.Contains(p.Body, "timed out") {
-		t.Errorf("the report: status %d", p.Status)
+	kept := "/api/v1/drivers/" + driverID + "/reports/" + first.ID
+	if res, body := office.fetch(kept); res.StatusCode != http.StatusOK || !strings.Contains(string(body), "timed out") {
+		t.Errorf("the report: status %d %s", res.StatusCode, body)
 	}
-	if p := other.get(link); p.Status != http.StatusNotFound {
-		t.Errorf("another company's report: status %d, want 404", p.Status)
-	}
+	other.refused("another company's report", http.StatusNotFound, "not_found", "GET", kept, nil, nil)
 	if st := e.api(http.MethodPost, path, "", report, nil); st != http.StatusUnauthorized {
 		t.Errorf("without a token: status %d", st)
 	}

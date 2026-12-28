@@ -7,12 +7,12 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/url"
-	"regexp"
-	"strconv"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/kiflet/backend/internal/platform/api"
 	"github.com/kiflet/backend/internal/platform/geo"
 	"github.com/kiflet/backend/internal/service"
 )
@@ -59,30 +59,24 @@ func TestDeliveryLifecycle(t *testing.T) {
 	}
 
 	// The office sees the proof, including the signature image.
-	p := office.get("/app/shipments/" + shipmentID)
-	if p.Status != http.StatusOK || !strings.Contains(p.Body, "Meseret Tadesse") {
-		t.Fatalf("shipment page: status %d, recipient missing", p.Status)
+	proof := office.overview(shipmentID).Proof
+	if proof == nil || proof.ReceivedBy != "Meseret Tadesse" || len(proof.Media) != 1 {
+		t.Fatalf("the proof the office sees: %+v", proof)
 	}
-	if p := office.get("/app/shipments/" + shipmentID + "/media/0"); p.Status != http.StatusOK || !strings.HasPrefix(p.Body, "\x89PNG") {
-		t.Errorf("signature image: status %d", p.Status)
+	if res, image := office.fetch(proof.Media[0].Url); res.StatusCode != http.StatusOK || !bytes.HasPrefix(image, []byte("\x89PNG")) {
+		t.Errorf("signature image: status %d", res.StatusCode)
 	}
 
-	// The public tracking page shows the outcome to anyone with the number.
+	// Tracking shows the outcome to anyone with the number.
 	visitor := e.browser()
-	if p := visitor.get("/track/" + tracking); p.Status != http.StatusOK || !strings.Contains(p.Body, "Delivered") {
-		t.Errorf("tracking page: status %d", p.Status)
+	if got := read[api.TrackedShipment](visitor, "/api/v1/track/"+tracking); got.Status.Code != "delivered" {
+		t.Errorf("tracked: %+v", got.Status)
 	}
 
 	// The customer's delivery text carries a confirmation link.
 	body := scalar[string](t, `SELECT body FROM sms_messages WHERE shipment_id = $1 AND body LIKE '%/c/%' ORDER BY created_at DESC LIMIT 1`, shipmentID)
-	m := regexp.MustCompile(`/c/([A-Za-z0-9_-]+)`).FindStringSubmatch(body)
-	if m == nil {
-		t.Fatalf("no confirmation link in %q", body)
-	}
-	if p := visitor.get("/c/" + m[1]); p.Status != http.StatusOK {
-		t.Fatalf("confirmation page: status %d", p.Status)
-	}
-	visitor.mustPost("/c/"+m[1], url.Values{"answer": {"ok"}})
+	visitor.call(http.StatusOK, "GET", confirmPath(t, body), nil, nil)
+	visitor.call(http.StatusOK, "POST", confirmPath(t, body), fields{"answer": "received"}, nil)
 	if !scalar[bool](t, `SELECT customer_confirmed_at IS NOT NULL FROM shipments WHERE id = $1`, shipmentID) {
 		t.Error("customer confirmation was not recorded")
 	}
@@ -99,12 +93,12 @@ func TestCompaniesAreIsolated(t *testing.T) {
 	b := e.company("Beta Transport")
 	_, phoneB, pinB := b.addDriver("Yonas Tadesse")
 
-	for _, path := range []string{"/app/shipments/" + shipmentA, "/app/shipments/" + shipmentA + "/edit", "/app/drivers/" + driverA} {
-		if p := b.get(path); p.Status != http.StatusNotFound {
-			t.Errorf("other company GET %s: status %d, want 404", path, p.Status)
-		}
+	load := shipmentsPath + "/" + shipmentA
+	for _, path := range []string{load, load + "/overview", "/api/v1/drivers/" + driverA} {
+		b.refused("another company reading "+path, http.StatusNotFound, "not_found", "GET", path, nil, nil)
 	}
-	b.post("/app/shipments/"+shipmentA+"/cancel", url.Values{"reason": {"other"}})
+	b.refused("another company cancelling", http.StatusNotFound, "not_found", "POST", load+"/cancel", nil, fields{"reason": "other"})
+	b.refused("another company editing", http.StatusNotFound, "not_found", "PATCH", load, nil, fields{"instructions": "Ours now"})
 
 	dB := e.signIn(phoneB, pinB)
 	if r := dB.status(clientID(), shipmentA, "in_transit"); r.OK {
@@ -129,7 +123,7 @@ func TestDeactivatedDriverIsSignedOut(t *testing.T) {
 	if _, code := d.sync(service.SyncRequest{}); code != http.StatusOK {
 		t.Fatalf("sync before: %d", code)
 	}
-	office.mustPost("/app/drivers/"+driverID+"/active", url.Values{"active": {"false"}})
+	office.call(http.StatusOK, "POST", "/api/v1/drivers/"+driverID+"/active", fields{"active": false}, nil)
 	if _, code := d.sync(service.SyncRequest{}); code != http.StatusUnauthorized {
 		t.Errorf("sync after deactivation: status %d, want 401", code)
 	}
@@ -210,31 +204,9 @@ func TestDriverSMSCommands(t *testing.T) {
 	if report(sent, "failed") || report("NO-SUCH-TEXT", "delivered") {
 		t.Error("a late failure, or a report on an unknown text, changed a text")
 	}
-	if p := office.get("/app/settings/sms"); !strings.Contains(p.Body, "Delivered") {
-		t.Error("the SMS log doesn't show the text delivered")
-	}
-}
-
-// TestPublicTrackingIsMinimal (FR-036): the tracking page is for anyone with
-// the number, so it must not expose people's phone numbers.
-func TestPublicTrackingIsMinimal(t *testing.T) {
-	e := newEnv(t)
-	office := e.company("Privacy Movers")
-	driverID, driverPhone, _ := office.addDriver("Rahel Mekonnen")
-	_, tracking := office.book("Addis Ababa", "Bahir Dar", driverID)
-	customerPhone := scalar[string](t, `SELECT customer_phone FROM shipments WHERE tracking_number = $1`, tracking)
-
-	p := e.browser().get("/track/" + tracking)
-	if p.Status != http.StatusOK {
-		t.Fatalf("tracking page: status %d", p.Status)
-	}
-	for _, secret := range []string{driverPhone, customerPhone, "Rahel"} {
-		if strings.Contains(p.Body, secret) {
-			t.Errorf("tracking page shows %q", secret)
-		}
-	}
-	if p := e.browser().get("/track/ET-20260101-ZZZZZZZZZZ"); p.Status != http.StatusNotFound {
-		t.Errorf("unknown tracking number: status %d, want 404", p.Status)
+	log := read[api.SmsLog](office, "/api/v1/sms")
+	if !slices.ContainsFunc(log.Messages, func(m api.SmsMessage) bool { return m.DeliveredAt != nil && m.Status.Label == "Delivered" }) {
+		t.Errorf("the SMS log doesn't show the text delivered: %+v", log.Messages)
 	}
 }
 
@@ -242,68 +214,20 @@ func TestPublicTrackingIsMinimal(t *testing.T) {
 func TestStaffRoles(t *testing.T) {
 	e := newEnv(t)
 	admin := e.company("Role Check Logistics")
-	email := "dispatch" + phoneNumber() + "@example.et"
-	p := admin.post("/app/team", url.Values{"full_name": {"Dawit Bekele"}, "email": {email}, "phone": {phoneNumber()}, "role": {"dispatcher"}})
-	m := secretRe.FindStringSubmatch(p.Body)
-	if m == nil {
-		t.Fatalf("add dispatcher: status %d %s", p.Status, errorText(p.Body))
-	}
+	email, _, given := admin.addStaff("Dawit Bekele", "dispatcher")
 	// The new member is told how to sign in, and asked to confirm the address.
 	if body := e.received("email", email, "/verify-email/").Body; !strings.Contains(body, "Owner of Role Check Logistics added you") {
 		t.Errorf("the invitation email doesn't say who added them:\n%s", body)
 	}
 
-	disp := e.browser()
-	disp.mustPost("/login", url.Values{"identifier": {email}, "password": {strings.TrimSpace(m[1])}})
-	if p := disp.get("/app/shipments"); p.Status != http.StatusSeeOther || !strings.Contains(p.Location, "/account/password") {
-		t.Fatalf("temporary password: GET /app/shipments = %d %s, want redirect to change it", p.Status, p.Location)
-	}
-	disp.mustPost("/app/account/password", url.Values{
-		"current_password": {strings.TrimSpace(m[1])}, "new_password": {"dispatch-pass-9"}, "confirm_password": {"dispatch-pass-9"},
-	})
+	disp := e.signInAs(email, given)
+	disp.refused("before choosing a password", http.StatusForbidden, "password_change_required", "GET", shipmentsPath+"/board", nil, nil)
+	disp.call(http.StatusOK, "POST", "/api/v1/me/password", fields{"current_password": given, "new_password": "dispatch-pass-9"}, nil)
 	for path, want := range map[string]int{
-		"/app/shipments": http.StatusOK, "/app/shipments/new": http.StatusOK,
-		"/app/team": http.StatusForbidden, "/app/settings": http.StatusForbidden, "/app/audit": http.StatusForbidden,
-		"/app/platform": http.StatusForbidden,
+		shipmentsPath + "/board": http.StatusOK, shipmentsPath + "/options": http.StatusOK,
+		"/api/v1/team": http.StatusForbidden, "/api/v1/settings": http.StatusForbidden, "/api/v1/audit": http.StatusForbidden,
+		"/api/v1/platform/companies": http.StatusForbidden,
 	} {
-		if p := disp.get(path); p.Status != want {
-			t.Errorf("dispatcher GET %s: status %d, want %d", path, p.Status, want)
-		}
-	}
-}
-
-// TestTrackingPageDetails (FR-036): on the road, the tracking page says how
-// far the truck has still to go, when each stage was reached, and how to
-// call the carrier; the steps not yet reached have no time.
-func TestTrackingPageDetails(t *testing.T) {
-	e := newEnv(t)
-	office := e.company("Detail Haulage")
-	driverID, phone, pin := office.addDriver("Bekele Tadesse")
-	id, tracking := office.book("Addis Ababa", "Hawassa", driverID)
-	d := e.signIn(phone, pin)
-	if r := d.status(clientID(), id, "in_transit"); !r.OK {
-		t.Fatalf("depart: %+v", r)
-	}
-	// Last seen near Batu, about 160 km by road from Hawassa.
-	exec(t, `UPDATE shipments SET picked_up_at = NOW() - INTERVAL '3 hours' WHERE id = $1`, id)
-	e.position(id, 7.93, 38.72, 5*time.Minute)
-
-	p := e.browser().get("/track/" + tracking)
-	m := regexp.MustCompile(`Distance left</dt><dd>(\d+) km`).FindStringSubmatch(p.Body)
-	if m == nil {
-		t.Fatal("the page should say how far is left")
-	}
-	if km, _ := strconv.Atoi(m[1]); km < 60 || km > 200 {
-		t.Errorf("%d km left from Batu to Hawassa", km)
-	}
-	_, steps, _ := strings.Cut(p.Body, `<ol class="progress"`)
-	steps, _, _ = strings.Cut(steps, "</ol>")
-	if n := strings.Count(steps, "<small"); n != 3 {
-		t.Errorf("%d steps have a time, want 3 (booked, preparing, on the way)", n)
-	}
-	for _, want := range []string{"Detail Haulage answers for this shipment.", `href="tel:`, "Tracked with Kiflet"} {
-		if !strings.Contains(p.Body, want) {
-			t.Errorf("the tracking page lacks %q", want)
-		}
+		disp.call(want, "GET", path, nil, nil)
 	}
 }
