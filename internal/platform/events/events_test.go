@@ -4,9 +4,11 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/kiflet/backend/internal/platform/database"
 	"github.com/kiflet/backend/pkg/logger"
@@ -64,5 +66,37 @@ func TestPublish(t *testing.T) {
 	}
 	if err := b.Publish(t.Context(), &database.Tx{}, Event{Type: "shipment.delivered"}); err == nil {
 		t.Error("a subscriber's error was lost")
+	}
+}
+
+// refusing is a database that takes nothing.
+type refusing struct{ database.Conn }
+
+func (refusing) Exec(context.Context, string, ...any) (pgconn.CommandTag, error) {
+	return pgconn.CommandTag{}, errors.New("the database is down")
+}
+
+// TestPublishWithoutTheOutbox: an event that can't be written to the outbox
+// fails the change it is about, and its subscribers still hear of it.
+func TestPublishWithoutTheOutbox(t *testing.T) {
+	for name, payload := range map[string]any{
+		"a payload that isn't JSON":  make(chan int),
+		"a database that is stopped": map[string]string{"id": "1"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			b := New(true, nil, logger.Discard())
+			heard := false
+			b.Within("shipment.*", func(context.Context, *database.Tx, Event) error {
+				heard = true
+				return nil
+			})
+			err := b.Publish(t.Context(), &database.Tx{Conn: refusing{}}, Event{Type: "shipment.booked", Payload: payload})
+			if err == nil || !strings.Contains(err.Error(), "shipment.booked") {
+				t.Errorf("the change isn't told: %v", err)
+			}
+			if !heard {
+				t.Error("the subscriber didn't hear of it")
+			}
+		})
 	}
 }
