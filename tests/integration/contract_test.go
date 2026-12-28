@@ -91,10 +91,26 @@ func contract(t *testing.T, next http.Handler) http.Handler {
 			Options: &openapi3filter.Options{IncludeResponseStatus: true, MultiError: true},
 		}
 		in.SetBodyBytes(rec.Body.Bytes())
+		for _, name := range undocumented(route.Operation, rec) {
+			t.Errorf("%s %s answered %d with %s, which api/openapi/v1.yaml doesn't mention", r.Method, r.URL.Path, rec.Code, name)
+		}
 		if err := openapi3filter.ValidateResponse(context.Background(), in); err != nil {
 			t.Errorf("%s %s answered %d, which api/openapi/v1.yaml doesn't allow: %v\n%.600s", r.Method, r.URL.Path, rec.Code, err, rec.Body.String())
 		}
 	})
+}
+
+// undocumented are the headers of an answer a client acts on, a new record's
+// address and a record's version, that the operation doesn't say it sends.
+func undocumented(op *openapi3.Operation, rec *httptest.ResponseRecorder) []string {
+	var out []string
+	res := op.Responses.Status(rec.Code)
+	for _, name := range []string{"Location", "ETag"} {
+		if rec.Header().Get(name) != "" && (res == nil || res.Value.Headers[name] == nil) {
+			out = append(out, name)
+		}
+	}
+	return out
 }
 
 // TestSpecificationMatchesTheAPI (FR-046): the routes under /api/v1 and the
