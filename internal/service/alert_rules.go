@@ -109,7 +109,7 @@ func (s *AlertService) SetRules(ctx context.Context, p *Principal, in AlertRules
 			return invalid(l.Field, l.message)
 		}
 	}
-	return s.tx(ctx, func(q *db.Queries, after *afterCommit) error {
+	return s.tx(ctx, func(q *db.Queries, tx *database.Tx) error {
 		// The company is held, since one that never changed its rules has
 		// none of its own to hold.
 		if _, err := q.GetTenantForUpdate(ctx, p.TenantID); err != nil {
@@ -177,12 +177,12 @@ func (j *Jobs) CheckStops(ctx context.Context) error {
 			Episode: st.Episode,
 		})
 	}
-	return j.tx(ctx, func(q *db.Queries, after *afterCommit) error {
+	return j.tx(ctx, func(q *db.Queries, tx *database.Tx) error {
 		if err := q.AcknowledgeMovedStops(ctx, still); err != nil {
 			return err
 		}
 		for _, a := range raise {
-			j.raise(ctx, q, after, a)
+			j.raise(ctx, q, tx, a)
 		}
 		return nil
 	})
@@ -201,7 +201,7 @@ func (j *Jobs) CheckRecording(ctx context.Context) error {
 	for _, st := range stopped {
 		still = append(still, st.ID)
 	}
-	return j.tx(ctx, func(q *db.Queries, after *afterCommit) error {
+	return j.tx(ctx, func(q *db.Queries, tx *database.Tx) error {
 		if err := q.AcknowledgeRecordingAgain(ctx, still); err != nil {
 			return err
 		}
@@ -210,7 +210,7 @@ func (j *Jobs) CheckRecording(ctx context.Context) error {
 			if st.LocationPermission == driversync.LocationDenied {
 				what = "The phone doesn't let Kiflet use its location: ask them to allow it in the phone's settings."
 			}
-			j.raise(ctx, q, after, newAlert{
+			j.raise(ctx, q, tx, newAlert{
 				TenantID: st.TenantID, ShipmentID: st.ID, DriverID: database.OrZero(st.DriverID), Type: AlertRecordingStopped, Severity: SeverityWarning,
 				Message: fmt.Sprintf("%s's phone hasn't recorded the trip of %s for %s. %s",
 					st.DriverName, st.TrackingNumber, humanDuration(now.Sub(st.StoppedAt)), what),
@@ -223,7 +223,7 @@ func (j *Jobs) CheckRecording(ctx context.Context) error {
 
 // smsAlert texts an alert to the office staff who asked for alerts of its
 // type by SMS. It counts against the company's texts like any other.
-func (c *core) smsAlert(ctx context.Context, q *db.Queries, after *afterCommit, a db.Alert) {
+func (c *core) smsAlert(ctx context.Context, q *db.Queries, tx *database.Tx, a db.Alert) {
 	to, err := q.ListAlertSMSRecipients(ctx, db.ListAlertSMSRecipientsParams{TenantID: a.TenantID, AlertType: a.AlertType})
 	if err != nil {
 		c.log.ErrorContext(ctx, "alert sms recipients", logger.Err(err))
@@ -237,7 +237,7 @@ func (c *core) smsAlert(ctx context.Context, q *db.Queries, after *afterCommit, 
 		body += " " + c.cfg.BaseURL + "/app/shipments/" + a.ShipmentID.String()
 	}
 	for _, r := range to {
-		c.enqueueSMS(ctx, q, after, outboundSMS{TenantID: a.TenantID, ShipmentID: database.OrZero(a.ShipmentID), Phone: deref(r.Phone), Body: body, Purpose: PurposeAlert})
+		c.enqueueSMS(ctx, q, tx, outboundSMS{TenantID: a.TenantID, ShipmentID: database.OrZero(a.ShipmentID), Phone: deref(r.Phone), Body: body, Purpose: PurposeAlert})
 	}
 }
 
@@ -302,7 +302,7 @@ func (s *AlertService) SetRecipients(ctx context.Context, p *Principal, in []Rec
 	if !p.CanManageCompany() {
 		return ErrUnauthorized
 	}
-	return s.tx(ctx, func(q *db.Queries, after *afterCommit) error {
+	return s.tx(ctx, func(q *db.Queries, tx *database.Tx) error {
 		changes := map[string]any{}
 		for _, r := range in {
 			u, err := s.user(ctx, q, p.TenantID, r.UserID)

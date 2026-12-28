@@ -15,7 +15,6 @@ import (
 	"github.com/kiflet/backend/internal/modules/tenancy"
 	"github.com/kiflet/backend/internal/platform/apperror"
 	"github.com/kiflet/backend/internal/platform/database"
-	"github.com/kiflet/backend/internal/platform/events"
 	"github.com/kiflet/backend/internal/platform/geo"
 	"github.com/kiflet/backend/internal/platform/phone"
 	"github.com/kiflet/backend/internal/platform/text"
@@ -35,7 +34,7 @@ type Deps struct {
 	Now func() time.Time
 
 	// InTx runs fn in a transaction, and its subscribers' work with it.
-	InTx func(ctx context.Context, fn func(tx events.Tx) error) error
+	InTx func(ctx context.Context, fn func(ctx context.Context, tx *database.Tx) error) error
 	// LastFix is where a load on the road was last seen; false when it
 	// hasn't been.
 	LastFix func(ctx context.Context, sh shipments.Shipment) (Fix, bool)
@@ -347,8 +346,8 @@ func (s *Service) Answer(ctx context.Context, token string, received bool, note 
 		return customer.ErrNoteRequired
 	}
 	ctx = database.ForCompany(ctx, found.TenantID)
-	return s.InTx(ctx, func(tx events.Tx) error {
-		sh, err := s.Shipments.GetForUpdate(ctx, tx.Conn, found.TenantID, found.ID)
+	return s.InTx(ctx, func(ctx context.Context, tx *database.Tx) error {
+		sh, err := s.Shipments.GetForUpdate(ctx, tx, found.TenantID, found.ID)
 		if err != nil {
 			return err
 		}
@@ -365,15 +364,15 @@ func (s *Service) Answer(ctx context.Context, token string, received bool, note 
 			if note != "" {
 				kept = &note
 			}
-			sh, err = s.Shipments.SetCustomerConfirmation(ctx, tx.Conn, shipments.CustomerConfirmation{ID: sh.ID, TenantID: sh.TenantID, Feedback: kept})
+			sh, err = s.Shipments.SetCustomerConfirmation(ctx, tx, shipments.CustomerConfirmation{ID: sh.ID, TenantID: sh.TenantID, Feedback: kept})
 		} else {
 			change.Type = "customer_issue"
-			sh, err = s.Shipments.SetCustomerFeedback(ctx, tx.Conn, shipments.CustomerFeedback{ID: sh.ID, TenantID: sh.TenantID, Feedback: &note})
+			sh, err = s.Shipments.SetCustomerFeedback(ctx, tx, shipments.CustomerFeedback{ID: sh.ID, TenantID: sh.TenantID, Feedback: &note})
 		}
 		if err != nil {
 			return err
 		}
-		if change.Company, err = s.Companies.Get(ctx, tx.Conn, sh.TenantID); err != nil {
+		if change.Company, err = s.Companies.Get(ctx, tx, sh.TenantID); err != nil {
 			return err
 		}
 		_, err = s.Shipments.Record(ctx, tx, identity.Actor{TenantID: sh.TenantID, Name: receiver(sh), Source: identity.SourceCustomer}, sh, change)

@@ -104,7 +104,7 @@ type outboundSMS struct {
 // enqueue adds a message to the outbox within the caller's transaction and
 // wakes the sender after commit. A company's text beyond its limits
 // (smsRefusal) is recorded as skipped instead.
-func (c *core) enqueueSMS(ctx context.Context, q *db.Queries, after *afterCommit, m outboundSMS) {
+func (c *core) enqueueSMS(ctx context.Context, q *db.Queries, tx *database.Tx, m outboundSMS) {
 	skip := func(why string) {
 		_, _ = q.RecordSMS(ctx, db.RecordSMSParams{
 			TenantID: database.OrNull(m.TenantID), ShipmentID: database.OrNull(m.ShipmentID), Direction: "outbound",
@@ -120,7 +120,7 @@ func (c *core) enqueueSMS(ctx context.Context, q *db.Queries, after *afterCommit
 	m.Phone = local
 	segments := smsParts(m.Body)
 	if m.TenantID != uuid.Nil {
-		why, err := c.smsRefusal(ctx, q, after, m.TenantID, segments)
+		why, err := c.smsRefusal(ctx, q, tx, m.TenantID, segments)
 		if err != nil {
 			c.log.ErrorContext(ctx, "check sms limits", logger.Err(err), slog.String("purpose", m.Purpose))
 			return
@@ -139,7 +139,7 @@ func (c *core) enqueueSMS(ctx context.Context, q *db.Queries, after *afterCommit
 		return
 	}
 	kind := smsKind(m.Purpose)
-	c.handOff(ctx, after.fn(), kind, []uuid.UUID{row.ID}, func() { c.sms.kick(kind) })
+	tx.AfterCommit(func() { c.handOff(ctx, kind, []uuid.UUID{row.ID}, func() { c.sms.kick(kind) }) })
 }
 
 // smsRefusal says why a company's text must not be sent, or "" if it may.
@@ -149,7 +149,7 @@ func (c *core) enqueueSMS(ctx context.Context, q *db.Queries, after *afterCommit
 // paying company is never stopped by its monthly allowance: texts beyond it
 // are billed. Checked without a lock, a burst of texts may pass a limit by
 // a few, which is harmless. The company is told by an alert, once a day.
-func (c *core) smsRefusal(ctx context.Context, q *db.Queries, after *afterCommit, tenantID uuid.UUID, segments int32) (string, error) {
+func (c *core) smsRefusal(ctx context.Context, q *db.Queries, tx *database.Tx, tenantID uuid.UUID, segments int32) (string, error) {
 	t, err := c.tenant(ctx, q, tenantID)
 	if err != nil {
 		return "", err
@@ -182,7 +182,7 @@ func (c *core) smsRefusal(ctx context.Context, q *db.Queries, after *afterCommit
 		}
 	}
 	if why != "" {
-		c.raise(ctx, q, after, newAlert{
+		c.raise(ctx, q, tx, newAlert{
 			TenantID: t.ID, Type: AlertSMSPaused, Severity: SeverityWarning, Message: alert,
 			Episode: now.In(c.cfg.Location).Format("2006-01-02"),
 		})
@@ -645,8 +645,8 @@ func (s *SMSService) Inbound(ctx context.Context, in InboundSMS) (InboundResult,
 				detail, local, recent)}, nil
 		}
 		res := InboundResult{Outcome: outcome, Detail: detail, Reply: text}
-		return res, s.tx(ctx, func(q *db.Queries, after *afterCommit) error {
-			s.enqueueSMS(ctx, q, after, outboundSMS{
+		return res, s.tx(ctx, func(q *db.Queries, tx *database.Tx) error {
+			s.enqueueSMS(ctx, q, tx, outboundSMS{
 				TenantID: user.TenantID, ShipmentID: shipmentID, Phone: local,
 				Body: text, Purpose: PurposeDriverReply, Sensitive: false,
 			})

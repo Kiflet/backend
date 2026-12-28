@@ -31,7 +31,7 @@ func (s *BillingService) ChoosePlan(ctx context.Context, p *Principal, code, cyc
 		return nil, invalid("cycle", "Choose monthly or annual billing.")
 	}
 	out := &PlanChange{}
-	err := s.tx(ctx, func(q *db.Queries, after *afterCommit) error {
+	err := s.tx(ctx, func(q *db.Queries, tx *database.Tx) error {
 		t, err := q.GetTenantForUpdate(ctx, p.TenantID)
 		if err != nil {
 			return err
@@ -75,7 +75,7 @@ func (s *BillingService) ChoosePlan(ctx context.Context, p *Principal, code, cyc
 				return err
 			}
 			amount := model.PeriodPrice(next.monthly, cycle)
-			inv, err := s.issueInvoice(ctx, q, after, t, invoiceDraft{
+			inv, err := s.issueInvoice(ctx, q, tx, t, invoiceDraft{
 				Kind: invoiceSubscription, Plan: code, Cycle: cycle, By: p.UserID,
 				Due:   now.AddDate(0, 0, model.InvoiceDueDays),
 				Lines: []InvoiceLine{line(firstPeriod(next.plan.Name, cycle), 1, amount)},
@@ -159,7 +159,7 @@ func (s *BillingService) ChoosePlan(ctx context.Context, p *Principal, code, cyc
 				if database.OrZero(t.PeriodStart).After(start) {
 					start = database.OrZero(t.PeriodStart)
 				}
-				inv, err := s.issueInvoice(ctx, q, after, t, invoiceDraft{
+				inv, err := s.issueInvoice(ctx, q, tx, t, invoiceDraft{
 					Kind: invoiceUpgrade, Plan: code, Cycle: t.BillingCycle, By: p.UserID,
 					PeriodStart: start, PeriodEnd: database.OrZero(t.PeriodEnd), Due: due,
 					Lines: []InvoiceLine{line(fmt.Sprintf("Upgrade from %s to %s for the rest of the period, %s to %s",
@@ -197,7 +197,7 @@ func (s *BillingService) ChoosePlan(ctx context.Context, p *Principal, code, cyc
 				return err
 			}
 			out.Message = fmt.Sprintf("Your plan changes to %s on %s. Until then, nothing changes.", next.plan.Name, endsOn)
-			if err := s.emailBilling(ctx, q, after, t.ID, EmailBilling, "Your plan changes on "+endsOn,
+			if err := s.emailBilling(ctx, q, tx, t.ID, EmailBilling, "Your plan changes on "+endsOn,
 				fmt.Sprintf("%s asked to move %s from the %s plan to the %s plan. The change happens on %s, when the current period ends: the invoice for the next period will be for %s.",
 					p.Name, t.Name, cur.plan.Name, next.plan.Name, endsOn, money(model.PeriodPrice(next.monthly, cycle))+" plus VAT"),
 				"To cancel it, choose "+cur.plan.Name+" again on the Billing page: "+s.cfg.BaseURL+"/app/billing"); err != nil {
@@ -223,7 +223,7 @@ func (s *BillingService) CancelRenewal(ctx context.Context, p *Principal, ci Cli
 		return "", ErrUnauthorized
 	}
 	var msg string
-	err := s.tx(ctx, func(q *db.Queries, after *afterCommit) error {
+	err := s.tx(ctx, func(q *db.Queries, tx *database.Tx) error {
 		t, err := q.GetTenantForUpdate(ctx, p.TenantID)
 		if err != nil {
 			return err
@@ -278,7 +278,7 @@ func (s *BillingService) CancelRenewal(ctx context.Context, p *Principal, ci Cli
 			}
 		}
 		paragraphs = append(paragraphs, s.cfg.BaseURL+"/app/billing")
-		return s.emailBilling(ctx, q, after, t.ID, EmailBilling, "Your plan won't renew", paragraphs...)
+		return s.emailBilling(ctx, q, tx, t.ID, EmailBilling, "Your plan won't renew", paragraphs...)
 	})
 	return msg, err
 }
@@ -290,7 +290,7 @@ func (s *BillingService) ResumeRenewal(ctx context.Context, p *Principal, ci Cli
 		return "", ErrUnauthorized
 	}
 	var msg string
-	err := s.tx(ctx, func(q *db.Queries, after *afterCommit) error {
+	err := s.tx(ctx, func(q *db.Queries, tx *database.Tx) error {
 		t, err := q.GetTenantForUpdate(ctx, p.TenantID)
 		if err != nil {
 			return err

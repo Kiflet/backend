@@ -219,7 +219,7 @@ func (s *ShipmentService) Broadcast(ctx context.Context, a Actor, text string) (
 	if len([]rune(text)) > 500 {
 		return res, invalid("body", "Keep it under 500 characters: it may go by SMS.")
 	}
-	err := s.tx(ctx, func(q *db.Queries, after *afterCommit) error {
+	err := s.tx(ctx, func(q *db.Queries, tx *database.Tx) error {
 		drivers, err := q.ListDriversOnTheRoad(ctx, a.TenantID)
 		if err != nil {
 			return err
@@ -240,7 +240,7 @@ func (s *ShipmentService) Broadcast(ctx context.Context, a Actor, text string) (
 		for _, d := range drivers {
 			sms := TextedToo(d, now)
 			if sms {
-				s.enqueueSMS(ctx, q, after, outboundSMS{
+				s.enqueueSMS(ctx, q, tx, outboundSMS{
 					TenantID: a.TenantID, Phone: *d.Phone, Purpose: PurposeDriverMessage,
 					Body: fmt.Sprintf("%s (%s) to all drivers: %s", tenant.Name, a.Name, text),
 				})
@@ -253,7 +253,7 @@ func (s *ShipmentService) Broadcast(ctx context.Context, a Actor, text string) (
 				TenantID: a.TenantID, DriverID: d.ID, Kind: driversync.KindBroadcast, RefID: b.ID, Op: driversync.OpUpsert,
 			})
 		}
-		if err := s.feed.Add(ctx, eventTx(q, after), entries...); err != nil {
+		if err := s.feed.Add(ctx, tx, entries...); err != nil {
 			return err
 		}
 		if s.bus != nil {
@@ -261,7 +261,7 @@ func (s *ShipmentService) Broadcast(ctx context.Context, a Actor, text string) (
 			for _, d := range drivers {
 				sent.DriverIDs = append(sent.DriverIDs, d.ID.String())
 			}
-			if err := s.bus.Publish(ctx, eventTx(q, after), events.Event{Type: notify.BroadcastSent, TenantID: a.TenantID, Payload: sent}); err != nil {
+			if err := s.bus.Publish(ctx, tx, events.Event{Type: notify.BroadcastSent, TenantID: a.TenantID, Payload: sent}); err != nil {
 				return err
 			}
 		}
@@ -288,13 +288,13 @@ func (j *Jobs) CheckRoutes(ctx context.Context) error {
 	if len(off) == 0 {
 		return nil
 	}
-	return j.tx(ctx, func(q *db.Queries, after *afterCommit) error {
+	return j.tx(ctx, func(q *db.Queries, tx *database.Tx) error {
 		for _, d := range off {
 			dest := "its destination"
 			if d.DestinationCity != nil {
 				dest = *d.DestinationCity
 			}
-			j.raise(ctx, q, after, newAlert{
+			j.raise(ctx, q, tx, newAlert{
 				TenantID: d.TenantID, ShipmentID: d.ID, DriverID: database.OrZero(d.DriverID), Type: AlertRouteDeviation, Severity: SeverityWarning,
 				Message: fmt.Sprintf("%s is moving away from %s: %s from it now, %s an hour earlier.",
 					d.TrackingNumber, dest, formatDistance(d.DistanceNow), formatDistance(d.DistanceBefore)),

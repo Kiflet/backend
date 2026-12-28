@@ -12,6 +12,7 @@ import (
 	"github.com/kiflet/backend/internal/db"
 	"github.com/kiflet/backend/internal/modules/shipments"
 	shipmentsdomain "github.com/kiflet/backend/internal/modules/shipments/domain"
+	"github.com/kiflet/backend/internal/platform/database"
 )
 
 // A shipment's documents and charges are the shipments module's
@@ -60,7 +61,7 @@ func (s *ShipmentService) AddDocument(ctx context.Context, a Actor, shipmentID u
 	if _, err := s.media.store.Upload(ctx, key, bytes.NewReader(body), file.ContentType); err != nil {
 		return doc, fmt.Errorf("store document: %w", err)
 	}
-	err = s.tx(ctx, func(q *db.Queries, _ *afterCommit) error {
+	err = s.tx(ctx, func(q *db.Queries, _ *database.Tx) error {
 		tenant, err := s.tenant(ctx, q, a.TenantID)
 		if err != nil {
 			return err
@@ -97,13 +98,13 @@ func (s *ShipmentService) OpenDocument(ctx context.Context, tenantID, shipmentID
 
 // DeleteDocument removes a document and its file.
 func (s *ShipmentService) DeleteDocument(ctx context.Context, a Actor, shipmentID, id uuid.UUID) error {
-	return s.tx(ctx, func(q *db.Queries, after *afterCommit) error {
+	return s.tx(ctx, func(q *db.Queries, tx *database.Tx) error {
 		key, err := s.shipmentFiles.RemoveDocument(ctx, q.Conn(), a.TenantID, shipmentID, id)
 		if err != nil {
 			return err
 		}
 		s.audit(ctx, q, a, "document_removed", "shipment", shipmentID, map[string]any{"document": uuidString(id)}, nil)
-		after.do(func() { s.media.Delete(context.Background(), key) })
+		tx.AfterCommit(func() { s.media.Delete(context.Background(), key) })
 		return nil
 	})
 }
@@ -129,7 +130,7 @@ func (s *ShipmentService) AddCharge(ctx context.Context, a Actor, shipmentID uui
 	if _, err := s.Get(ctx, a.TenantID, shipmentID); err != nil {
 		return err
 	}
-	return s.tx(ctx, func(q *db.Queries, _ *afterCommit) error {
+	return s.tx(ctx, func(q *db.Queries, _ *database.Tx) error {
 		tenant, err := s.tenant(ctx, q, a.TenantID)
 		if err != nil {
 			return err
@@ -147,7 +148,7 @@ func (s *ShipmentService) AddCharge(ctx context.Context, a Actor, shipmentID uui
 
 // DeleteCharge removes a line from a shipment's charges.
 func (s *ShipmentService) DeleteCharge(ctx context.Context, a Actor, shipmentID, id uuid.UUID) error {
-	return s.tx(ctx, func(q *db.Queries, _ *afterCommit) error {
+	return s.tx(ctx, func(q *db.Queries, _ *database.Tx) error {
 		if err := s.shipmentFiles.RemoveCharge(ctx, q.Conn(), a.TenantID, shipmentID, id); err != nil {
 			return err
 		}

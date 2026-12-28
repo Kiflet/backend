@@ -12,7 +12,6 @@ import (
 	"github.com/kiflet/backend/internal/modules/shipments"
 	"github.com/kiflet/backend/internal/modules/tenancy"
 	"github.com/kiflet/backend/internal/platform/database"
-	"github.com/kiflet/backend/internal/platform/events"
 	"github.com/kiflet/backend/pkg/logger"
 )
 
@@ -34,7 +33,7 @@ type recordingHistory struct {
 	changes []shipments.Change
 }
 
-func (h *recordingHistory) Record(_ context.Context, _ events.Tx, _ identity.Actor, _ shipments.Shipment, c shipments.Change) (bool, error) {
+func (h *recordingHistory) Record(_ context.Context, _ *database.Tx, _ identity.Actor, _ shipments.Shipment, c shipments.Change) (bool, error) {
 	h.changes = append(h.changes, c)
 	return true, nil
 }
@@ -48,14 +47,14 @@ func TestCompanyReadOncePerTransaction(t *testing.T) {
 	s := &ShipmentService{core: &core{tenancy: companies, shipmentData: history, log: logger.Discard(), now: time.Now}}
 	q := db.New(nil)
 	id := uuid.UUID{1}
-	after := &afterCommit{scope: &events.Scope{}}
+	tx := &database.Tx{}
 
-	if _, err := s.tenantIn(ctx, q, after, id); err != nil { // as Create and Assign do
+	if _, err := s.tenantIn(ctx, q, tx, id); err != nil { // as Create and Assign do
 		t.Fatal(err)
 	}
 	sh := shipments.Shipment{ID: uuid.UUID{2}, TenantID: id}
-	s.event(ctx, q, after, Actor{}, sh, shipments.Change{Type: "created"})
-	s.event(ctx, q, after, Actor{}, sh, shipments.Change{Type: "assigned"})
+	s.event(ctx, q, tx, Actor{}, sh, shipments.Change{Type: "created"})
+	s.event(ctx, q, tx, Actor{}, sh, shipments.Change{Type: "assigned"})
 	if companies.reads != 1 {
 		t.Errorf("the company was read %d times in one transaction, want 1", companies.reads)
 	}
@@ -66,7 +65,7 @@ func TestCompanyReadOncePerTransaction(t *testing.T) {
 	}
 
 	// Another transaction reads it afresh.
-	if _, err := s.tenantIn(ctx, q, &afterCommit{scope: &events.Scope{}}, id); err != nil {
+	if _, err := s.tenantIn(ctx, q, &database.Tx{}, id); err != nil {
 		t.Fatal(err)
 	}
 	if companies.reads != 2 {

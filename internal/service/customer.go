@@ -7,7 +7,6 @@ import (
 	"github.com/kiflet/backend/internal/modules/customer"
 	customerapp "github.com/kiflet/backend/internal/modules/customer/app"
 	"github.com/kiflet/backend/internal/modules/shipments"
-	"github.com/kiflet/backend/internal/platform/events"
 	"github.com/kiflet/backend/pkg/logger"
 )
 
@@ -18,9 +17,7 @@ func newCustomers(s *ShipmentService) customer.Customers {
 	return customerapp.New(customerapp.Deps{
 		Conn: s.q.Conn(), Shipments: s.shipmentData, Companies: s.tenancy,
 		AppName: s.cfg.AppName, Sign: s.Sign, Now: s.now,
-		InTx: func(ctx context.Context, fn func(events.Tx) error) error {
-			return s.tx(ctx, func(q *db.Queries, after *afterCommit) error { return fn(eventTx(q, after)) })
-		},
+		InTx:    s.pool.InTx,
 		LastFix: s.lastFix,
 		Proof:   s.customerProof,
 		ProofFile: func(ctx context.Context, sh shipments.Shipment, n int) (string, error) {

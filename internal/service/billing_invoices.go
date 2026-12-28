@@ -49,7 +49,7 @@ type invoiceDraft struct {
 
 // issueInvoice numbers and stores an invoice and emails it to the company.
 // One for nothing is paid at once.
-func (s *BillingService) issueInvoice(ctx context.Context, q *db.Queries, after *afterCommit, t db.Tenant, d invoiceDraft) (db.Invoice, error) {
+func (s *BillingService) issueInvoice(ctx context.Context, q *db.Queries, tx *database.Tx, t db.Tenant, d invoiceDraft) (db.Invoice, error) {
 	now := s.now()
 	var subtotal int64
 	for _, l := range d.Lines {
@@ -77,7 +77,7 @@ func (s *BillingService) issueInvoice(ctx context.Context, q *db.Queries, after 
 		return inv, err
 	}
 	if inv.TotalSantim == 0 {
-		return inv, s.settle(ctx, q, after, t, inv, db.Payment{}, now, SystemActor(t.ID))
+		return inv, s.settle(ctx, q, tx, t, inv, db.Payment{}, now, SystemActor(t.ID))
 	}
 	paragraphs := []string{}
 	if d.Intro != "" {
@@ -90,7 +90,7 @@ func (s *BillingService) issueInvoice(ctx context.Context, q *db.Queries, after 
 	if s.cfg.BankDetails != "" {
 		paragraphs = append(paragraphs, "To pay by bank transfer: "+s.cfg.BankDetails+". Quote "+inv.Number+" as the reference.")
 	}
-	return inv, s.emailBilling(ctx, q, after, t.ID, EmailInvoice, fmt.Sprintf("Invoice %s from %s", inv.Number, s.cfg.AppName), paragraphs...)
+	return inv, s.emailBilling(ctx, q, tx, t.ID, EmailInvoice, fmt.Sprintf("Invoice %s from %s", inv.Number, s.cfg.AppName), paragraphs...)
 }
 
 func (c *core) invoiceURL(inv db.Invoice) string {

@@ -20,7 +20,6 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/kiflet/backend/internal/platform/database"
-	"github.com/kiflet/backend/internal/platform/events"
 )
 
 // What an entry is about.
@@ -98,7 +97,7 @@ type Feed interface {
 	// Add writes entries in tx. With a transaction they are written as it
 	// ends, each driver's head locked in order of driver ID, so the feed
 	// adds no deadlock; without one, at once.
-	Add(ctx context.Context, tx events.Tx, entries ...Entry) error
+	Add(ctx context.Context, tx *database.Tx, entries ...Entry) error
 	// Head is where a driver's feed stands; zero for a driver with no
 	// entries yet.
 	Head(ctx context.Context, conn database.Conn, tenantID, driverID uuid.UUID) (Head, error)

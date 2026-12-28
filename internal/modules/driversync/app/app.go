@@ -39,7 +39,7 @@ func New(conn database.Conn, bus events.Bus) *Service {
 // shipmentChanged writes what a change to a load means for drivers'
 // phones: the load for its driver, a removal for the driver it was taken
 // from, and the office's note for the driver it was addressed to.
-func (s *Service) shipmentChanged(ctx context.Context, tx events.Tx, e events.Event) error {
+func (s *Service) shipmentChanged(ctx context.Context, tx *database.Tx, e events.Event) error {
 	m, ok := e.Payload.(shipments.Changed)
 	if !ok {
 		return nil
@@ -77,18 +77,15 @@ type pending struct{ entries []driversync.Entry }
 
 type pendingKey struct{}
 
-func (s *Service) Add(ctx context.Context, tx events.Tx, entries ...driversync.Entry) error {
+func (s *Service) Add(ctx context.Context, tx *database.Tx, entries ...driversync.Entry) error {
 	if len(entries) == 0 {
 		return nil
 	}
-	if tx.Scope == nil {
-		return write(ctx, tx.Conn, entries)
-	}
-	p := tx.Scope.Value(pendingKey{}, func() any {
+	p := database.Once(tx, pendingKey{}, func() *pending {
 		p := &pending{}
-		tx.Scope.BeforeCommit(func(ctx context.Context) error { return write(ctx, tx.Conn, p.entries) })
+		tx.BeforeCommit(func(ctx context.Context) error { return write(ctx, tx, p.entries) })
 		return p
-	}).(*pending)
+	})
 	p.entries = append(p.entries, entries...)
 	return nil
 }

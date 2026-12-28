@@ -100,7 +100,7 @@ func (j *Jobs) CheckPapers(ctx context.Context) error {
 		} else {
 			a.VehicleID = r.SubjectID
 		}
-		err := j.tx(ctx, func(q *db.Queries, after *afterCommit) error {
+		err := j.tx(ctx, func(q *db.Queries, tx *database.Tx) error {
 			// The reminder that it was coming gives way to the one that it
 			// has come.
 			if err := q.AcknowledgePapersAlerts(ctx, db.AcknowledgePapersAlertsParams{
@@ -108,7 +108,7 @@ func (j *Jobs) CheckPapers(ctx context.Context) error {
 			}); err != nil {
 				return err
 			}
-			j.raise(ctx, q, after, a)
+			j.raise(ctx, q, tx, a)
 			return nil
 		})
 		if err != nil {
@@ -140,7 +140,7 @@ func (s *UserService) RemindLicence(ctx context.Context, p *Principal, id uuid.U
 	if !p.CanManageFleet() {
 		return ErrUnauthorized
 	}
-	return s.tx(ctx, func(q *db.Queries, after *afterCommit) error {
+	return s.tx(ctx, func(q *db.Queries, tx *database.Tx) error {
 		d, err := s.Get(ctx, p.TenantID, id)
 		if err != nil {
 			return err
@@ -163,7 +163,7 @@ func (s *UserService) RemindLicence(ctx context.Context, p *Principal, id uuid.U
 		if state == PaperLapsed {
 			verb = "ran out on"
 		}
-		s.enqueueSMS(ctx, q, after, outboundSMS{
+		s.enqueueSMS(ctx, q, tx, outboundSMS{
 			TenantID: p.TenantID, Phone: *d.Phone, Purpose: PurposeDriverMessage,
 			Body: fmt.Sprintf("%s: your driving licence %s %s. Please renew it and show the office the new one.",
 				tenant.Name, verb, FormatDay(d.LicenceExpiresOn)),

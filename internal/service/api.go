@@ -57,7 +57,7 @@ func (s *APIService) CreateKey(ctx context.Context, p *Principal, name string, c
 	key := APIKeyPrefix + strings.ToLower(base32.StdEncoding.WithPadding(base32.NoPadding).EncodeToString(raw))
 
 	var out db.ApiKey
-	err := s.tx(ctx, func(q *db.Queries, _ *afterCommit) error {
+	err := s.tx(ctx, func(q *db.Queries, _ *database.Tx) error {
 		// One at a time for a company, so that requests sent together
 		// can't all pass the count.
 		if _, err := q.GetTenantForUpdate(ctx, p.TenantID); err != nil {

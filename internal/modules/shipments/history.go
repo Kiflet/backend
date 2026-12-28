@@ -9,7 +9,7 @@ import (
 	"github.com/kiflet/backend/internal/modules/identity"
 	"github.com/kiflet/backend/internal/modules/shipments/domain"
 	"github.com/kiflet/backend/internal/modules/tenancy"
-	"github.com/kiflet/backend/internal/platform/events"
+	"github.com/kiflet/backend/internal/platform/database"
 )
 
 // Change is an event in a shipment's history as it happens: what the
@@ -94,5 +94,5 @@ type History interface {
 	// shipment.<type>, in tx. False, with nothing published, when the
 	// device sent it before (the same client ID). sh is the shipment as it
 	// is after the change.
-	Record(ctx context.Context, tx events.Tx, a identity.Actor, sh Shipment, c Change) (bool, error)
+	Record(ctx context.Context, tx *database.Tx, a identity.Actor, sh Shipment, c Change) (bool, error)
 }

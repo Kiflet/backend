@@ -65,7 +65,7 @@ type outboundEmail struct {
 // enqueueEmail adds a message to the outbox within the caller's transaction
 // and wakes the sender after commit. A malformed address is logged and
 // dropped: the change that caused the email must not fail because of it.
-func (c *core) enqueueEmail(ctx context.Context, q *db.Queries, after *afterCommit, m outboundEmail) {
+func (c *core) enqueueEmail(ctx context.Context, q *db.Queries, tx *database.Tx, m outboundEmail) {
 	addr, err := mail.ParseAddress(m.To)
 	if err != nil {
 		c.log.WarnContext(ctx, "email not sent: invalid address", slog.String("purpose", m.Purpose))
@@ -79,7 +79,7 @@ func (c *core) enqueueEmail(ctx context.Context, q *db.Queries, after *afterComm
 		c.log.ErrorContext(ctx, "enqueue email", logger.Err(err), slog.String("purpose", m.Purpose))
 		return
 	}
-	c.handOff(ctx, after.fn(), WorkMail, []uuid.UUID{row.ID}, c.mail.kick)
+	tx.AfterCommit(func() { c.handOff(ctx, WorkMail, []uuid.UUID{row.ID}, c.mail.kick) })
 }
 
 // emailBody lays out a message: greeting, paragraphs, sign-off.

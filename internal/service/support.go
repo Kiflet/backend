@@ -79,7 +79,7 @@ func (s *SupportService) Open(ctx context.Context, p *Principal, subject, body s
 		return uuid.Nil, err
 	}
 	var id uuid.UUID
-	err = s.tx(ctx, func(q *db.Queries, after *afterCommit) error {
+	err = s.tx(ctx, func(q *db.Queries, tx *database.Tx) error {
 		t, err := q.CreateSupportTicket(ctx, db.CreateSupportTicketParams{TenantID: p.TenantID, Subject: subject, OpenedBy: database.OrNull(p.UserID)})
 		if err != nil {
 			return err
@@ -90,7 +90,7 @@ func (s *SupportService) Open(ctx context.Context, p *Principal, subject, body s
 		}); err != nil {
 			return err
 		}
-		return s.tellPlatform(ctx, q, after, t.ID, t.Number, subject, p, body, true)
+		return s.tellPlatform(ctx, q, tx, t.ID, t.Number, subject, p, body, true)
 	})
 	return id, err
 }
@@ -102,7 +102,7 @@ func (s *SupportService) Reply(ctx context.Context, p *Principal, id uuid.UUID, 
 	if err := supportBody(body); err != nil {
 		return err
 	}
-	return s.tx(ctx, func(q *db.Queries, after *afterCommit) error {
+	return s.tx(ctx, func(q *db.Queries, tx *database.Tx) error {
 		t, err := s.load(ctx, q, p, id)
 		if err != nil {
 			return err
@@ -121,15 +121,15 @@ func (s *SupportService) Reply(ctx context.Context, p *Principal, id uuid.UUID, 
 			return err
 		}
 		if !platform {
-			return s.tellPlatform(ctx, q, after, t.ID, t.Number, t.Subject, p, body, false)
+			return s.tellPlatform(ctx, q, tx, t.ID, t.Number, t.Subject, p, body, false)
 		}
-		return s.tellCompany(ctx, q, after, t, body)
+		return s.tellCompany(ctx, q, tx, t, body)
 	})
 }
 
 // Close ends a ticket; writing to it again reopens it.
 func (s *SupportService) Close(ctx context.Context, p *Principal, id uuid.UUID) error {
-	return s.tx(ctx, func(q *db.Queries, after *afterCommit) error {
+	return s.tx(ctx, func(q *db.Queries, tx *database.Tx) error {
 		t, err := s.load(ctx, q, p, id)
 		if err != nil {
 			return err
@@ -225,7 +225,7 @@ func (s *SupportService) Waiting(ctx context.Context) (int64, error) {
 	return s.q.CountWaitingTickets(ctx)
 }
 
-func (s *SupportService) tellPlatform(ctx context.Context, q *db.Queries, after *afterCommit, id uuid.UUID, number int64, subject string, p *Principal, body string, opened bool) error {
+func (s *SupportService) tellPlatform(ctx context.Context, q *db.Queries, tx *database.Tx, id uuid.UUID, number int64, subject string, p *Principal, body string, opened bool) error {
 	// The platform's own people and their mail are no company's.
 	ctx = database.ForEveryCompany(ctx)
 	admins, err := q.ListPlatformAdmins(ctx)
@@ -237,7 +237,7 @@ func (s *SupportService) tellPlatform(ctx context.Context, q *db.Queries, after 
 		what = "opened"
 	}
 	for _, a := range admins {
-		s.enqueueEmail(ctx, q, after, outboundEmail{
+		s.enqueueEmail(ctx, q, tx, outboundEmail{
 			To:      a.Email,
 			Subject: fmt.Sprintf("[#%d] %s — %s", number, subject, p.TenantName),
 			Body: s.emailBody(a.FullName,
@@ -252,7 +252,7 @@ func (s *SupportService) tellPlatform(ctx context.Context, q *db.Queries, after 
 
 // tellCompany emails the platform's answer to whoever opened the ticket, or
 // to the company's admins when that person has gone.
-func (s *SupportService) tellCompany(ctx context.Context, q *db.Queries, after *afterCommit, t *Ticket, body string) error {
+func (s *SupportService) tellCompany(ctx context.Context, q *db.Queries, tx *database.Tx, t *Ticket, body string) error {
 	type to struct{ name, email string }
 	var list []to
 	if t.OpenedByEmail != "" {
@@ -267,7 +267,7 @@ func (s *SupportService) tellCompany(ctx context.Context, q *db.Queries, after *
 		}
 	}
 	for _, r := range list {
-		s.enqueueEmail(ctx, q, after, outboundEmail{
+		s.enqueueEmail(ctx, q, tx, outboundEmail{
 			TenantID: t.TenantID,
 			To:       r.email,
 			Subject:  fmt.Sprintf("Re: [#%d] %s", t.Number, t.Subject),

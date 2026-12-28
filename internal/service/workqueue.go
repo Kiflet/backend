@@ -39,29 +39,22 @@ type WorkQueue interface {
 // queued says whether a sender's work goes through RabbitMQ.
 func (c *core) queued(kind string) bool { return c.work != nil && c.work.Has(kind) }
 
-// handOff passes rows written in a transaction to their sender once it
-// commits: to RabbitMQ when the sender works from it, or by waking the
-// sender. A publish that fails wakes the sweeper instead, which publishes
-// what is due. With no transaction (after nil), it hands them off now. It is
-// seen through even when whoever asked has gone.
-func (c *core) handOff(ctx context.Context, after func(func()), kind string, ids []uuid.UUID, kick func()) {
-	do := func(f func()) { f() }
-	if after != nil {
-		do = after
-	}
-	do(func() {
-		if c.queued(kind) && len(ids) > 0 {
-			ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
-			defer cancel()
-			err := c.work.Publish(ctx, kind, ids)
-			if err == nil {
-				return
-			}
-			c.log.WarnContext(ctx, "publish queued work; the sweeper will",
-				logger.Err(err), slog.String("sender", kind))
+// handOff passes rows that have been committed to their sender: to RabbitMQ
+// when the sender works from it, or by waking the sender. A publish that
+// fails wakes the sweeper instead, which publishes what is due. It is seen
+// through even when whoever asked has gone.
+func (c *core) handOff(ctx context.Context, kind string, ids []uuid.UUID, kick func()) {
+	if c.queued(kind) && len(ids) > 0 {
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+		defer cancel()
+		err := c.work.Publish(ctx, kind, ids)
+		if err == nil {
+			return
 		}
-		kick()
-	})
+		c.log.WarnContext(ctx, "publish queued work; the sweeper will",
+			logger.Err(err), slog.String("sender", kind))
+	}
+	kick()
 }
 
 // sweepBatch is the most rows a sweep publishes at once.

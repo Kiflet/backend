@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5"
 
 	"github.com/kiflet/backend/internal/db"
 	"github.com/kiflet/backend/internal/model"
@@ -29,12 +28,12 @@ func (s *DataService) RetainShipments() time.Duration { return s.cfg.RetainShipm
 
 // purgeTx is tx for the few changes the append-only audit log and shipment
 // timeline allow: removing personal data and deleting a company.
-func (c *core) purgeTx(ctx context.Context, fn func(q *db.Queries, after *afterCommit) error) error {
-	return c.tx(ctx, func(q *db.Queries, after *afterCommit) error {
+func (c *core) purgeTx(ctx context.Context, fn func(q *db.Queries, tx *database.Tx) error) error {
+	return c.tx(ctx, func(q *db.Queries, tx *database.Tx) error {
 		if err := q.AllowLogRewrite(ctx); err != nil {
 			return err
 		}
-		return fn(q, after)
+		return fn(q, tx)
 	})
 }
 
@@ -72,35 +71,33 @@ func (s *DataService) Export(ctx context.Context, p *Principal, ci ClientInfo) (
 // export reads everything in one snapshot, so the files agree with each
 // other.
 func (s *DataService) export(ctx context.Context, p *Principal) (*Export, error) {
-	tx, err := s.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
-	if err != nil {
-		return nil, err
-	}
-	defer tx.Rollback(ctx) //nolint:errcheck // read only
-	q := s.q.WithTx(tx)
 	out := &Export{At: s.now()}
-	if out.Company, err = s.tenant(ctx, q, p.TenantID); err != nil {
-		return nil, err
-	}
-	if out.Shipments, err = q.ExportShipments(ctx, p.TenantID); err != nil {
-		return nil, err
-	}
-	if out.Events, err = q.ExportShipmentEvents(ctx, p.TenantID); err != nil {
-		return nil, err
-	}
-	if out.PODs, err = q.ExportPODs(ctx, p.TenantID); err != nil {
-		return nil, err
-	}
-	if out.People, err = q.ExportPeople(ctx, p.TenantID); err != nil {
-		return nil, err
-	}
-	if out.Vehicles, err = q.ExportVehicles(ctx, p.TenantID); err != nil {
-		return nil, err
-	}
-	if out.Documents, err = q.ExportDocuments(ctx, p.TenantID); err != nil {
-		return nil, err
-	}
-	if out.Charges, err = q.ExportCharges(ctx, p.TenantID); err != nil {
+	err := s.snapshot(ctx, func(q *db.Queries) (err error) {
+		if out.Company, err = s.tenant(ctx, q, p.TenantID); err != nil {
+			return err
+		}
+		if out.Shipments, err = q.ExportShipments(ctx, p.TenantID); err != nil {
+			return err
+		}
+		if out.Events, err = q.ExportShipmentEvents(ctx, p.TenantID); err != nil {
+			return err
+		}
+		if out.PODs, err = q.ExportPODs(ctx, p.TenantID); err != nil {
+			return err
+		}
+		if out.People, err = q.ExportPeople(ctx, p.TenantID); err != nil {
+			return err
+		}
+		if out.Vehicles, err = q.ExportVehicles(ctx, p.TenantID); err != nil {
+			return err
+		}
+		if out.Documents, err = q.ExportDocuments(ctx, p.TenantID); err != nil {
+			return err
+		}
+		out.Charges, err = q.ExportCharges(ctx, p.TenantID)
+		return err
+	})
+	if err != nil {
 		return nil, err
 	}
 	return out, nil
@@ -119,7 +116,7 @@ func (s *DataService) AnonymisePerson(ctx context.Context, p *Principal, id uuid
 		return "", invalid("", "You can't remove your own details.")
 	}
 	var was string
-	err := s.purgeTx(ctx, func(q *db.Queries, after *afterCommit) error {
+	err := s.purgeTx(ctx, func(q *db.Queries, tx *database.Tx) error {
 		u, err := s.user(ctx, q, p.TenantID, id)
 		if isNoRows(err) {
 			return notFound("Person not found.")
@@ -180,7 +177,7 @@ func (s *DataService) DeleteCompany(ctx context.Context, p *Principal, id uuid.U
 	}
 	var name string
 	var keys []string
-	err := s.purgeTx(ctx, func(q *db.Queries, after *afterCommit) error {
+	err := s.purgeTx(ctx, func(q *db.Queries, tx *database.Tx) error {
 		t, err := q.TenantForDeletion(ctx, id)
 		if isNoRows(err) {
 			return notFound("Company not found.")
@@ -224,7 +221,7 @@ func (s *DataService) DeleteCompany(ctx context.Context, p *Principal, id uuid.U
 			"invoices_kept": t.Invoices, "invoices_cancelled": strings.Join(voided, ", "),
 		})
 		// A large fleet has thousands of photos: they go in the background.
-		after.do(func() {
+		tx.AfterCommit(func() {
 			go func() {
 				s.media.Delete(context.Background(), keys...)
 				s.log.InfoContext(ctx, "deleted company's delivery photos and documents",
@@ -251,7 +248,7 @@ func (s *DataService) AnonymiseFinished(ctx context.Context, before time.Time) (
 			return total, err
 		}
 		var keys []string
-		err = s.purgeTx(ctx, func(q *db.Queries, after *afterCommit) error {
+		err = s.purgeTx(ctx, func(q *db.Queries, tx *database.Tx) error {
 			media, err := q.ListPODMediaForShipments(ctx, ids)
 			if err != nil {
 				return err

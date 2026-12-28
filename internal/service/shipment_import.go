@@ -15,6 +15,7 @@ import (
 
 	"github.com/kiflet/backend/internal/db"
 	"github.com/kiflet/backend/internal/modules/shipments"
+	"github.com/kiflet/backend/internal/platform/database"
 )
 
 // Booking many shipments from a spreadsheet (FR-013 AC-013.1). The file is
@@ -328,8 +329,8 @@ func (s *ShipmentService) BookImport(ctx context.Context, a Actor, im *Import) (
 	}
 	now := s.now()
 	booked := make([]shipments.Shipment, 0, len(im.Rows))
-	err := s.tx(ctx, func(q *db.Queries, after *afterCommit) error {
-		tenant, err := s.tenantIn(ctx, q, after, a.TenantID)
+	err := s.tx(ctx, func(q *db.Queries, tx *database.Tx) error {
+		tenant, err := s.tenantIn(ctx, q, tx, a.TenantID)
 		if err != nil {
 			return err
 		}
@@ -341,7 +342,7 @@ func (s *ShipmentService) BookImport(ctx context.Context, a Actor, im *Import) (
 			if err != nil {
 				return err
 			}
-			sh, err := s.book(ctx, q, after, a, tenant, row.Input, v, now)
+			sh, err := s.book(ctx, q, tx, a, tenant, row.Input, v, now)
 			if err != nil {
 				return err
 			}

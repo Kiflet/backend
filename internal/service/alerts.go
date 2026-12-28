@@ -92,18 +92,18 @@ type newAlert struct {
 // alertsFor raises and clears the alerts an event in a shipment's history
 // calls for, in the transaction of the change: it subscribes to
 // shipment.* on the bus.
-func (c *core) alertsFor(ctx context.Context, tx events.Tx, ev events.Event) error {
+func (c *core) alertsFor(ctx context.Context, tx *database.Tx, ev events.Event) error {
 	m, ok := ev.Payload.(shipments.Changed)
 	if !ok {
 		return fmt.Errorf("%s carries %T, not a shipments.Changed", ev.Type, ev.Payload)
 	}
 	e, sh, a := m.Change, m.Shipment, m.Actor
-	q, after := db.New(tx.Conn), afterOf(tx)
+	q := db.New(tx)
 	clear := func(types ...string) {
 		_ = q.AcknowledgeShipmentAlerts(ctx, db.AcknowledgeShipmentAlertsParams{TenantID: sh.TenantID, ShipmentID: database.OrNull(sh.ID), AlertTypes: types})
 	}
 	raise := func(driver uuid.UUID, typ, severity, msg string) {
-		c.raise(ctx, q, after, newAlert{TenantID: sh.TenantID, ShipmentID: sh.ID, DriverID: driver, Type: typ, Severity: severity, Message: msg})
+		c.raise(ctx, q, tx, newAlert{TenantID: sh.TenantID, ShipmentID: sh.ID, DriverID: driver, Type: typ, Severity: severity, Message: msg})
 	}
 	// Proof the office has reviewed clears the alerts about it, once none
 	// is left waiting.
@@ -226,7 +226,7 @@ func (c *core) alertsFor(ctx context.Context, tx events.Tx, ev events.Event) err
 // raise records an alert within the caller's transaction and pushes it to
 // dashboards after commit. An identical open alert, or an earlier alert of
 // the same episode, makes this a no-op.
-func (c *core) raise(ctx context.Context, q *db.Queries, after *afterCommit, a newAlert) {
+func (c *core) raise(ctx context.Context, q *db.Queries, tx *database.Tx, a newAlert) {
 	// The timed checks raise many companies' alerts in one transaction: each
 	// is written, and its people found, as its company's work.
 	ctx = database.ForCompany(ctx, a.TenantID)
@@ -250,9 +250,9 @@ func (c *core) raise(ctx context.Context, q *db.Queries, after *afterCommit, a n
 		c.log.ErrorContext(ctx, "create alert", logger.Err(err), slog.String("type", a.Type))
 		return
 	}
-	c.emailAlert(ctx, q, after, row)
-	c.smsAlert(ctx, q, after, row)
-	after.do(func() {
+	c.emailAlert(ctx, q, tx, row)
+	c.smsAlert(ctx, q, tx, row)
+	tx.AfterCommit(func() {
 		c.publish(row.TenantID, "alert", map[string]any{
 			"id":          row.ID.String(),
 			"type":        row.AlertType,
@@ -266,7 +266,7 @@ func (c *core) raise(ctx context.Context, q *db.Queries, after *afterCommit, a n
 
 // emailAlert sends a copy of an alert to the office staff who asked for
 // alerts of its type by email (FR-033 AC-033.4).
-func (c *core) emailAlert(ctx context.Context, q *db.Queries, after *afterCommit, a db.Alert) {
+func (c *core) emailAlert(ctx context.Context, q *db.Queries, tx *database.Tx, a db.Alert) {
 	to, err := q.ListAlertEmailRecipients(ctx, db.ListAlertEmailRecipientsParams{TenantID: a.TenantID, AlertType: a.AlertType})
 	if err != nil {
 		c.log.ErrorContext(ctx, "alert email recipients", logger.Err(err))
@@ -282,7 +282,7 @@ func (c *core) emailAlert(ctx context.Context, q *db.Queries, after *afterCommit
 		link = c.cfg.BaseURL + "/app/drivers/" + a.DriverID.String()
 	}
 	for _, r := range to {
-		c.enqueueEmail(ctx, q, after, outboundEmail{
+		c.enqueueEmail(ctx, q, tx, outboundEmail{
 			TenantID: a.TenantID, To: deref(r.Email), Purpose: EmailAlert,
 			Subject: AlertLabel(a.AlertType) + ": " + truncate(a.Message, 80),
 			Body: c.emailBody(r.FullName, a.Message, "Open it in "+c.cfg.AppName+": "+link,
