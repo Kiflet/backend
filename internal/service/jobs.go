@@ -12,6 +12,7 @@ import (
 	"github.com/kiflet/backend/internal/modules/driversync"
 	"github.com/kiflet/backend/internal/modules/proof"
 	"github.com/kiflet/backend/internal/platform/database"
+	"github.com/kiflet/backend/internal/platform/idempotency"
 	"github.com/kiflet/backend/pkg/logger"
 	"github.com/kiflet/backend/pkg/metrics"
 )
@@ -23,6 +24,7 @@ type Jobs struct {
 	*core
 	billing *BillingService
 	data    *DataService
+	keys    *idempotency.Keys
 }
 
 const (
@@ -291,7 +293,7 @@ func (j *Jobs) Retention(ctx context.Context) error {
 	part("messages handled", j.q.DeleteOldProcessedMessages(ctx, before(retainProcessed)))
 	part("alerts", j.q.DeleteOldAlerts(ctx, before(retainAlerts)))
 	part("early SMS reports", j.q.DeleteOldEarlySMSReports(ctx, before(retainEarlySMSReports)))
-	part("idempotency keys", j.q.DeleteOldIdempotencyKeys(ctx, before(keepIdempotencyKeys)))
+	part("idempotency keys", j.keys.Prune(ctx))
 	part("texts", j.q.DeleteOldSMS(ctx, before(retainSMS)))
 	part("email", j.q.DeleteOldEmails(ctx, before(retainEmail)))
 	part("webhook deliveries", j.q.DeleteOldWebhookDeliveries(ctx, before(retainWebhooks)))

@@ -2,7 +2,6 @@ package web
 
 import (
 	"cmp"
-	"context"
 	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/hex"
@@ -13,8 +12,10 @@ import (
 	"strings"
 	"time"
 
+	apihttp "github.com/kiflet/backend/internal/http"
 	"github.com/kiflet/backend/internal/model"
 	"github.com/kiflet/backend/internal/modules/driversync"
+	"github.com/kiflet/backend/internal/modules/identity"
 	"github.com/kiflet/backend/internal/modules/proof"
 	"github.com/kiflet/backend/internal/platform/text"
 	"github.com/kiflet/backend/internal/service"
@@ -310,7 +311,7 @@ func asActor(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		ci := clientInfo(r)
 		a := principal(r).Actor(service.SourceApp, ci.IP, ci.UserAgent)
-		next(w, r.WithContext(context.WithValue(r.Context(), apiActorKey{}, a)))
+		next(w, r.WithContext(identity.WithActor(r.Context(), a)))
 	}
 }
 
@@ -503,8 +504,8 @@ func (s *Server) apiReceiveUpload(w http.ResponseWriter, r *http.Request) {
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, proof.MaxSize+1)
 	if err := s.svc.Uploads.Receive(r.Context(), id, r.URL.Query().Get("token"), r.Header.Get("Content-Type"), r.Body); err != nil {
-		if tooLarge(err) {
-			err = errTooLarge
+		if apihttp.TooLarge(err) {
+			err = apihttp.ErrTooLarge
 		}
 		s.apiError(w, r, err)
 		return

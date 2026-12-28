@@ -122,6 +122,19 @@ sql:
         emit_empty_slices: true
         emit_pointers_for_null_types: true
         omit_unused_structs: true
+  - schema: "../migrations"
+    queries: "../internal/platform/idempotency/store/queries"
+    engine: "postgresql"
+    gen:
+      go:
+        package: "store"
+        out: "../internal/platform/idempotency/store"
+        sql_package: "pgx/v5"
+        emit_json_tags: true
+        emit_db_tags: true
+        emit_empty_slices: true
+        emit_pointers_for_null_types: true
+        omit_unused_structs: true
 
 # Plain types for every package (docs/rewrite.md, section 5): an ID is a
 # uuid.UUID and a time a time.Time, and one that may be missing is a pointer.

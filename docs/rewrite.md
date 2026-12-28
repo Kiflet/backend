@@ -370,7 +370,11 @@ shorter, and it is empty at the end.
 - `cmd/server`, a file for each command; `internal/app`, a function for
   each thing it builds (done). The demo data (`cmd/server/seed*.go`) calls
   the services throughout, so it follows them, module by module.
-- `internal/http`: the generated server beside today's router.
+- `internal/http`: the generated server beside today's router (done). Each
+  operation keeps its place in `internal/web`'s router, with its limits and
+  who may call it, until all of them have moved. What the Go types need to
+  know that the specification doesn't say, such as which fields tell `null`
+  from left out, is in `internal/platform/api/overlay.yaml`.
 
 ### Step 4: the pages go (2, done before step 3)
 

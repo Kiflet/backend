@@ -71,6 +71,10 @@ the plan, not from those.
 - `internal/web`: routes (`server.go`), middleware, the API's handlers
   (`api_*.go`) and what they share, the PWA's files, and the pages that play
   a payment provider while payments are simulated (`dev_payments.go`)
+- `internal/http`: what every operation of the API shares: the generated
+  server's settings, the shape of answers and errors, `Idempotency-Key`,
+  `ETag` and `If-Match`. A module's operations implement the generated
+  interface in its own `http` package; `internal/web` mounts them
 - `internal/modules/<name>`: the modules of `docs/architecture.md`
   (section 4), moving out of `internal/service` one at a time, each as its
   part of the API is built (`docs/migration.md`, section 5). A module owns its tables: `<name>.go`

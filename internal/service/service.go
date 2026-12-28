@@ -29,6 +29,7 @@ import (
 	"github.com/kiflet/backend/internal/modules/tenancy"
 	"github.com/kiflet/backend/internal/platform/database"
 	"github.com/kiflet/backend/internal/platform/events"
+	"github.com/kiflet/backend/internal/platform/idempotency"
 	"github.com/kiflet/backend/pkg/logger"
 	"github.com/kiflet/backend/pkg/payments"
 	"github.com/kiflet/backend/pkg/storage"
@@ -152,8 +153,8 @@ type Services struct {
 	Health    *HealthService
 	API       *APIService
 	Webhooks  *WebhookService
-	// Idempotency remembers the first response to a keyed create.
-	Idempotency *IdempotencyService
+	// Idempotency remembers the first answer to a keyed create.
+	Idempotency *idempotency.Keys
 	// Uploads are the proof module's, which the driver API calls.
 	Uploads proof.Uploads
 }
@@ -177,7 +178,7 @@ func New(d Deps) *Services {
 
 	s := &Services{Uploads: d.Uploads}
 	s.Audit = &AuditService{core: c}
-	s.Idempotency = &IdempotencyService{core: c}
+	s.Idempotency = idempotency.New(d.Pool, d.Now)
 	s.SMS = newSMSService(c, d.SMS)
 	c.sms = s.SMS
 	s.Mail = newMailService(c, d.Mail)
@@ -206,7 +207,7 @@ func New(d Deps) *Services {
 	s.Support = &SupportService{core: c}
 	s.Health = &HealthService{core: c}
 	s.API = &APIService{core: c}
-	s.Jobs = &Jobs{core: c, billing: s.Billing, data: s.Data}
+	s.Jobs = &Jobs{core: c, billing: s.Billing, data: s.Data, keys: s.Idempotency}
 	return s
 }
 
