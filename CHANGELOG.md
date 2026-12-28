@@ -253,6 +253,10 @@ What changed in each release, newest first.
   Tests that said again what an API test already checks are gone. The pages,
   until they are deleted, have two tests of their own: every one opens, and
   the public ones work.
+- **Examples of every queued message** (`docs/rewrite.md`, section 8), as
+  releases before the rewrite wrote them: a deploy's old and new processes
+  read each other's, so a test fails if one can't be read or is written
+  differently.
 - **`make parity`** (`docs/rewrite.md`, section 8): the app beside itself as
   it was before the rewrite, on two copies of the same data. Both are sent
   the same 5,800 requests, and every answer and every stored row is
