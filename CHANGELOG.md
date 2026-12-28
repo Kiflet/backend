@@ -235,12 +235,11 @@ What changed in each release, newest first.
   (`CONTRIBUTING.md`, "How the Go is written") and the linters that check
   them, with the folders not rewritten yet excused by name.
 - **The integration tests leave the Go pages** (`docs/rewrite.md`, step 2):
-  what a test needs of a company (its sign-up, drivers, loads, staff) is now
-  done through the API, and so are the tests of booking, dispatch, alerts,
-  papers, documents, import, texts, webhooks, proof, accounts, sessions
-  and Amharic. Tests that said again what an API test already checks are
-  gone. The pages, until they are deleted, have one test that opens each
-  of them.
+  what a test needs of a company (its sign-up, drivers, loads, staff) is
+  done through the API, and so is every flow they check. Tests that said
+  again what an API test already checks are gone. The pages, until they are
+  deleted, have two tests of their own: every one opens, and the public
+  ones work.
 - **Traces** (`docs/deploy.md`, "Traces"): with the `traces` profile, Grafana
   shows where the time of a request went, through its queries and RabbitMQ to
   the worker that sent the text it caused. Every trace that failed or took over

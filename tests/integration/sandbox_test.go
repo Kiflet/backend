@@ -26,6 +26,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kiflet/backend/internal/platform/api"
 	"github.com/kiflet/backend/internal/platform/config"
 	"github.com/kiflet/backend/internal/sandbox"
 	"github.com/kiflet/backend/internal/service"
@@ -329,15 +330,15 @@ func (p *providers) payCBE(phone, reference string) cbeOutcome {
 }
 
 // telebirrCheckout starts paying an invoice with telebirr, and returns the
-// payment page and telebirr's checkout, where the app sent the payer.
-func (b *browser) telebirrCheckout(p *providers, invoiceID string) (status, checkout string) {
+// payment and telebirr's checkout, where the payer is sent.
+func (b *browser) telebirrCheckout(p *providers, invoiceID string) (payment, checkout string) {
 	b.e.t.Helper()
-	res := b.mustPost("/app/billing/invoices/"+invoiceID+"/pay", url.Values{"provider": {"telebirr"}})
-	if !strings.HasPrefix(res.Location, p.url+"/telebirr/checkout?") {
-		b.e.t.Fatalf("paying invoice %s redirected to %q", invoiceID, res.Location)
+	var started api.PaymentStarted
+	b.call(http.StatusCreated, "POST", "/api/v1/invoices/"+invoiceID+"/pay", fields{"provider": "telebirr"}, &started)
+	if !strings.HasPrefix(started.CheckoutUrl, p.url+"/telebirr/checkout?") {
+		b.e.t.Fatalf("paying invoice %s sent the payer to %q", invoiceID, started.CheckoutUrl)
 	}
-	id := scalar[string](b.e.t, `SELECT id::text FROM payments WHERE invoice_id = $1 AND status = 'pending' ORDER BY created_at DESC LIMIT 1`, invoiceID)
-	return "/app/billing/payments/" + id, res.Location
+	return "/api/v1/payments/" + started.PaymentId.String(), started.CheckoutUrl
 }
 
 // within waits up to d for cond, failing the test with what it waited for.
@@ -494,9 +495,9 @@ func TestPayingThroughTelebirr(t *testing.T) {
 	total := scalar[int64](t, `SELECT total_santim FROM invoices WHERE id = $1`, invoiceID)
 	office.confirmEmail()
 
-	status, checkout := office.telebirrCheckout(p, invoiceID)
-	if pg := office.get(status); !strings.Contains(pg.Body, "Waiting for telebirr to confirm") {
-		t.Errorf("the payment page doesn't wait for telebirr: status %d", pg.Status)
+	payment, checkout := office.telebirrCheckout(p, invoiceID)
+	if got := read[api.PaymentDetail](office, payment); got.Status.Code != "pending" {
+		t.Errorf("before the payer has answered: %+v", got)
 	}
 	if pg := p.visit(checkout, nil); pg.Status != http.StatusOK || !strings.Contains(pg.Body, "ETB "+payments.FormatETB(total)) ||
 		!strings.Contains(pg.Body, strings.ReplaceAll(number, "-", " ")) {
@@ -512,14 +513,14 @@ func TestPayingThroughTelebirr(t *testing.T) {
 	}
 
 	pg := p.pay(checkout, office.phone, walletPIN)
-	if pg.Status != http.StatusSeeOther || pg.Location != e.srv.URL+status {
+	if pg.Status != http.StatusSeeOther || pg.Location != e.srv.URL+"/app/billing"+strings.TrimPrefix(payment, "/api/v1") {
 		t.Fatalf("paying: status %d to %q, want the payment page", pg.Status, pg.Location)
 	}
 	if st := scalar[string](t, `SELECT status FROM invoices WHERE id = $1`, invoiceID); st != "paid" {
 		t.Fatalf("after paying at telebirr's checkout the invoice is %s", st)
 	}
-	if pg := office.get(status); !strings.Contains(pg.Body, "Paid. Thank you") {
-		t.Error("the payment page doesn't say it's paid")
+	if got := read[api.PaymentDetail](office, payment); got.Status.Code != "paid" {
+		t.Errorf("after paying: %+v", got)
 	}
 	e.received("email", office.email, "Receipt for invoice "+number)
 	if !scalar[bool](t, `SELECT provider = 'telebirr' AND provider_ref IS NOT NULL FROM payments WHERE invoice_id = $1 AND status = 'paid'`, invoiceID) {
@@ -541,17 +542,17 @@ func TestTelebirrNotificationFaults(t *testing.T) {
 	e, p := sandboxed(t)
 	const notify = "/api/callbacks/payments/telebirr/notify"
 	// paid takes a new company from choosing a plan to paying at telebirr's
-	// checkout, and returns its invoice and payment page.
-	paid := func(name string) (office *browser, invoiceID, status string) {
+	// checkout, and returns its invoice and payment.
+	paid := func(name string) (office *browser, invoiceID, payment string) {
 		t.Helper()
 		office = e.company(name)
 		invoiceID = office.choose("starter", "monthly")
 		office.confirmEmail()
-		status, checkout := office.telebirrCheckout(p, invoiceID)
+		payment, checkout := office.telebirrCheckout(p, invoiceID)
 		if pg := p.pay(checkout, office.phone, walletPIN); pg.Status != http.StatusSeeOther {
 			t.Fatalf("paying: status %d\n%s", pg.Status, pg.Body)
 		}
-		return office, invoiceID, status
+		return office, invoiceID, payment
 	}
 	invoice := func(id string) string { return scalar[string](t, `SELECT status FROM invoices WHERE id = $1`, id) }
 	// once checks an invoice was paid once: one payment, one receipt.
@@ -565,14 +566,14 @@ func TestTelebirrNotificationFaults(t *testing.T) {
 		}
 	}
 
-	// Lost: the payer coming back to the payment page asks telebirr.
+	// Lost: the payer coming back, and looking at the payment, asks telebirr.
 	p.faults(map[string]any{"drop_notifications": true})
-	office, invoiceID, status := paid("Lost Notice Freight")
+	office, invoiceID, payment := paid("Lost Notice Freight")
 	if st := invoice(invoiceID); st != "open" {
 		t.Fatalf("with the notification lost the invoice is %s", st)
 	}
-	if pg := office.get(status); !strings.Contains(pg.Body, "Paid. Thank you") {
-		t.Error("coming back to the payment page didn't find the payment made")
+	if got := read[api.PaymentDetail](office, payment); got.Status.Code != "paid" {
+		t.Errorf("asking about the payment didn't find the payment made: %+v", got)
 	}
 	once(office, invoiceID)
 	// The notification arriving after all changes nothing.
@@ -610,15 +611,15 @@ func TestTelebirrNotificationFaults(t *testing.T) {
 	// Forged: refused, so the payment waits until telebirr is asked.
 	p.faults(map[string]any{"duplicate_notifications": false, "wrong_key": true})
 	before = len(p.calls(notify))
-	office, invoiceID, status = paid("Forged Notice Freight")
+	office, invoiceID, payment = paid("Forged Notice Freight")
 	if calls := p.calls(notify)[before:]; len(calls) == 0 || calls[0].Status != http.StatusUnauthorized {
 		t.Errorf("a notification signed with another key: %+v", calls)
 	}
 	if st := invoice(invoiceID); st != "open" {
 		t.Fatalf("a forged notification made the invoice %s", st)
 	}
-	if pg := office.get(status); !strings.Contains(pg.Body, "Paid. Thank you") {
-		t.Error("asking telebirr didn't find the payment made")
+	if got := read[api.PaymentDetail](office, payment); got.Status.Code != "paid" {
+		t.Errorf("asking telebirr didn't find the payment made: %+v", got)
 	}
 	once(office, invoiceID)
 }
@@ -641,11 +642,9 @@ func TestPayingByReferenceThroughCBEBirr(t *testing.T) {
 	office.confirmEmail()
 
 	// The invoice says what to key in, and links to the sandbox's phone.
-	pg := office.get("/app/billing/invoices/" + invoiceID)
-	for _, want := range []string{cbeMerchant, ref, p.url + "/phones/" + office.phone + "?merchant=" + cbeMerchant} {
-		if !strings.Contains(pg.Body, want) {
-			t.Errorf("the invoice page doesn't show %q", want)
-		}
+	if way := office.invoice(invoiceID).Pay.ByPhone[0]; way.MerchantId != cbeMerchant || way.Reference != ref ||
+		!strings.HasPrefix(orEmpty(way.SimulatorUrl), p.url+"/phones/"+office.phone+"?merchant="+cbeMerchant) {
+		t.Errorf("how to pay by phone: %+v", way)
 	}
 
 	// An unknown reference is turned away before money moves.
@@ -755,9 +754,7 @@ func TestProvidersWithOtherSettings(t *testing.T) {
 	}
 	// telebirr turns the app's sign-in away, so telebirr can't be reached.
 	office.confirmEmail()
-	if msg, failed := office.result("/app/billing/invoices/"+invoiceID+"/pay", url.Values{"provider": {"telebirr"}}); !failed || !strings.Contains(msg, "telebirr could not be reached") {
-		t.Errorf("paying with telebirr's app secret wrong: %q", msg)
-	}
+	office.refusedSaying("telebirr could not be reached", http.StatusConflict, "POST", "/api/v1/invoices/"+invoiceID+"/pay", fields{"provider": "telebirr"})
 	if n := scalar[int64](t, `SELECT COUNT(*) FROM payments WHERE invoice_id = $1 AND status <> 'failed'`, invoiceID); n != 0 {
 		t.Errorf("%d payments left waiting", n)
 	}
@@ -773,10 +770,10 @@ func TestProvidersWithOtherSettings(t *testing.T) {
 	e2, _ := sandboxed(t, func(c *sandbox.Config) { c.SMS.APIKey = "another-api-key" })
 	b := e2.browser()
 	phone := phoneNumber()
-	b.mustPost("/signup", url.Values{
-		"company": {"Wrong Key Freight"}, "city": {"Addis Ababa"}, "name": {"Owner"},
-		"email": {fmt.Sprintf("wrongkey%d@example.et", time.Now().UnixNano())}, "phone": {phone}, "password": {"correct-horse-1"},
-	})
+	b.call(http.StatusCreated, "POST", "/api/v1/signup", fields{
+		"company": "Wrong Key Freight", "city": "Addis Ababa", "full_name": "Owner",
+		"email": fmt.Sprintf("wrongkey%d@example.et", time.Now().UnixNano()), "phone": phone, "password": ownersPassword,
+	}, nil)
 	within(t, 5*time.Second, "the refused code", func() bool {
 		return scalar[string](t, `SELECT status || ' ' || attempts FROM sms_messages WHERE phone = $1`, phone) == "queued 1"
 	})

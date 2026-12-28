@@ -3,7 +3,10 @@
 package integration
 
 import (
+	"fmt"
+	"math/rand/v2"
 	"net/http"
+	"net/url"
 	"strings"
 	"testing"
 
@@ -64,4 +67,59 @@ func TestPagesOpen(t *testing.T) {
 			}
 		}
 	}
+}
+
+// TestPublicPagesWork (operations): someone can still sign up, sign in,
+// choose another password, follow a load and confirm a delivery on the Go
+// pages. It goes with them, like TestPagesOpen.
+func TestPublicPagesWork(t *testing.T) {
+	e := newEnv(t)
+	send := func(b *browser, path, next string, form url.Values) {
+		t.Helper()
+		if p := b.submit(path, form); p.Status != http.StatusSeeOther || p.Location != next {
+			t.Fatalf("POST %s: status %d to %q, want %q\n%s", path, p.Status, p.Location, next, p.Body)
+		}
+	}
+	open := func(b *browser, path, says string) {
+		t.Helper()
+		if p := b.visit(path); p.Status != http.StatusOK || !strings.Contains(p.Body, says) {
+			t.Errorf("GET %s: status %d, without %q", path, p.Status, says)
+		}
+	}
+
+	b := e.browser()
+	b.phone, b.email = phoneNumber(), fmt.Sprintf("pages%d@example.et", rand.IntN(1e9))
+	send(b, "/signup", "/signup/verify", url.Values{
+		"company": {"Paper Pages"}, "city": {"Gondar"}, "name": {"Tigist Alemu"}, "email": {b.email}, "phone": {b.phone}, "password": {ownersPassword},
+	})
+	open(b, "/signup/verify", b.phone)
+	send(b, "/signup/verify", "/app", url.Values{"code": {e.code(b.phone)}})
+	if p := b.visit(verifyLinkRe.FindString(e.received("email", b.email, "/verify-email/").Body)); p.Location != "/app/account" {
+		t.Errorf("the link that confirms an address: status %d to %q", p.Status, p.Location)
+	}
+	send(b, "/logout", "/login", nil)
+	send(b, "/login", "/app", url.Values{"identifier": {b.phone}, "password": {ownersPassword}})
+	if p := b.submit("/forgot", url.Values{"identifier": {b.email}}); p.Status != http.StatusOK {
+		t.Errorf("asking for another password: status %d", p.Status)
+	}
+	link := resetLinkRe.FindString(e.received("email", b.email, "/reset/").Body)
+	open(b, link, "Tigist Alemu")
+	send(b, link, "/app", url.Values{"new_password": {"new-horse-22"}, "confirm_password": {"new-horse-22"}})
+
+	driverID, phone, pin := b.addDriver("Hana Girma")
+	customer := phoneNumber()
+	load, tracking := b.bookFor("Addis Ababa", "Adama", driverID, customer)
+	visitor := e.browser()
+	if p := visitor.submit("/track/phone", url.Values{"phone": {customer}}); p.Status != http.StatusOK {
+		t.Errorf("asking for a phone's loads: status %d", p.Status)
+	}
+	send(visitor, "/track/phone/verify", "/track/mine", url.Values{"phone": {customer}, "code": {e.code(customer)}})
+	open(visitor, "/track/mine", tracking)
+	d := e.signIn(phone, pin)
+	d.status(clientID(), load, "in_transit")
+	d.pod(service.SyncPOD{ShipmentID: load, RecipientName: "Almaz Desta"})
+	received := strings.TrimPrefix(confirmPath(t, e.received("sms", customer, "/c/").Body), "/api/v1/confirm")
+	open(visitor, "/c"+received, tracking)
+	open(visitor, "/c"+received+"/media/0", "PNG")
+	send(visitor, "/c"+received, "/c"+received, url.Values{"answer": {"ok"}})
 }
