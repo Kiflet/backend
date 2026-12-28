@@ -7,8 +7,9 @@ package store
 
 import (
 	"context"
+	"time"
 
-	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/google/uuid"
 )
 
 const createSession = `-- name: CreateSession :one
@@ -21,15 +22,15 @@ RETURNING id, user_id, tenant_id, refresh_token_hash, device_id, user_agent, ip_
 `
 
 type CreateSessionParams struct {
-	UserID           pgtype.UUID        `db:"user_id" json:"user_id"`
-	TenantID         pgtype.UUID        `db:"tenant_id" json:"tenant_id"`
-	RefreshTokenHash string             `db:"refresh_token_hash" json:"refresh_token_hash"`
-	DeviceID         *string            `db:"device_id" json:"device_id"`
-	UserAgent        *string            `db:"user_agent" json:"user_agent"`
-	IpAddress        *string            `db:"ip_address" json:"ip_address"`
-	ExpiresAt        pgtype.Timestamptz `db:"expires_at" json:"expires_at"`
-	Kind             string             `db:"kind" json:"kind"`
-	Remember         bool               `db:"remember" json:"remember"`
+	UserID           uuid.UUID `db:"user_id" json:"user_id"`
+	TenantID         uuid.UUID `db:"tenant_id" json:"tenant_id"`
+	RefreshTokenHash string    `db:"refresh_token_hash" json:"refresh_token_hash"`
+	DeviceID         *string   `db:"device_id" json:"device_id"`
+	UserAgent        *string   `db:"user_agent" json:"user_agent"`
+	IpAddress        *string   `db:"ip_address" json:"ip_address"`
+	ExpiresAt        time.Time `db:"expires_at" json:"expires_at"`
+	Kind             string    `db:"kind" json:"kind"`
+	Remember         bool      `db:"remember" json:"remember"`
 }
 
 // The identity module's sessions. GetSessionPrincipal also reads the
@@ -86,15 +87,15 @@ SELECT s.id AS session_id, s.kind, s.remember, s.last_seen_at, s.expires_at,
        t.name AS tenant_name, t.is_active AS tenant_active, t.plan AS tenant_plan,
        t.trial_ends_at,
        -- When a subscription that won't renew ends.
-       (CASE WHEN t.renewal_cancelled_at IS NOT NULL THEN t.period_end END)::timestamptz AS subscription_ends_at,
+       COALESCE(CASE WHEN t.renewal_cancelled_at IS NOT NULL THEN t.period_end END, '0001-01-01 00:00:00+00')::timestamptz AS subscription_ends_at,
        -- The oldest unpaid renewal or usage invoice, on which read-only mode
        -- depends.
        COALESCE((SELECT i.number FROM invoices i
                  WHERE i.tenant_id = t.id AND i.status = 'open' AND i.kind IN ('renewal', 'usage')
                  ORDER BY i.due_at LIMIT 1), '')::text AS debt_number,
-       (SELECT i.due_at FROM invoices i
+       COALESCE((SELECT i.due_at FROM invoices i
         WHERE i.tenant_id = t.id AND i.status = 'open' AND i.kind IN ('renewal', 'usage')
-        ORDER BY i.due_at LIMIT 1)::timestamptz AS debt_due_at
+        ORDER BY i.due_at LIMIT 1), '0001-01-01 00:00:00+00')::timestamptz AS debt_due_at
 FROM sessions s
 JOIN users u ON u.id = s.user_id
 JOIN tenants t ON t.id = u.tenant_id
@@ -110,30 +111,31 @@ type GetSessionPrincipalParams struct {
 }
 
 type GetSessionPrincipalRow struct {
-	SessionID             pgtype.UUID        `db:"session_id" json:"session_id"`
-	Kind                  string             `db:"kind" json:"kind"`
-	Remember              bool               `db:"remember" json:"remember"`
-	LastSeenAt            pgtype.Timestamptz `db:"last_seen_at" json:"last_seen_at"`
-	ExpiresAt             pgtype.Timestamptz `db:"expires_at" json:"expires_at"`
-	UserID                pgtype.UUID        `db:"user_id" json:"user_id"`
-	TenantID              pgtype.UUID        `db:"tenant_id" json:"tenant_id"`
-	Role                  string             `db:"role" json:"role"`
-	FullName              string             `db:"full_name" json:"full_name"`
-	Phone                 *string            `db:"phone" json:"phone"`
-	Email                 *string            `db:"email" json:"email"`
-	UserActive            bool               `db:"user_active" json:"user_active"`
-	PasswordResetRequired bool               `db:"password_reset_required" json:"password_reset_required"`
-	EmailVerified         bool               `db:"email_verified" json:"email_verified"`
-	TenantName            string             `db:"tenant_name" json:"tenant_name"`
-	TenantActive          bool               `db:"tenant_active" json:"tenant_active"`
-	TenantPlan            string             `db:"tenant_plan" json:"tenant_plan"`
-	TrialEndsAt           pgtype.Timestamptz `db:"trial_ends_at" json:"trial_ends_at"`
-	SubscriptionEndsAt    pgtype.Timestamptz `db:"subscription_ends_at" json:"subscription_ends_at"`
-	DebtNumber            string             `db:"debt_number" json:"debt_number"`
-	DebtDueAt             pgtype.Timestamptz `db:"debt_due_at" json:"debt_due_at"`
+	SessionID             uuid.UUID  `db:"session_id" json:"session_id"`
+	Kind                  string     `db:"kind" json:"kind"`
+	Remember              bool       `db:"remember" json:"remember"`
+	LastSeenAt            *time.Time `db:"last_seen_at" json:"last_seen_at"`
+	ExpiresAt             time.Time  `db:"expires_at" json:"expires_at"`
+	UserID                uuid.UUID  `db:"user_id" json:"user_id"`
+	TenantID              uuid.UUID  `db:"tenant_id" json:"tenant_id"`
+	Role                  string     `db:"role" json:"role"`
+	FullName              string     `db:"full_name" json:"full_name"`
+	Phone                 *string    `db:"phone" json:"phone"`
+	Email                 *string    `db:"email" json:"email"`
+	UserActive            bool       `db:"user_active" json:"user_active"`
+	PasswordResetRequired bool       `db:"password_reset_required" json:"password_reset_required"`
+	EmailVerified         bool       `db:"email_verified" json:"email_verified"`
+	TenantName            string     `db:"tenant_name" json:"tenant_name"`
+	TenantActive          bool       `db:"tenant_active" json:"tenant_active"`
+	TenantPlan            string     `db:"tenant_plan" json:"tenant_plan"`
+	TrialEndsAt           *time.Time `db:"trial_ends_at" json:"trial_ends_at"`
+	SubscriptionEndsAt    time.Time  `db:"subscription_ends_at" json:"subscription_ends_at"`
+	DebtNumber            string     `db:"debt_number" json:"debt_number"`
+	DebtDueAt             time.Time  `db:"debt_due_at" json:"debt_due_at"`
 }
 
-// Everything a request needs to know about who is calling, in one lookup.
+// Everything a request needs to know about who is calling, in one lookup. A
+// time there is none of is Go's zero time.
 func (q *Queries) GetSessionPrincipal(ctx context.Context, arg GetSessionPrincipalParams) (GetSessionPrincipalRow, error) {
 	row := q.db.QueryRow(ctx, getSessionPrincipal, arg.RefreshTokenHash, arg.Kind)
 	var i GetSessionPrincipalRow
@@ -172,7 +174,7 @@ ORDER BY COALESCE(last_seen_at, created_at) DESC
 `
 
 // tenant: none, the signed-in person's own sessions, by their user ID.
-func (q *Queries) ListActiveSessionsByUser(ctx context.Context, userID pgtype.UUID) ([]Session, error) {
+func (q *Queries) ListActiveSessionsByUser(ctx context.Context, userID uuid.UUID) ([]Session, error) {
 	rows, err := q.db.Query(ctx, listActiveSessionsByUser, userID)
 	if err != nil {
 		return nil, err
@@ -213,7 +215,7 @@ WHERE user_id = $1 AND revoked_at IS NULL
 `
 
 // tenant: none, the signed-in person's own sessions, by their user ID.
-func (q *Queries) RevokeAllUserSessions(ctx context.Context, userID pgtype.UUID) error {
+func (q *Queries) RevokeAllUserSessions(ctx context.Context, userID uuid.UUID) error {
 	_, err := q.db.Exec(ctx, revokeAllUserSessions, userID)
 	return err
 }
@@ -225,8 +227,8 @@ WHERE user_id = $1 AND id != $2 AND revoked_at IS NULL
 `
 
 type RevokeOtherUserSessionsParams struct {
-	UserID pgtype.UUID `db:"user_id" json:"user_id"`
-	ID     pgtype.UUID `db:"id" json:"id"`
+	UserID uuid.UUID `db:"user_id" json:"user_id"`
+	ID     uuid.UUID `db:"id" json:"id"`
 }
 
 // tenant: none, the signed-in person's own sessions, by their user ID.
@@ -242,7 +244,7 @@ WHERE id = $1 AND revoked_at IS NULL
 `
 
 // tenant: none, a session the caller already holds, by its ID.
-func (q *Queries) RevokeSession(ctx context.Context, id pgtype.UUID) error {
+func (q *Queries) RevokeSession(ctx context.Context, id uuid.UUID) error {
 	_, err := q.db.Exec(ctx, revokeSession, id)
 	return err
 }
@@ -254,8 +256,8 @@ WHERE id = $1 AND user_id = $2 AND revoked_at IS NULL
 `
 
 type RevokeSessionByUserParams struct {
-	ID     pgtype.UUID `db:"id" json:"id"`
-	UserID pgtype.UUID `db:"user_id" json:"user_id"`
+	ID     uuid.UUID `db:"id" json:"id"`
+	UserID uuid.UUID `db:"user_id" json:"user_id"`
 }
 
 // tenant: none, the signed-in person's own sessions, by their user ID.
@@ -277,7 +279,7 @@ SELECT EXISTS (
 // Whether a session still lets its holder in, for connections that outlive
 // the request that opened them: not signed out or expired, the person
 // active, and their company not suspended.
-func (q *Queries) SessionStillValid(ctx context.Context, id pgtype.UUID) (bool, error) {
+func (q *Queries) SessionStillValid(ctx context.Context, id uuid.UUID) (bool, error) {
 	row := q.db.QueryRow(ctx, sessionStillValid, id)
 	var exists bool
 	err := row.Scan(&exists)
@@ -291,8 +293,8 @@ WHERE id = $2
 `
 
 type TouchSessionParams struct {
-	ExpiresAt pgtype.Timestamptz `db:"expires_at" json:"expires_at"`
-	ID        pgtype.UUID        `db:"id" json:"id"`
+	ExpiresAt time.Time `db:"expires_at" json:"expires_at"`
+	ID        uuid.UUID `db:"id" json:"id"`
 }
 
 // tenant: none, a session the caller already holds, by its ID.

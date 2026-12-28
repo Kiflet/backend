@@ -6,8 +6,9 @@ package db
 
 import (
 	"context"
+	"time"
 
-	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/google/uuid"
 )
 
 type Querier interface {
@@ -17,12 +18,12 @@ type Querier interface {
 	AcknowledgeDriverAlerts(ctx context.Context, arg AcknowledgeDriverAlertsParams) error
 	// tenant: none, the alerts job, across every company; each alert is matched to its own load.
 	// A truck that has moved on is no longer on a long stop.
-	AcknowledgeMovedStops(ctx context.Context, stillStopped []pgtype.UUID) error
+	AcknowledgeMovedStops(ctx context.Context, stillStopped []uuid.UUID) error
 	// Papers renewed: what was open about the old date is resolved.
 	AcknowledgePapersAlerts(ctx context.Context, arg AcknowledgePapersAlertsParams) error
 	// tenant: none, the alerts job, across every company; each alert is matched to its own load.
 	// A phone recording again, or a load no longer on the road.
-	AcknowledgeRecordingAgain(ctx context.Context, stillStopped []pgtype.UUID) error
+	AcknowledgeRecordingAgain(ctx context.Context, stillStopped []uuid.UUID) error
 	// A shipment that reaches a final state resolves whatever was open on it.
 	AcknowledgeShipmentAlerts(ctx context.Context, arg AcknowledgeShipmentAlertsParams) error
 	// tenant: none, the alerts job, across every company; each alert is matched to its own load.
@@ -45,26 +46,26 @@ type Querier interface {
 	AllowLogRewrite(ctx context.Context) error
 	AnonymiseActorName(ctx context.Context, arg AnonymiseActorNameParams) error
 	// tenant: none, loads the caller has already chosen (one company's, or those past retention), by ID.
-	AnonymisePODs(ctx context.Context, ids []pgtype.UUID) error
+	AnonymisePODs(ctx context.Context, ids []uuid.UUID) error
 	// tenant: none, loads the caller has already chosen (one company's, or those past retention), by ID.
 	// Notes, positions and details may name the recipient; a customer's own
 	// confirmation carries their name.
-	AnonymiseShipmentEvents(ctx context.Context, ids []pgtype.UUID) error
+	AnonymiseShipmentEvents(ctx context.Context, ids []uuid.UUID) error
 	// tenant: none, loads the caller has already chosen (one company's, or those past retention), by ID.
 	// What reports count stays: dates, statuses, reasons, cities, driver,
 	// vehicle and cargo.
-	AnonymiseShipments(ctx context.Context, ids []pgtype.UUID) error
+	AnonymiseShipments(ctx context.Context, ids []uuid.UUID) error
 	AnonymiseSupportAuthor(ctx context.Context, arg AnonymiseSupportAuthorParams) error
 	// A person who has left: what identifies them goes, their history stays
 	// (AC-041.6).
-	AnonymiseUser(ctx context.Context, arg AnonymiseUserParams) (pgtype.UUID, error)
+	AnonymiseUser(ctx context.Context, arg AnonymiseUserParams) (uuid.UUID, error)
 	// tenant: none, the reports are matched to their texts by message ID.
 	// The kept reports whose texts are now recorded as sent: applied as
 	// RecordSMSDelivery would have, then deleted.
 	ApplyEarlySMSReports(ctx context.Context) (int64, error)
 	// tenant: none, the outbound queue, which sends every company's mail.
 	// As ClaimSMSByIDs (notify.email).
-	ClaimEmailsByIDs(ctx context.Context, ids []pgtype.UUID) ([]Email, error)
+	ClaimEmailsByIDs(ctx context.Context, ids []uuid.UUID) ([]Email, error)
 	// The first request with a key claims it. A key past its 24 hours, or one
 	// whose request never finished (the process died), is claimed afresh.
 	ClaimIdempotencyKey(ctx context.Context, arg ClaimIdempotencyKeyParams) (int64, error)
@@ -96,19 +97,19 @@ type Querier interface {
 	// ClaimQueuedSMS for the messages RabbitMQ named (notify.sms): those still
 	// queued and due. One sent already, held by another worker or waiting for
 	// a retry is left alone.
-	ClaimSMSByIDs(ctx context.Context, ids []pgtype.UUID) ([]SmsMessage, error)
+	ClaimSMSByIDs(ctx context.Context, ids []uuid.UUID) ([]SmsMessage, error)
 	// tenant: none, the webhook queue, which delivers every company's events.
 	// As ClaimSMSByIDs (webhook.deliver); a paused endpoint's wait.
-	ClaimWebhooksByIDs(ctx context.Context, ids []pgtype.UUID) ([]WebhookDelivery, error)
-	CountActiveAPIKeys(ctx context.Context, tenantID pgtype.UUID) (int64, error)
+	ClaimWebhooksByIDs(ctx context.Context, ids []uuid.UUID) ([]WebhookDelivery, error)
+	CountActiveAPIKeys(ctx context.Context, tenantID uuid.UUID) (int64, error)
 	CountAlerts(ctx context.Context, arg CountAlertsParams) (int64, error)
 	// tenant: none, a limit across the platform, on texted codes.
 	// Verification codes queued or sent across the platform, for the daily
 	// budget.
-	CountCodesTextedSince(ctx context.Context, createdAt pgtype.Timestamptz) (int64, error)
+	CountCodesTextedSince(ctx context.Context, createdAt time.Time) (int64, error)
 	CountHeldPODs(ctx context.Context, arg CountHeldPODsParams) (int64, error)
-	CountOpenRenewals(ctx context.Context, tenantID pgtype.UUID) (int64, error)
-	CountSMSByTenant(ctx context.Context, tenantID pgtype.UUID) (int64, error)
+	CountOpenRenewals(ctx context.Context, tenantID *uuid.UUID) (int64, error)
+	CountSMSByTenant(ctx context.Context, tenantID *uuid.UUID) (int64, error)
 	// In SMS parts: a long text counts as several.
 	CountSMSSentBetween(ctx context.Context, arg CountSMSSentBetweenParams) (int64, error)
 	// In SMS parts: a long text counts as several.
@@ -126,7 +127,7 @@ type Querier interface {
 	CountUnreadAlerts(ctx context.Context, arg CountUnreadAlertsParams) (int64, error)
 	// tenant: none, the platform's own page, for operators.
 	CountWaitingTickets(ctx context.Context) (int64, error)
-	CountWebhookEndpoints(ctx context.Context, tenantID pgtype.UUID) (int64, error)
+	CountWebhookEndpoints(ctx context.Context, tenantID uuid.UUID) (int64, error)
 	// The public API's keys (FR-046).
 	CreateAPIKey(ctx context.Context, arg CreateAPIKeyParams) (ApiKey, error)
 	// An open alert for the same subject and type already covers this one, and
@@ -135,7 +136,7 @@ type Querier interface {
 	CreateAlert(ctx context.Context, arg CreateAlertParams) (Alert, error)
 	CreateBroadcast(ctx context.Context, arg CreateBroadcastParams) (Broadcast, error)
 	CreateInvoice(ctx context.Context, arg CreateInvoiceParams) (Invoice, error)
-	CreatePOD(ctx context.Context, arg CreatePODParams) (pgtype.UUID, error)
+	CreatePOD(ctx context.Context, arg CreatePODParams) (uuid.UUID, error)
 	CreatePayment(ctx context.Context, arg CreatePaymentParams) (Payment, error)
 	// The people running Kiflet: every company's audit log, support tickets
 	// and the background jobs (FR-042 AC-042.7, FR-049).
@@ -162,75 +163,75 @@ type Querier interface {
 	// them.
 	CreateWebhookEndpoint(ctx context.Context, arg CreateWebhookEndpointParams) (WebhookEndpoint, error)
 	// tenant: none, loads the caller has already chosen (one company's, or those past retention), by ID.
-	DeleteDocumentsForShipments(ctx context.Context, ids []pgtype.UUID) error
+	DeleteDocumentsForShipments(ctx context.Context, ids []uuid.UUID) error
 	// Texts and emails that went to the person, with their number or address.
 	DeleteMessagesToPerson(ctx context.Context, arg DeleteMessagesToPersonParams) error
 	// tenant: none, retention, across every company.
-	DeleteOldAlerts(ctx context.Context, createdAt pgtype.Timestamptz) error
+	DeleteOldAlerts(ctx context.Context, createdAt time.Time) error
 	// tenant: none, retention, across every company.
-	DeleteOldBroadcasts(ctx context.Context, createdAt pgtype.Timestamptz) error
+	DeleteOldBroadcasts(ctx context.Context, createdAt time.Time) error
 	// tenant: none, retention of the platform's own table.
-	DeleteOldEarlySMSReports(ctx context.Context, before pgtype.Timestamptz) error
+	DeleteOldEarlySMSReports(ctx context.Context, before time.Time) error
 	// tenant: none, retention, across every company.
-	DeleteOldEmails(ctx context.Context, createdAt pgtype.Timestamptz) error
+	DeleteOldEmails(ctx context.Context, createdAt time.Time) error
 	// tenant: none, retention, across every company.
-	DeleteOldIdempotencyKeys(ctx context.Context, before pgtype.Timestamptz) error
+	DeleteOldIdempotencyKeys(ctx context.Context, before time.Time) error
 	// tenant: none, retention, across every company.
-	DeleteOldProcessedMessages(ctx context.Context, before pgtype.Timestamptz) error
+	DeleteOldProcessedMessages(ctx context.Context, before time.Time) error
 	// tenant: none, retention, across every company.
-	DeleteOldSMS(ctx context.Context, createdAt pgtype.Timestamptz) error
+	DeleteOldSMS(ctx context.Context, createdAt time.Time) error
 	// tenant: none, retention, across every company.
-	DeleteOldWebhookDeliveries(ctx context.Context, createdAt pgtype.Timestamptz) error
+	DeleteOldWebhookDeliveries(ctx context.Context, createdAt time.Time) error
 	// tenant: none, loads the caller has already chosen (one company's, or those past retention), by ID.
-	DeletePODMediaForShipments(ctx context.Context, ids []pgtype.UUID) error
+	DeletePODMediaForShipments(ctx context.Context, ids []uuid.UUID) error
 	DeleteSavedFilter(ctx context.Context, arg DeleteSavedFilterParams) (int64, error)
 	// tenant: none, retention, across every company.
-	DeleteSentOutboxEvents(ctx context.Context, before pgtype.Timestamptz) error
+	DeleteSentOutboxEvents(ctx context.Context, before *time.Time) error
 	// tenant: none, loads the caller has already chosen (one company's, or those past retention), by ID.
-	DeleteShipmentTexts(ctx context.Context, ids []pgtype.UUID) error
+	DeleteShipmentTexts(ctx context.Context, ids []uuid.UUID) error
 	// tenant: none, deleting the company itself, by its ID, inside purgeTx.
-	DeleteTenant(ctx context.Context, id pgtype.UUID) error
+	DeleteTenant(ctx context.Context, id uuid.UUID) error
 	DeleteWebhookEndpoint(ctx context.Context, arg DeleteWebhookEndpointParams) (WebhookEndpoint, error)
 	// tenant: none, tracking partitions are shared by every company.
 	// Retention: drops each day's partition that ends before the cut-off, and
 	// deletes older rows from the default partition. Returns how many days.
-	DropOldTrackingPartitions(ctx context.Context, before pgtype.Timestamptz) (int32, error)
+	DropOldTrackingPartitions(ctx context.Context, before time.Time) (int32, error)
 	// tenant: none, the outbound queue, which sends every company's mail.
-	DueEmailIDs(ctx context.Context, maxMessages int32) ([]pgtype.UUID, error)
+	DueEmailIDs(ctx context.Context, maxMessages int32) ([]uuid.UUID, error)
 	// tenant: none, the outbound queue, which sends every company's texts.
 	// Messages due to be sent, for the sweeper to hand to RabbitMQ: retries
 	// whose time has come, and any whose message was lost. codes as in
 	// ClaimQueuedSMS.
-	DueSMSIDs(ctx context.Context, arg DueSMSIDsParams) ([]pgtype.UUID, error)
+	DueSMSIDs(ctx context.Context, arg DueSMSIDsParams) ([]uuid.UUID, error)
 	// tenant: none, the webhook queue, which delivers every company's events.
 	// Not a paused endpoint's: they would go round until it is resumed.
-	DueWebhookIDs(ctx context.Context, maxMessages int32) ([]pgtype.UUID, error)
+	DueWebhookIDs(ctx context.Context, maxMessages int32) ([]uuid.UUID, error)
 	EnqueueEmail(ctx context.Context, arg EnqueueEmailParams) (Email, error)
 	EnqueueSMS(ctx context.Context, arg EnqueueSMSParams) (SmsMessage, error)
 	// A message to one endpoint, whatever it asked for: a test.
 	EnqueueWebhookTo(ctx context.Context, arg EnqueueWebhookToParams) (WebhookDelivery, error)
 	// One message to each of the company's endpoints that asked for this
 	// event. A paused endpoint's wait for it to be resumed.
-	EnqueueWebhooks(ctx context.Context, arg EnqueueWebhooksParams) ([]pgtype.UUID, error)
+	EnqueueWebhooks(ctx context.Context, arg EnqueueWebhooksParams) ([]uuid.UUID, error)
 	// tenant: none, retention, across every company.
 	// A prompt nobody answered. A late approval is still honoured.
-	ExpirePendingPayments(ctx context.Context, createdAt pgtype.Timestamptz) error
-	ExportCharges(ctx context.Context, tenantID pgtype.UUID) ([]ExportChargesRow, error)
-	ExportDocuments(ctx context.Context, tenantID pgtype.UUID) ([]ExportDocumentsRow, error)
-	ExportPODs(ctx context.Context, tenantID pgtype.UUID) ([]ExportPODsRow, error)
-	ExportPeople(ctx context.Context, tenantID pgtype.UUID) ([]ExportPeopleRow, error)
-	ExportShipmentEvents(ctx context.Context, tenantID pgtype.UUID) ([]ExportShipmentEventsRow, error)
+	ExpirePendingPayments(ctx context.Context, createdAt time.Time) error
+	ExportCharges(ctx context.Context, tenantID uuid.UUID) ([]ExportChargesRow, error)
+	ExportDocuments(ctx context.Context, tenantID uuid.UUID) ([]ExportDocumentsRow, error)
+	ExportPODs(ctx context.Context, tenantID uuid.UUID) ([]ExportPODsRow, error)
+	ExportPeople(ctx context.Context, tenantID uuid.UUID) ([]ExportPeopleRow, error)
+	ExportShipmentEvents(ctx context.Context, tenantID uuid.UUID) ([]ExportShipmentEventsRow, error)
 	// Data rights: a company's export, removing personal data after the keeping
 	// period or on request, and deleting a company (FR-041, AC-049.3).
-	ExportShipments(ctx context.Context, tenantID pgtype.UUID) ([]ExportShipmentsRow, error)
-	ExportVehicles(ctx context.Context, tenantID pgtype.UUID) ([]ExportVehiclesRow, error)
+	ExportShipments(ctx context.Context, tenantID uuid.UUID) ([]ExportShipmentsRow, error)
+	ExportVehicles(ctx context.Context, tenantID uuid.UUID) ([]ExportVehiclesRow, error)
 	// tenant: none, a payment the caller has already found, by its ID.
 	FinishPayment(ctx context.Context, arg FinishPaymentParams) error
 	// tenant: none, a payment the caller has already found, by its ID.
 	FlagRefundDue(ctx context.Context, arg FlagRefundDueParams) error
 	// The one query not scoped by company: the key is what says which company.
 	GetAPIKeyByHash(ctx context.Context, keyHash string) (GetAPIKeyByHashRow, error)
-	GetAlertRules(ctx context.Context, tenantID pgtype.UUID) (AlertRule, error)
+	GetAlertRules(ctx context.Context, tenantID uuid.UUID) (AlertRule, error)
 	GetCompanyTicket(ctx context.Context, arg GetCompanyTicketParams) (GetCompanyTicketRow, error)
 	GetDriverDeliveryCounts(ctx context.Context, arg GetDriverDeliveryCountsParams) (GetDriverDeliveryCountsRow, error)
 	// One driver's record over a period, for the driver page.
@@ -241,24 +242,24 @@ type Querier interface {
 	// ---------------------------------------------------------------------------
 	// The platform operator's view.
 	// ---------------------------------------------------------------------------
-	GetInvoiceByID(ctx context.Context, id pgtype.UUID) (GetInvoiceByIDRow, error)
+	GetInvoiceByID(ctx context.Context, id uuid.UUID) (GetInvoiceByIDRow, error)
 	// tenant: none, a provider quotes the invoice by its number, which is unique across companies; the invoice carries its company.
 	// A payer quotes the number to a provider, which asks us about it. Numbers
 	// are the platform's and unique, so this finds one company's invoice.
 	GetInvoiceByNumber(ctx context.Context, number string) (Invoice, error)
 	GetLatestDriverLocation(ctx context.Context, arg GetLatestDriverLocationParams) (GetLatestDriverLocationRow, error)
 	// The fleet map: where each active driver was last seen, within a week.
-	GetLatestDriverLocations(ctx context.Context, tenantID pgtype.UUID) ([]GetLatestDriverLocationsRow, error)
+	GetLatestDriverLocations(ctx context.Context, tenantID uuid.UUID) ([]GetLatestDriverLocationsRow, error)
 	// Where a shipment on the road was last seen, for the public tracking page:
 	// its driver's newest position, or one sent for the shipment itself by a
 	// driver who had it before.
 	GetLatestShipmentPosition(ctx context.Context, arg GetLatestShipmentPositionParams) (GetLatestShipmentPositionRow, error)
 	// The oldest unpaid renewal or usage invoice: what read-only mode hangs on.
-	GetOldestDebt(ctx context.Context, tenantID pgtype.UUID) (Invoice, error)
+	GetOldestDebt(ctx context.Context, tenantID *uuid.UUID) (Invoice, error)
 	// The plan choice waiting for payment, if any. There is at most one.
-	GetOpenPlanInvoice(ctx context.Context, tenantID pgtype.UUID) (Invoice, error)
+	GetOpenPlanInvoice(ctx context.Context, tenantID *uuid.UUID) (Invoice, error)
 	// The renewal invoice waiting for payment, if any. There is at most one.
-	GetOpenRenewal(ctx context.Context, tenantID pgtype.UUID) (Invoice, error)
+	GetOpenRenewal(ctx context.Context, tenantID *uuid.UUID) (Invoice, error)
 	// The device's identifier for a proof: a replayed upload finds the first.
 	GetPODByClientID(ctx context.Context, arg GetPODByClientIDParams) (GetPODByClientIDRow, error)
 	GetPODByShipmentID(ctx context.Context, arg GetPODByShipmentIDParams) (GetPODByShipmentIDRow, error)
@@ -268,12 +269,12 @@ type Querier interface {
 	// What the stand-in payment prompt shows: the reference is the secret.
 	GetPaymentByReference(ctx context.Context, reference string) (GetPaymentByReferenceRow, error)
 	// tenant: none, sync_metadata has no tenant_id: a row per driver, by the driver's ID, which belongs to one company.
-	GetSyncMetadata(ctx context.Context, driverID pgtype.UUID) (SyncMetadatum, error)
+	GetSyncMetadata(ctx context.Context, driverID uuid.UUID) (SyncMetadatum, error)
 	// Subscriptions, invoices and payments (FR-043 to FR-045).
 	// tenant: none, the company itself, by its ID; the caller holds it from the principal or the payment.
-	GetTenantForUpdate(ctx context.Context, id pgtype.UUID) (Tenant, error)
+	GetTenantForUpdate(ctx context.Context, id uuid.UUID) (Tenant, error)
 	// Only for the platform admin, who answers every company.
-	GetTicketForPlatform(ctx context.Context, id pgtype.UUID) (GetTicketForPlatformRow, error)
+	GetTicketForPlatform(ctx context.Context, id uuid.UUID) (GetTicketForPlatformRow, error)
 	// What a vehicle carries already: the weight of its active shipments other
 	// than this one, and another driver on any of them.
 	GetVehicleLoad(ctx context.Context, arg GetVehicleLoadParams) (GetVehicleLoadRow, error)
@@ -282,7 +283,7 @@ type Querier interface {
 	// tenant: none, the webhook queue, which delivers every company's events.
 	// Where a claimed message goes, read as it is sent: a changed address or
 	// secret applies to messages still waiting.
-	GetWebhookTarget(ctx context.Context, id pgtype.UUID) (GetWebhookTargetRow, error)
+	GetWebhookTarget(ctx context.Context, id uuid.UUID) (GetWebhookTargetRow, error)
 	// tenant: none, opting out is the phone's, from every company's texts.
 	IsPhoneOptedOut(ctx context.Context, phone string) (bool, error)
 	// tenant: none, a provider's report names its message, not a company.
@@ -291,13 +292,13 @@ type Querier interface {
 	// kept. Delivered is final here too.
 	KeepEarlySMSReport(ctx context.Context, arg KeepEarlySMSReportParams) error
 	// tenant: none, the whole database's backups, which scripts/backup.sh records.
-	LastBackup(ctx context.Context) (pgtype.Timestamptz, error)
+	LastBackup(ctx context.Context) (*time.Time, error)
 	// tenant: none, the platform's background jobs, which serve every company.
 	// Takes a timed job's lease unless another worker holds it. true when
 	// taken.
 	LeaseJob(ctx context.Context, arg LeaseJobParams) (bool, error)
-	ListAPIKeys(ctx context.Context, tenantID pgtype.UUID) ([]ApiKey, error)
-	ListActiveShipmentsForMap(ctx context.Context, tenantID pgtype.UUID) ([]ListActiveShipmentsForMapRow, error)
+	ListAPIKeys(ctx context.Context, tenantID uuid.UUID) ([]ApiKey, error)
+	ListActiveShipmentsForMap(ctx context.Context, tenantID uuid.UUID) ([]ListActiveShipmentsForMapRow, error)
 	// Office staff who asked to have alerts of this type emailed to them, at a
 	// confirmed address.
 	ListAlertEmailRecipients(ctx context.Context, arg ListAlertEmailRecipientsParams) ([]ListAlertEmailRecipientsRow, error)
@@ -307,18 +308,18 @@ type Querier interface {
 	ListAllInvoices(ctx context.Context, arg ListAllInvoicesParams) ([]ListAllInvoicesRow, error)
 	// The company's active admins with an email address: invoices and billing
 	// notices go to those who confirmed theirs.
-	ListBillingContacts(ctx context.Context, tenantID pgtype.UUID) ([]ListBillingContactsRow, error)
+	ListBillingContacts(ctx context.Context, tenantID uuid.UUID) ([]ListBillingContactsRow, error)
 	ListBroadcasts(ctx context.Context, arg ListBroadcastsParams) ([]ListBroadcastsRow, error)
-	ListCompanyTickets(ctx context.Context, tenantID pgtype.UUID) ([]ListCompanyTicketsRow, error)
+	ListCompanyTickets(ctx context.Context, tenantID uuid.UUID) ([]ListCompanyTicketsRow, error)
 	// tenant: none, loads the caller has already chosen (one company's, or those past retention), by ID.
-	ListDocumentKeysForShipments(ctx context.Context, ids []pgtype.UUID) ([]string, error)
+	ListDocumentKeysForShipments(ctx context.Context, ids []uuid.UUID) ([]string, error)
 	// Messages to every driver on the road that reached this driver: those
 	// the driver's feed names (ids), or with none named the newest since a
 	// time, for a full download.
 	ListDriverBroadcasts(ctx context.Context, arg ListDriverBroadcastsParams) ([]ListDriverBroadcastsRow, error)
 	// Active drivers with a shipment assigned or under way: who a message to
 	// "every driver on the road" reaches.
-	ListDriversOnTheRoad(ctx context.Context, tenantID pgtype.UUID) ([]ListDriversOnTheRoadRow, error)
+	ListDriversOnTheRoad(ctx context.Context, tenantID uuid.UUID) ([]ListDriversOnTheRoadRow, error)
 	// The drivers page and the assignment picker: each driver with their
 	// load, phone and position, from fleet's, tracking's and shipments'
 	// tables. A read model, which moves to reports.
@@ -338,7 +339,7 @@ type Querier interface {
 	ListLongStops(ctx context.Context) ([]ListLongStopsRow, error)
 	// Unpaid renewal and usage invoices past their due date, until the company
 	// has been told it is read-only.
-	ListOverdueDebts(ctx context.Context, dueAt pgtype.Timestamptz) ([]Invoice, error)
+	ListOverdueDebts(ctx context.Context, dueAt time.Time) ([]Invoice, error)
 	// Across tenants: the job that raises ETA alerts runs once for the platform.
 	// Only loads on the road can be late; one not yet collected is caught by
 	// ListPickupOverdue. The episode identifies the ETA the alert is about.
@@ -347,7 +348,7 @@ type Querier interface {
 	// How late counts is the company's rule (alert_rules.late_minutes).
 	ListOverdueShipments(ctx context.Context) ([]ListOverdueShipmentsRow, error)
 	// tenant: none, loads the caller has already chosen (one company's, or those past retention), by ID.
-	ListPODMediaForShipments(ctx context.Context, ids []pgtype.UUID) ([]string, error)
+	ListPODMediaForShipments(ctx context.Context, ids []uuid.UUID) ([]string, error)
 	ListPaymentsByInvoice(ctx context.Context, arg ListPaymentsByInvoiceParams) ([]Payment, error)
 	// tenant: none, the payment checker, across every company.
 	// Payments a provider may have finished without its notification reaching
@@ -356,7 +357,7 @@ type Querier interface {
 	ListPaymentsToCheck(ctx context.Context, arg ListPaymentsToCheckParams) ([]Payment, error)
 	// Loads still waiting to be collected well after their planned pickup, not
 	// yet alerted for that pickup time, oldest first.
-	ListPickupOverdue(ctx context.Context, dueBefore pgtype.Timestamptz) ([]ListPickupOverdueRow, error)
+	ListPickupOverdue(ctx context.Context, dueBefore *time.Time) ([]ListPickupOverdueRow, error)
 	// tenant: none, the platform's own page, for operators.
 	ListPlatformAdmins(ctx context.Context) ([]ListPlatformAdminsRow, error)
 	ListRecentPayments(ctx context.Context, limit int32) ([]ListRecentPaymentsRow, error)
@@ -403,7 +404,7 @@ type Querier interface {
 	// Shipments that finished before the keeping period ended and still hold
 	// customer and delivery details (AC-041.2, AC-041.3). Across companies: the
 	// retention job runs for all of them.
-	ListShipmentsToAnonymise(ctx context.Context, arg ListShipmentsToAnonymiseParams) ([]pgtype.UUID, error)
+	ListShipmentsToAnonymise(ctx context.Context, arg ListShipmentsToAnonymiseParams) ([]uuid.UUID, error)
 	// Drivers carrying a shipment who have not been heard from since the cutoff.
 	// Last contact is the later of the last app sync and the shipment's last
 	// status change, so a driver reporting by SMS counts as in touch and one who
@@ -412,45 +413,46 @@ type Querier interface {
 	ListStaleActiveDrivers(ctx context.Context) ([]ListStaleActiveDriversRow, error)
 	// Every company's tickets for the platform: waiting for an answer first.
 	ListSupportInbox(ctx context.Context, arg ListSupportInboxParams) ([]ListSupportInboxRow, error)
-	ListTenantDocumentKeys(ctx context.Context, tenantID pgtype.UUID) ([]string, error)
-	ListTenantPODMedia(ctx context.Context, tenantID pgtype.UUID) ([]string, error)
+	ListTenantDocumentKeys(ctx context.Context, tenantID uuid.UUID) ([]string, error)
+	ListTenantPODMedia(ctx context.Context, tenantID uuid.UUID) ([]string, error)
 	// tenant: none, the usage billing job, across every company.
 	// Companies with a finished month whose texts are not yet settled.
-	ListTenantsForUsageBilling(ctx context.Context, smsBilledMonth pgtype.Date) ([]Tenant, error)
+	ListTenantsForUsageBilling(ctx context.Context, smsBilledMonth *time.Time) ([]Tenant, error)
 	// Companies using 80% or more of their driver places or of the month's
 	// texts.
-	ListTenantsNearLimits(ctx context.Context, monthStart pgtype.Timestamptz) ([]ListTenantsNearLimitsRow, error)
+	ListTenantsNearLimits(ctx context.Context, monthStart time.Time) ([]ListTenantsNearLimitsRow, error)
 	// ---------------------------------------------------------------------------
 	// The billing job looks across companies.
 	// ---------------------------------------------------------------------------
 	// Paid periods that have ended, unless the last renewal is still unpaid or
 	// the company turned renewal off.
-	ListTenantsToRenew(ctx context.Context, periodEnd pgtype.Timestamptz) ([]Tenant, error)
+	ListTenantsToRenew(ctx context.Context, periodEnd *time.Time) ([]Tenant, error)
 	// Every company with activity figures from other modules' tables (users,
 	// shipments, invoices), for the platform's companies page: a read model,
 	// which moves to reports with that module. The tenants table itself is the
 	// tenancy module's (internal/modules/tenancy).
-	// One company when id is given.
-	ListTenantsWithStats(ctx context.Context, id pgtype.UUID) ([]ListTenantsWithStatsRow, error)
+	// One company when id is given. A time there is none of is Go's zero time.
+	ListTenantsWithStats(ctx context.Context, id *uuid.UUID) ([]ListTenantsWithStatsRow, error)
 	ListTicketMessages(ctx context.Context, arg ListTicketMessagesParams) ([]SupportMessage, error)
 	// Trials ending before $1 whose end hasn't been announced yet. The episode
 	// is the end time, so an extended trial is announced again.
-	ListTrialsEnding(ctx context.Context, trialEndsAt pgtype.Timestamptz) ([]Tenant, error)
+	ListTrialsEnding(ctx context.Context, trialEndsAt *time.Time) ([]Tenant, error)
 	// The vehicles page: each vehicle with its drivers and load, from
 	// identity's and shipments' tables. A read model, which moves to reports;
 	// vehicles are the fleet module's (internal/modules/fleet).
-	ListVehiclesWithDrivers(ctx context.Context, tenantID pgtype.UUID) ([]ListVehiclesWithDriversRow, error)
+	ListVehiclesWithDrivers(ctx context.Context, tenantID uuid.UUID) ([]ListVehiclesWithDriversRow, error)
 	ListWebhookDeliveries(ctx context.Context, arg ListWebhookDeliveriesParams) ([]ListWebhookDeliveriesRow, error)
-	ListWebhookEndpoints(ctx context.Context, tenantID pgtype.UUID) ([]ListWebhookEndpointsRow, error)
+	// One that has delivered nothing did so last at Go's zero time.
+	ListWebhookEndpoints(ctx context.Context, tenantID uuid.UUID) ([]ListWebhookEndpointsRow, error)
 	// tenant: none, as CreateTrackingEvents.
 	// What is known of where these drivers are, held until the transaction
 	// ends, so that two workers with positions of one driver take turns.
-	LockDriverPositions(ctx context.Context, driverIds []pgtype.UUID) ([]LockDriverPositionsRow, error)
+	LockDriverPositions(ctx context.Context, driverIds []uuid.UUID) ([]LockDriverPositionsRow, error)
 	LockInvoice(ctx context.Context, arg LockInvoiceParams) (Invoice, error)
 	// tenant: none, a provider quotes the invoice by its number, which is unique across companies; the invoice carries its company.
 	LockInvoiceByNumber(ctx context.Context, number string) (Invoice, error)
 	// tenant: none, an operator's action on any company's payment.
-	LockPayment(ctx context.Context, id pgtype.UUID) (LockPaymentRow, error)
+	LockPayment(ctx context.Context, id uuid.UUID) (LockPaymentRow, error)
 	// tenant: none, a payment found by the provider's reference, unique across companies; the payment carries its company.
 	// A provider's notification carries only our reference. References are
 	// random and unique, so this finds one company's payment.
@@ -478,7 +480,7 @@ type Querier interface {
 	// A publish that failed is tried again after delay.
 	MarkOutboxFailed(ctx context.Context, arg MarkOutboxFailedParams) error
 	// tenant: none, the event relay, which publishes every company's events.
-	MarkOutboxSent(ctx context.Context, ids []pgtype.UUID) error
+	MarkOutboxSent(ctx context.Context, ids []uuid.UUID) error
 	// tenant: none, an operator's action on any company's payment.
 	MarkPaymentRefunded(ctx context.Context, arg MarkPaymentRefundedParams) error
 	// tenant: none, the outbound queue, which sends every company's texts.
@@ -507,7 +509,8 @@ type Querier interface {
 	OutboxLag(ctx context.Context) (OutboxLagRow, error)
 	// tenant: none, the platform's own page, for operators.
 	// Texts and emails waiting to be sent, for /metrics. Read off the partial
-	// queue indexes, so it is cheap to run every minute.
+	// queue indexes, so it is cheap to run every minute. With none waiting, the
+	// oldest is Go's zero time.
 	OutboxWaiting(ctx context.Context) ([]OutboxWaitingRow, error)
 	// tenant: none, the platform's background jobs, which serve every company.
 	RecordJobRun(ctx context.Context, arg RecordJobRunParams) error
@@ -523,7 +526,7 @@ type Querier interface {
 	RecordSMSDelivery(ctx context.Context, arg RecordSMSDeliveryParams) (int64, error)
 	// tenant: none, the outbound queue, which sends every company's mail.
 	// As ReleaseSMS.
-	ReleaseEmails(ctx context.Context, ids []pgtype.UUID) error
+	ReleaseEmails(ctx context.Context, ids []uuid.UUID) error
 	// A request that didn't succeed gives its key back, so the retry runs.
 	ReleaseIdempotencyKey(ctx context.Context, arg ReleaseIdempotencyKeyParams) error
 	// tenant: none, the platform's background jobs, which serve every company.
@@ -531,10 +534,10 @@ type Querier interface {
 	// tenant: none, the outbound queue, which sends every company's texts.
 	// Hands back messages claimed but not yet attempted when the process stops,
 	// so the next one sends them at once instead of after the lease.
-	ReleaseSMS(ctx context.Context, ids []pgtype.UUID) error
+	ReleaseSMS(ctx context.Context, ids []uuid.UUID) error
 	// tenant: none, the webhook queue, which delivers every company's events.
 	// As ReleaseEmails.
-	ReleaseWebhooks(ctx context.Context, ids []pgtype.UUID) error
+	ReleaseWebhooks(ctx context.Context, ids []uuid.UUID) error
 	// tenant: none, opting out is the phone's, from every company's texts.
 	RemoveSMSOptOut(ctx context.Context, phone string) error
 	// Why shipments were cancelled, and how many of them after the cargo had
@@ -582,7 +585,7 @@ type Querier interface {
 	// saved while offline, changes nothing. A driver is in the arrays once; -1
 	// stands for a missing number. Returns the drivers who moved.
 	// In one order, so that two workers never wait for each other.
-	SetDriverPositions(ctx context.Context, arg SetDriverPositionsParams) ([]pgtype.UUID, error)
+	SetDriverPositions(ctx context.Context, arg SetDriverPositionsParams) ([]uuid.UUID, error)
 	// tenant: none, the company itself, by its ID; the caller holds it from the principal or the payment.
 	SetEnterpriseOffer(ctx context.Context, arg SetEnterpriseOfferParams) error
 	// Files an inbound message under the company and shipment it turned out to
@@ -599,21 +602,21 @@ type Querier interface {
 	SetWebhookEndpointActive(ctx context.Context, arg SetWebhookEndpointActiveParams) (WebhookEndpoint, error)
 	SetWebhookSecret(ctx context.Context, arg SetWebhookSecretParams) (WebhookEndpoint, error)
 	// tenant: none, the platform's revenue, across every company, for operators.
-	SumPaidSince(ctx context.Context, completedAt pgtype.Timestamptz) (int64, error)
-	TenantForDeletion(ctx context.Context, id pgtype.UUID) (TenantForDeletionRow, error)
+	SumPaidSince(ctx context.Context, completedAt *time.Time) (int64, error)
+	TenantForDeletion(ctx context.Context, id uuid.UUID) (TenantForDeletionRow, error)
 	// tenant: none, the key that was just authenticated, by its ID.
 	// At most one write a minute, however busy the key.
-	TouchAPIKey(ctx context.Context, id pgtype.UUID) error
+	TouchAPIKey(ctx context.Context, id uuid.UUID) error
 	UpdateWebhookEndpoint(ctx context.Context, arg UpdateWebhookEndpointParams) (WebhookEndpoint, error)
 	UpsertAlertRules(ctx context.Context, arg UpsertAlertRulesParams) error
 	VoidInvoice(ctx context.Context, arg VoidInvoiceParams) (int64, error)
 	// For the billing job, across companies: a plan invoice left unpaid past
 	// its due date lapses, since its price was worked out for that moment.
-	VoidLapsedPlanInvoices(ctx context.Context, dueAt pgtype.Timestamptz) ([]VoidLapsedPlanInvoicesRow, error)
+	VoidLapsedPlanInvoices(ctx context.Context, dueAt time.Time) ([]VoidLapsedPlanInvoicesRow, error)
 	// A new plan choice replaces one not yet paid for.
-	VoidOpenPlanInvoices(ctx context.Context, tenantID pgtype.UUID) error
+	VoidOpenPlanInvoices(ctx context.Context, tenantID *uuid.UUID) error
 	// Invoices outlive a deleted company; those still open are cancelled.
-	VoidTenantInvoices(ctx context.Context, tenantID pgtype.UUID) ([]string, error)
+	VoidTenantInvoices(ctx context.Context, tenantID *uuid.UUID) ([]string, error)
 }
 
 var _ Querier = (*Queries)(nil)

@@ -4,10 +4,11 @@ import (
 	"slices"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/google/uuid"
 
 	"github.com/kiflet/backend/internal/modules/shipments"
 	shipmentsdomain "github.com/kiflet/backend/internal/modules/shipments/domain"
+	"github.com/kiflet/backend/internal/platform/database"
 	"github.com/kiflet/backend/internal/platform/text"
 )
 
@@ -136,12 +137,12 @@ func AsJSON(sh shipments.Shipment, baseURL, lang string) ShipmentJSON {
 		Customer:    PartyJSON{Name: sh.CustomerName, Phone: sh.CustomerPhone},
 		Cargo: CargoJSON{Description: deref(sh.CargoDescription), WeightKg: numericOr(sh.CargoWeight), ValueSantim: sh.CargoValueSantim,
 			Pieces: int(derefInt(sh.CargoPieces)), Unit: deref(sh.CargoUnit)},
-		Instructions: deref(sh.SpecialInstructions), DriverID: uuidJSON(sh.DriverID), VehicleID: uuidJSON(sh.VehicleID),
+		Instructions: deref(sh.SpecialInstructions), DriverID: uuidJSON(database.OrZero(sh.DriverID)), VehicleID: uuidJSON(database.OrZero(sh.VehicleID)),
 		PlannedPickup: utcJSON(sh.PlannedPickupAt), EstimatedDelivery: utcJSON(sh.EstimatedDelivery),
 		PickedUpAt: utcJSON(sh.PickedUpAt), DeliveredAt: utcJSON(sh.ActualDelivery),
-		ReceiptConfirmed: sh.CustomerConfirmedAt.Valid,
+		ReceiptConfirmed: sh.CustomerConfirmedAt != nil,
 		TrackingURL:      baseURL + "/track/" + sh.TrackingNumber,
-		CreatedAt:        sh.CreatedAt.Time.UTC(), UpdatedAt: sh.UpdatedAt.Time.UTC(),
+		CreatedAt:        sh.CreatedAt.UTC(), UpdatedAt: sh.UpdatedAt.UTC(),
 	}
 	if sh.ConsigneePhone != nil {
 		out.Receiver = &PartyJSON{Name: deref(sh.ConsigneeName), Phone: *sh.ConsigneePhone}
@@ -149,16 +150,16 @@ func AsJSON(sh shipments.Shipment, baseURL, lang string) ShipmentJSON {
 	return out
 }
 
-func utcJSON(t pgtype.Timestamptz) *time.Time {
-	if !t.Valid {
+func utcJSON(t *time.Time) *time.Time {
+	if t == nil {
 		return nil
 	}
-	u := t.Time.UTC()
+	u := t.UTC()
 	return &u
 }
 
-func uuidJSON(u pgtype.UUID) *string {
-	if !u.Valid {
+func uuidJSON(u uuid.UUID) *string {
+	if u == uuid.Nil {
 		return nil
 	}
 	s := u.String()

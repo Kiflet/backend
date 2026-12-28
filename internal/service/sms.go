@@ -12,7 +12,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/google/uuid"
 
 	"github.com/kiflet/backend/internal/db"
 	"github.com/kiflet/backend/internal/model"
@@ -93,8 +93,8 @@ func (s *SMSService) ProviderName() string {
 }
 
 type outboundSMS struct {
-	TenantID   pgtype.UUID
-	ShipmentID pgtype.UUID
+	TenantID   uuid.UUID
+	ShipmentID uuid.UUID
 	Phone      string
 	Body       string
 	Purpose    string
@@ -107,7 +107,7 @@ type outboundSMS struct {
 func (c *core) enqueueSMS(ctx context.Context, q *db.Queries, after *afterCommit, m outboundSMS) {
 	skip := func(why string) {
 		_, _ = q.RecordSMS(ctx, db.RecordSMSParams{
-			TenantID: m.TenantID, ShipmentID: m.ShipmentID, Direction: "outbound",
+			TenantID: database.OrNull(m.TenantID), ShipmentID: database.OrNull(m.ShipmentID), Direction: "outbound",
 			Phone: m.Phone, Body: redactIf(m.Sensitive, m.Body), Purpose: m.Purpose,
 			Status: "skipped", LastError: &why,
 		})
@@ -119,7 +119,7 @@ func (c *core) enqueueSMS(ctx context.Context, q *db.Queries, after *afterCommit
 	}
 	m.Phone = local
 	segments := smsParts(m.Body)
-	if m.TenantID.Valid {
+	if m.TenantID != uuid.Nil {
 		why, err := c.smsRefusal(ctx, q, after, m.TenantID, segments)
 		if err != nil {
 			c.log.ErrorContext(ctx, "check sms limits", logger.Err(err), slog.String("purpose", m.Purpose))
@@ -131,7 +131,7 @@ func (c *core) enqueueSMS(ctx context.Context, q *db.Queries, after *afterCommit
 		}
 	}
 	row, err := q.EnqueueSMS(ctx, db.EnqueueSMSParams{
-		TenantID: m.TenantID, ShipmentID: m.ShipmentID, Phone: local,
+		TenantID: database.OrNull(m.TenantID), ShipmentID: database.OrNull(m.ShipmentID), Phone: local,
 		Body: m.Body, Purpose: m.Purpose, Sensitive: m.Sensitive, Segments: segments,
 	})
 	if err != nil {
@@ -139,7 +139,7 @@ func (c *core) enqueueSMS(ctx context.Context, q *db.Queries, after *afterCommit
 		return
 	}
 	kind := smsKind(m.Purpose)
-	c.handOff(ctx, after.fn(), kind, []pgtype.UUID{row.ID}, func() { c.sms.kick(kind) })
+	c.handOff(ctx, after.fn(), kind, []uuid.UUID{row.ID}, func() { c.sms.kick(kind) })
 }
 
 // smsRefusal says why a company's text must not be sent, or "" if it may.
@@ -149,7 +149,7 @@ func (c *core) enqueueSMS(ctx context.Context, q *db.Queries, after *afterCommit
 // paying company is never stopped by its monthly allowance: texts beyond it
 // are billed. Checked without a lock, a burst of texts may pass a limit by
 // a few, which is harmless. The company is told by an alert, once a day.
-func (c *core) smsRefusal(ctx context.Context, q *db.Queries, after *afterCommit, tenantID pgtype.UUID, segments int32) (string, error) {
+func (c *core) smsRefusal(ctx context.Context, q *db.Queries, after *afterCommit, tenantID uuid.UUID, segments int32) (string, error) {
 	t, err := c.tenant(ctx, q, tenantID)
 	if err != nil {
 		return "", err
@@ -159,7 +159,7 @@ func (c *core) smsRefusal(ctx context.Context, q *db.Queries, after *afterCommit
 	if t.Plan == model.PlanTrial {
 		perHour = model.TrialSMSPerHour
 	}
-	lastHour, err := q.CountTenantSMSSegmentsSince(ctx, db.CountTenantSMSSegmentsSinceParams{TenantID: t.ID, CreatedAt: toTimestamp(now.Add(-time.Hour))})
+	lastHour, err := q.CountTenantSMSSegmentsSince(ctx, db.CountTenantSMSSegmentsSinceParams{TenantID: database.OrNull(t.ID), CreatedAt: now.Add(-time.Hour)})
 	if err != nil {
 		return "", err
 	}
@@ -171,7 +171,7 @@ func (c *core) smsRefusal(ctx context.Context, q *db.Queries, after *afterCommit
 			"They start again as the hour goes by; texts not sent meanwhile are listed as skipped.", perHour)
 	case t.Plan == model.PlanTrial:
 		trial, _ := model.PlanByCode(model.PlanTrial)
-		used, err := q.CountTenantSMSSegmentsSince(ctx, db.CountTenantSMSSegmentsSinceParams{TenantID: t.ID, CreatedAt: t.CreatedAt})
+		used, err := q.CountTenantSMSSegmentsSince(ctx, db.CountTenantSMSSegmentsSinceParams{TenantID: database.OrNull(t.ID), CreatedAt: t.CreatedAt})
 		if err != nil {
 			return "", err
 		}
@@ -241,7 +241,7 @@ func (s *SMSService) Run(ctx context.Context) {
 
 func (s *SMSService) run(ctx context.Context, kind string) {
 	if s.queued(kind) {
-		s.sweep(ctx, kind, s.wake[kind], 5*time.Second, func(ctx context.Context, n int32) ([]pgtype.UUID, error) {
+		s.sweep(ctx, kind, s.wake[kind], 5*time.Second, func(ctx context.Context, n int32) ([]uuid.UUID, error) {
 			return s.q.DueSMSIDs(ctx, db.DueSMSIDsParams{Codes: kind == WorkCodes, MaxMessages: n})
 		})
 		return
@@ -283,7 +283,7 @@ func (s *SMSService) drain(ctx context.Context, kind string) {
 // phone in the order they were written. Told to stop, it finishes the ones
 // on their way, hands back the rest and returns ctx's error.
 func (s *SMSService) sendAll(ctx context.Context, batch []db.SmsMessage) error {
-	slices.SortStableFunc(batch, func(a, b db.SmsMessage) int { return a.CreatedAt.Time.Compare(b.CreatedAt.Time) })
+	slices.SortStableFunc(batch, func(a, b db.SmsMessage) int { return a.CreatedAt.Compare(b.CreatedAt) })
 	var phones []string
 	to := map[string][]db.SmsMessage{}
 	for _, m := range batch {
@@ -313,7 +313,7 @@ func (s *SMSService) sendAll(ctx context.Context, batch []db.SmsMessage) error {
 
 // release hands back messages claimed but not attempted.
 func (s *SMSService) release(batch []db.SmsMessage) {
-	ids := make([]pgtype.UUID, len(batch))
+	ids := make([]uuid.UUID, len(batch))
 	for i, m := range batch {
 		ids[i] = m.ID
 	}
@@ -336,7 +336,7 @@ func (s *SMSService) deliver(ctx context.Context, m db.SmsMessage) {
 	}
 	provider := s.sender.Name()
 	// A code that has expired is no use to anyone: it isn't sent late.
-	if m.Purpose == PurposeOTP && !s.now().Before(m.CreatedAt.Time.Add(identity.CodeTTL)) {
+	if m.Purpose == PurposeOTP && !s.now().Before(m.CreatedAt.Add(identity.CodeTTL)) {
 		metrics.Messages.WithLabelValues("sms", provider, "failed").Inc()
 		_ = s.q.MarkSMSFailed(ctx, db.MarkSMSFailedParams{ID: m.ID, LastError: ptr("the code expired before it could be sent")})
 		return
@@ -385,14 +385,14 @@ func (s *SMSService) deliver(ctx context.Context, m db.SmsMessage) {
 		return
 	}
 	next := s.now().Add(smsBackoff[m.Attempts-1])
-	if m.Purpose == PurposeOTP && !next.Before(m.CreatedAt.Time.Add(identity.CodeTTL)) {
+	if m.Purpose == PurposeOTP && !next.Before(m.CreatedAt.Add(identity.CodeTTL)) {
 		metrics.Messages.WithLabelValues("sms", provider, "failed").Inc()
 		msg = truncate("the code would expire before another try: "+msg, 300)
 		_ = s.q.MarkSMSFailed(ctx, db.MarkSMSFailedParams{ID: m.ID, LastError: &msg})
 		return
 	}
 	metrics.Messages.WithLabelValues("sms", provider, "retry").Inc()
-	_ = s.q.MarkSMSRetry(ctx, db.MarkSMSRetryParams{ID: m.ID, LastError: &msg, NextAttemptAt: toTimestamp(next)})
+	_ = s.q.MarkSMSRetry(ctx, db.MarkSMSRetryParams{ID: m.ID, LastError: &msg, NextAttemptAt: next})
 }
 
 // DeliveryReport records what the provider says became of a text it
@@ -425,7 +425,7 @@ func (s *SMSService) DeliveryReport(ctx context.Context, messageID, status, deta
 	provider := s.sender.Name()
 	n, err := s.q.RecordSMSDelivery(ctx, db.RecordSMSDeliveryParams{
 		Provider: &provider, ProviderMessageID: &messageID,
-		Delivery: &delivery, DeliveryAt: toTimestamp(at), LastError: toText(truncate(detail, 300)),
+		Delivery: &delivery, DeliveryAt: database.OrNull(at), LastError: toText(truncate(detail, 300)),
 	})
 	if err != nil {
 		return false, err
@@ -435,7 +435,7 @@ func (s *SMSService) DeliveryReport(ctx context.Context, messageID, status, deta
 		// the update above looked and before the sender looked for this.
 		keep := db.KeepEarlySMSReportParams{
 			Provider: provider, ProviderMessageID: messageID,
-			Delivery: delivery, DeliveryAt: toTimestamp(at), LastError: toText(truncate(detail, 300)),
+			Delivery: delivery, DeliveryAt: at, LastError: toText(truncate(detail, 300)),
 		}
 		if err := s.q.KeepEarlySMSReport(ctx, keep); err != nil {
 			return false, err
@@ -451,13 +451,13 @@ func (s *SMSService) DeliveryReport(ctx context.Context, messageID, status, deta
 }
 
 // Log returns a page of a tenant's SMS history.
-func (s *SMSService) Log(ctx context.Context, tenantID pgtype.UUID, page, perPage int) ([]db.ListSMSByTenantRow, int64, error) {
+func (s *SMSService) Log(ctx context.Context, tenantID uuid.UUID, page, perPage int) ([]db.ListSMSByTenantRow, int64, error) {
 	limit, offset := pageBounds(page, perPage)
-	rows, err := s.q.ListSMSByTenant(ctx, db.ListSMSByTenantParams{TenantID: tenantID, Limit: limit, Offset: offset})
+	rows, err := s.q.ListSMSByTenant(ctx, db.ListSMSByTenantParams{TenantID: database.OrNull(tenantID), Limit: limit, Offset: offset})
 	if err != nil {
 		return nil, 0, err
 	}
-	total, err := s.q.CountSMSByTenant(ctx, tenantID)
+	total, err := s.q.CountSMSByTenant(ctx, database.OrNull(tenantID))
 	return rows, total, err
 }
 
@@ -608,9 +608,9 @@ func (s *SMSService) Inbound(ctx context.Context, in InboundSMS) (InboundResult,
 	if err != nil {
 		return InboundResult{}, err
 	}
-	file := func(tenantID, shipmentID pgtype.UUID) {
+	file := func(tenantID, shipmentID uuid.UUID) {
 		// Logged without a company, so it is no company's until now.
-		if err := s.q.SetInboundSubject(database.ForEveryCompany(ctx), db.SetInboundSubjectParams{ID: logged.ID, TenantID: tenantID, ShipmentID: shipmentID}); err != nil {
+		if err := s.q.SetInboundSubject(database.ForEveryCompany(ctx), db.SetInboundSubjectParams{ID: logged.ID, TenantID: database.OrNull(tenantID), ShipmentID: database.OrNull(shipmentID)}); err != nil {
 			s.log.ErrorContext(ctx, "file inbound sms", logger.Err(err))
 		}
 	}
@@ -630,12 +630,12 @@ func (s *SMSService) Inbound(ctx context.Context, in InboundSMS) (InboundResult,
 		return InboundResult{Outcome: "unknown_sender",
 			Detail: local + " is not an active driver's number, so the message was logged and not answered."}, nil
 	}
-	file(user.TenantID, pgtype.UUID{})
+	file(user.TenantID, uuid.Nil)
 	ctx = database.ForCompany(ctx, user.TenantID)
 
-	reply := func(shipmentID pgtype.UUID, outcome, detail, text string) (InboundResult, error) {
+	reply := func(shipmentID uuid.UUID, outcome, detail, text string) (InboundResult, error) {
 		recent, err := s.q.CountSMSToPhoneSince(ctx, db.CountSMSToPhoneSinceParams{
-			Phone: local, Purpose: PurposeDriverReply, CreatedAt: toTimestamp(s.now().Add(-time.Hour)),
+			Phone: local, Purpose: PurposeDriverReply, CreatedAt: s.now().Add(-time.Hour),
 		})
 		if err != nil {
 			return InboundResult{}, err
@@ -655,16 +655,16 @@ func (s *SMSService) Inbound(ctx context.Context, in InboundSMS) (InboundResult,
 	}
 
 	if parseErr != nil || cmd.Keyword == "HELP" {
-		return reply(pgtype.UUID{}, "replied", "Not a status report, so "+user.FullName+" was sent the list of codes.", smsHelp())
+		return reply(uuid.Nil, "replied", "Not a status report, so "+user.FullName+" was sent the list of codes.", smsHelp())
 	}
 
-	active, err := s.shipmentData.ActiveForDriver(ctx, s.q.Conn(), shipments.DriverShipments{DriverID: user.ID, TenantID: user.TenantID})
+	active, err := s.shipmentData.ActiveForDriver(ctx, s.q.Conn(), shipments.DriverShipments{DriverID: database.OrNull(user.ID), TenantID: user.TenantID})
 	if err != nil {
 		return InboundResult{}, err
 	}
 	target, msg := matchShipment(active, cmd.Ref)
 	if target == nil {
-		return reply(pgtype.UUID{}, "replied", "No shipment matched, so "+user.FullName+" was told why.", msg)
+		return reply(uuid.Nil, "replied", "No shipment matched, so "+user.FullName+" was told why.", msg)
 	}
 	file(user.TenantID, target.ID)
 

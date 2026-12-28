@@ -7,8 +7,9 @@ package db
 
 import (
 	"context"
+	"time"
 
-	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/google/uuid"
 )
 
 const getDriverDeliveryCounts = `-- name: GetDriverDeliveryCounts :one
@@ -23,8 +24,8 @@ WHERE driver_id = $1 AND tenant_id = $2
 `
 
 type GetDriverDeliveryCountsParams struct {
-	DriverID pgtype.UUID `db:"driver_id" json:"driver_id"`
-	TenantID pgtype.UUID `db:"tenant_id" json:"tenant_id"`
+	DriverID *uuid.UUID `db:"driver_id" json:"driver_id"`
+	TenantID uuid.UUID  `db:"tenant_id" json:"tenant_id"`
 }
 
 type GetDriverDeliveryCountsRow struct {
@@ -66,9 +67,9 @@ WHERE shipments.driver_id = $1 AND shipments.tenant_id = $2
 `
 
 type GetDriverPerformanceParams struct {
-	DriverID pgtype.UUID        `db:"driver_id" json:"driver_id"`
-	TenantID pgtype.UUID        `db:"tenant_id" json:"tenant_id"`
-	Since    pgtype.Timestamptz `db:"since" json:"since"`
+	DriverID *uuid.UUID `db:"driver_id" json:"driver_id"`
+	TenantID uuid.UUID  `db:"tenant_id" json:"tenant_id"`
+	Since    time.Time  `db:"since" json:"since"`
 }
 
 type GetDriverPerformanceRow struct {
@@ -98,7 +99,7 @@ SELECT id, driver_id, last_sync_at, last_event_id, pending_sync_count, storage_u
 `
 
 // tenant: none, sync_metadata has no tenant_id: a row per driver, by the driver's ID, which belongs to one company.
-func (q *Queries) GetSyncMetadata(ctx context.Context, driverID pgtype.UUID) (SyncMetadatum, error) {
+func (q *Queries) GetSyncMetadata(ctx context.Context, driverID uuid.UUID) (SyncMetadatum, error) {
 	row := q.db.QueryRow(ctx, getSyncMetadata, driverID)
 	var i SyncMetadatum
 	err := row.Scan(
@@ -136,13 +137,13 @@ ORDER BY s.driver_id, s.status_changed_at DESC
 `
 
 type ListStaleActiveDriversRow struct {
-	TenantID       pgtype.UUID        `db:"tenant_id" json:"tenant_id"`
-	DriverID       pgtype.UUID        `db:"driver_id" json:"driver_id"`
-	ShipmentID     pgtype.UUID        `db:"shipment_id" json:"shipment_id"`
-	TrackingNumber string             `db:"tracking_number" json:"tracking_number"`
-	DriverName     string             `db:"driver_name" json:"driver_name"`
-	LastContact    pgtype.Timestamptz `db:"last_contact" json:"last_contact"`
-	Episode        string             `db:"episode" json:"episode"`
+	TenantID       uuid.UUID  `db:"tenant_id" json:"tenant_id"`
+	DriverID       *uuid.UUID `db:"driver_id" json:"driver_id"`
+	ShipmentID     uuid.UUID  `db:"shipment_id" json:"shipment_id"`
+	TrackingNumber string     `db:"tracking_number" json:"tracking_number"`
+	DriverName     string     `db:"driver_name" json:"driver_name"`
+	LastContact    time.Time  `db:"last_contact" json:"last_contact"`
+	Episode        string     `db:"episode" json:"episode"`
 }
 
 // Drivers carrying a shipment who have not been heard from since the cutoff.

@@ -2,8 +2,6 @@ package domain
 
 import (
 	"time"
-
-	"github.com/jackc/pgx/v5/pgtype"
 )
 
 // The papers a driver and a truck need on the road: the driver's licence,
@@ -23,11 +21,11 @@ const (
 )
 
 // PaperState is where papers valid to the end of day stand on today.
-func PaperState(day pgtype.Date, today time.Time) string {
-	if !day.Valid {
+func PaperState(day *time.Time, today time.Time) string {
+	if day == nil {
 		return PaperNone
 	}
-	last := time.Date(day.Time.Year(), day.Time.Month(), day.Time.Day(), 0, 0, 0, 0, time.UTC)
+	last := time.Date(day.Year(), day.Month(), day.Day(), 0, 0, 0, 0, time.UTC)
 	now := time.Date(today.Year(), today.Month(), today.Day(), 0, 0, 0, 0, time.UTC)
 	switch {
 	case now.After(last):

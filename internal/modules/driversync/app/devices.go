@@ -8,8 +8,8 @@ import (
 	"slices"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/kiflet/backend/internal/modules/driversync"
 	"github.com/kiflet/backend/internal/modules/driversync/store"
@@ -45,7 +45,7 @@ func (s *Service) Report(ctx context.Context, d driversync.Device) error {
 	return s.q.ReportDevice(ctx, p)
 }
 
-func (s *Service) List(ctx context.Context, tenantID, driverID pgtype.UUID) ([]driversync.Device, error) {
+func (s *Service) List(ctx context.Context, tenantID, driverID uuid.UUID) ([]driversync.Device, error) {
 	rows, err := s.q.ListDevices(ctx, store.ListDevicesParams{DriverID: driverID, TenantID: tenantID})
 	if err != nil {
 		return nil, err
@@ -57,12 +57,12 @@ func (s *Service) List(ctx context.Context, tenantID, driverID pgtype.UUID) ([]d
 			App: driversync.App{Platform: r.Platform, Version: text(r.AppVersion), Build: text(r.AppBuild)},
 			Health: driversync.Health{
 				Model: text(r.Model), OSVersion: text(r.OsVersion), Location: text(r.LocationPermission), Precise: r.LocationPrecise,
-				Notifications: r.Notifications, BatteryExempt: r.BatteryExempt, Recording: r.Recording, LastFixAt: when(r.LastFixAt),
-				PositionsWaiting: number(r.PositionsWaiting), OldestWaitingAt: when(r.OldestPendingAt), DataTodayKB: number(r.DataTodayKb),
+				Notifications: r.Notifications, BatteryExempt: r.BatteryExempt, Recording: r.Recording, LastFixAt: r.LastFixAt,
+				PositionsWaiting: number(r.PositionsWaiting), OldestWaitingAt: r.OldestPendingAt, DataTodayKB: number(r.DataTodayKb),
 			},
 			Battery: number(r.BatteryLevel), PowerSaving: r.PowerSaving, TrackingPaused: r.TrackingPaused,
 			Pending: number(r.Pending), StorageKB: number(r.StorageKb),
-			RecordingStoppedAt: r.RecordingStoppedAt.Time, FirstSyncAt: r.FirstSyncAt.Time, LastSyncAt: r.LastSyncAt.Time,
+			RecordingStoppedAt: database.OrZero(r.RecordingStoppedAt), FirstSyncAt: r.FirstSyncAt, LastSyncAt: r.LastSyncAt,
 		}
 		if r.ClockOffsetSeconds != nil {
 			off := time.Duration(*r.ClockOffsetSeconds) * time.Second
@@ -72,14 +72,14 @@ func (s *Service) List(ctx context.Context, tenantID, driverID pgtype.UUID) ([]d
 	return out, nil
 }
 
-func (s *Service) AddDiagnostics(ctx context.Context, d driversync.Diagnostics) (pgtype.UUID, error) {
+func (s *Service) AddDiagnostics(ctx context.Context, d driversync.Diagnostics) (uuid.UUID, error) {
 	return s.q.AddDiagnostics(ctx, store.AddDiagnosticsParams{
 		DriverID: d.DriverID, TenantID: d.TenantID, DeviceID: clip(d.DeviceID, 100), Platform: platform(d.App.Platform),
 		AppVersion: words(d.App.Version, 40), AppBuild: words(d.App.Build, 40), Report: d.Report,
 	})
 }
 
-func (s *Service) ListDiagnostics(ctx context.Context, tenantID, driverID pgtype.UUID) ([]driversync.Diagnostics, error) {
+func (s *Service) ListDiagnostics(ctx context.Context, tenantID, driverID uuid.UUID) ([]driversync.Diagnostics, error) {
 	rows, err := s.q.ListDiagnostics(ctx, store.ListDiagnosticsParams{DriverID: driverID, TenantID: tenantID})
 	if err != nil {
 		return nil, err
@@ -87,14 +87,14 @@ func (s *Service) ListDiagnostics(ctx context.Context, tenantID, driverID pgtype
 	out := make([]driversync.Diagnostics, len(rows))
 	for i, r := range rows {
 		out[i] = driversync.Diagnostics{
-			ID: r.ID, TenantID: tenantID, DriverID: driverID, DeviceID: r.DeviceID, CreatedAt: r.CreatedAt.Time,
+			ID: r.ID, TenantID: tenantID, DriverID: driverID, DeviceID: r.DeviceID, CreatedAt: r.CreatedAt,
 			App: driversync.App{Platform: r.Platform, Version: text(r.AppVersion), Build: text(r.AppBuild)},
 		}
 	}
 	return out, nil
 }
 
-func (s *Service) Diagnostics(ctx context.Context, tenantID, driverID, id pgtype.UUID) (json.RawMessage, error) {
+func (s *Service) Diagnostics(ctx context.Context, tenantID, driverID, id uuid.UUID) (json.RawMessage, error) {
 	raw, err := s.q.GetDiagnostics(ctx, store.GetDiagnosticsParams{ID: id, DriverID: driverID, TenantID: tenantID})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, apperror.NotFound("Report not found. They are kept 30 days.")
@@ -104,12 +104,12 @@ func (s *Service) Diagnostics(ctx context.Context, tenantID, driverID, id pgtype
 
 func (s *Service) PruneDevices(ctx context.Context, now time.Time) error {
 	return s.q.PruneDevices(ctx, store.PruneDevicesParams{
-		ReportsBefore: pgtype.Timestamptz{Time: now.Add(-driversync.DiagnosticsRetention), Valid: true},
-		DevicesBefore: pgtype.Timestamptz{Time: now.Add(-driversync.DeviceRetention), Valid: true},
+		ReportsBefore: now.Add(-driversync.DiagnosticsRetention),
+		DevicesBefore: now.Add(-driversync.DeviceRetention),
 	})
 }
 
-func (s *Service) Forget(ctx context.Context, conn database.Conn, tenantID, driverID pgtype.UUID) error {
+func (s *Service) Forget(ctx context.Context, conn database.Conn, tenantID, driverID uuid.UUID) error {
 	return store.New(conn).ForgetDevices(ctx, store.ForgetDevicesParams{DriverID: driverID, TenantID: tenantID})
 }
 
@@ -145,11 +145,11 @@ func count(n *int) *int32 {
 	return &v
 }
 
-func moment(t *time.Time) pgtype.Timestamptz {
+func moment(t *time.Time) *time.Time {
 	if t == nil || t.Year() < 2000 || t.Year() > 2200 {
-		return pgtype.Timestamptz{}
+		return nil
 	}
-	return pgtype.Timestamptz{Time: *t, Valid: true}
+	return t
 }
 
 func text(s *string) string {
@@ -165,11 +165,4 @@ func number(n *int32) *int {
 	}
 	v := int(*n)
 	return &v
-}
-
-func when(t pgtype.Timestamptz) *time.Time {
-	if !t.Valid {
-		return nil
-	}
-	return &t.Time
 }

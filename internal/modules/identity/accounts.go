@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/google/uuid"
 
 	"github.com/kiflet/backend/internal/modules/identity/store"
 	"github.com/kiflet/backend/internal/platform/apperror"
@@ -24,11 +24,11 @@ type Codes interface {
 	// Verify checks a code without using it up, and returns its ID for
 	// Consume. The try counts whatever happens next, outside any
 	// transaction of the caller's.
-	Verify(ctx context.Context, phone, purpose, code string) (pgtype.UUID, error)
+	Verify(ctx context.Context, phone, purpose, code string) (uuid.UUID, error)
 	// Consume uses up a code Verify accepted. In the caller's
 	// transaction, the code is spent only if what it unlocks is saved
 	// too; a code used meanwhile by another request is ErrCodeInvalid.
-	Consume(ctx context.Context, conn database.Conn, id pgtype.UUID) error
+	Consume(ctx context.Context, conn database.Conn, id uuid.UUID) error
 	// DeleteExpired removes codes a day after they expired.
 	DeleteExpired(ctx context.Context) error
 }
@@ -56,9 +56,9 @@ var ErrLinkExpired = &apperror.Error{Kind: apperror.KindNotFound, Message: "This
 
 // Link is an email link that still works, and whose it is.
 type Link struct {
-	ID       pgtype.UUID
-	TenantID pgtype.UUID
-	UserID   pgtype.UUID
+	ID       uuid.UUID
+	TenantID uuid.UUID
+	UserID   uuid.UUID
 	// Email is the address the link was sent to.
 	Email    string
 	FullName string
@@ -68,16 +68,16 @@ type Link struct {
 // Links are the links sent by email. Only a hash of each token is kept.
 type Links interface {
 	// Create stores a link for a person's address and returns its token.
-	Create(ctx context.Context, conn database.Conn, tenantID, userID pgtype.UUID, purpose, email string, expires time.Time) (token string, err error)
+	Create(ctx context.Context, conn database.Conn, tenantID, userID uuid.UUID, purpose, email string, expires time.Time) (token string, err error)
 	// Sent counts the links of a purpose sent to a person since a time.
-	Sent(ctx context.Context, tenantID, userID pgtype.UUID, purpose string, since time.Time) (int64, error)
+	Sent(ctx context.Context, tenantID, userID uuid.UUID, purpose string, since time.Time) (int64, error)
 	// Find is the link a token stands for, locked in conn's transaction if
 	// it has one. A link that has expired, has been used, or whose person
 	// is a driver, inactive or now has another address is ErrLinkExpired.
 	// Whether the company is active is the tenancy module's to say.
 	Find(ctx context.Context, conn database.Conn, token, purpose string) (Link, error)
 	// ExpireAll stops a person's other links of a purpose working.
-	ExpireAll(ctx context.Context, conn database.Conn, tenantID, userID pgtype.UUID, purpose string) error
+	ExpireAll(ctx context.Context, conn database.Conn, tenantID, userID uuid.UUID, purpose string) error
 	// DeleteOld removes links made before a time.
 	DeleteOld(ctx context.Context, before time.Time) error
 }
@@ -110,7 +110,7 @@ type Signups interface {
 	// it has one; one gone or expired is ErrSignupExpired.
 	Find(ctx context.Context, conn database.Conn, token string) (PendingSignup, error)
 	// Done removes a sign-up once its company exists.
-	Done(ctx context.Context, conn database.Conn, id pgtype.UUID) error
+	Done(ctx context.Context, conn database.Conn, id uuid.UUID) error
 	// DeleteExpired removes sign-ups expired before a time.
 	DeleteExpired(ctx context.Context, before time.Time) error
 }

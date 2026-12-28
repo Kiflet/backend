@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/google/uuid"
 
 	"github.com/kiflet/backend/internal/db"
 	"github.com/kiflet/backend/internal/platform/database"
@@ -54,7 +54,7 @@ func (s *MailService) ProviderName() string {
 }
 
 type outboundEmail struct {
-	TenantID  pgtype.UUID
+	TenantID  uuid.UUID
 	To        string
 	Subject   string
 	Body      string
@@ -72,14 +72,14 @@ func (c *core) enqueueEmail(ctx context.Context, q *db.Queries, after *afterComm
 		return
 	}
 	row, err := q.EnqueueEmail(ctx, db.EnqueueEmailParams{
-		TenantID: m.TenantID, ToAddress: addr.Address, Subject: m.Subject,
+		TenantID: database.OrNull(m.TenantID), ToAddress: addr.Address, Subject: m.Subject,
 		Body: m.Body, Purpose: m.Purpose, Sensitive: m.Sensitive,
 	})
 	if err != nil {
 		c.log.ErrorContext(ctx, "enqueue email", logger.Err(err), slog.String("purpose", m.Purpose))
 		return
 	}
-	c.handOff(ctx, after.fn(), WorkMail, []pgtype.UUID{row.ID}, c.mail.kick)
+	c.handOff(ctx, after.fn(), WorkMail, []uuid.UUID{row.ID}, c.mail.kick)
 }
 
 // emailBody lays out a message: greeting, paragraphs, sign-off.
@@ -160,7 +160,7 @@ func (s *MailService) drain(ctx context.Context) {
 
 // release hands back email claimed but not attempted.
 func (s *MailService) release(batch []db.Email) {
-	ids := make([]pgtype.UUID, len(batch))
+	ids := make([]uuid.UUID, len(batch))
 	for i, m := range batch {
 		ids[i] = m.ID
 	}
@@ -202,5 +202,5 @@ func (s *MailService) deliver(ctx context.Context, m db.Email) {
 	}
 	metrics.Messages.WithLabelValues("email", provider, "retry").Inc()
 	next := s.now().Add(emailBackoff[m.Attempts-1])
-	_ = s.q.MarkEmailRetry(ctx, db.MarkEmailRetryParams{ID: m.ID, LastError: &msg, NextAttemptAt: toTimestamp(next)})
+	_ = s.q.MarkEmailRetry(ctx, db.MarkEmailRetryParams{ID: m.ID, LastError: &msg, NextAttemptAt: next})
 }

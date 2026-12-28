@@ -5,100 +5,103 @@
 package store
 
 import (
+	"time"
+
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
 type Shipment struct {
-	ID                  pgtype.UUID        `db:"id" json:"id"`
-	TenantID            pgtype.UUID        `db:"tenant_id" json:"tenant_id"`
-	TrackingNumber      string             `db:"tracking_number" json:"tracking_number"`
-	OriginAddress       string             `db:"origin_address" json:"origin_address"`
-	DestinationAddress  string             `db:"destination_address" json:"destination_address"`
-	CustomerName        string             `db:"customer_name" json:"customer_name"`
-	CustomerPhone       string             `db:"customer_phone" json:"customer_phone"`
-	CargoDescription    *string            `db:"cargo_description" json:"cargo_description"`
-	CargoWeight         pgtype.Numeric     `db:"cargo_weight" json:"cargo_weight"`
-	CargoValue          pgtype.Numeric     `db:"cargo_value" json:"cargo_value"`
-	SpecialInstructions *string            `db:"special_instructions" json:"special_instructions"`
-	DriverID            pgtype.UUID        `db:"driver_id" json:"driver_id"`
-	VehicleID           pgtype.UUID        `db:"vehicle_id" json:"vehicle_id"`
-	Status              string             `db:"status" json:"status"`
-	StatusNote          *string            `db:"status_note" json:"status_note"`
-	StatusReason        *string            `db:"status_reason" json:"status_reason"`
-	EstimatedDelivery   pgtype.Timestamptz `db:"estimated_delivery" json:"estimated_delivery"`
-	ActualDelivery      pgtype.Timestamptz `db:"actual_delivery" json:"actual_delivery"`
-	CreatedAt           pgtype.Timestamptz `db:"created_at" json:"created_at"`
-	UpdatedAt           pgtype.Timestamptz `db:"updated_at" json:"updated_at"`
-	CreatedBy           pgtype.UUID        `db:"created_by" json:"created_by"`
-	StatusChangedAt     pgtype.Timestamptz `db:"status_changed_at" json:"status_changed_at"`
-	Priority            string             `db:"priority" json:"priority"`
-	OriginCity          *string            `db:"origin_city" json:"origin_city"`
-	DestinationCity     *string            `db:"destination_city" json:"destination_city"`
-	OriginLat           *float64           `db:"origin_lat" json:"origin_lat"`
-	OriginLng           *float64           `db:"origin_lng" json:"origin_lng"`
-	DestinationLat      *float64           `db:"destination_lat" json:"destination_lat"`
-	DestinationLng      *float64           `db:"destination_lng" json:"destination_lng"`
-	DestinationPrecise  bool               `db:"destination_precise" json:"destination_precise"`
-	PickedUpAt          pgtype.Timestamptz `db:"picked_up_at" json:"picked_up_at"`
-	ConfirmToken        *string            `db:"confirm_token" json:"confirm_token"`
-	CustomerConfirmedAt pgtype.Timestamptz `db:"customer_confirmed_at" json:"customer_confirmed_at"`
-	CustomerFeedback    *string            `db:"customer_feedback" json:"customer_feedback"`
-	EtaManual           bool               `db:"eta_manual" json:"eta_manual"`
-	PlannedPickupAt     pgtype.Timestamptz `db:"planned_pickup_at" json:"planned_pickup_at"`
-	AnonymisedAt        pgtype.Timestamptz `db:"anonymised_at" json:"anonymised_at"`
-	ConsigneeName       *string            `db:"consignee_name" json:"consignee_name"`
-	ConsigneePhone      *string            `db:"consignee_phone" json:"consignee_phone"`
-	CargoPieces         *int32             `db:"cargo_pieces" json:"cargo_pieces"`
-	CargoUnit           *string            `db:"cargo_unit" json:"cargo_unit"`
-	CargoValueSantim    int64              `db:"cargo_value_santim" json:"cargo_value_santim"`
-	Version             int32              `db:"version" json:"version"`
+	ID                  uuid.UUID      `db:"id" json:"id"`
+	TenantID            uuid.UUID      `db:"tenant_id" json:"tenant_id"`
+	TrackingNumber      string         `db:"tracking_number" json:"tracking_number"`
+	OriginAddress       string         `db:"origin_address" json:"origin_address"`
+	DestinationAddress  string         `db:"destination_address" json:"destination_address"`
+	CustomerName        string         `db:"customer_name" json:"customer_name"`
+	CustomerPhone       string         `db:"customer_phone" json:"customer_phone"`
+	CargoDescription    *string        `db:"cargo_description" json:"cargo_description"`
+	CargoWeight         pgtype.Numeric `db:"cargo_weight" json:"cargo_weight"`
+	CargoValue          pgtype.Numeric `db:"cargo_value" json:"cargo_value"`
+	SpecialInstructions *string        `db:"special_instructions" json:"special_instructions"`
+	DriverID            *uuid.UUID     `db:"driver_id" json:"driver_id"`
+	VehicleID           *uuid.UUID     `db:"vehicle_id" json:"vehicle_id"`
+	Status              string         `db:"status" json:"status"`
+	StatusNote          *string        `db:"status_note" json:"status_note"`
+	StatusReason        *string        `db:"status_reason" json:"status_reason"`
+	EstimatedDelivery   *time.Time     `db:"estimated_delivery" json:"estimated_delivery"`
+	ActualDelivery      *time.Time     `db:"actual_delivery" json:"actual_delivery"`
+	CreatedAt           time.Time      `db:"created_at" json:"created_at"`
+	UpdatedAt           time.Time      `db:"updated_at" json:"updated_at"`
+	CreatedBy           *uuid.UUID     `db:"created_by" json:"created_by"`
+	StatusChangedAt     *time.Time     `db:"status_changed_at" json:"status_changed_at"`
+	Priority            string         `db:"priority" json:"priority"`
+	OriginCity          *string        `db:"origin_city" json:"origin_city"`
+	DestinationCity     *string        `db:"destination_city" json:"destination_city"`
+	OriginLat           *float64       `db:"origin_lat" json:"origin_lat"`
+	OriginLng           *float64       `db:"origin_lng" json:"origin_lng"`
+	DestinationLat      *float64       `db:"destination_lat" json:"destination_lat"`
+	DestinationLng      *float64       `db:"destination_lng" json:"destination_lng"`
+	DestinationPrecise  bool           `db:"destination_precise" json:"destination_precise"`
+	PickedUpAt          *time.Time     `db:"picked_up_at" json:"picked_up_at"`
+	ConfirmToken        *string        `db:"confirm_token" json:"confirm_token"`
+	CustomerConfirmedAt *time.Time     `db:"customer_confirmed_at" json:"customer_confirmed_at"`
+	CustomerFeedback    *string        `db:"customer_feedback" json:"customer_feedback"`
+	EtaManual           bool           `db:"eta_manual" json:"eta_manual"`
+	PlannedPickupAt     *time.Time     `db:"planned_pickup_at" json:"planned_pickup_at"`
+	AnonymisedAt        *time.Time     `db:"anonymised_at" json:"anonymised_at"`
+	ConsigneeName       *string        `db:"consignee_name" json:"consignee_name"`
+	ConsigneePhone      *string        `db:"consignee_phone" json:"consignee_phone"`
+	CargoPieces         *int32         `db:"cargo_pieces" json:"cargo_pieces"`
+	CargoUnit           *string        `db:"cargo_unit" json:"cargo_unit"`
+	CargoValueSantim    int64          `db:"cargo_value_santim" json:"cargo_value_santim"`
+	Version             int32          `db:"version" json:"version"`
 }
 
 type ShipmentCharge struct {
-	ID           pgtype.UUID        `db:"id" json:"id"`
-	TenantID     pgtype.UUID        `db:"tenant_id" json:"tenant_id"`
-	ShipmentID   pgtype.UUID        `db:"shipment_id" json:"shipment_id"`
-	Description  string             `db:"description" json:"description"`
-	Amount       pgtype.Numeric     `db:"amount" json:"amount"`
-	CreatedBy    pgtype.UUID        `db:"created_by" json:"created_by"`
-	CreatedAt    pgtype.Timestamptz `db:"created_at" json:"created_at"`
-	AmountSantim int64              `db:"amount_santim" json:"amount_santim"`
+	ID           uuid.UUID      `db:"id" json:"id"`
+	TenantID     uuid.UUID      `db:"tenant_id" json:"tenant_id"`
+	ShipmentID   uuid.UUID      `db:"shipment_id" json:"shipment_id"`
+	Description  string         `db:"description" json:"description"`
+	Amount       pgtype.Numeric `db:"amount" json:"amount"`
+	CreatedBy    *uuid.UUID     `db:"created_by" json:"created_by"`
+	CreatedAt    time.Time      `db:"created_at" json:"created_at"`
+	AmountSantim int64          `db:"amount_santim" json:"amount_santim"`
 }
 
 type ShipmentDocument struct {
-	ID             pgtype.UUID        `db:"id" json:"id"`
-	TenantID       pgtype.UUID        `db:"tenant_id" json:"tenant_id"`
-	ShipmentID     pgtype.UUID        `db:"shipment_id" json:"shipment_id"`
-	Kind           string             `db:"kind" json:"kind"`
-	Name           string             `db:"name" json:"name"`
-	StorageKey     string             `db:"storage_key" json:"storage_key"`
-	ContentType    string             `db:"content_type" json:"content_type"`
-	SizeBytes      int32              `db:"size_bytes" json:"size_bytes"`
-	UploadedBy     pgtype.UUID        `db:"uploaded_by" json:"uploaded_by"`
-	UploadedByName string             `db:"uploaded_by_name" json:"uploaded_by_name"`
-	CreatedAt      pgtype.Timestamptz `db:"created_at" json:"created_at"`
+	ID             uuid.UUID  `db:"id" json:"id"`
+	TenantID       uuid.UUID  `db:"tenant_id" json:"tenant_id"`
+	ShipmentID     uuid.UUID  `db:"shipment_id" json:"shipment_id"`
+	Kind           string     `db:"kind" json:"kind"`
+	Name           string     `db:"name" json:"name"`
+	StorageKey     string     `db:"storage_key" json:"storage_key"`
+	ContentType    string     `db:"content_type" json:"content_type"`
+	SizeBytes      int32      `db:"size_bytes" json:"size_bytes"`
+	UploadedBy     *uuid.UUID `db:"uploaded_by" json:"uploaded_by"`
+	UploadedByName string     `db:"uploaded_by_name" json:"uploaded_by_name"`
+	CreatedAt      time.Time  `db:"created_at" json:"created_at"`
 }
 
 type ShipmentEvent struct {
-	ID               pgtype.UUID        `db:"id" json:"id"`
-	TenantID         pgtype.UUID        `db:"tenant_id" json:"tenant_id"`
-	ShipmentID       pgtype.UUID        `db:"shipment_id" json:"shipment_id"`
-	EventType        string             `db:"event_type" json:"event_type"`
-	FromStatus       *string            `db:"from_status" json:"from_status"`
-	ToStatus         *string            `db:"to_status" json:"to_status"`
-	DriverID         pgtype.UUID        `db:"driver_id" json:"driver_id"`
-	PreviousDriverID pgtype.UUID        `db:"previous_driver_id" json:"previous_driver_id"`
-	ActorID          pgtype.UUID        `db:"actor_id" json:"actor_id"`
-	ActorName        string             `db:"actor_name" json:"actor_name"`
-	Source           string             `db:"source" json:"source"`
-	Note             *string            `db:"note" json:"note"`
-	Reason           *string            `db:"reason" json:"reason"`
-	Latitude         *float64           `db:"latitude" json:"latitude"`
-	Longitude        *float64           `db:"longitude" json:"longitude"`
-	VisibleToDriver  bool               `db:"visible_to_driver" json:"visible_to_driver"`
-	Public           bool               `db:"public" json:"public"`
-	Details          []byte             `db:"details" json:"details"`
-	ClientID         *string            `db:"client_id" json:"client_id"`
-	OccurredAt       pgtype.Timestamptz `db:"occurred_at" json:"occurred_at"`
-	CreatedAt        pgtype.Timestamptz `db:"created_at" json:"created_at"`
+	ID               uuid.UUID  `db:"id" json:"id"`
+	TenantID         uuid.UUID  `db:"tenant_id" json:"tenant_id"`
+	ShipmentID       uuid.UUID  `db:"shipment_id" json:"shipment_id"`
+	EventType        string     `db:"event_type" json:"event_type"`
+	FromStatus       *string    `db:"from_status" json:"from_status"`
+	ToStatus         *string    `db:"to_status" json:"to_status"`
+	DriverID         *uuid.UUID `db:"driver_id" json:"driver_id"`
+	PreviousDriverID *uuid.UUID `db:"previous_driver_id" json:"previous_driver_id"`
+	ActorID          *uuid.UUID `db:"actor_id" json:"actor_id"`
+	ActorName        string     `db:"actor_name" json:"actor_name"`
+	Source           string     `db:"source" json:"source"`
+	Note             *string    `db:"note" json:"note"`
+	Reason           *string    `db:"reason" json:"reason"`
+	Latitude         *float64   `db:"latitude" json:"latitude"`
+	Longitude        *float64   `db:"longitude" json:"longitude"`
+	VisibleToDriver  bool       `db:"visible_to_driver" json:"visible_to_driver"`
+	Public           bool       `db:"public" json:"public"`
+	Details          []byte     `db:"details" json:"details"`
+	ClientID         *string    `db:"client_id" json:"client_id"`
+	OccurredAt       time.Time  `db:"occurred_at" json:"occurred_at"`
+	CreatedAt        time.Time  `db:"created_at" json:"created_at"`
 }

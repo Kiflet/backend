@@ -7,8 +7,9 @@ package db
 
 import (
 	"context"
+	"time"
 
-	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/google/uuid"
 )
 
 const claimEmailsByIDs = `-- name: ClaimEmailsByIDs :many
@@ -24,7 +25,7 @@ RETURNING id, tenant_id, to_address, subject, body, purpose, sensitive, status, 
 
 // tenant: none, the outbound queue, which sends every company's mail.
 // As ClaimSMSByIDs (notify.email).
-func (q *Queries) ClaimEmailsByIDs(ctx context.Context, ids []pgtype.UUID) ([]Email, error) {
+func (q *Queries) ClaimEmailsByIDs(ctx context.Context, ids []uuid.UUID) ([]Email, error) {
 	rows, err := q.db.Query(ctx, claimEmailsByIDs, ids)
 	if err != nil {
 		return nil, err
@@ -114,7 +115,7 @@ DELETE FROM emails WHERE created_at < $1
 `
 
 // tenant: none, retention, across every company.
-func (q *Queries) DeleteOldEmails(ctx context.Context, createdAt pgtype.Timestamptz) error {
+func (q *Queries) DeleteOldEmails(ctx context.Context, createdAt time.Time) error {
 	_, err := q.db.Exec(ctx, deleteOldEmails, createdAt)
 	return err
 }
@@ -127,15 +128,15 @@ LIMIT $1
 `
 
 // tenant: none, the outbound queue, which sends every company's mail.
-func (q *Queries) DueEmailIDs(ctx context.Context, maxMessages int32) ([]pgtype.UUID, error) {
+func (q *Queries) DueEmailIDs(ctx context.Context, maxMessages int32) ([]uuid.UUID, error) {
 	rows, err := q.db.Query(ctx, dueEmailIDs, maxMessages)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []pgtype.UUID{}
+	items := []uuid.UUID{}
 	for rows.Next() {
-		var id pgtype.UUID
+		var id uuid.UUID
 		if err := rows.Scan(&id); err != nil {
 			return nil, err
 		}
@@ -154,12 +155,12 @@ RETURNING id, tenant_id, to_address, subject, body, purpose, sensitive, status, 
 `
 
 type EnqueueEmailParams struct {
-	TenantID  pgtype.UUID `db:"tenant_id" json:"tenant_id"`
-	ToAddress string      `db:"to_address" json:"to_address"`
-	Subject   string      `db:"subject" json:"subject"`
-	Body      string      `db:"body" json:"body"`
-	Purpose   string      `db:"purpose" json:"purpose"`
-	Sensitive bool        `db:"sensitive" json:"sensitive"`
+	TenantID  *uuid.UUID `db:"tenant_id" json:"tenant_id"`
+	ToAddress string     `db:"to_address" json:"to_address"`
+	Subject   string     `db:"subject" json:"subject"`
+	Body      string     `db:"body" json:"body"`
+	Purpose   string     `db:"purpose" json:"purpose"`
+	Sensitive bool       `db:"sensitive" json:"sensitive"`
 }
 
 func (q *Queries) EnqueueEmail(ctx context.Context, arg EnqueueEmailParams) (Email, error) {
@@ -200,8 +201,8 @@ WHERE id = $1
 `
 
 type MarkEmailFailedParams struct {
-	ID        pgtype.UUID `db:"id" json:"id"`
-	LastError *string     `db:"last_error" json:"last_error"`
+	ID        uuid.UUID `db:"id" json:"id"`
+	LastError *string   `db:"last_error" json:"last_error"`
 }
 
 // tenant: none, the outbound queue, which sends every company's mail.
@@ -217,9 +218,9 @@ WHERE id = $1
 `
 
 type MarkEmailRetryParams struct {
-	ID            pgtype.UUID        `db:"id" json:"id"`
-	LastError     *string            `db:"last_error" json:"last_error"`
-	NextAttemptAt pgtype.Timestamptz `db:"next_attempt_at" json:"next_attempt_at"`
+	ID            uuid.UUID `db:"id" json:"id"`
+	LastError     *string   `db:"last_error" json:"last_error"`
+	NextAttemptAt time.Time `db:"next_attempt_at" json:"next_attempt_at"`
 }
 
 // tenant: none, the outbound queue, which sends every company's mail.
@@ -239,8 +240,8 @@ WHERE id = $1
 `
 
 type MarkEmailSentParams struct {
-	ID       pgtype.UUID `db:"id" json:"id"`
-	Provider *string     `db:"provider" json:"provider"`
+	ID       uuid.UUID `db:"id" json:"id"`
+	Provider *string   `db:"provider" json:"provider"`
 }
 
 // tenant: none, the outbound queue, which sends every company's mail.
@@ -257,7 +258,7 @@ WHERE id = ANY($1::uuid[]) AND status = 'sending'
 
 // tenant: none, the outbound queue, which sends every company's mail.
 // As ReleaseSMS.
-func (q *Queries) ReleaseEmails(ctx context.Context, ids []pgtype.UUID) error {
+func (q *Queries) ReleaseEmails(ctx context.Context, ids []uuid.UUID) error {
 	_, err := q.db.Exec(ctx, releaseEmails, ids)
 	return err
 }

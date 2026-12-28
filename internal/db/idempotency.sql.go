@@ -7,8 +7,9 @@ package db
 
 import (
 	"context"
+	"time"
 
-	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/google/uuid"
 )
 
 const claimIdempotencyKey = `-- name: ClaimIdempotencyKey :execrows
@@ -22,12 +23,12 @@ WHERE idempotency_keys.created_at < $5
 `
 
 type ClaimIdempotencyKeyParams struct {
-	TenantID        pgtype.UUID        `db:"tenant_id" json:"tenant_id"`
-	CallerID        pgtype.UUID        `db:"caller_id" json:"caller_id"`
-	Key             string             `db:"key" json:"key"`
-	RequestHash     []byte             `db:"request_hash" json:"request_hash"`
-	ExpiredBefore   pgtype.Timestamptz `db:"expired_before" json:"expired_before"`
-	AbandonedBefore pgtype.Timestamptz `db:"abandoned_before" json:"abandoned_before"`
+	TenantID        uuid.UUID `db:"tenant_id" json:"tenant_id"`
+	CallerID        uuid.UUID `db:"caller_id" json:"caller_id"`
+	Key             string    `db:"key" json:"key"`
+	RequestHash     []byte    `db:"request_hash" json:"request_hash"`
+	ExpiredBefore   time.Time `db:"expired_before" json:"expired_before"`
+	AbandonedBefore time.Time `db:"abandoned_before" json:"abandoned_before"`
 }
 
 // The first request with a key claims it. A key past its 24 hours, or one
@@ -52,7 +53,7 @@ DELETE FROM idempotency_keys WHERE created_at < $1
 `
 
 // tenant: none, retention, across every company.
-func (q *Queries) DeleteOldIdempotencyKeys(ctx context.Context, before pgtype.Timestamptz) error {
+func (q *Queries) DeleteOldIdempotencyKeys(ctx context.Context, before time.Time) error {
 	_, err := q.db.Exec(ctx, deleteOldIdempotencyKeys, before)
 	return err
 }
@@ -65,9 +66,9 @@ WHERE tenant_id = $1 AND caller_id = $2 AND key = $3
 `
 
 type GetIdempotencyKeyParams struct {
-	TenantID pgtype.UUID `db:"tenant_id" json:"tenant_id"`
-	CallerID pgtype.UUID `db:"caller_id" json:"caller_id"`
-	Key      string      `db:"key" json:"key"`
+	TenantID uuid.UUID `db:"tenant_id" json:"tenant_id"`
+	CallerID uuid.UUID `db:"caller_id" json:"caller_id"`
+	Key      string    `db:"key" json:"key"`
 }
 
 type GetIdempotencyKeyRow struct {
@@ -98,10 +99,10 @@ WHERE tenant_id = $1 AND caller_id = $2 AND key = $3
 `
 
 type ReleaseIdempotencyKeyParams struct {
-	TenantID    pgtype.UUID `db:"tenant_id" json:"tenant_id"`
-	CallerID    pgtype.UUID `db:"caller_id" json:"caller_id"`
-	Key         string      `db:"key" json:"key"`
-	RequestHash []byte      `db:"request_hash" json:"request_hash"`
+	TenantID    uuid.UUID `db:"tenant_id" json:"tenant_id"`
+	CallerID    uuid.UUID `db:"caller_id" json:"caller_id"`
+	Key         string    `db:"key" json:"key"`
+	RequestHash []byte    `db:"request_hash" json:"request_hash"`
 }
 
 // A request that didn't succeed gives its key back, so the retry runs.
@@ -124,14 +125,14 @@ WHERE tenant_id = $5 AND caller_id = $6 AND key = $7
 `
 
 type SaveIdempotentResponseParams struct {
-	ResponseStatus  *int16      `db:"response_status" json:"response_status"`
-	ResponseType    *string     `db:"response_type" json:"response_type"`
-	ResponseBody    []byte      `db:"response_body" json:"response_body"`
-	ResponseHeaders []byte      `db:"response_headers" json:"response_headers"`
-	TenantID        pgtype.UUID `db:"tenant_id" json:"tenant_id"`
-	CallerID        pgtype.UUID `db:"caller_id" json:"caller_id"`
-	Key             string      `db:"key" json:"key"`
-	RequestHash     []byte      `db:"request_hash" json:"request_hash"`
+	ResponseStatus  *int16    `db:"response_status" json:"response_status"`
+	ResponseType    *string   `db:"response_type" json:"response_type"`
+	ResponseBody    []byte    `db:"response_body" json:"response_body"`
+	ResponseHeaders []byte    `db:"response_headers" json:"response_headers"`
+	TenantID        uuid.UUID `db:"tenant_id" json:"tenant_id"`
+	CallerID        uuid.UUID `db:"caller_id" json:"caller_id"`
+	Key             string    `db:"key" json:"key"`
+	RequestHash     []byte    `db:"request_hash" json:"request_hash"`
 }
 
 func (q *Queries) SaveIdempotentResponse(ctx context.Context, arg SaveIdempotentResponseParams) error {

@@ -743,6 +743,11 @@ What changed in each release, newest first.
 
 ### Changed
 
+- **Plain types from the database** (`docs/rewrite.md`, step 3): sqlc gives
+  IDs as `uuid.UUID`, times as `time.Time` and what may be missing as a
+  pointer, set once for every module in `sqlc/sqlc.yaml`. The conversions to
+  and from `pgtype` are gone from the hand-written code, but for decimals.
+  Answers, stored rows and queued messages are as they were.
 - **When a row was made and last changed is never missing**: the columns of
   users, vehicles, companies, sessions, sync and the audit log that say so
   are `NOT NULL` now. Nothing wrote NULL to them; a migration says it.

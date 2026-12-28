@@ -11,7 +11,6 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/kiflet/backend/internal/db"
 	"github.com/kiflet/backend/internal/model"
@@ -86,7 +85,7 @@ func (s *Server) apiUpdateMe(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	now := *p
-	now.Name, now.Phone, now.Email, now.EmailVerified = u.FullName, deref(u.Phone), deref(u.Email), u.EmailVerifiedAt.Valid
+	now.Name, now.Phone, now.Email, now.EmailVerified = u.FullName, deref(u.Phone), deref(u.Email), u.EmailVerifiedAt != nil
 	s.apiMe(w, withPrincipal(r, &now))
 }
 
@@ -153,7 +152,7 @@ func (s *Server) apiSessions(w http.ResponseWriter, r *http.Request) {
 	out := api.Sessions{Sessions: make([]api.BrowserSession, len(list))}
 	for i, l := range list {
 		out.Sessions[i] = api.BrowserSession{
-			Id: l.ID.Bytes, Current: l.ID == p.SessionID, Device: device(l.UserAgent), Ip: l.IP,
+			Id: l.ID, Current: l.ID == p.SessionID, Device: device(l.UserAgent), Ip: l.IP,
 			StartedAt: l.CreatedAt.UTC(), LastActiveAt: utcSet(l.LastSeen),
 		}
 	}
@@ -193,8 +192,8 @@ func ticketStatus(status string) api.CodeLabel {
 
 func ticketSummary(t db.ListCompanyTicketsRow) api.TicketSummary {
 	return api.TicketSummary{
-		Id: t.ID.Bytes, Number: t.Number, Subject: t.Subject, Status: ticketStatus(t.Status), OpenedBy: t.OpenedByName,
-		Messages: int(t.Messages), CreatedAt: t.CreatedAt.Time.UTC(), UpdatedAt: t.UpdatedAt.Time.UTC(),
+		Id: t.ID, Number: t.Number, Subject: t.Subject, Status: ticketStatus(t.Status), OpenedBy: t.OpenedByName,
+		Messages: int(t.Messages), CreatedAt: t.CreatedAt.UTC(), UpdatedAt: t.UpdatedAt.UTC(),
 	}
 }
 
@@ -219,22 +218,22 @@ func (s *Server) apiTickets(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, out)
 }
 
-func (s *Server) writeTicket(w http.ResponseWriter, r *http.Request, status int, id pgtype.UUID) {
+func (s *Server) writeTicket(w http.ResponseWriter, r *http.Request, status int, id uuid.UUID) {
 	t, err := s.svc.Support.Get(r.Context(), principal(r), id)
 	if err != nil {
 		s.apiError(w, r, err)
 		return
 	}
 	out := api.Ticket{
-		Id: t.ID.Bytes, Number: t.Number, Subject: t.Subject, Status: ticketStatus(t.Status), Company: t.Company,
-		OpenedBy: t.OpenedBy, CreatedAt: t.CreatedAt.Time.UTC(), Messages: make([]api.TicketMessage, len(t.Messages)),
+		Id: t.ID, Number: t.Number, Subject: t.Subject, Status: ticketStatus(t.Status), Company: t.Company,
+		OpenedBy: t.OpenedBy, CreatedAt: t.CreatedAt.UTC(), Messages: make([]api.TicketMessage, len(t.Messages)),
 		Actions: []string{"reply"},
 	}
 	if t.Status != service.TicketClosed {
 		out.Actions = append(out.Actions, "close")
 	}
 	for i, m := range t.Messages {
-		out.Messages[i] = api.TicketMessage{Author: m.AuthorName, FromKiflet: m.FromPlatform, Body: m.Body, At: m.CreatedAt.Time.UTC()}
+		out.Messages[i] = api.TicketMessage{Author: m.AuthorName, FromKiflet: m.FromPlatform, Body: m.Body, At: m.CreatedAt.UTC()}
 	}
 	writeJSON(w, status, out)
 }
@@ -324,8 +323,8 @@ func (s *Server) apiAudit(w http.ResponseWriter, r *http.Request) {
 		if who, ok := people[l.UserID]; ok {
 			e.Who = &who.Name
 		}
-		if l.EntityID.Valid {
-			e.Subject = &api.AuditSubject{Type: l.EntityType, Id: l.EntityID.Bytes}
+		if l.EntityID != uuid.Nil {
+			e.Subject = &api.AuditSubject{Type: l.EntityType, Id: l.EntityID}
 			if l.EntityType == "user" {
 				e.Subject.Type = "staff"
 				if who, ok := people[l.EntityID]; ok {
@@ -345,7 +344,7 @@ func (s *Server) apiAudit(w http.ResponseWriter, r *http.Request) {
 // it was done to.
 func auditEntry(l audit.Record) api.AuditEntry {
 	e := api.AuditEntry{
-		Id: l.ID.Bytes, At: l.At.UTC(), Action: api.CodeLabel{Code: l.Action, Label: auditLabel(l.Action)}, Ip: l.IP,
+		Id: l.ID, At: l.At.UTC(), Action: api.CodeLabel{Code: l.Action, Label: auditLabel(l.Action)}, Ip: l.IP,
 		Changes: []api.AuditChange{},
 	}
 	for _, c := range auditDiff(l.OldValue, l.NewValue) {
@@ -382,5 +381,5 @@ func parseAuditCursor(c string) (audit.Place, bool) {
 	if err != nil {
 		return audit.Place{}, false
 	}
-	return audit.Place{At: time.UnixMicro(micros), ID: pgtype.UUID{Bytes: u, Valid: true}}, true
+	return audit.Place{At: time.UnixMicro(micros), ID: u}, true
 }

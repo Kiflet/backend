@@ -5,19 +5,21 @@
 package store
 
 import (
-	"github.com/jackc/pgx/v5/pgtype"
+	"time"
+
+	"github.com/google/uuid"
 )
 
 type AuditLog struct {
-	ID         pgtype.UUID        `db:"id" json:"id"`
-	TenantID   pgtype.UUID        `db:"tenant_id" json:"tenant_id"`
-	UserID     pgtype.UUID        `db:"user_id" json:"user_id"`
-	Action     string             `db:"action" json:"action"`
-	EntityType string             `db:"entity_type" json:"entity_type"`
-	EntityID   pgtype.UUID        `db:"entity_id" json:"entity_id"`
-	OldValue   []byte             `db:"old_value" json:"old_value"`
-	NewValue   []byte             `db:"new_value" json:"new_value"`
-	IpAddress  *string            `db:"ip_address" json:"ip_address"`
-	UserAgent  *string            `db:"user_agent" json:"user_agent"`
-	CreatedAt  pgtype.Timestamptz `db:"created_at" json:"created_at"`
+	ID         uuid.UUID  `db:"id" json:"id"`
+	TenantID   *uuid.UUID `db:"tenant_id" json:"tenant_id"`
+	UserID     *uuid.UUID `db:"user_id" json:"user_id"`
+	Action     string     `db:"action" json:"action"`
+	EntityType string     `db:"entity_type" json:"entity_type"`
+	EntityID   *uuid.UUID `db:"entity_id" json:"entity_id"`
+	OldValue   []byte     `db:"old_value" json:"old_value"`
+	NewValue   []byte     `db:"new_value" json:"new_value"`
+	IpAddress  *string    `db:"ip_address" json:"ip_address"`
+	UserAgent  *string    `db:"user_agent" json:"user_agent"`
+	CreatedAt  time.Time  `db:"created_at" json:"created_at"`
 }

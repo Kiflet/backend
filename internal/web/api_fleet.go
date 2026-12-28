@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/oapi-codegen/runtime/types"
 
@@ -16,6 +17,7 @@ import (
 	"github.com/kiflet/backend/internal/model"
 	fleet "github.com/kiflet/backend/internal/modules/fleet/domain"
 	"github.com/kiflet/backend/internal/platform/api"
+	"github.com/kiflet/backend/internal/platform/database"
 	"github.com/kiflet/backend/internal/platform/phone"
 	"github.com/kiflet/backend/internal/platform/text"
 	"github.com/kiflet/backend/internal/service"
@@ -126,23 +128,23 @@ func pageOf[T any](list []T, page, perPage int) []T {
 }
 
 // apiPaper is a licence, insurance or inspection; nil when not recorded.
-func (s *Server) apiPaper(d pgtype.Date) *api.Paper {
+func (s *Server) apiPaper(d *time.Time) *api.Paper {
 	p := s.paper(d)
 	if p.State == service.PaperNone {
 		return nil
 	}
-	return &api.Paper{Until: types.Date{Time: d.Time}, State: officeCode(text.KindPaperState, p.State)}
+	return &api.Paper{Until: types.Date{Time: database.OrZero(d)}, State: officeCode(text.KindPaperState, p.State)}
 }
 
-func vehicleRef(id pgtype.UUID, plate string) *api.VehicleRef {
-	if !id.Valid {
+func vehicleRef(id uuid.UUID, plate string) *api.VehicleRef {
+	if id == uuid.Nil {
 		return nil
 	}
-	return &api.VehicleRef{Id: id.Bytes, Plate: plate}
+	return &api.VehicleRef{Id: id, Plate: plate}
 }
 
-func connection(last time.Time) api.CodeLabel {
-	return officeCode(text.KindConnection, service.ConnectionState(last, time.Now()))
+func connection(last *time.Time) api.CodeLabel {
+	return officeCode(text.KindConnection, service.ConnectionState(database.OrZero(last), time.Now()))
 }
 
 func intOf[T int16 | int32](v *T) *int {
@@ -164,16 +166,16 @@ func (s *Server) places(r *http.Request) (api.PlanPlaces, error) {
 
 func (s *Server) rosterDriver(p *service.Principal, d driverRow) api.RosterDriver {
 	out := api.RosterDriver{
-		Id: d.ID.Bytes, Name: d.FullName, Phone: d.Phone, Group: officeCode(text.KindDriverGroup, d.Group),
-		ActiveLoads: int(d.ActiveShipments), Vehicle: vehicleRef(d.VehicleID, deref(d.VehiclePlate)),
-		Connection: connection(d.LastSyncAt.Time), LastSyncAt: utcSet(d.LastSyncAt.Time), Battery: intOf(d.BatteryLevel),
+		Id: d.ID, Name: d.FullName, Phone: d.Phone, Group: officeCode(text.KindDriverGroup, d.Group),
+		ActiveLoads: int(d.ActiveShipments), Vehicle: vehicleRef(database.OrZero(d.VehicleID), deref(d.VehiclePlate)),
+		Connection: connection(d.LastSyncAt), LastSyncAt: utc(d.LastSyncAt), Battery: intOf(d.BatteryLevel),
 		LocationOff: deref(d.TrackingPaused), Licence: s.apiPaper(d.LicenceExpiresOn), Actions: []string{},
 	}
-	if d.CurrentShipmentID.Valid {
-		out.CurrentLoad = &api.CurrentLoad{Id: d.CurrentShipmentID.Bytes, TrackingNumber: d.CurrentTracking, Status: officeCode(text.KindStatus, d.CurrentStatus)}
+	if d.CurrentShipmentID != uuid.Nil {
+		out.CurrentLoad = &api.CurrentLoad{Id: d.CurrentShipmentID, TrackingNumber: d.CurrentTracking, Status: officeCode(text.KindStatus, d.CurrentStatus)}
 	}
 	if town, inside, ok := lastTown(d.ListDriversWithStatusRow); ok {
-		out.LastSeen = &api.LastSeenAt{Town: town, Inside: inside, At: d.PositionAt.Time.UTC()}
+		out.LastSeen = &api.LastSeenAt{Town: town, Inside: inside, At: database.OrZero(d.PositionAt).UTC()}
 	}
 	if p.CanManageFleet() {
 		out.Actions = append(out.Actions, "edit")
@@ -216,7 +218,9 @@ func (s *Server) apiRoster(w http.ResponseWriter, r *http.Request) {
 			shown = append(shown, d)
 		}
 	}
-	sort.SliceStable(due, func(i, j int) bool { return due[i].LicenceExpiresOn.Time.Before(due[j].LicenceExpiresOn.Time) })
+	sort.SliceStable(due, func(i, j int) bool {
+		return database.OrZero(due[i].LicenceExpiresOn).Before(database.OrZero(due[j].LicenceExpiresOn))
+	})
 	for _, d := range due {
 		out.LicencesDue = append(out.LicencesDue, s.rosterDriver(p, d))
 	}
@@ -243,13 +247,13 @@ func (s *Server) apiDriverOptions(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	for i, v := range vehicles {
-		out.Vehicles[i] = api.VehicleOption{Id: v.ID.Bytes, Plate: v.PlateNumber, Type: vehicleType(v.VehicleType)}
+		out.Vehicles[i] = api.VehicleOption{Id: v.ID, Plate: v.PlateNumber, Type: vehicleType(v.VehicleType)}
 	}
 	writeJSON(w, http.StatusOK, out)
 }
 
 // driverPage is a driver as the API answers with them, and their version.
-func (s *Server) driverPage(r *http.Request, id pgtype.UUID) (int32, any, error) {
+func (s *Server) driverPage(r *http.Request, id uuid.UUID) (int32, any, error) {
 	p := principal(r)
 	d, err := s.svc.Users.Driver(r.Context(), p.TenantID, id)
 	if err != nil {
@@ -257,7 +261,7 @@ func (s *Server) driverPage(r *http.Request, id pgtype.UUID) (int32, any, error)
 	}
 	u, perf := d.Driver, d.Performance
 	out := api.DriverDetail{
-		Id: u.ID.Bytes, Name: u.FullName, Phone: u.Phone, Active: u.IsActive, DetailsRemovedAt: utcSet(u.AnonymisedAt.Time),
+		Id: u.ID, Name: u.FullName, Phone: u.Phone, Active: u.IsActive, DetailsRemovedAt: utc(u.AnonymisedAt),
 		Group:   officeCode(text.KindDriverGroup, fleet.DriverGroup(u.IsActive, d.Counts.Active, d.Status.OnDuty)),
 		Licence: s.apiPaper(u.LicenceExpiresOn),
 		Figures: api.DriverFigures{
@@ -267,14 +271,14 @@ func (s *Server) driverPage(r *http.Request, id pgtype.UUID) (int32, any, error)
 			Delivered: int(perf.Delivered), OnTime: int(perf.OnTime), WithDueTime: int(perf.WithEta), Issues: int(perf.WithIssues),
 			OnTimeRate: onTimeRate(perf.OnTime, perf.WithEta), AverageTransitHours: transitHours(perf.AvgHours),
 		},
-		LastSignInAt: utcSet(u.LastLoginAt.Time), RecentShipments: make([]api.ShipmentLine, len(d.Recent)),
+		LastSignInAt: utc(u.LastLoginAt), RecentShipments: make([]api.ShipmentLine, len(d.Recent)),
 		Reports: make([]api.DriverReport, len(d.Reports)), Actions: driverActions(p, u, s.paper(u.LicenceExpiresOn).urgent()),
 	}
 	if d.Vehicle != nil {
 		out.Vehicle = vehicleRef(d.Vehicle.ID, d.Vehicle.PlateNumber)
 	}
 	if l := d.Location; l != nil {
-		out.Position = &api.DriverPosition{Lat: l.Latitude, Lng: l.Longitude, At: l.RecordedAt.Time.UTC()}
+		out.Position = &api.DriverPosition{Lat: l.Latitude, Lng: l.Longitude, At: l.RecordedAt.UTC()}
 		if l.SpeedKph != nil {
 			kph := float64(*l.SpeedKph)
 			out.Position.SpeedKph = &kph
@@ -282,20 +286,20 @@ func (s *Server) driverPage(r *http.Request, id pgtype.UUID) (int32, any, error)
 	}
 	for i, sh := range d.Recent {
 		out.RecentShipments[i] = api.ShipmentLine{
-			Id: sh.ID.Bytes, TrackingNumber: sh.TrackingNumber, Customer: sh.CustomerName, Driver: &u.FullName,
+			Id: sh.ID, TrackingNumber: sh.TrackingNumber, Customer: sh.CustomerName, Driver: &u.FullName,
 			Origin: deref(sh.OriginCity), Destination: deref(sh.DestinationCity), Status: officeCode(text.KindStatus, sh.Status),
-			CreatedAt: sh.CreatedAt.Time.UTC(), DeliveredAt: utcSet(sh.ActualDelivery.Time),
+			CreatedAt: sh.CreatedAt.UTC(), DeliveredAt: utc(sh.ActualDelivery),
 		}
 	}
 	for i, rep := range d.Reports {
-		out.Reports[i] = api.DriverReport{Id: rep.ID.Bytes, At: rep.CreatedAt.UTC()}
+		out.Reports[i] = api.DriverReport{Id: rep.ID, At: rep.CreatedAt.UTC()}
 		if rep.App.Version != "" {
 			out.Reports[i].AppVersion = &rep.App.Version
 		}
 	}
-	if m := d.Device; m != nil && !u.AnonymisedAt.Valid {
+	if m := d.Device; m != nil && u.AnonymisedAt == nil {
 		out.App = &api.DriverApp{
-			Connection: connection(m.LastSyncAt.Time), LastSyncAt: m.LastSyncAt.Time.UTC(), Battery: intOf(m.BatteryLevel),
+			Connection: connection(m.LastSyncAt), LastSyncAt: database.OrZero(m.LastSyncAt).UTC(), Battery: intOf(m.BatteryLevel),
 			LocationOff: m.TrackingPaused, PowerSaving: m.PowerSaving, Waiting: int(deref(m.PendingSyncCount)),
 			StorageKb: intOf(m.StorageUsedKb), Language: u.Language, Facts: []api.PhoneFact{},
 		}
@@ -314,7 +318,7 @@ func (s *Server) driverPage(r *http.Request, id pgtype.UUID) (int32, any, error)
 // who carries loads is offered and refused with the reason.
 func driverActions(p *service.Principal, u db.User, licenceDue bool) []string {
 	out := []string{}
-	if !p.CanManageFleet() || u.AnonymisedAt.Valid {
+	if !p.CanManageFleet() || u.AnonymisedAt != nil {
 		return out
 	}
 	out = append(out, "edit", "reset_pin")
@@ -333,7 +337,7 @@ func driverActions(p *service.Principal, u db.User, licenceDue bool) []string {
 }
 
 // writeRecord answers with a record as page reads it, and its version.
-func (s *Server) writeRecord(w http.ResponseWriter, r *http.Request, status int, id pgtype.UUID, page func(*http.Request, pgtype.UUID) (int32, any, error)) {
+func (s *Server) writeRecord(w http.ResponseWriter, r *http.Request, status int, id uuid.UUID, page func(*http.Request, uuid.UUID) (int32, any, error)) {
 	version, out, err := page(r, id)
 	if err != nil {
 		s.apiError(w, r, err)
@@ -343,7 +347,7 @@ func (s *Server) writeRecord(w http.ResponseWriter, r *http.Request, status int,
 }
 
 // record answers a GET of the record the path names.
-func (s *Server) record(w http.ResponseWriter, r *http.Request, page func(*http.Request, pgtype.UUID) (int32, any, error)) {
+func (s *Server) record(w http.ResponseWriter, r *http.Request, page func(*http.Request, uuid.UUID) (int32, any, error)) {
 	id, err := pathID(r, "id")
 	if err != nil {
 		s.apiNotFound(w, r)
@@ -466,7 +470,7 @@ func (s *Server) credential(u db.User, value string, texted bool) api.Credential
 // credential is shown this once, so a replay's answer, which is kept for a
 // day, is without it.
 func (s *Server) writeAdded(w http.ResponseWriter, acct *service.NewAccount, path string) {
-	out := api.PersonAdded{Id: acct.User.ID.Bytes, Name: acct.User.FullName, Credential: s.credential(acct.User, acct.Credential, acct.Texted)}
+	out := api.PersonAdded{Id: acct.User.ID, Name: acct.User.FullName, Credential: s.credential(acct.User, acct.Credential, acct.Texted)}
 	kept := out
 	kept.Credential.Value = nil
 	keepForReplays(w, kept)
@@ -494,7 +498,7 @@ func (s *Server) personOf(w http.ResponseWriter, r *http.Request, driver bool) (
 	return u, true
 }
 
-func (s *Server) personPage(driver bool) func(*http.Request, pgtype.UUID) (int32, any, error) {
+func (s *Server) personPage(driver bool) func(*http.Request, uuid.UUID) (int32, any, error) {
 	if driver {
 		return s.driverPage
 	}
@@ -600,14 +604,14 @@ func (s *Server) apiVehicles(w http.ResponseWriter, r *http.Request) {
 	}
 	for i, d := range list.due {
 		out.PapersDue[i] = api.VehiclePaperDue{
-			Vehicle: *vehicleRef(d.Row.ID, d.Row.PlateNumber), Paper: officeCode(text.KindPaper, d.Kind), Until: types.Date{Time: d.Paper.Date.Time},
+			Vehicle: *vehicleRef(d.Row.ID, d.Row.PlateNumber), Paper: officeCode(text.KindPaper, d.Kind), Until: types.Date{Time: database.OrZero(d.Paper.Date)},
 			State: officeCode(text.KindPaperState, d.Paper.State), OnRoad: d.Row.OnRoad, Drivers: d.Row.DriverNames,
 		}
 	}
 	out.Page, out.PerPage = askedPage(r)
 	for _, v := range pageOf(list.shown, out.Page, out.PerPage) {
 		out.Vehicles = append(out.Vehicles, api.VehicleRow{
-			Id: v.ID.Bytes, Plate: v.PlateNumber, Type: vehicleType(v.VehicleType), CapacityKg: capacity(v.CapacityKg),
+			Id: v.ID, Plate: v.PlateNumber, Type: vehicleType(v.VehicleType), CapacityKg: capacity(v.CapacityKg),
 			Group: officeCode(text.KindVehicleGroup, v.Group), Drivers: v.DriverNames,
 			Insurance: s.apiPaper(v.InsuranceExpiresOn), Inspection: s.apiPaper(v.InspectionDueOn), Actions: fleetActions(p),
 		})
@@ -627,7 +631,7 @@ func (s *Server) apiVehicleOptions(w http.ResponseWriter, _ *http.Request) {
 }
 
 // vehiclePage is a vehicle as the API answers with it, and its version.
-func (s *Server) vehiclePage(r *http.Request, id pgtype.UUID) (int32, any, error) {
+func (s *Server) vehiclePage(r *http.Request, id uuid.UUID) (int32, any, error) {
 	p := principal(r)
 	v, err := s.svc.Vehicles.Get(r.Context(), p.TenantID, id)
 	if err != nil {
@@ -642,18 +646,18 @@ func (s *Server) vehiclePage(r *http.Request, id pgtype.UUID) (int32, any, error
 		return 0, nil, err
 	}
 	out := api.VehicleDetail{
-		Id: v.ID.Bytes, Plate: v.PlateNumber, Type: vehicleType(v.VehicleType), CapacityKg: capacity(v.CapacityKg), InService: v.IsActive,
+		Id: v.ID, Plate: v.PlateNumber, Type: vehicleType(v.VehicleType), CapacityKg: capacity(v.CapacityKg), InService: v.IsActive,
 		Insurance: s.apiPaper(v.InsuranceExpiresOn), Inspection: s.apiPaper(v.InspectionDueOn),
 		Drivers: make([]api.VehicleDriver, len(drivers)), RecentShipments: make([]api.ShipmentLine, len(recent)), Actions: fleetActions(p),
 	}
 	for i, d := range drivers {
-		out.Drivers[i] = api.VehicleDriver{Id: d.ID.Bytes, Name: d.FullName, Active: d.IsActive}
+		out.Drivers[i] = api.VehicleDriver{Id: d.ID, Name: d.FullName, Active: d.IsActive}
 	}
 	for i, sh := range recent {
 		out.RecentShipments[i] = api.ShipmentLine{
-			Id: sh.ID.Bytes, TrackingNumber: sh.TrackingNumber, Customer: sh.CustomerName, Driver: sh.DriverName,
+			Id: sh.ID, TrackingNumber: sh.TrackingNumber, Customer: sh.CustomerName, Driver: sh.DriverName,
 			Origin: deref(sh.OriginCity), Destination: deref(sh.DestinationCity), Status: officeCode(text.KindStatus, sh.Status),
-			CreatedAt: sh.CreatedAt.Time.UTC(), DeliveredAt: utcSet(sh.ActualDelivery.Time),
+			CreatedAt: sh.CreatedAt.UTC(), DeliveredAt: utc(sh.ActualDelivery),
 		}
 	}
 	return v.Version, out, nil
@@ -750,12 +754,12 @@ func renameFields(err error, names map[string]string) error {
 
 func teamMember(p *service.Principal, u db.User) api.TeamMember {
 	out := api.TeamMember{
-		Id: u.ID.Bytes, Name: u.FullName, Email: u.Email, Phone: u.Phone, Role: officeCode(text.KindRole, u.Role), You: u.ID == p.UserID,
-		Active: u.IsActive, InvitedAt: u.CreatedAt.Time.UTC(), LastSignInAt: utcSet(u.LastLoginAt.Time), DetailsRemovedAt: utcSet(u.AnonymisedAt.Time),
+		Id: u.ID, Name: u.FullName, Email: u.Email, Phone: u.Phone, Role: officeCode(text.KindRole, u.Role), You: u.ID == p.UserID,
+		Active: u.IsActive, InvitedAt: u.CreatedAt.UTC(), LastSignInAt: utc(u.LastLoginAt), DetailsRemovedAt: utc(u.AnonymisedAt),
 		Actions: []string{},
 	}
 	switch {
-	case u.AnonymisedAt.Valid:
+	case u.AnonymisedAt != nil:
 	case out.You:
 		out.Actions = append(out.Actions, "edit")
 	case u.IsActive:
@@ -790,7 +794,7 @@ func (s *Server) apiTeam(w http.ResponseWriter, r *http.Request) {
 
 // staffPage is someone on the staff as the API answers with them, and
 // their version. A driver isn't found.
-func (s *Server) staffPage(r *http.Request, id pgtype.UUID) (int32, any, error) {
+func (s *Server) staffPage(r *http.Request, id uuid.UUID) (int32, any, error) {
 	p := principal(r)
 	u, err := s.svc.Users.Get(r.Context(), p.TenantID, id)
 	if err == nil && u.Role == model.RoleDriver {
@@ -864,12 +868,12 @@ func (s *Server) apiBroadcasts(w http.ResponseWriter, r *http.Request) {
 	out := api.Broadcasts{Recipients: make([]api.BroadcastRecipient, len(drivers)), QuickMessages: service.QuickMessages, Sent: make([]api.Broadcast, len(sent))}
 	for i, d := range drivers {
 		out.Recipients[i] = api.BroadcastRecipient{
-			Id: d.ID.Bytes, Name: d.FullName, Connection: connection(d.LastSyncAt.Time), LastSyncAt: utcSet(d.LastSyncAt.Time),
+			Id: d.ID, Name: d.FullName, Connection: connection(d.LastSyncAt), LastSyncAt: utc(d.LastSyncAt),
 			Loads: int(d.Shipments), BySms: service.TextedToo(d, now),
 		}
 	}
 	for i, b := range sent {
-		out.Sent[i] = api.Broadcast{Id: b.ID.Bytes, Body: b.Body, Sender: b.SenderName, At: b.CreatedAt.Time.UTC(), Drivers: int(b.Recipients), BySms: int(b.BySms)}
+		out.Sent[i] = api.Broadcast{Id: b.ID, Body: b.Body, Sender: b.SenderName, At: b.CreatedAt.UTC(), Drivers: int(b.Recipients), BySms: int(b.BySms)}
 	}
 	writeJSON(w, http.StatusOK, out)
 }

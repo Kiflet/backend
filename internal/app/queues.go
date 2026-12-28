@@ -9,7 +9,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/google/uuid"
 
 	"github.com/kiflet/backend/internal/service"
 	"github.com/kiflet/backend/pkg/broker"
@@ -113,12 +113,12 @@ type brokerWork struct {
 // workMessage is what notify.code, notify.sms, notify.email and
 // webhook.deliver carry.
 type workMessage struct {
-	IDs []pgtype.UUID `json:"ids"`
+	IDs []uuid.UUID `json:"ids"`
 }
 
 func (w brokerWork) Has(kind string) bool { return w.kinds[kind] }
 
-func (w brokerWork) Publish(ctx context.Context, kind string, ids []pgtype.UUID) error {
+func (w brokerWork) Publish(ctx context.Context, kind string, ids []uuid.UUID) error {
 	queue := senderQueues[kind]
 	var msgs []broker.Message
 	for chunk := range slices.Chunk(ids, workChunk) {
@@ -137,7 +137,7 @@ func (w brokerWork) Ready(ctx context.Context, kind string) (int, error) {
 
 // deliverWork is a sender's consumer: each message's rows are claimed and
 // sent in turn.
-func deliverWork(deliver func(context.Context, []pgtype.UUID) error) broker.Handler {
+func deliverWork(deliver func(context.Context, []uuid.UUID) error) broker.Handler {
 	return func(ctx context.Context, batch []broker.Delivery) error {
 		for _, d := range batch {
 			if ctx.Err() != nil {

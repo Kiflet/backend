@@ -7,7 +7,9 @@ package db
 
 import (
 	"context"
+	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
@@ -28,26 +30,26 @@ ORDER BY v.is_active DESC, v.plate_number
 `
 
 type ListVehiclesWithDriversRow struct {
-	ID                 pgtype.UUID        `db:"id" json:"id"`
-	TenantID           pgtype.UUID        `db:"tenant_id" json:"tenant_id"`
-	PlateNumber        string             `db:"plate_number" json:"plate_number"`
-	VehicleType        *string            `db:"vehicle_type" json:"vehicle_type"`
-	IsActive           bool               `db:"is_active" json:"is_active"`
-	CreatedAt          pgtype.Timestamptz `db:"created_at" json:"created_at"`
-	UpdatedAt          pgtype.Timestamptz `db:"updated_at" json:"updated_at"`
-	CapacityKg         pgtype.Numeric     `db:"capacity_kg" json:"capacity_kg"`
-	InsuranceExpiresOn pgtype.Date        `db:"insurance_expires_on" json:"insurance_expires_on"`
-	InspectionDueOn    pgtype.Date        `db:"inspection_due_on" json:"inspection_due_on"`
-	Version            int32              `db:"version" json:"version"`
-	DriverNames        string             `db:"driver_names" json:"driver_names"`
-	ActiveShipments    int64              `db:"active_shipments" json:"active_shipments"`
-	OnRoad             bool               `db:"on_road" json:"on_road"`
+	ID                 uuid.UUID      `db:"id" json:"id"`
+	TenantID           uuid.UUID      `db:"tenant_id" json:"tenant_id"`
+	PlateNumber        string         `db:"plate_number" json:"plate_number"`
+	VehicleType        *string        `db:"vehicle_type" json:"vehicle_type"`
+	IsActive           bool           `db:"is_active" json:"is_active"`
+	CreatedAt          time.Time      `db:"created_at" json:"created_at"`
+	UpdatedAt          time.Time      `db:"updated_at" json:"updated_at"`
+	CapacityKg         pgtype.Numeric `db:"capacity_kg" json:"capacity_kg"`
+	InsuranceExpiresOn *time.Time     `db:"insurance_expires_on" json:"insurance_expires_on"`
+	InspectionDueOn    *time.Time     `db:"inspection_due_on" json:"inspection_due_on"`
+	Version            int32          `db:"version" json:"version"`
+	DriverNames        string         `db:"driver_names" json:"driver_names"`
+	ActiveShipments    int64          `db:"active_shipments" json:"active_shipments"`
+	OnRoad             bool           `db:"on_road" json:"on_road"`
 }
 
 // The vehicles page: each vehicle with its drivers and load, from
 // identity's and shipments' tables. A read model, which moves to reports;
 // vehicles are the fleet module's (internal/modules/fleet).
-func (q *Queries) ListVehiclesWithDrivers(ctx context.Context, tenantID pgtype.UUID) ([]ListVehiclesWithDriversRow, error) {
+func (q *Queries) ListVehiclesWithDrivers(ctx context.Context, tenantID uuid.UUID) ([]ListVehiclesWithDriversRow, error) {
 	rows, err := q.db.Query(ctx, listVehiclesWithDrivers, tenantID)
 	if err != nil {
 		return nil, err

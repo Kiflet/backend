@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/google/uuid"
 
 	"github.com/kiflet/backend/internal/db"
 	"github.com/kiflet/backend/internal/model"
@@ -88,7 +88,7 @@ func (s *AuthService) RequestPasswordReset(ctx context.Context, email string, ci
 	// Only a confirmed address gets a link: an unconfirmed one may be a
 	// mistyped address that belongs to someone else. Such staff reset by
 	// phone, or ask an administrator.
-	if u.Role == model.RoleDriver || !u.IsActive || u.Email == nil || !u.EmailVerifiedAt.Valid {
+	if u.Role == model.RoleDriver || !u.IsActive || u.Email == nil || u.EmailVerifiedAt == nil {
 		return nil
 	}
 	recent, err := s.links.Sent(ctx, u.TenantID, u.ID, linkPasswordReset, s.now().Add(-time.Hour))
@@ -190,7 +190,7 @@ func (s *AuthService) RequestPasswordCode(ctx context.Context, rawPhone string) 
 		return "", err
 	}
 	if err != nil || u.Role == model.RoleDriver || !u.IsActive || u.PasswordHash == nil {
-		return p, s.issueCode(ctx, pgtype.UUID{}, p, codePurposeStaffReset, nil)
+		return p, s.issueCode(ctx, uuid.Nil, p, codePurposeStaffReset, nil)
 	}
 	return p, s.issueCode(ctx, u.TenantID, p, codePurposeStaffReset, func(code string) string {
 		return fmt.Sprintf("%s: your password reset code is %s. It expires in 10 minutes. Never share it.", s.cfg.AppName, code)
@@ -249,7 +249,7 @@ func (s *AuthService) ResetPasswordByCode(ctx context.Context, rawPhone, code, p
 	if err != nil {
 		return nil, err
 	}
-	u.LockedUntil = pgtype.Timestamptz{}
+	u.LockedUntil = nil
 	return s.startSession(ctx, u, SessionWeb, false, ci)
 }
 
@@ -262,7 +262,7 @@ func (s *AuthService) ResendVerification(ctx context.Context, p *Principal) erro
 	if u.Email == nil {
 		return invalid("email", "Add an email address to your account first.")
 	}
-	if u.EmailVerifiedAt.Valid {
+	if u.EmailVerifiedAt != nil {
 		return conflict("Your email address is already confirmed.")
 	}
 	recent, err := s.links.Sent(ctx, u.TenantID, u.ID, linkEmailVerify, s.now().Add(-time.Hour))
@@ -336,5 +336,5 @@ func userActor(u db.User, ci ClientInfo) Actor {
 // emailChanged reports whether an edit gave an account a new address that
 // now needs confirming.
 func emailChanged(before, after db.User) bool {
-	return after.Email != nil && !after.EmailVerifiedAt.Valid && (before.Email == nil || *before.Email != *after.Email)
+	return after.Email != nil && after.EmailVerifiedAt == nil && (before.Email == nil || *before.Email != *after.Email)
 }

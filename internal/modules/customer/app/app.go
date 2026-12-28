@@ -9,8 +9,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgtype"
-
 	"github.com/kiflet/backend/internal/modules/customer"
 	"github.com/kiflet/backend/internal/modules/identity"
 	"github.com/kiflet/backend/internal/modules/shipments"
@@ -99,9 +97,9 @@ func (s *Service) Track(ctx context.Context, number, lang string) (*customer.Tra
 		CompanyPhone:   deref(company.ContactPhone),
 		Origin:         place(sh.OriginCity, sh.OriginAddress),
 		Destination:    place(sh.DestinationCity, sh.DestinationAddress),
-		ETA:            when(sh.EstimatedDelivery),
-		DeliveredAt:    when(sh.ActualDelivery),
-		Confirmed:      sh.CustomerConfirmedAt.Valid,
+		ETA:            sh.EstimatedDelivery,
+		DeliveredAt:    sh.ActualDelivery,
+		Confirmed:      sh.CustomerConfirmedAt != nil,
 		ConfirmByText:  company.SmsOnDelivered,
 		Steps:          steps(lang, sh.Status),
 		Lang:           lang,
@@ -202,7 +200,7 @@ const (
 // update is an entry of a load's public history in the customer's words;
 // false for one they aren't told of.
 func update(lang, company string, e shipments.PublicEvent) (customer.Update, bool) {
-	u := customer.Update{At: e.OccurredAt.Time}
+	u := customer.Update{At: e.OccurredAt}
 	switch e.EventType {
 	case "created":
 		u.Code, u.Label = updateBooked, text.T(lang, "event.booked")
@@ -296,7 +294,7 @@ func (s *Service) Loads(ctx context.Context, phone string) ([]customer.Load, err
 		out[i] = customer.Load{
 			TrackingNumber: r.TrackingNumber, Status: r.Status, CompanyName: r.CompanyName,
 			Origin: deref(r.OriginCity), Destination: deref(r.DestinationCity),
-			ETA: when(r.EstimatedDelivery), DeliveredAt: when(r.ActualDelivery), BookedAt: r.CreatedAt.Time,
+			ETA: r.EstimatedDelivery, DeliveredAt: r.ActualDelivery, BookedAt: r.CreatedAt,
 		}
 	}
 	return out, nil
@@ -311,7 +309,7 @@ func (s *Service) byLink(ctx context.Context, token string) (shipments.Shipment,
 	if apperror.IsNotFound(err) {
 		return sh, customer.ErrLinkGone
 	}
-	if err == nil && sh.ActualDelivery.Valid && s.Now().Sub(sh.ActualDelivery.Time) > customer.LinkTTL {
+	if err == nil && sh.ActualDelivery != nil && s.Now().Sub(*sh.ActualDelivery) > customer.LinkTTL {
 		return sh, customer.ErrLinkGone
 	}
 	return sh, err
@@ -332,8 +330,8 @@ func (s *Service) Delivery(ctx context.Context, token string) (*customer.Deliver
 		TrackingNumber: sh.TrackingNumber, Status: sh.Status,
 		CompanyName: company.Name, CompanyPhone: deref(company.ContactPhone), Lang: company.CustomerLanguage,
 		Origin: deref(sh.OriginCity), Destination: deref(sh.DestinationCity), Cargo: deref(sh.CargoDescription),
-		DeliveredAt: when(sh.ActualDelivery), Proof: s.Proof(ctx, sh),
-		ConfirmedAt: when(sh.CustomerConfirmedAt), Problem: deref(sh.CustomerFeedback),
+		DeliveredAt: sh.ActualDelivery, Proof: s.Proof(ctx, sh),
+		ConfirmedAt: sh.CustomerConfirmedAt, Problem: deref(sh.CustomerFeedback),
 	}, nil
 }
 
@@ -357,7 +355,7 @@ func (s *Service) Answer(ctx context.Context, token string, received bool, note 
 		if sh.Status != shipments.StatusDelivered {
 			return customer.ErrLinkGone
 		}
-		if received && sh.CustomerConfirmedAt.Valid || !received && deref(sh.CustomerFeedback) == note {
+		if received && sh.CustomerConfirmedAt != nil || !received && deref(sh.CustomerFeedback) == note {
 			return nil
 		}
 		change := shipments.Change{Note: note, OccurredAt: s.Now()}
@@ -418,13 +416,6 @@ func deref(s *string) string {
 		return ""
 	}
 	return *s
-}
-
-func when(t pgtype.Timestamptz) *time.Time {
-	if !t.Valid {
-		return nil
-	}
-	return &t.Time
 }
 
 // cut keeps the first n characters.

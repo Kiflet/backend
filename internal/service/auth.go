@@ -7,7 +7,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/google/uuid"
 
 	"github.com/kiflet/backend/internal/db"
 	"github.com/kiflet/backend/internal/model"
@@ -152,7 +152,7 @@ func (s *AuthService) StaffLogin(ctx context.Context, identifier, password strin
 // has its full number of attempts again.
 func (s *AuthService) checkCredential(ctx context.Context, u db.User, c credential, candidate string, ci ClientInfo) error {
 	now := s.now()
-	if u.LockedUntil.Valid && u.LockedUntil.Time.After(now) {
+	if u.LockedUntil != nil && u.LockedUntil.After(now) {
 		c.check(candidate, c.dummy)
 		return ErrAccountLocked
 	}
@@ -217,7 +217,7 @@ func (s *AuthService) Authenticate(ctx context.Context, token, kind string) (*Pr
 // signed out or expired, the person active, and their company not
 // suspended. Connections that stay open, like the dashboard's live feed,
 // ask it now and then.
-func (s *AuthService) SessionActive(ctx context.Context, id pgtype.UUID) (bool, error) {
+func (s *AuthService) SessionActive(ctx context.Context, id uuid.UUID) (bool, error) {
 	return s.sessions.Active(ctx, id)
 }
 
@@ -239,7 +239,7 @@ func (s *AuthService) Sessions(ctx context.Context, p *Principal) ([]identity.Se
 }
 
 // RevokeSession ends one of the caller's own sessions.
-func (s *AuthService) RevokeSession(ctx context.Context, p *Principal, id pgtype.UUID) error {
+func (s *AuthService) RevokeSession(ctx context.Context, p *Principal, id uuid.UUID) error {
 	return s.sessions.EndUsers(ctx, p.UserID, id)
 }
 
@@ -324,7 +324,7 @@ func (s *AuthService) RequestPINReset(ctx context.Context, rawPhone string) erro
 	if err != nil || u.Role != model.RoleDriver || !u.IsActive {
 		// Recorded, not sent: the hourly limit then applies to every
 		// number alike, and doesn't single out drivers' numbers.
-		return s.issueCode(ctx, pgtype.UUID{}, p, codePurposePINReset, nil)
+		return s.issueCode(ctx, uuid.Nil, p, codePurposePINReset, nil)
 	}
 	return s.issueCode(ctx, u.TenantID, p, codePurposePINReset, func(code string) string {
 		return fmt.Sprintf("%s: your PIN reset code is %s. It expires in 10 minutes. Never share it.", s.cfg.AppName, code)
@@ -357,7 +357,7 @@ func (s *AuthService) ConfirmPINReset(ctx context.Context, rawPhone, code, newPI
 	_ = s.sessions.EndAll(ctx, s.q.Conn(), u.ID)
 	s.audit(ctx, s.q, Actor{UserID: u.ID, TenantID: u.TenantID, Name: u.FullName, Role: u.Role, IP: ci.IP, UserAgent: ci.UserAgent},
 		"pin_reset", "user", u.ID, nil, nil)
-	u.LockedUntil = pgtype.Timestamptz{}
+	u.LockedUntil = nil
 	return s.startSession(ctx, u, SessionAPI, false, ci)
 }
 
@@ -365,7 +365,7 @@ func (s *AuthService) ConfirmPINReset(ctx context.Context, rawPhone, code, newPI
 // must be changed at next sign-in. It is texted to the user when they have a
 // phone and returned so the admin can pass it on; it is never stored in
 // plain text or shown again.
-func (s *AuthService) ResetCredential(ctx context.Context, p *Principal, userID pgtype.UUID, ci ClientInfo) (temp string, texted bool, err error) {
+func (s *AuthService) ResetCredential(ctx context.Context, p *Principal, userID uuid.UUID, ci ClientInfo) (temp string, texted bool, err error) {
 	if userID == p.UserID {
 		return "", false, invalid("", "Change your own password from your account page.")
 	}
@@ -379,7 +379,7 @@ func (s *AuthService) ResetCredential(ctx context.Context, p *Principal, userID 
 	if u.Role == model.RoleDriver && !p.CanManageFleet() || u.Role != model.RoleDriver && !p.CanManageCompany() {
 		return "", false, ErrUnauthorized
 	}
-	if u.AnonymisedAt.Valid {
+	if u.AnonymisedAt != nil {
 		return "", false, errAnonymised
 	}
 

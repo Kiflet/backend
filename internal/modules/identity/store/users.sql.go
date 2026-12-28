@@ -7,8 +7,9 @@ package store
 
 import (
 	"context"
+	"time"
 
-	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/google/uuid"
 )
 
 const companyPeopleByIDs = `-- name: CompanyPeopleByIDs :many
@@ -16,14 +17,14 @@ SELECT id, full_name, role FROM users WHERE tenant_id = $1 AND id = ANY($2::uuid
 `
 
 type CompanyPeopleByIDsParams struct {
-	TenantID pgtype.UUID   `db:"tenant_id" json:"tenant_id"`
-	Ids      []pgtype.UUID `db:"ids" json:"ids"`
+	TenantID uuid.UUID   `db:"tenant_id" json:"tenant_id"`
+	Ids      []uuid.UUID `db:"ids" json:"ids"`
 }
 
 type CompanyPeopleByIDsRow struct {
-	ID       pgtype.UUID `db:"id" json:"id"`
-	FullName string      `db:"full_name" json:"full_name"`
-	Role     string      `db:"role" json:"role"`
+	ID       uuid.UUID `db:"id" json:"id"`
+	FullName string    `db:"full_name" json:"full_name"`
+	Role     string    `db:"role" json:"role"`
 }
 
 func (q *Queries) CompanyPeopleByIDs(ctx context.Context, arg CompanyPeopleByIDsParams) ([]CompanyPeopleByIDsRow, error) {
@@ -50,7 +51,7 @@ const countActiveDriversByTenant = `-- name: CountActiveDriversByTenant :one
 SELECT COUNT(*) FROM users WHERE tenant_id = $1 AND role = 'driver' AND is_active
 `
 
-func (q *Queries) CountActiveDriversByTenant(ctx context.Context, tenantID pgtype.UUID) (int64, error) {
+func (q *Queries) CountActiveDriversByTenant(ctx context.Context, tenantID uuid.UUID) (int64, error) {
 	row := q.db.QueryRow(ctx, countActiveDriversByTenant, tenantID)
 	var count int64
 	err := row.Scan(&count)
@@ -61,7 +62,7 @@ const countStaffByTenant = `-- name: CountStaffByTenant :one
 SELECT COUNT(*) FROM users WHERE tenant_id = $1 AND role <> 'driver'
 `
 
-func (q *Queries) CountStaffByTenant(ctx context.Context, tenantID pgtype.UUID) (int64, error) {
+func (q *Queries) CountStaffByTenant(ctx context.Context, tenantID uuid.UUID) (int64, error) {
 	row := q.db.QueryRow(ctx, countStaffByTenant, tenantID)
 	var count int64
 	err := row.Scan(&count)
@@ -77,15 +78,15 @@ RETURNING id, tenant_id, role, full_name, phone, email, password_hash, pin_hash,
 `
 
 type CreateUserParams struct {
-	TenantID              pgtype.UUID `db:"tenant_id" json:"tenant_id"`
-	Role                  string      `db:"role" json:"role"`
-	FullName              string      `db:"full_name" json:"full_name"`
-	Phone                 *string     `db:"phone" json:"phone"`
-	Email                 *string     `db:"email" json:"email"`
-	PasswordHash          *string     `db:"password_hash" json:"password_hash"`
-	PinHash               *string     `db:"pin_hash" json:"pin_hash"`
-	PasswordResetRequired bool        `db:"password_reset_required" json:"password_reset_required"`
-	VehicleID             pgtype.UUID `db:"vehicle_id" json:"vehicle_id"`
+	TenantID              uuid.UUID  `db:"tenant_id" json:"tenant_id"`
+	Role                  string     `db:"role" json:"role"`
+	FullName              string     `db:"full_name" json:"full_name"`
+	Phone                 *string    `db:"phone" json:"phone"`
+	Email                 *string    `db:"email" json:"email"`
+	PasswordHash          *string    `db:"password_hash" json:"password_hash"`
+	PinHash               *string    `db:"pin_hash" json:"pin_hash"`
+	PasswordResetRequired bool       `db:"password_reset_required" json:"password_reset_required"`
+	VehicleID             *uuid.UUID `db:"vehicle_id" json:"vehicle_id"`
 }
 
 func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (User, error) {
@@ -179,8 +180,8 @@ WHERE id = $1 AND tenant_id = $2
 `
 
 type GetUserByIDParams struct {
-	ID       pgtype.UUID `db:"id" json:"id"`
-	TenantID pgtype.UUID `db:"tenant_id" json:"tenant_id"`
+	ID       uuid.UUID `db:"id" json:"id"`
+	TenantID uuid.UUID `db:"tenant_id" json:"tenant_id"`
 }
 
 // The identity module's people: who they are, their role and how they
@@ -267,8 +268,8 @@ FOR NO KEY UPDATE
 `
 
 type GetUserForUpdateParams struct {
-	ID       pgtype.UUID `db:"id" json:"id"`
-	TenantID pgtype.UUID `db:"tenant_id" json:"tenant_id"`
+	ID       uuid.UUID `db:"id" json:"id"`
+	TenantID uuid.UUID `db:"tenant_id" json:"tenant_id"`
 }
 
 // A person about to be edited, held until the transaction ends so that no
@@ -315,7 +316,7 @@ RETURNING id, tenant_id, role, full_name, phone, email, password_hash, pin_hash,
 `
 
 // tenant: none, the person signing in, or one the caller found in their company, by ID.
-func (q *Queries) IncrementFailedLoginAttempts(ctx context.Context, id pgtype.UUID) (User, error) {
+func (q *Queries) IncrementFailedLoginAttempts(ctx context.Context, id uuid.UUID) (User, error) {
 	row := q.db.QueryRow(ctx, incrementFailedLoginAttempts, id)
 	var i User
 	err := row.Scan(
@@ -357,9 +358,9 @@ LIMIT $2 OFFSET $3
 `
 
 type ListUsersByTenantParams struct {
-	TenantID pgtype.UUID `db:"tenant_id" json:"tenant_id"`
-	Limit    int32       `db:"limit" json:"limit"`
-	Offset   int32       `db:"offset" json:"offset"`
+	TenantID uuid.UUID `db:"tenant_id" json:"tenant_id"`
+	Limit    int32     `db:"limit" json:"limit"`
+	Offset   int32     `db:"offset" json:"offset"`
 }
 
 func (q *Queries) ListUsersByTenant(ctx context.Context, arg ListUsersByTenantParams) ([]User, error) {
@@ -416,8 +417,8 @@ WHERE id = $1
 `
 
 type LockUserAccountParams struct {
-	ID          pgtype.UUID        `db:"id" json:"id"`
-	LockedUntil pgtype.Timestamptz `db:"locked_until" json:"locked_until"`
+	ID          uuid.UUID  `db:"id" json:"id"`
+	LockedUntil *time.Time `db:"locked_until" json:"locked_until"`
 }
 
 // tenant: none, the person signing in, or one the caller found in their company, by ID.
@@ -435,7 +436,7 @@ WHERE id = $1
 `
 
 // tenant: none, the person signing in, or one the caller found in their company, by ID.
-func (q *Queries) RecordSuccessfulLogin(ctx context.Context, id pgtype.UUID) error {
+func (q *Queries) RecordSuccessfulLogin(ctx context.Context, id uuid.UUID) error {
 	_, err := q.db.Exec(ctx, recordSuccessfulLogin, id)
 	return err
 }
@@ -449,9 +450,9 @@ WHERE id = $1 AND tenant_id = $2
 `
 
 type ResetUserPasswordParams struct {
-	ID           pgtype.UUID `db:"id" json:"id"`
-	TenantID     pgtype.UUID `db:"tenant_id" json:"tenant_id"`
-	PasswordHash *string     `db:"password_hash" json:"password_hash"`
+	ID           uuid.UUID `db:"id" json:"id"`
+	TenantID     uuid.UUID `db:"tenant_id" json:"tenant_id"`
+	PasswordHash *string   `db:"password_hash" json:"password_hash"`
 }
 
 // Following a reset link proves the address, and ends any lockout.
@@ -466,9 +467,9 @@ WHERE id = $1 AND tenant_id = $2 AND email = $3 AND email_verified_at IS NULL
 `
 
 type SetEmailVerifiedParams struct {
-	ID       pgtype.UUID `db:"id" json:"id"`
-	TenantID pgtype.UUID `db:"tenant_id" json:"tenant_id"`
-	Email    *string     `db:"email" json:"email"`
+	ID       uuid.UUID `db:"id" json:"id"`
+	TenantID uuid.UUID `db:"tenant_id" json:"tenant_id"`
+	Email    *string   `db:"email" json:"email"`
 }
 
 func (q *Queries) SetEmailVerified(ctx context.Context, arg SetEmailVerifiedParams) (int64, error) {
@@ -484,9 +485,9 @@ UPDATE users SET is_active = $3 WHERE id = $1 AND tenant_id = $2
 `
 
 type SetUserActiveParams struct {
-	ID       pgtype.UUID `db:"id" json:"id"`
-	TenantID pgtype.UUID `db:"tenant_id" json:"tenant_id"`
-	IsActive bool        `db:"is_active" json:"is_active"`
+	ID       uuid.UUID `db:"id" json:"id"`
+	TenantID uuid.UUID `db:"tenant_id" json:"tenant_id"`
+	IsActive bool      `db:"is_active" json:"is_active"`
 }
 
 func (q *Queries) SetUserActive(ctx context.Context, arg SetUserActiveParams) error {
@@ -499,9 +500,9 @@ UPDATE users SET role = $3 WHERE id = $1 AND tenant_id = $2 AND role <> 'driver'
 `
 
 type SetUserRoleParams struct {
-	ID       pgtype.UUID `db:"id" json:"id"`
-	TenantID pgtype.UUID `db:"tenant_id" json:"tenant_id"`
-	Role     string      `db:"role" json:"role"`
+	ID       uuid.UUID `db:"id" json:"id"`
+	TenantID uuid.UUID `db:"tenant_id" json:"tenant_id"`
+	Role     string    `db:"role" json:"role"`
 }
 
 func (q *Queries) SetUserRole(ctx context.Context, arg SetUserRoleParams) error {
@@ -516,9 +517,9 @@ WHERE id = $1
 `
 
 type UpdatePINParams struct {
-	ID                    pgtype.UUID `db:"id" json:"id"`
-	PinHash               *string     `db:"pin_hash" json:"pin_hash"`
-	PasswordResetRequired bool        `db:"password_reset_required" json:"password_reset_required"`
+	ID                    uuid.UUID `db:"id" json:"id"`
+	PinHash               *string   `db:"pin_hash" json:"pin_hash"`
+	PasswordResetRequired bool      `db:"password_reset_required" json:"password_reset_required"`
 }
 
 // tenant: none, the person signing in, or one the caller found in their company, by ID.
@@ -534,9 +535,9 @@ WHERE id = $1
 `
 
 type UpdatePasswordParams struct {
-	ID                    pgtype.UUID `db:"id" json:"id"`
-	PasswordHash          *string     `db:"password_hash" json:"password_hash"`
-	PasswordResetRequired bool        `db:"password_reset_required" json:"password_reset_required"`
+	ID                    uuid.UUID `db:"id" json:"id"`
+	PasswordHash          *string   `db:"password_hash" json:"password_hash"`
+	PasswordResetRequired bool      `db:"password_reset_required" json:"password_reset_required"`
 }
 
 // tenant: none, the person signing in, or one the caller found in their company, by ID.
@@ -557,11 +558,11 @@ RETURNING id, tenant_id, role, full_name, phone, email, password_hash, pin_hash,
 `
 
 type UpdateUserProfileParams struct {
-	ID       pgtype.UUID `db:"id" json:"id"`
-	TenantID pgtype.UUID `db:"tenant_id" json:"tenant_id"`
-	FullName string      `db:"full_name" json:"full_name"`
-	Phone    *string     `db:"phone" json:"phone"`
-	Email    *string     `db:"email" json:"email"`
+	ID       uuid.UUID `db:"id" json:"id"`
+	TenantID uuid.UUID `db:"tenant_id" json:"tenant_id"`
+	FullName string    `db:"full_name" json:"full_name"`
+	Phone    *string   `db:"phone" json:"phone"`
+	Email    *string   `db:"email" json:"email"`
 }
 
 // A changed email address has to be confirmed again.
@@ -610,14 +611,14 @@ SELECT id, full_name FROM users WHERE id = ANY($1::uuid[])
 `
 
 type UserNamesByIDsRow struct {
-	ID       pgtype.UUID `db:"id" json:"id"`
-	FullName string      `db:"full_name" json:"full_name"`
+	ID       uuid.UUID `db:"id" json:"id"`
+	FullName string    `db:"full_name" json:"full_name"`
 }
 
 // tenant: none, operators' view of every company's audit log (UserService.Names checks the role).
 // Names of the people in the platform's audit log, from every company:
 // for the platform admin only (UserService.Names checks).
-func (q *Queries) UserNamesByIDs(ctx context.Context, ids []pgtype.UUID) ([]UserNamesByIDsRow, error) {
+func (q *Queries) UserNamesByIDs(ctx context.Context, ids []uuid.UUID) ([]UserNamesByIDsRow, error) {
 	rows, err := q.db.Query(ctx, userNamesByIDs, ids)
 	if err != nil {
 		return nil, err

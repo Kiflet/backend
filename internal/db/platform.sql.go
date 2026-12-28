@@ -7,7 +7,9 @@ package db
 
 import (
 	"context"
+	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
@@ -18,12 +20,12 @@ RETURNING id, ticket_id, tenant_id, author_id, author_name, from_platform, body,
 `
 
 type AddSupportMessageParams struct {
-	TicketID     pgtype.UUID `db:"ticket_id" json:"ticket_id"`
-	TenantID     pgtype.UUID `db:"tenant_id" json:"tenant_id"`
-	AuthorID     pgtype.UUID `db:"author_id" json:"author_id"`
-	AuthorName   string      `db:"author_name" json:"author_name"`
-	FromPlatform bool        `db:"from_platform" json:"from_platform"`
-	Body         string      `db:"body" json:"body"`
+	TicketID     uuid.UUID  `db:"ticket_id" json:"ticket_id"`
+	TenantID     uuid.UUID  `db:"tenant_id" json:"tenant_id"`
+	AuthorID     *uuid.UUID `db:"author_id" json:"author_id"`
+	AuthorName   string     `db:"author_name" json:"author_name"`
+	FromPlatform bool       `db:"from_platform" json:"from_platform"`
+	Body         string     `db:"body" json:"body"`
 }
 
 func (q *Queries) AddSupportMessage(ctx context.Context, arg AddSupportMessageParams) (SupportMessage, error) {
@@ -99,9 +101,9 @@ RETURNING id, tenant_id, number, subject, status, opened_by, created_at, updated
 `
 
 type CreateSupportTicketParams struct {
-	TenantID pgtype.UUID `db:"tenant_id" json:"tenant_id"`
-	Subject  string      `db:"subject" json:"subject"`
-	OpenedBy pgtype.UUID `db:"opened_by" json:"opened_by"`
+	TenantID uuid.UUID  `db:"tenant_id" json:"tenant_id"`
+	Subject  string     `db:"subject" json:"subject"`
+	OpenedBy *uuid.UUID `db:"opened_by" json:"opened_by"`
 }
 
 // The people running Kiflet: every company's audit log, support tickets
@@ -131,22 +133,22 @@ WHERE t.id = $1 AND t.tenant_id = $2
 `
 
 type GetCompanyTicketParams struct {
-	ID       pgtype.UUID `db:"id" json:"id"`
-	TenantID pgtype.UUID `db:"tenant_id" json:"tenant_id"`
+	ID       uuid.UUID `db:"id" json:"id"`
+	TenantID uuid.UUID `db:"tenant_id" json:"tenant_id"`
 }
 
 type GetCompanyTicketRow struct {
-	ID            pgtype.UUID        `db:"id" json:"id"`
-	TenantID      pgtype.UUID        `db:"tenant_id" json:"tenant_id"`
-	Number        int64              `db:"number" json:"number"`
-	Subject       string             `db:"subject" json:"subject"`
-	Status        string             `db:"status" json:"status"`
-	OpenedBy      pgtype.UUID        `db:"opened_by" json:"opened_by"`
-	CreatedAt     pgtype.Timestamptz `db:"created_at" json:"created_at"`
-	UpdatedAt     pgtype.Timestamptz `db:"updated_at" json:"updated_at"`
-	ClosedAt      pgtype.Timestamptz `db:"closed_at" json:"closed_at"`
-	OpenedByName  string             `db:"opened_by_name" json:"opened_by_name"`
-	OpenedByEmail string             `db:"opened_by_email" json:"opened_by_email"`
+	ID            uuid.UUID  `db:"id" json:"id"`
+	TenantID      uuid.UUID  `db:"tenant_id" json:"tenant_id"`
+	Number        int64      `db:"number" json:"number"`
+	Subject       string     `db:"subject" json:"subject"`
+	Status        string     `db:"status" json:"status"`
+	OpenedBy      *uuid.UUID `db:"opened_by" json:"opened_by"`
+	CreatedAt     time.Time  `db:"created_at" json:"created_at"`
+	UpdatedAt     time.Time  `db:"updated_at" json:"updated_at"`
+	ClosedAt      *time.Time `db:"closed_at" json:"closed_at"`
+	OpenedByName  string     `db:"opened_by_name" json:"opened_by_name"`
+	OpenedByEmail string     `db:"opened_by_email" json:"opened_by_email"`
 }
 
 func (q *Queries) GetCompanyTicket(ctx context.Context, arg GetCompanyTicketParams) (GetCompanyTicketRow, error) {
@@ -178,22 +180,22 @@ WHERE t.id = $1
 `
 
 type GetTicketForPlatformRow struct {
-	ID            pgtype.UUID        `db:"id" json:"id"`
-	TenantID      pgtype.UUID        `db:"tenant_id" json:"tenant_id"`
-	Number        int64              `db:"number" json:"number"`
-	Subject       string             `db:"subject" json:"subject"`
-	Status        string             `db:"status" json:"status"`
-	OpenedBy      pgtype.UUID        `db:"opened_by" json:"opened_by"`
-	CreatedAt     pgtype.Timestamptz `db:"created_at" json:"created_at"`
-	UpdatedAt     pgtype.Timestamptz `db:"updated_at" json:"updated_at"`
-	ClosedAt      pgtype.Timestamptz `db:"closed_at" json:"closed_at"`
-	TenantName    string             `db:"tenant_name" json:"tenant_name"`
-	OpenedByName  string             `db:"opened_by_name" json:"opened_by_name"`
-	OpenedByEmail string             `db:"opened_by_email" json:"opened_by_email"`
+	ID            uuid.UUID  `db:"id" json:"id"`
+	TenantID      uuid.UUID  `db:"tenant_id" json:"tenant_id"`
+	Number        int64      `db:"number" json:"number"`
+	Subject       string     `db:"subject" json:"subject"`
+	Status        string     `db:"status" json:"status"`
+	OpenedBy      *uuid.UUID `db:"opened_by" json:"opened_by"`
+	CreatedAt     time.Time  `db:"created_at" json:"created_at"`
+	UpdatedAt     time.Time  `db:"updated_at" json:"updated_at"`
+	ClosedAt      *time.Time `db:"closed_at" json:"closed_at"`
+	TenantName    string     `db:"tenant_name" json:"tenant_name"`
+	OpenedByName  string     `db:"opened_by_name" json:"opened_by_name"`
+	OpenedByEmail string     `db:"opened_by_email" json:"opened_by_email"`
 }
 
 // Only for the platform admin, who answers every company.
-func (q *Queries) GetTicketForPlatform(ctx context.Context, id pgtype.UUID) (GetTicketForPlatformRow, error) {
+func (q *Queries) GetTicketForPlatform(ctx context.Context, id uuid.UUID) (GetTicketForPlatformRow, error) {
 	row := q.db.QueryRow(ctx, getTicketForPlatform, id)
 	var i GetTicketForPlatformRow
 	err := row.Scan(
@@ -218,9 +220,9 @@ SELECT last_ok_at FROM job_runs WHERE name = 'backup'
 `
 
 // tenant: none, the whole database's backups, which scripts/backup.sh records.
-func (q *Queries) LastBackup(ctx context.Context) (pgtype.Timestamptz, error) {
+func (q *Queries) LastBackup(ctx context.Context) (*time.Time, error) {
 	row := q.db.QueryRow(ctx, lastBackup)
-	var last_ok_at pgtype.Timestamptz
+	var last_ok_at *time.Time
 	err := row.Scan(&last_ok_at)
 	return last_ok_at, err
 }
@@ -258,18 +260,18 @@ LIMIT 200
 `
 
 type ListCompanyTicketsRow struct {
-	ID           pgtype.UUID        `db:"id" json:"id"`
-	Number       int64              `db:"number" json:"number"`
-	Subject      string             `db:"subject" json:"subject"`
-	Status       string             `db:"status" json:"status"`
-	CreatedAt    pgtype.Timestamptz `db:"created_at" json:"created_at"`
-	UpdatedAt    pgtype.Timestamptz `db:"updated_at" json:"updated_at"`
-	ClosedAt     pgtype.Timestamptz `db:"closed_at" json:"closed_at"`
-	OpenedByName string             `db:"opened_by_name" json:"opened_by_name"`
-	Messages     int64              `db:"messages" json:"messages"`
+	ID           uuid.UUID  `db:"id" json:"id"`
+	Number       int64      `db:"number" json:"number"`
+	Subject      string     `db:"subject" json:"subject"`
+	Status       string     `db:"status" json:"status"`
+	CreatedAt    time.Time  `db:"created_at" json:"created_at"`
+	UpdatedAt    time.Time  `db:"updated_at" json:"updated_at"`
+	ClosedAt     *time.Time `db:"closed_at" json:"closed_at"`
+	OpenedByName string     `db:"opened_by_name" json:"opened_by_name"`
+	Messages     int64      `db:"messages" json:"messages"`
 }
 
-func (q *Queries) ListCompanyTickets(ctx context.Context, tenantID pgtype.UUID) ([]ListCompanyTicketsRow, error) {
+func (q *Queries) ListCompanyTickets(ctx context.Context, tenantID uuid.UUID) ([]ListCompanyTicketsRow, error) {
 	rows, err := q.db.Query(ctx, listCompanyTickets, tenantID)
 	if err != nil {
 		return nil, err
@@ -383,16 +385,16 @@ type ListSupportInboxParams struct {
 }
 
 type ListSupportInboxRow struct {
-	ID           pgtype.UUID        `db:"id" json:"id"`
-	TenantID     pgtype.UUID        `db:"tenant_id" json:"tenant_id"`
-	Number       int64              `db:"number" json:"number"`
-	Subject      string             `db:"subject" json:"subject"`
-	Status       string             `db:"status" json:"status"`
-	CreatedAt    pgtype.Timestamptz `db:"created_at" json:"created_at"`
-	UpdatedAt    pgtype.Timestamptz `db:"updated_at" json:"updated_at"`
-	TenantName   string             `db:"tenant_name" json:"tenant_name"`
-	OpenedByName string             `db:"opened_by_name" json:"opened_by_name"`
-	Messages     int64              `db:"messages" json:"messages"`
+	ID           uuid.UUID `db:"id" json:"id"`
+	TenantID     uuid.UUID `db:"tenant_id" json:"tenant_id"`
+	Number       int64     `db:"number" json:"number"`
+	Subject      string    `db:"subject" json:"subject"`
+	Status       string    `db:"status" json:"status"`
+	CreatedAt    time.Time `db:"created_at" json:"created_at"`
+	UpdatedAt    time.Time `db:"updated_at" json:"updated_at"`
+	TenantName   string    `db:"tenant_name" json:"tenant_name"`
+	OpenedByName string    `db:"opened_by_name" json:"opened_by_name"`
+	Messages     int64     `db:"messages" json:"messages"`
 }
 
 // Every company's tickets for the platform: waiting for an answer first.
@@ -434,8 +436,8 @@ ORDER BY created_at
 `
 
 type ListTicketMessagesParams struct {
-	TicketID pgtype.UUID `db:"ticket_id" json:"ticket_id"`
-	TenantID pgtype.UUID `db:"tenant_id" json:"tenant_id"`
+	TicketID uuid.UUID `db:"ticket_id" json:"ticket_id"`
+	TenantID uuid.UUID `db:"tenant_id" json:"tenant_id"`
 }
 
 func (q *Queries) ListTicketMessages(ctx context.Context, arg ListTicketMessagesParams) ([]SupportMessage, error) {
@@ -481,10 +483,10 @@ ORDER BY 1, 2
 `
 
 type OutboxHealthRow struct {
-	Channel  string             `db:"channel" json:"channel"`
-	Status   string             `db:"status" json:"status"`
-	Messages int64              `db:"messages" json:"messages"`
-	Oldest   pgtype.Timestamptz `db:"oldest" json:"oldest"`
+	Channel  string    `db:"channel" json:"channel"`
+	Status   string    `db:"status" json:"status"`
+	Messages int64     `db:"messages" json:"messages"`
+	Oldest   time.Time `db:"oldest" json:"oldest"`
 }
 
 // tenant: none, the platform's own page, for operators.
@@ -515,22 +517,23 @@ func (q *Queries) OutboxHealth(ctx context.Context) ([]OutboxHealthRow, error) {
 }
 
 const outboxWaiting = `-- name: OutboxWaiting :many
-SELECT 'sms'::text AS channel, COUNT(*)::bigint AS waiting, MIN(created_at)::timestamptz AS oldest
+SELECT 'sms'::text AS channel, COUNT(*)::bigint AS waiting, COALESCE(MIN(created_at), '0001-01-01 00:00:00+00')::timestamptz AS oldest
 FROM sms_messages WHERE status = 'queued'
 UNION ALL
-SELECT 'email'::text, COUNT(*)::bigint, MIN(created_at)::timestamptz
+SELECT 'email'::text, COUNT(*)::bigint, COALESCE(MIN(created_at), '0001-01-01 00:00:00+00')::timestamptz
 FROM emails WHERE status = 'queued'
 `
 
 type OutboxWaitingRow struct {
-	Channel string             `db:"channel" json:"channel"`
-	Waiting int64              `db:"waiting" json:"waiting"`
-	Oldest  pgtype.Timestamptz `db:"oldest" json:"oldest"`
+	Channel string    `db:"channel" json:"channel"`
+	Waiting int64     `db:"waiting" json:"waiting"`
+	Oldest  time.Time `db:"oldest" json:"oldest"`
 }
 
 // tenant: none, the platform's own page, for operators.
 // Texts and emails waiting to be sent, for /metrics. Read off the partial
-// queue indexes, so it is cheap to run every minute.
+// queue indexes, so it is cheap to run every minute. With none waiting, the
+// oldest is Go's zero time.
 func (q *Queries) OutboxWaiting(ctx context.Context) ([]OutboxWaitingRow, error) {
 	rows, err := q.db.Query(ctx, outboxWaiting)
 	if err != nil {
@@ -563,10 +566,10 @@ SET started_at = EXCLUDED.started_at, duration_ms = EXCLUDED.duration_ms, error 
 `
 
 type RecordJobRunParams struct {
-	Name       string             `db:"name" json:"name"`
-	StartedAt  pgtype.Timestamptz `db:"started_at" json:"started_at"`
-	DurationMs int32              `db:"duration_ms" json:"duration_ms"`
-	Error      *string            `db:"error" json:"error"`
+	Name       string    `db:"name" json:"name"`
+	StartedAt  time.Time `db:"started_at" json:"started_at"`
+	DurationMs int32     `db:"duration_ms" json:"duration_ms"`
+	Error      *string   `db:"error" json:"error"`
 }
 
 // tenant: none, the platform's background jobs, which serve every company.
@@ -598,9 +601,9 @@ WHERE id = $2 AND tenant_id = $3
 `
 
 type SetSupportTicketStatusParams struct {
-	Status   string      `db:"status" json:"status"`
-	ID       pgtype.UUID `db:"id" json:"id"`
-	TenantID pgtype.UUID `db:"tenant_id" json:"tenant_id"`
+	Status   string    `db:"status" json:"status"`
+	ID       uuid.UUID `db:"id" json:"id"`
+	TenantID uuid.UUID `db:"tenant_id" json:"tenant_id"`
 }
 
 func (q *Queries) SetSupportTicketStatus(ctx context.Context, arg SetSupportTicketStatusParams) error {

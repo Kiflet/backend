@@ -11,7 +11,8 @@ INSERT INTO sessions (
 RETURNING *;
 
 -- name: GetSessionPrincipal :one
--- Everything a request needs to know about who is calling, in one lookup.
+-- Everything a request needs to know about who is calling, in one lookup. A
+-- time there is none of is Go's zero time.
 SELECT s.id AS session_id, s.kind, s.remember, s.last_seen_at, s.expires_at,
        u.id AS user_id, u.tenant_id, u.role, u.full_name, u.phone, u.email,
        u.is_active AS user_active, u.password_reset_required,
@@ -19,15 +20,15 @@ SELECT s.id AS session_id, s.kind, s.remember, s.last_seen_at, s.expires_at,
        t.name AS tenant_name, t.is_active AS tenant_active, t.plan AS tenant_plan,
        t.trial_ends_at,
        -- When a subscription that won't renew ends.
-       (CASE WHEN t.renewal_cancelled_at IS NOT NULL THEN t.period_end END)::timestamptz AS subscription_ends_at,
+       COALESCE(CASE WHEN t.renewal_cancelled_at IS NOT NULL THEN t.period_end END, '0001-01-01 00:00:00+00')::timestamptz AS subscription_ends_at,
        -- The oldest unpaid renewal or usage invoice, on which read-only mode
        -- depends.
        COALESCE((SELECT i.number FROM invoices i
                  WHERE i.tenant_id = t.id AND i.status = 'open' AND i.kind IN ('renewal', 'usage')
                  ORDER BY i.due_at LIMIT 1), '')::text AS debt_number,
-       (SELECT i.due_at FROM invoices i
+       COALESCE((SELECT i.due_at FROM invoices i
         WHERE i.tenant_id = t.id AND i.status = 'open' AND i.kind IN ('renewal', 'usage')
-        ORDER BY i.due_at LIMIT 1)::timestamptz AS debt_due_at
+        ORDER BY i.due_at LIMIT 1), '0001-01-01 00:00:00+00')::timestamptz AS debt_due_at
 FROM sessions s
 JOIN users u ON u.id = s.user_id
 JOIN tenants t ON t.id = u.tenant_id

@@ -23,7 +23,6 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/kiflet/backend/internal/platform/database"
 	"github.com/kiflet/backend/pkg/tracing"
@@ -33,7 +32,7 @@ import (
 type Event struct {
 	// Type is the module and what happened: "shipment.assigned".
 	Type     string
-	TenantID pgtype.UUID
+	TenantID uuid.UUID
 	// Payload is the event's content. The outbox and the broker carry it as
 	// JSON, so only fields with a JSON name go out: a field tagged
 	// `json:"-"` is for the subscribers in this process alone.
@@ -222,7 +221,7 @@ func (b *InProcess) write(ctx context.Context, conn database.Conn, e Event) erro
 	}
 	_, err = conn.Exec(ctx, `INSERT INTO event_outbox (id, tenant_id, type, version, exchange, routing_key, payload, created_at, trace_id)
 		VALUES ($1, $2, $3, 1, 'kiflet.events', $3, $4, $5, NULLIF($6, ''))`,
-		pgtype.UUID{Bytes: uuid.New(), Valid: true}, e.TenantID, e.Type, raw, pgtype.Timestamptz{Time: b.now(), Valid: true}, tracing.Carrier(ctx))
+		uuid.New(), database.OrNull(e.TenantID), e.Type, raw, b.now(), tracing.Carrier(ctx))
 	if err != nil {
 		return fmt.Errorf("write event %s to the outbox: %w", e.Type, err)
 	}

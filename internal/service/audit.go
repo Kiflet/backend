@@ -3,7 +3,7 @@ package service
 import (
 	"context"
 
-	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/google/uuid"
 
 	"github.com/kiflet/backend/internal/db"
 	"github.com/kiflet/backend/internal/modules/audit"
@@ -19,7 +19,7 @@ type AuditService struct{ *core }
 // audit records an action within the caller's transaction (q's). A failure
 // is logged rather than returned: losing an audit row must not undo the
 // action.
-func (c *core) audit(ctx context.Context, q *db.Queries, a Actor, action, entityType string, entityID pgtype.UUID, oldValue, newValue any) {
+func (c *core) audit(ctx context.Context, q *db.Queries, a Actor, action, entityType string, entityID uuid.UUID, oldValue, newValue any) {
 	c.auditLog.Write(ctx, q.Conn(), audit.Entry{
 		TenantID: a.TenantID, UserID: a.UserID, Action: action, EntityType: entityType, EntityID: entityID,
 		OldValue: oldValue, NewValue: newValue, IP: a.IP, UserAgent: a.UserAgent,
@@ -28,7 +28,7 @@ func (c *core) audit(ctx context.Context, q *db.Queries, a Actor, action, entity
 
 // Feed is up to limit actions of the caller's company from after a place in
 // its log, newest first, with the people they name.
-func (s *AuditService) Feed(ctx context.Context, p *Principal, after audit.Place, limit int) ([]audit.Record, map[pgtype.UUID]identity.Person, error) {
+func (s *AuditService) Feed(ctx context.Context, p *Principal, after audit.Place, limit int) ([]audit.Record, map[uuid.UUID]identity.Person, error) {
 	if !p.CanManageCompany() {
 		return nil, nil, ErrUnauthorized
 	}
@@ -36,12 +36,12 @@ func (s *AuditService) Feed(ctx context.Context, p *Principal, after audit.Place
 	if err != nil {
 		return nil, nil, err
 	}
-	var ids []pgtype.UUID
+	var ids []uuid.UUID
 	for _, l := range logs {
-		if l.UserID.Valid {
+		if l.UserID != uuid.Nil {
 			ids = append(ids, l.UserID)
 		}
-		if l.EntityType == "user" && l.EntityID.Valid {
+		if l.EntityType == "user" && l.EntityID != uuid.Nil {
 			ids = append(ids, l.EntityID)
 		}
 	}

@@ -7,8 +7,9 @@ package db
 
 import (
 	"context"
+	"time"
 
-	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/google/uuid"
 )
 
 const addBroadcastRecipient = `-- name: AddBroadcastRecipient :exec
@@ -18,10 +19,10 @@ ON CONFLICT DO NOTHING
 `
 
 type AddBroadcastRecipientParams struct {
-	TenantID    pgtype.UUID `db:"tenant_id" json:"tenant_id"`
-	BroadcastID pgtype.UUID `db:"broadcast_id" json:"broadcast_id"`
-	DriverID    pgtype.UUID `db:"driver_id" json:"driver_id"`
-	BySms       bool        `db:"by_sms" json:"by_sms"`
+	TenantID    uuid.UUID `db:"tenant_id" json:"tenant_id"`
+	BroadcastID uuid.UUID `db:"broadcast_id" json:"broadcast_id"`
+	DriverID    uuid.UUID `db:"driver_id" json:"driver_id"`
+	BySms       bool      `db:"by_sms" json:"by_sms"`
 }
 
 func (q *Queries) AddBroadcastRecipient(ctx context.Context, arg AddBroadcastRecipientParams) error {
@@ -39,8 +40,8 @@ SELECT COUNT(*) FROM saved_filters WHERE tenant_id = $1 AND user_id = $2
 `
 
 type CountSavedFiltersParams struct {
-	TenantID pgtype.UUID `db:"tenant_id" json:"tenant_id"`
-	UserID   pgtype.UUID `db:"user_id" json:"user_id"`
+	TenantID uuid.UUID `db:"tenant_id" json:"tenant_id"`
+	UserID   uuid.UUID `db:"user_id" json:"user_id"`
 }
 
 func (q *Queries) CountSavedFilters(ctx context.Context, arg CountSavedFiltersParams) (int64, error) {
@@ -57,10 +58,10 @@ RETURNING id, tenant_id, body, sent_by, sender_name, created_at
 `
 
 type CreateBroadcastParams struct {
-	TenantID   pgtype.UUID `db:"tenant_id" json:"tenant_id"`
-	Body       string      `db:"body" json:"body"`
-	SentBy     pgtype.UUID `db:"sent_by" json:"sent_by"`
-	SenderName string      `db:"sender_name" json:"sender_name"`
+	TenantID   uuid.UUID  `db:"tenant_id" json:"tenant_id"`
+	Body       string     `db:"body" json:"body"`
+	SentBy     *uuid.UUID `db:"sent_by" json:"sent_by"`
+	SenderName string     `db:"sender_name" json:"sender_name"`
 }
 
 func (q *Queries) CreateBroadcast(ctx context.Context, arg CreateBroadcastParams) (Broadcast, error) {
@@ -87,7 +88,7 @@ DELETE FROM broadcasts WHERE created_at < $1
 `
 
 // tenant: none, retention, across every company.
-func (q *Queries) DeleteOldBroadcasts(ctx context.Context, createdAt pgtype.Timestamptz) error {
+func (q *Queries) DeleteOldBroadcasts(ctx context.Context, createdAt time.Time) error {
 	_, err := q.db.Exec(ctx, deleteOldBroadcasts, createdAt)
 	return err
 }
@@ -97,9 +98,9 @@ DELETE FROM saved_filters WHERE id = $1 AND tenant_id = $2 AND user_id = $3
 `
 
 type DeleteSavedFilterParams struct {
-	ID       pgtype.UUID `db:"id" json:"id"`
-	TenantID pgtype.UUID `db:"tenant_id" json:"tenant_id"`
-	UserID   pgtype.UUID `db:"user_id" json:"user_id"`
+	ID       uuid.UUID `db:"id" json:"id"`
+	TenantID uuid.UUID `db:"tenant_id" json:"tenant_id"`
+	UserID   uuid.UUID `db:"user_id" json:"user_id"`
 }
 
 func (q *Queries) DeleteSavedFilter(ctx context.Context, arg DeleteSavedFilterParams) (int64, error) {
@@ -122,8 +123,8 @@ WHERE tenant_id = $1
 `
 
 type ListAlertEmailRecipientsParams struct {
-	TenantID  pgtype.UUID `db:"tenant_id" json:"tenant_id"`
-	AlertType string      `db:"alert_type" json:"alert_type"`
+	TenantID  uuid.UUID `db:"tenant_id" json:"tenant_id"`
+	AlertType string    `db:"alert_type" json:"alert_type"`
 }
 
 type ListAlertEmailRecipientsRow struct {
@@ -164,8 +165,8 @@ WHERE tenant_id = $1
 `
 
 type ListAlertSMSRecipientsParams struct {
-	TenantID  pgtype.UUID `db:"tenant_id" json:"tenant_id"`
-	AlertType string      `db:"alert_type" json:"alert_type"`
+	TenantID  uuid.UUID `db:"tenant_id" json:"tenant_id"`
+	AlertType string    `db:"alert_type" json:"alert_type"`
 }
 
 type ListAlertSMSRecipientsRow struct {
@@ -207,17 +208,17 @@ LIMIT $2
 `
 
 type ListBroadcastsParams struct {
-	TenantID pgtype.UUID `db:"tenant_id" json:"tenant_id"`
-	Limit    int32       `db:"limit" json:"limit"`
+	TenantID uuid.UUID `db:"tenant_id" json:"tenant_id"`
+	Limit    int32     `db:"limit" json:"limit"`
 }
 
 type ListBroadcastsRow struct {
-	ID         pgtype.UUID        `db:"id" json:"id"`
-	Body       string             `db:"body" json:"body"`
-	SenderName string             `db:"sender_name" json:"sender_name"`
-	CreatedAt  pgtype.Timestamptz `db:"created_at" json:"created_at"`
-	Recipients int64              `db:"recipients" json:"recipients"`
-	BySms      int64              `db:"by_sms" json:"by_sms"`
+	ID         uuid.UUID `db:"id" json:"id"`
+	Body       string    `db:"body" json:"body"`
+	SenderName string    `db:"sender_name" json:"sender_name"`
+	CreatedAt  time.Time `db:"created_at" json:"created_at"`
+	Recipients int64     `db:"recipients" json:"recipients"`
+	BySms      int64     `db:"by_sms" json:"by_sms"`
 }
 
 func (q *Queries) ListBroadcasts(ctx context.Context, arg ListBroadcastsParams) ([]ListBroadcastsRow, error) {
@@ -260,18 +261,18 @@ LIMIT $5
 `
 
 type ListDriverBroadcastsParams struct {
-	TenantID    pgtype.UUID        `db:"tenant_id" json:"tenant_id"`
-	DriverID    pgtype.UUID        `db:"driver_id" json:"driver_id"`
-	Ids         []pgtype.UUID      `db:"ids" json:"ids"`
-	Since       pgtype.Timestamptz `db:"since" json:"since"`
-	MaxMessages int32              `db:"max_messages" json:"max_messages"`
+	TenantID    uuid.UUID   `db:"tenant_id" json:"tenant_id"`
+	DriverID    uuid.UUID   `db:"driver_id" json:"driver_id"`
+	Ids         []uuid.UUID `db:"ids" json:"ids"`
+	Since       time.Time   `db:"since" json:"since"`
+	MaxMessages int32       `db:"max_messages" json:"max_messages"`
 }
 
 type ListDriverBroadcastsRow struct {
-	ID         pgtype.UUID        `db:"id" json:"id"`
-	Body       string             `db:"body" json:"body"`
-	SenderName string             `db:"sender_name" json:"sender_name"`
-	CreatedAt  pgtype.Timestamptz `db:"created_at" json:"created_at"`
+	ID         uuid.UUID `db:"id" json:"id"`
+	Body       string    `db:"body" json:"body"`
+	SenderName string    `db:"sender_name" json:"sender_name"`
+	CreatedAt  time.Time `db:"created_at" json:"created_at"`
 }
 
 // Messages to every driver on the road that reached this driver: those
@@ -321,16 +322,16 @@ ORDER BY u.full_name
 `
 
 type ListDriversOnTheRoadRow struct {
-	ID         pgtype.UUID        `db:"id" json:"id"`
-	FullName   string             `db:"full_name" json:"full_name"`
-	Phone      *string            `db:"phone" json:"phone"`
-	LastSyncAt pgtype.Timestamptz `db:"last_sync_at" json:"last_sync_at"`
-	Shipments  int64              `db:"shipments" json:"shipments"`
+	ID         uuid.UUID  `db:"id" json:"id"`
+	FullName   string     `db:"full_name" json:"full_name"`
+	Phone      *string    `db:"phone" json:"phone"`
+	LastSyncAt *time.Time `db:"last_sync_at" json:"last_sync_at"`
+	Shipments  int64      `db:"shipments" json:"shipments"`
 }
 
 // Active drivers with a shipment assigned or under way: who a message to
 // "every driver on the road" reaches.
-func (q *Queries) ListDriversOnTheRoad(ctx context.Context, tenantID pgtype.UUID) ([]ListDriversOnTheRoadRow, error) {
+func (q *Queries) ListDriversOnTheRoad(ctx context.Context, tenantID uuid.UUID) ([]ListDriversOnTheRoadRow, error) {
 	rows, err := q.db.Query(ctx, listDriversOnTheRoad, tenantID)
 	if err != nil {
 		return nil, err
@@ -375,14 +376,14 @@ ORDER BY stopped_since, s.id
 `
 
 type ListLongStopsRow struct {
-	ID             pgtype.UUID        `db:"id" json:"id"`
-	TenantID       pgtype.UUID        `db:"tenant_id" json:"tenant_id"`
-	TrackingNumber string             `db:"tracking_number" json:"tracking_number"`
-	DriverID       pgtype.UUID        `db:"driver_id" json:"driver_id"`
-	Latitude       float64            `db:"latitude" json:"latitude"`
-	Longitude      float64            `db:"longitude" json:"longitude"`
-	StoppedSince   pgtype.Timestamptz `db:"stopped_since" json:"stopped_since"`
-	Episode        string             `db:"episode" json:"episode"`
+	ID             uuid.UUID  `db:"id" json:"id"`
+	TenantID       uuid.UUID  `db:"tenant_id" json:"tenant_id"`
+	TrackingNumber string     `db:"tracking_number" json:"tracking_number"`
+	DriverID       *uuid.UUID `db:"driver_id" json:"driver_id"`
+	Latitude       float64    `db:"latitude" json:"latitude"`
+	Longitude      float64    `db:"longitude" json:"longitude"`
+	StoppedSince   time.Time  `db:"stopped_since" json:"stopped_since"`
+	Episode        string     `db:"episode" json:"episode"`
 }
 
 // Across tenants. Loads on the road whose truck has stood within 300 m of
@@ -464,14 +465,14 @@ LIMIT 500
 `
 
 type ListRouteDeviationsRow struct {
-	ID              pgtype.UUID `db:"id" json:"id"`
-	TenantID        pgtype.UUID `db:"tenant_id" json:"tenant_id"`
-	TrackingNumber  string      `db:"tracking_number" json:"tracking_number"`
-	DriverID        pgtype.UUID `db:"driver_id" json:"driver_id"`
-	DestinationCity *string     `db:"destination_city" json:"destination_city"`
-	DistanceNow     float64     `db:"distance_now" json:"distance_now"`
-	DistanceBefore  float64     `db:"distance_before" json:"distance_before"`
-	Episode         string      `db:"episode" json:"episode"`
+	ID              uuid.UUID  `db:"id" json:"id"`
+	TenantID        uuid.UUID  `db:"tenant_id" json:"tenant_id"`
+	TrackingNumber  string     `db:"tracking_number" json:"tracking_number"`
+	DriverID        *uuid.UUID `db:"driver_id" json:"driver_id"`
+	DestinationCity *string    `db:"destination_city" json:"destination_city"`
+	DistanceNow     float64    `db:"distance_now" json:"distance_now"`
+	DistanceBefore  float64    `db:"distance_before" json:"distance_before"`
+	Episode         string     `db:"episode" json:"episode"`
 }
 
 // Across tenants. Loads on the road whose truck is heading away from the
@@ -516,8 +517,8 @@ ORDER BY name
 `
 
 type ListSavedFiltersParams struct {
-	TenantID pgtype.UUID `db:"tenant_id" json:"tenant_id"`
-	UserID   pgtype.UUID `db:"user_id" json:"user_id"`
+	TenantID uuid.UUID `db:"tenant_id" json:"tenant_id"`
+	UserID   uuid.UUID `db:"user_id" json:"user_id"`
 }
 
 func (q *Queries) ListSavedFilters(ctx context.Context, arg ListSavedFiltersParams) ([]SavedFilter, error) {
@@ -555,10 +556,10 @@ RETURNING id, tenant_id, user_id, name, query, created_at
 `
 
 type SaveFilterParams struct {
-	TenantID pgtype.UUID `db:"tenant_id" json:"tenant_id"`
-	UserID   pgtype.UUID `db:"user_id" json:"user_id"`
-	Name     string      `db:"name" json:"name"`
-	Query    string      `db:"query" json:"query"`
+	TenantID uuid.UUID `db:"tenant_id" json:"tenant_id"`
+	UserID   uuid.UUID `db:"user_id" json:"user_id"`
+	Name     string    `db:"name" json:"name"`
+	Query    string    `db:"query" json:"query"`
 }
 
 // Saving under an existing name replaces that view.
@@ -587,9 +588,9 @@ WHERE id = $2 AND tenant_id = $3
 `
 
 type SetAlertEmailsParams struct {
-	AlertTypes []string    `db:"alert_types" json:"alert_types"`
-	ID         pgtype.UUID `db:"id" json:"id"`
-	TenantID   pgtype.UUID `db:"tenant_id" json:"tenant_id"`
+	AlertTypes []string  `db:"alert_types" json:"alert_types"`
+	ID         uuid.UUID `db:"id" json:"id"`
+	TenantID   uuid.UUID `db:"tenant_id" json:"tenant_id"`
 }
 
 func (q *Queries) SetAlertEmails(ctx context.Context, arg SetAlertEmailsParams) error {

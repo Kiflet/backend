@@ -6,16 +6,17 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/google/uuid"
 
 	"github.com/kiflet/backend/internal/db"
 	"github.com/kiflet/backend/internal/model"
+	"github.com/kiflet/backend/internal/platform/database"
 	"github.com/kiflet/backend/pkg/payments"
 )
 
 // MarkPaid records a bank transfer the platform operator has seen arrive,
 // and settles the invoice it paid.
-func (s *BillingService) MarkPaid(ctx context.Context, p *Principal, invoiceID pgtype.UUID, reference, note string, ci ClientInfo) error {
+func (s *BillingService) MarkPaid(ctx context.Context, p *Principal, invoiceID uuid.UUID, reference, note string, ci ClientInfo) error {
 	if !p.IsPlatformAdmin() {
 		return ErrUnauthorized
 	}
@@ -34,14 +35,14 @@ func (s *BillingService) MarkPaid(ctx context.Context, p *Principal, invoiceID p
 		if err != nil {
 			return err
 		}
-		if !row.TenantID.Valid {
+		if row.TenantID == nil {
 			return conflict("This invoice's company has been deleted.")
 		}
-		t, err := q.GetTenantForUpdate(ctx, row.TenantID)
+		t, err := q.GetTenantForUpdate(ctx, database.OrZero(row.TenantID))
 		if err != nil {
 			return err
 		}
-		inv, err := q.LockInvoice(ctx, db.LockInvoiceParams{ID: invoiceID, TenantID: t.ID})
+		inv, err := q.LockInvoice(ctx, db.LockInvoiceParams{ID: invoiceID, TenantID: database.OrNull(t.ID)})
 		if err != nil {
 			return err
 		}
@@ -50,9 +51,9 @@ func (s *BillingService) MarkPaid(ctx context.Context, p *Principal, invoiceID p
 		}
 		now := s.now()
 		pay, err := q.CreatePayment(ctx, db.CreatePaymentParams{
-			TenantID: t.ID, InvoiceID: inv.ID, Provider: providerBank, Reference: "BANK-" + reference,
+			TenantID: database.OrNull(t.ID), InvoiceID: inv.ID, Provider: providerBank, Reference: "BANK-" + reference,
 			AmountSantim: inv.TotalSantim, Status: paymentPaid, Note: toText(strings.TrimSpace(note)),
-			RecordedBy: p.UserID, CompletedAt: toTimestamp(now),
+			RecordedBy: database.OrNull(p.UserID), CompletedAt: database.OrNull(now),
 		})
 		if _, dup := isUniqueViolation(err); dup {
 			return invalid("reference", "A transfer with this reference is already recorded.")
@@ -70,7 +71,7 @@ func (s *BillingService) MarkPaid(ctx context.Context, p *Principal, invoiceID p
 
 // MarkRefunded records that the platform operator sent back a payment that
 // arrived for an invoice already paid or cancelled.
-func (s *BillingService) MarkRefunded(ctx context.Context, p *Principal, paymentID pgtype.UUID, reference string, ci ClientInfo) error {
+func (s *BillingService) MarkRefunded(ctx context.Context, p *Principal, paymentID uuid.UUID, reference string, ci ClientInfo) error {
 	if !p.IsPlatformAdmin() {
 		return ErrUnauthorized
 	}
@@ -99,22 +100,22 @@ func (s *BillingService) MarkRefunded(ctx context.Context, p *Principal, payment
 		}
 		s.audit(ctx, q, p.Actor(SourceDashboard, ci.IP, ci.UserAgent), "payment_refunded", "invoice", pay.InvoiceID, nil,
 			map[string]any{"invoice": pay.InvoiceNumber, "payment": pay.Reference, "refund": reference, "amount": payments.FormatETB(pay.AmountSantim)})
-		if !pay.TenantID.Valid {
+		if pay.TenantID == nil {
 			return nil
 		}
 		why := fmt.Sprintf("invoice %s had already been paid or cancelled when it arrived", pay.InvoiceNumber)
 		if pay.AmountSantim != pay.InvoiceTotal {
 			why = fmt.Sprintf("it wasn't the %s invoice %s asks for", money(pay.InvoiceTotal), pay.InvoiceNumber)
 		}
-		return s.emailBilling(ctx, q, after, pay.TenantID, EmailBilling, "Refund of "+money(pay.AmountSantim),
+		return s.emailBilling(ctx, q, after, database.OrZero(pay.TenantID), EmailBilling, "Refund of "+money(pay.AmountSantim),
 			fmt.Sprintf("We've sent back the %s paid on %s (reference %s): %s. The refund's reference is %s.",
-				money(pay.AmountSantim), s.date(pay.CompletedAt.Time), pay.Reference, why, reference))
+				money(pay.AmountSantim), s.date(database.OrZero(pay.CompletedAt)), pay.Reference, why, reference))
 	})
 }
 
 // VoidInvoice cancels an unpaid invoice, for the platform operator: a
 // mistake, or a period given for free.
-func (s *BillingService) VoidInvoice(ctx context.Context, p *Principal, invoiceID pgtype.UUID, reason string, ci ClientInfo) error {
+func (s *BillingService) VoidInvoice(ctx context.Context, p *Principal, invoiceID uuid.UUID, reason string, ci ClientInfo) error {
 	if !p.IsPlatformAdmin() {
 		return ErrUnauthorized
 	}
@@ -136,19 +137,19 @@ func (s *BillingService) VoidInvoice(ctx context.Context, p *Principal, invoiceI
 		}
 		s.audit(ctx, q, p.Actor(SourceDashboard, ci.IP, ci.UserAgent), "invoice_voided", "invoice", invoiceID, nil,
 			map[string]any{"invoice": row.Number, "company": row.TenantName, "reason": reason})
-		if !row.TenantID.Valid {
+		if row.TenantID == nil {
 			return nil
 		}
 		paragraphs := []string{fmt.Sprintf("Invoice %s for %s has been cancelled: there is nothing to pay on it.", row.Number, money(row.TotalSantim))}
 		if reason != "" {
 			paragraphs = append(paragraphs, "Reason: "+reason)
 		}
-		return s.emailBilling(ctx, q, after, row.TenantID, EmailBilling, "Invoice "+row.Number+" cancelled", paragraphs...)
+		return s.emailBilling(ctx, q, after, database.OrZero(row.TenantID), EmailBilling, "Invoice "+row.Number+" cancelled", paragraphs...)
 	})
 }
 
 // ExtendTrial gives a company on a free trial more days.
-func (s *BillingService) ExtendTrial(ctx context.Context, p *Principal, tenantID pgtype.UUID, days int, ci ClientInfo) error {
+func (s *BillingService) ExtendTrial(ctx context.Context, p *Principal, tenantID uuid.UUID, days int, ci ClientInfo) error {
 	if !p.IsPlatformAdmin() {
 		return ErrUnauthorized
 	}
@@ -167,15 +168,15 @@ func (s *BillingService) ExtendTrial(ctx context.Context, p *Principal, tenantID
 			return conflict(t.Name + " is not on a free trial.")
 		}
 		from := s.now()
-		if t.TrialEndsAt.Valid && t.TrialEndsAt.Time.After(from) {
-			from = t.TrialEndsAt.Time
+		if t.TrialEndsAt != nil && t.TrialEndsAt.After(from) {
+			from = *t.TrialEndsAt
 		}
 		end := from.AddDate(0, 0, days)
-		if err := q.SetTrialEnd(ctx, db.SetTrialEndParams{ID: t.ID, TrialEndsAt: toTimestamp(end)}); err != nil {
+		if err := q.SetTrialEnd(ctx, db.SetTrialEndParams{ID: t.ID, TrialEndsAt: database.OrNull(end)}); err != nil {
 			return err
 		}
 		s.audit(ctx, q, p.Actor(SourceDashboard, ci.IP, ci.UserAgent), "trial_extended", "tenant", t.ID,
-			map[string]any{"trial_ends": timePtr(t.TrialEndsAt)}, map[string]any{"trial_ends": end, "company": t.Name})
+			map[string]any{"trial_ends": t.TrialEndsAt}, map[string]any{"trial_ends": end, "company": t.Name})
 		return s.emailBilling(ctx, q, after, t.ID, EmailBilling, "Your free trial is extended",
 			fmt.Sprintf("Your free trial of %s now ends on %s. Everything works as before until then.", s.cfg.AppName, s.when(end)),
 			"Plans and prices are on the Billing page: "+s.cfg.BaseURL+"/app/billing")
@@ -186,7 +187,7 @@ func (s *BillingService) ExtendTrial(ctx context.Context, p *Principal, tenantID
 // which it can then choose on its billing page. A price of zero withdraws
 // the offer. A company already on Enterprise gets the new limits at once
 // and the new price from its next period.
-func (s *BillingService) SetEnterpriseOffer(ctx context.Context, p *Principal, tenantID pgtype.UUID, priceETB int64, maxDrivers, smsQuota int, ci ClientInfo) error {
+func (s *BillingService) SetEnterpriseOffer(ctx context.Context, p *Principal, tenantID uuid.UUID, priceETB int64, maxDrivers, smsQuota int, ci ClientInfo) error {
 	if !p.IsPlatformAdmin() {
 		return ErrUnauthorized
 	}
@@ -218,8 +219,8 @@ func (s *BillingService) SetEnterpriseOffer(ctx context.Context, p *Principal, t
 			if t.Plan == model.PlanEnterprise {
 				return conflict(t.Name + " is on Enterprise: change its terms rather than withdrawing them.")
 			}
-			if open, err := q.GetOpenPlanInvoice(ctx, t.ID); err == nil && open.Plan == model.PlanEnterprise {
-				if err := q.VoidOpenPlanInvoices(ctx, t.ID); err != nil {
+			if open, err := q.GetOpenPlanInvoice(ctx, database.OrNull(t.ID)); err == nil && open.Plan == model.PlanEnterprise {
+				if err := q.VoidOpenPlanInvoices(ctx, database.OrNull(t.ID)); err != nil {
 					return err
 				}
 			}
@@ -274,13 +275,13 @@ func (s *BillingService) Platform(ctx context.Context, p *Principal) (*PlatformB
 	if !p.IsPlatformAdmin() {
 		return nil, ErrUnauthorized
 	}
-	tenants, err := s.q.ListTenantsWithStats(ctx, pgtype.UUID{})
+	tenants, err := s.q.ListTenantsWithStats(ctx, nil)
 	if err != nil {
 		return nil, err
 	}
 	out := &PlatformBilling{}
 	for _, t := range tenants {
-		if !t.IsActive || t.Plan == model.PlanTrial || !t.PeriodEnd.Valid {
+		if !t.IsActive || t.Plan == model.PlanTrial || t.PeriodEnd == nil {
 			continue
 		}
 		price := monthlyPrice(t.Plan, t.EnterprisePriceSantim)
@@ -291,7 +292,7 @@ func (s *BillingService) Platform(ctx context.Context, p *Principal) (*PlatformB
 		out.Paying++
 	}
 	now := s.now()
-	if out.Collected, err = s.q.SumPaidSince(ctx, toTimestamp(monthStart(now, s.cfg.Location))); err != nil {
+	if out.Collected, err = s.q.SumPaidSince(ctx, database.OrNull(monthStart(now, s.cfg.Location))); err != nil {
 		return nil, err
 	}
 	if out.Open, err = s.q.ListAllInvoices(ctx, db.ListAllInvoicesParams{Status: "open", MaxRows: 200}); err != nil {
@@ -299,7 +300,7 @@ func (s *BillingService) Platform(ctx context.Context, p *Principal) (*PlatformB
 	}
 	for _, inv := range out.Open {
 		out.OpenTotal += inv.TotalSantim
-		if inv.DueAt.Time.Before(now) {
+		if inv.DueAt.Before(now) {
 			out.Overdue++
 		}
 	}

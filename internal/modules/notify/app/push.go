@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/google/uuid"
 
 	"github.com/kiflet/backend/internal/modules/driversync"
 	"github.com/kiflet/backend/internal/modules/identity"
@@ -40,17 +40,17 @@ const (
 
 // Sessions says whether a sign-in still holds: identity.Sessions.
 type Sessions interface {
-	Active(ctx context.Context, id pgtype.UUID) (bool, error)
+	Active(ctx context.Context, id uuid.UUID) (bool, error)
 }
 
 // Users finds a driver: identity.Users.
 type Users interface {
-	Get(ctx context.Context, conn database.Conn, tenantID, id pgtype.UUID) (identity.User, error)
+	Get(ctx context.Context, conn database.Conn, tenantID, id uuid.UUID) (identity.User, error)
 }
 
 // Loads finds a load: shipments.Shipments.
 type Loads interface {
-	Get(ctx context.Context, conn database.Conn, tenantID, id pgtype.UUID) (shipments.Shipment, error)
+	Get(ctx context.Context, conn database.Conn, tenantID, id uuid.UUID) (shipments.Shipment, error)
 }
 
 // Deps are what the pushes need of the rest.
@@ -100,7 +100,7 @@ func (s *Pushes) Register(ctx context.Context, p notify.Phone) error {
 	})
 }
 
-func (s *Pushes) Forget(ctx context.Context, conn database.Conn, tenantID, driverID pgtype.UUID) error {
+func (s *Pushes) Forget(ctx context.Context, conn database.Conn, tenantID, driverID uuid.UUID) error {
 	return store.New(conn).ForgetTokens(ctx, store.ForgetTokensParams{DriverID: driverID, TenantID: tenantID})
 }
 
@@ -197,7 +197,7 @@ func (s *Pushes) Tell(ctx context.Context, evs []notify.Event) []error {
 		return errs
 	}
 	notices := make([][]Notice, len(evs))
-	drivers := map[pgtype.UUID]bool{}
+	drivers := map[uuid.UUID]bool{}
 	for i, e := range evs {
 		if !e.OccurredAt.IsZero() && s.Now().Sub(e.OccurredAt) > tooLate {
 			continue
@@ -210,7 +210,7 @@ func (s *Pushes) Tell(ctx context.Context, evs []notify.Event) []error {
 		}
 		notices[i] = ns
 		for _, n := range ns {
-			if id := parse(n.DriverID); id.Valid {
+			if id := parse(n.DriverID); id != uuid.Nil {
 				drivers[id] = true
 			}
 		}
@@ -264,7 +264,7 @@ func (s *Pushes) Tell(ctx context.Context, evs []notify.Event) []error {
 	return errs
 }
 
-type person struct{ tenant, driver pgtype.UUID }
+type person struct{ tenant, driver uuid.UUID }
 
 // signedIn are the tokens whose sign-in still holds, by driver. The others
 // are let go: whoever holds the phone now is not to be told.
@@ -289,7 +289,7 @@ func (s *Pushes) signedIn(ctx context.Context, rows []store.TokensOfRow) (map[pe
 
 // words is a notice as its driver reads it; false when it no longer holds,
 // the load having moved on since.
-func (s *Pushes) words(ctx context.Context, tenantID pgtype.UUID, n Notice) (push.Message, bool, error) {
+func (s *Pushes) words(ctx context.Context, tenantID uuid.UUID, n Notice) (push.Message, bool, error) {
 	var none push.Message
 	// The event was handled with other companies': what it says is read as
 	// its own company's work.
@@ -328,7 +328,7 @@ func (s *Pushes) words(ctx context.Context, tenantID pgtype.UUID, n Notice) (pus
 	if err != nil {
 		return none, false, err
 	}
-	theirs := load.DriverID == driver && load.Status != "cancelled"
+	theirs := database.OrZero(load.DriverID) == driver && load.Status != "cancelled"
 	if theirs == (n.Kind == notify.PushCancelled) {
 		return none, false, nil
 	}
@@ -339,8 +339,8 @@ func (s *Pushes) words(ctx context.Context, tenantID pgtype.UUID, n Notice) (pus
 	switch n.Kind {
 	case notify.PushAssigned:
 		msg.Title, msg.Body = t("push.assigned", ref), t("push.assigned.to", to)
-		if load.EstimatedDelivery.Valid {
-			msg.Body = t("push.assigned.due", to, text.ShortWhen(lang, load.EstimatedDelivery.Time.In(s.Location)))
+		if load.EstimatedDelivery != nil {
+			msg.Body = t("push.assigned.due", to, text.ShortWhen(lang, load.EstimatedDelivery.In(s.Location)))
 		}
 	case notify.PushChanged:
 		msg.Title, msg.Body = t("push.changed", ref), t("push.changed.open")
@@ -410,7 +410,7 @@ func (s *Pushes) CheckReceipts(ctx context.Context) error {
 	if s.Sender == nil {
 		return nil
 	}
-	before := pgtype.Timestamptz{Time: s.Now().Add(-receiptsAfter), Valid: true}
+	before := new(s.Now().Add(-receiptsAfter))
 	for {
 		rows, err := s.q.TicketsBefore(ctx, store.TicketsBeforeParams{Before: before, MaxTickets: push.MaxReceipts})
 		if err != nil || len(rows) == 0 {
@@ -453,8 +453,8 @@ func (s *Pushes) CheckReceipts(ctx context.Context) error {
 }
 
 // parse is an ID from an event; one that isn't is null, which no driver has.
-func parse(id string) pgtype.UUID {
-	var u pgtype.UUID
+func parse(id string) uuid.UUID {
+	var u uuid.UUID
 	_ = u.Scan(id)
 	return u
 }

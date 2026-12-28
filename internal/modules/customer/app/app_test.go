@@ -6,8 +6,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgtype"
-
 	"github.com/kiflet/backend/internal/modules/customer"
 	"github.com/kiflet/backend/internal/modules/shipments"
 	"github.com/kiflet/backend/internal/platform/text"
@@ -50,7 +48,7 @@ func TestUpdates(t *testing.T) {
 	at := time.Date(2026, 12, 25, 6, 0, 0, 0, time.UTC)
 	event := func(kind, to, reason string, hours int) shipments.PublicEvent {
 		lat, lng := 8.5432, 39.2701
-		e := shipments.PublicEvent{EventType: kind, OccurredAt: pgtype.Timestamptz{Time: at.Add(time.Duration(hours) * time.Hour), Valid: true}, Latitude: &lat, Longitude: &lng}
+		e := shipments.PublicEvent{EventType: kind, OccurredAt: at.Add(time.Duration(hours) * time.Hour), Latitude: &lat, Longitude: &lng}
 		if to != "" {
 			e.ToStatus = &to
 		}

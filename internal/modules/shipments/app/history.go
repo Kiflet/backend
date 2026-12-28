@@ -7,11 +7,12 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/kiflet/backend/internal/modules/identity"
 	"github.com/kiflet/backend/internal/modules/shipments"
+	"github.com/kiflet/backend/internal/platform/database"
 	"github.com/kiflet/backend/internal/platform/events"
 )
 
@@ -34,9 +35,9 @@ func (s Service) Record(ctx context.Context, tx events.Tx, a identity.Actor, sh 
 		EventType:        c.Type,
 		FromStatus:       text(c.From),
 		ToStatus:         text(c.To),
-		DriverID:         c.DriverID,
-		PreviousDriverID: c.PreviousDriverID,
-		ActorID:          a.UserID,
+		DriverID:         database.OrNull(c.DriverID),
+		PreviousDriverID: database.OrNull(c.PreviousDriverID),
+		ActorID:          database.OrNull(a.UserID),
 		ActorName:        a.Name,
 		Source:           a.Source,
 		Note:             text(c.Note),
@@ -47,7 +48,7 @@ func (s Service) Record(ctx context.Context, tx events.Tx, a identity.Actor, sh 
 		Public:           c.Public,
 		Details:          details,
 		ClientID:         text(c.ClientID),
-		OccurredAt:       pgtype.Timestamptz{Time: c.OccurredAt, Valid: true},
+		OccurredAt:       c.OccurredAt,
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return false, nil
@@ -64,9 +65,9 @@ func (s Service) Record(ctx context.Context, tx events.Tx, a identity.Actor, sh 
 		Payload: shipments.Changed{
 			ShipmentID: sh.ID.String(), TrackingNumber: sh.TrackingNumber, Status: sh.Status,
 			Type: c.Type, FromStatus: c.From, ToStatus: c.To, Reason: c.Reason,
-			DriverID: uuid(c.DriverID), ActorID: uuid(a.UserID), Source: a.Source,
+			DriverID: idText(c.DriverID), ActorID: idText(a.UserID), Source: a.Source,
 			Lat: c.Lat, Lng: c.Lng, OccurredAt: c.OccurredAt,
-			LoadDriverID: uuid(sh.DriverID), PreviousDriverID: uuid(c.PreviousDriverID),
+			LoadDriverID: idText(database.OrZero(sh.DriverID)), PreviousDriverID: idText(c.PreviousDriverID),
 			NewDriver: c.NewDriver, VisibleToDriver: c.VisibleToDriver, Fields: fields,
 			EventID: ev.ID, Shipment: sh, Actor: a, Change: c,
 		},
@@ -81,8 +82,9 @@ func text(s string) *string {
 	return &s
 }
 
-func uuid(u pgtype.UUID) string {
-	if !u.Valid {
+// idText is an ID as text: empty for none.
+func idText(u uuid.UUID) string {
+	if u == uuid.Nil {
 		return ""
 	}
 	return u.String()

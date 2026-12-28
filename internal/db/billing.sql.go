@@ -7,8 +7,9 @@ package db
 
 import (
 	"context"
+	"time"
 
-	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/google/uuid"
 )
 
 const addBillingNotice = `-- name: AddBillingNotice :execrows
@@ -17,9 +18,9 @@ ON CONFLICT DO NOTHING
 `
 
 type AddBillingNoticeParams struct {
-	TenantID pgtype.UUID `db:"tenant_id" json:"tenant_id"`
-	Kind     string      `db:"kind" json:"kind"`
-	Episode  string      `db:"episode" json:"episode"`
+	TenantID uuid.UUID `db:"tenant_id" json:"tenant_id"`
+	Kind     string    `db:"kind" json:"kind"`
+	Episode  string    `db:"episode" json:"episode"`
 }
 
 func (q *Queries) AddBillingNotice(ctx context.Context, arg AddBillingNoticeParams) (int64, error) {
@@ -38,9 +39,9 @@ RETURNING id, tenant_id, invoice_id, provider, reference, provider_ref, payer_ph
 `
 
 type ClaimPaymentCheckParams struct {
-	Now           pgtype.Timestamptz `db:"now" json:"now"`
-	ID            pgtype.UUID        `db:"id" json:"id"`
-	CheckedBefore pgtype.Timestamptz `db:"checked_before" json:"checked_before"`
+	Now           *time.Time `db:"now" json:"now"`
+	ID            uuid.UUID  `db:"id" json:"id"`
+	CheckedBefore *time.Time `db:"checked_before" json:"checked_before"`
 }
 
 // tenant: none, a payment the caller has already found, by its ID.
@@ -77,7 +78,7 @@ const countOpenRenewals = `-- name: CountOpenRenewals :one
 SELECT COUNT(*) FROM invoices WHERE tenant_id = $1 AND status = 'open' AND kind = 'renewal'
 `
 
-func (q *Queries) CountOpenRenewals(ctx context.Context, tenantID pgtype.UUID) (int64, error) {
+func (q *Queries) CountOpenRenewals(ctx context.Context, tenantID *uuid.UUID) (int64, error) {
 	row := q.db.QueryRow(ctx, countOpenRenewals, tenantID)
 	var count int64
 	err := row.Scan(&count)
@@ -91,9 +92,9 @@ WHERE tenant_id = $1 AND direction = 'outbound' AND status = 'sent'
 `
 
 type CountSMSSentBetweenParams struct {
-	TenantID pgtype.UUID        `db:"tenant_id" json:"tenant_id"`
-	Since    pgtype.Timestamptz `db:"since" json:"since"`
-	Until    pgtype.Timestamptz `db:"until" json:"until"`
+	TenantID *uuid.UUID `db:"tenant_id" json:"tenant_id"`
+	Since    *time.Time `db:"since" json:"since"`
+	Until    *time.Time `db:"until" json:"until"`
 }
 
 // In SMS parts: a long text counts as several.
@@ -119,24 +120,24 @@ INSERT INTO invoices (
 `
 
 type CreateInvoiceParams struct {
-	TenantID       pgtype.UUID        `db:"tenant_id" json:"tenant_id"`
-	Number         string             `db:"number" json:"number"`
-	Kind           string             `db:"kind" json:"kind"`
-	Plan           string             `db:"plan" json:"plan"`
-	BillingCycle   string             `db:"billing_cycle" json:"billing_cycle"`
-	PeriodStart    pgtype.Timestamptz `db:"period_start" json:"period_start"`
-	PeriodEnd      pgtype.Timestamptz `db:"period_end" json:"period_end"`
-	Lines          []byte             `db:"lines" json:"lines"`
-	Usage          []byte             `db:"usage" json:"usage"`
-	SubtotalSantim int64              `db:"subtotal_santim" json:"subtotal_santim"`
-	VatSantim      int64              `db:"vat_santim" json:"vat_santim"`
-	TotalSantim    int64              `db:"total_santim" json:"total_santim"`
-	IssuedAt       pgtype.Timestamptz `db:"issued_at" json:"issued_at"`
-	DueAt          pgtype.Timestamptz `db:"due_at" json:"due_at"`
-	CustomerName   string             `db:"customer_name" json:"customer_name"`
-	CustomerTin    *string            `db:"customer_tin" json:"customer_tin"`
-	CustomerCity   *string            `db:"customer_city" json:"customer_city"`
-	CreatedBy      pgtype.UUID        `db:"created_by" json:"created_by"`
+	TenantID       *uuid.UUID `db:"tenant_id" json:"tenant_id"`
+	Number         string     `db:"number" json:"number"`
+	Kind           string     `db:"kind" json:"kind"`
+	Plan           string     `db:"plan" json:"plan"`
+	BillingCycle   string     `db:"billing_cycle" json:"billing_cycle"`
+	PeriodStart    *time.Time `db:"period_start" json:"period_start"`
+	PeriodEnd      *time.Time `db:"period_end" json:"period_end"`
+	Lines          []byte     `db:"lines" json:"lines"`
+	Usage          []byte     `db:"usage" json:"usage"`
+	SubtotalSantim int64      `db:"subtotal_santim" json:"subtotal_santim"`
+	VatSantim      int64      `db:"vat_santim" json:"vat_santim"`
+	TotalSantim    int64      `db:"total_santim" json:"total_santim"`
+	IssuedAt       time.Time  `db:"issued_at" json:"issued_at"`
+	DueAt          time.Time  `db:"due_at" json:"due_at"`
+	CustomerName   string     `db:"customer_name" json:"customer_name"`
+	CustomerTin    *string    `db:"customer_tin" json:"customer_tin"`
+	CustomerCity   *string    `db:"customer_city" json:"customer_city"`
+	CreatedBy      *uuid.UUID `db:"created_by" json:"created_by"`
 }
 
 func (q *Queries) CreateInvoice(ctx context.Context, arg CreateInvoiceParams) (Invoice, error) {
@@ -200,18 +201,18 @@ INSERT INTO payments (
 `
 
 type CreatePaymentParams struct {
-	TenantID     pgtype.UUID        `db:"tenant_id" json:"tenant_id"`
-	InvoiceID    pgtype.UUID        `db:"invoice_id" json:"invoice_id"`
-	Provider     string             `db:"provider" json:"provider"`
-	Reference    string             `db:"reference" json:"reference"`
-	ProviderRef  *string            `db:"provider_ref" json:"provider_ref"`
-	PayerPhone   *string            `db:"payer_phone" json:"payer_phone"`
-	AmountSantim int64              `db:"amount_santim" json:"amount_santim"`
-	Status       string             `db:"status" json:"status"`
-	Raw          []byte             `db:"raw" json:"raw"`
-	Note         *string            `db:"note" json:"note"`
-	RecordedBy   pgtype.UUID        `db:"recorded_by" json:"recorded_by"`
-	CompletedAt  pgtype.Timestamptz `db:"completed_at" json:"completed_at"`
+	TenantID     *uuid.UUID `db:"tenant_id" json:"tenant_id"`
+	InvoiceID    uuid.UUID  `db:"invoice_id" json:"invoice_id"`
+	Provider     string     `db:"provider" json:"provider"`
+	Reference    string     `db:"reference" json:"reference"`
+	ProviderRef  *string    `db:"provider_ref" json:"provider_ref"`
+	PayerPhone   *string    `db:"payer_phone" json:"payer_phone"`
+	AmountSantim int64      `db:"amount_santim" json:"amount_santim"`
+	Status       string     `db:"status" json:"status"`
+	Raw          []byte     `db:"raw" json:"raw"`
+	Note         *string    `db:"note" json:"note"`
+	RecordedBy   *uuid.UUID `db:"recorded_by" json:"recorded_by"`
+	CompletedAt  *time.Time `db:"completed_at" json:"completed_at"`
 }
 
 func (q *Queries) CreatePayment(ctx context.Context, arg CreatePaymentParams) (Payment, error) {
@@ -260,7 +261,7 @@ WHERE status = 'pending' AND created_at < $1
 
 // tenant: none, retention, across every company.
 // A prompt nobody answered. A late approval is still honoured.
-func (q *Queries) ExpirePendingPayments(ctx context.Context, createdAt pgtype.Timestamptz) error {
+func (q *Queries) ExpirePendingPayments(ctx context.Context, createdAt time.Time) error {
 	_, err := q.db.Exec(ctx, expirePendingPayments, createdAt)
 	return err
 }
@@ -276,11 +277,11 @@ WHERE id = $5
 `
 
 type FinishPaymentParams struct {
-	Status      string      `db:"status" json:"status"`
-	ProviderRef *string     `db:"provider_ref" json:"provider_ref"`
-	Raw         []byte      `db:"raw" json:"raw"`
-	Note        *string     `db:"note" json:"note"`
-	ID          pgtype.UUID `db:"id" json:"id"`
+	Status      string    `db:"status" json:"status"`
+	ProviderRef *string   `db:"provider_ref" json:"provider_ref"`
+	Raw         []byte    `db:"raw" json:"raw"`
+	Note        *string   `db:"note" json:"note"`
+	ID          uuid.UUID `db:"id" json:"id"`
 }
 
 // tenant: none, a payment the caller has already found, by its ID.
@@ -300,8 +301,8 @@ UPDATE payments SET refund_due = true, note = $2 WHERE id = $1
 `
 
 type FlagRefundDueParams struct {
-	ID   pgtype.UUID `db:"id" json:"id"`
-	Note *string     `db:"note" json:"note"`
+	ID   uuid.UUID `db:"id" json:"id"`
+	Note *string   `db:"note" json:"note"`
 }
 
 // tenant: none, a payment the caller has already found, by its ID.
@@ -315,8 +316,8 @@ SELECT id, tenant_id, number, kind, plan, billing_cycle, period_start, period_en
 `
 
 type GetInvoiceParams struct {
-	ID       pgtype.UUID `db:"id" json:"id"`
-	TenantID pgtype.UUID `db:"tenant_id" json:"tenant_id"`
+	ID       uuid.UUID  `db:"id" json:"id"`
+	TenantID *uuid.UUID `db:"tenant_id" json:"tenant_id"`
 }
 
 func (q *Queries) GetInvoice(ctx context.Context, arg GetInvoiceParams) (Invoice, error) {
@@ -357,35 +358,35 @@ WHERE i.id = $1
 `
 
 type GetInvoiceByIDRow struct {
-	ID             pgtype.UUID        `db:"id" json:"id"`
-	TenantID       pgtype.UUID        `db:"tenant_id" json:"tenant_id"`
-	Number         string             `db:"number" json:"number"`
-	Kind           string             `db:"kind" json:"kind"`
-	Plan           string             `db:"plan" json:"plan"`
-	BillingCycle   string             `db:"billing_cycle" json:"billing_cycle"`
-	PeriodStart    pgtype.Timestamptz `db:"period_start" json:"period_start"`
-	PeriodEnd      pgtype.Timestamptz `db:"period_end" json:"period_end"`
-	Lines          []byte             `db:"lines" json:"lines"`
-	Usage          []byte             `db:"usage" json:"usage"`
-	SubtotalSantim int64              `db:"subtotal_santim" json:"subtotal_santim"`
-	VatSantim      int64              `db:"vat_santim" json:"vat_santim"`
-	TotalSantim    int64              `db:"total_santim" json:"total_santim"`
-	Status         string             `db:"status" json:"status"`
-	IssuedAt       pgtype.Timestamptz `db:"issued_at" json:"issued_at"`
-	DueAt          pgtype.Timestamptz `db:"due_at" json:"due_at"`
-	PaidAt         pgtype.Timestamptz `db:"paid_at" json:"paid_at"`
-	VoidedAt       pgtype.Timestamptz `db:"voided_at" json:"voided_at"`
-	CustomerName   string             `db:"customer_name" json:"customer_name"`
-	CustomerTin    *string            `db:"customer_tin" json:"customer_tin"`
-	CustomerCity   *string            `db:"customer_city" json:"customer_city"`
-	CreatedBy      pgtype.UUID        `db:"created_by" json:"created_by"`
-	TenantName     string             `db:"tenant_name" json:"tenant_name"`
+	ID             uuid.UUID  `db:"id" json:"id"`
+	TenantID       *uuid.UUID `db:"tenant_id" json:"tenant_id"`
+	Number         string     `db:"number" json:"number"`
+	Kind           string     `db:"kind" json:"kind"`
+	Plan           string     `db:"plan" json:"plan"`
+	BillingCycle   string     `db:"billing_cycle" json:"billing_cycle"`
+	PeriodStart    *time.Time `db:"period_start" json:"period_start"`
+	PeriodEnd      *time.Time `db:"period_end" json:"period_end"`
+	Lines          []byte     `db:"lines" json:"lines"`
+	Usage          []byte     `db:"usage" json:"usage"`
+	SubtotalSantim int64      `db:"subtotal_santim" json:"subtotal_santim"`
+	VatSantim      int64      `db:"vat_santim" json:"vat_santim"`
+	TotalSantim    int64      `db:"total_santim" json:"total_santim"`
+	Status         string     `db:"status" json:"status"`
+	IssuedAt       time.Time  `db:"issued_at" json:"issued_at"`
+	DueAt          time.Time  `db:"due_at" json:"due_at"`
+	PaidAt         *time.Time `db:"paid_at" json:"paid_at"`
+	VoidedAt       *time.Time `db:"voided_at" json:"voided_at"`
+	CustomerName   string     `db:"customer_name" json:"customer_name"`
+	CustomerTin    *string    `db:"customer_tin" json:"customer_tin"`
+	CustomerCity   *string    `db:"customer_city" json:"customer_city"`
+	CreatedBy      *uuid.UUID `db:"created_by" json:"created_by"`
+	TenantName     string     `db:"tenant_name" json:"tenant_name"`
 }
 
 // ---------------------------------------------------------------------------
 // The platform operator's view.
 // ---------------------------------------------------------------------------
-func (q *Queries) GetInvoiceByID(ctx context.Context, id pgtype.UUID) (GetInvoiceByIDRow, error) {
+func (q *Queries) GetInvoiceByID(ctx context.Context, id uuid.UUID) (GetInvoiceByIDRow, error) {
 	row := q.db.QueryRow(ctx, getInvoiceByID, id)
 	var i GetInvoiceByIDRow
 	err := row.Scan(
@@ -460,7 +461,7 @@ ORDER BY due_at LIMIT 1
 `
 
 // The oldest unpaid renewal or usage invoice: what read-only mode hangs on.
-func (q *Queries) GetOldestDebt(ctx context.Context, tenantID pgtype.UUID) (Invoice, error) {
+func (q *Queries) GetOldestDebt(ctx context.Context, tenantID *uuid.UUID) (Invoice, error) {
 	row := q.db.QueryRow(ctx, getOldestDebt, tenantID)
 	var i Invoice
 	err := row.Scan(
@@ -497,7 +498,7 @@ ORDER BY issued_at DESC LIMIT 1
 `
 
 // The plan choice waiting for payment, if any. There is at most one.
-func (q *Queries) GetOpenPlanInvoice(ctx context.Context, tenantID pgtype.UUID) (Invoice, error) {
+func (q *Queries) GetOpenPlanInvoice(ctx context.Context, tenantID *uuid.UUID) (Invoice, error) {
 	row := q.db.QueryRow(ctx, getOpenPlanInvoice, tenantID)
 	var i Invoice
 	err := row.Scan(
@@ -534,7 +535,7 @@ ORDER BY issued_at DESC LIMIT 1
 `
 
 // The renewal invoice waiting for payment, if any. There is at most one.
-func (q *Queries) GetOpenRenewal(ctx context.Context, tenantID pgtype.UUID) (Invoice, error) {
+func (q *Queries) GetOpenRenewal(ctx context.Context, tenantID *uuid.UUID) (Invoice, error) {
 	row := q.db.QueryRow(ctx, getOpenRenewal, tenantID)
 	var i Invoice
 	err := row.Scan(
@@ -571,30 +572,30 @@ WHERE p.id = $1 AND p.tenant_id = $2
 `
 
 type GetPaymentParams struct {
-	ID       pgtype.UUID `db:"id" json:"id"`
-	TenantID pgtype.UUID `db:"tenant_id" json:"tenant_id"`
+	ID       uuid.UUID  `db:"id" json:"id"`
+	TenantID *uuid.UUID `db:"tenant_id" json:"tenant_id"`
 }
 
 type GetPaymentRow struct {
-	ID              pgtype.UUID        `db:"id" json:"id"`
-	TenantID        pgtype.UUID        `db:"tenant_id" json:"tenant_id"`
-	InvoiceID       pgtype.UUID        `db:"invoice_id" json:"invoice_id"`
-	Provider        string             `db:"provider" json:"provider"`
-	Reference       string             `db:"reference" json:"reference"`
-	ProviderRef     *string            `db:"provider_ref" json:"provider_ref"`
-	PayerPhone      *string            `db:"payer_phone" json:"payer_phone"`
-	AmountSantim    int64              `db:"amount_santim" json:"amount_santim"`
-	Status          string             `db:"status" json:"status"`
-	Raw             []byte             `db:"raw" json:"raw"`
-	Note            *string            `db:"note" json:"note"`
-	RefundDue       bool               `db:"refund_due" json:"refund_due"`
-	RefundedAt      pgtype.Timestamptz `db:"refunded_at" json:"refunded_at"`
-	RefundReference *string            `db:"refund_reference" json:"refund_reference"`
-	RecordedBy      pgtype.UUID        `db:"recorded_by" json:"recorded_by"`
-	CreatedAt       pgtype.Timestamptz `db:"created_at" json:"created_at"`
-	CompletedAt     pgtype.Timestamptz `db:"completed_at" json:"completed_at"`
-	CheckedAt       pgtype.Timestamptz `db:"checked_at" json:"checked_at"`
-	InvoiceNumber   string             `db:"invoice_number" json:"invoice_number"`
+	ID              uuid.UUID  `db:"id" json:"id"`
+	TenantID        *uuid.UUID `db:"tenant_id" json:"tenant_id"`
+	InvoiceID       uuid.UUID  `db:"invoice_id" json:"invoice_id"`
+	Provider        string     `db:"provider" json:"provider"`
+	Reference       string     `db:"reference" json:"reference"`
+	ProviderRef     *string    `db:"provider_ref" json:"provider_ref"`
+	PayerPhone      *string    `db:"payer_phone" json:"payer_phone"`
+	AmountSantim    int64      `db:"amount_santim" json:"amount_santim"`
+	Status          string     `db:"status" json:"status"`
+	Raw             []byte     `db:"raw" json:"raw"`
+	Note            *string    `db:"note" json:"note"`
+	RefundDue       bool       `db:"refund_due" json:"refund_due"`
+	RefundedAt      *time.Time `db:"refunded_at" json:"refunded_at"`
+	RefundReference *string    `db:"refund_reference" json:"refund_reference"`
+	RecordedBy      *uuid.UUID `db:"recorded_by" json:"recorded_by"`
+	CreatedAt       time.Time  `db:"created_at" json:"created_at"`
+	CompletedAt     *time.Time `db:"completed_at" json:"completed_at"`
+	CheckedAt       *time.Time `db:"checked_at" json:"checked_at"`
+	InvoiceNumber   string     `db:"invoice_number" json:"invoice_number"`
 }
 
 func (q *Queries) GetPayment(ctx context.Context, arg GetPaymentParams) (GetPaymentRow, error) {
@@ -633,26 +634,26 @@ WHERE p.reference = $1
 `
 
 type GetPaymentByReferenceRow struct {
-	ID              pgtype.UUID        `db:"id" json:"id"`
-	TenantID        pgtype.UUID        `db:"tenant_id" json:"tenant_id"`
-	InvoiceID       pgtype.UUID        `db:"invoice_id" json:"invoice_id"`
-	Provider        string             `db:"provider" json:"provider"`
-	Reference       string             `db:"reference" json:"reference"`
-	ProviderRef     *string            `db:"provider_ref" json:"provider_ref"`
-	PayerPhone      *string            `db:"payer_phone" json:"payer_phone"`
-	AmountSantim    int64              `db:"amount_santim" json:"amount_santim"`
-	Status          string             `db:"status" json:"status"`
-	Raw             []byte             `db:"raw" json:"raw"`
-	Note            *string            `db:"note" json:"note"`
-	RefundDue       bool               `db:"refund_due" json:"refund_due"`
-	RefundedAt      pgtype.Timestamptz `db:"refunded_at" json:"refunded_at"`
-	RefundReference *string            `db:"refund_reference" json:"refund_reference"`
-	RecordedBy      pgtype.UUID        `db:"recorded_by" json:"recorded_by"`
-	CreatedAt       pgtype.Timestamptz `db:"created_at" json:"created_at"`
-	CompletedAt     pgtype.Timestamptz `db:"completed_at" json:"completed_at"`
-	CheckedAt       pgtype.Timestamptz `db:"checked_at" json:"checked_at"`
-	InvoiceNumber   string             `db:"invoice_number" json:"invoice_number"`
-	TenantName      string             `db:"tenant_name" json:"tenant_name"`
+	ID              uuid.UUID  `db:"id" json:"id"`
+	TenantID        *uuid.UUID `db:"tenant_id" json:"tenant_id"`
+	InvoiceID       uuid.UUID  `db:"invoice_id" json:"invoice_id"`
+	Provider        string     `db:"provider" json:"provider"`
+	Reference       string     `db:"reference" json:"reference"`
+	ProviderRef     *string    `db:"provider_ref" json:"provider_ref"`
+	PayerPhone      *string    `db:"payer_phone" json:"payer_phone"`
+	AmountSantim    int64      `db:"amount_santim" json:"amount_santim"`
+	Status          string     `db:"status" json:"status"`
+	Raw             []byte     `db:"raw" json:"raw"`
+	Note            *string    `db:"note" json:"note"`
+	RefundDue       bool       `db:"refund_due" json:"refund_due"`
+	RefundedAt      *time.Time `db:"refunded_at" json:"refunded_at"`
+	RefundReference *string    `db:"refund_reference" json:"refund_reference"`
+	RecordedBy      *uuid.UUID `db:"recorded_by" json:"recorded_by"`
+	CreatedAt       time.Time  `db:"created_at" json:"created_at"`
+	CompletedAt     *time.Time `db:"completed_at" json:"completed_at"`
+	CheckedAt       *time.Time `db:"checked_at" json:"checked_at"`
+	InvoiceNumber   string     `db:"invoice_number" json:"invoice_number"`
+	TenantName      string     `db:"tenant_name" json:"tenant_name"`
 }
 
 // What the stand-in payment prompt shows: the reference is the secret.
@@ -691,7 +692,7 @@ SELECT id, name, slug, plan, max_drivers, is_active, created_at, updated_at, con
 
 // Subscriptions, invoices and payments (FR-043 to FR-045).
 // tenant: none, the company itself, by its ID; the caller holds it from the principal or the payment.
-func (q *Queries) GetTenantForUpdate(ctx context.Context, id pgtype.UUID) (Tenant, error) {
+func (q *Queries) GetTenantForUpdate(ctx context.Context, id uuid.UUID) (Tenant, error) {
 	row := q.db.QueryRow(ctx, getTenantForUpdate, id)
 	var i Tenant
 	err := row.Scan(
@@ -751,29 +752,29 @@ type ListAllInvoicesParams struct {
 }
 
 type ListAllInvoicesRow struct {
-	ID             pgtype.UUID        `db:"id" json:"id"`
-	TenantID       pgtype.UUID        `db:"tenant_id" json:"tenant_id"`
-	Number         string             `db:"number" json:"number"`
-	Kind           string             `db:"kind" json:"kind"`
-	Plan           string             `db:"plan" json:"plan"`
-	BillingCycle   string             `db:"billing_cycle" json:"billing_cycle"`
-	PeriodStart    pgtype.Timestamptz `db:"period_start" json:"period_start"`
-	PeriodEnd      pgtype.Timestamptz `db:"period_end" json:"period_end"`
-	Lines          []byte             `db:"lines" json:"lines"`
-	Usage          []byte             `db:"usage" json:"usage"`
-	SubtotalSantim int64              `db:"subtotal_santim" json:"subtotal_santim"`
-	VatSantim      int64              `db:"vat_santim" json:"vat_santim"`
-	TotalSantim    int64              `db:"total_santim" json:"total_santim"`
-	Status         string             `db:"status" json:"status"`
-	IssuedAt       pgtype.Timestamptz `db:"issued_at" json:"issued_at"`
-	DueAt          pgtype.Timestamptz `db:"due_at" json:"due_at"`
-	PaidAt         pgtype.Timestamptz `db:"paid_at" json:"paid_at"`
-	VoidedAt       pgtype.Timestamptz `db:"voided_at" json:"voided_at"`
-	CustomerName   string             `db:"customer_name" json:"customer_name"`
-	CustomerTin    *string            `db:"customer_tin" json:"customer_tin"`
-	CustomerCity   *string            `db:"customer_city" json:"customer_city"`
-	CreatedBy      pgtype.UUID        `db:"created_by" json:"created_by"`
-	TenantName     string             `db:"tenant_name" json:"tenant_name"`
+	ID             uuid.UUID  `db:"id" json:"id"`
+	TenantID       *uuid.UUID `db:"tenant_id" json:"tenant_id"`
+	Number         string     `db:"number" json:"number"`
+	Kind           string     `db:"kind" json:"kind"`
+	Plan           string     `db:"plan" json:"plan"`
+	BillingCycle   string     `db:"billing_cycle" json:"billing_cycle"`
+	PeriodStart    *time.Time `db:"period_start" json:"period_start"`
+	PeriodEnd      *time.Time `db:"period_end" json:"period_end"`
+	Lines          []byte     `db:"lines" json:"lines"`
+	Usage          []byte     `db:"usage" json:"usage"`
+	SubtotalSantim int64      `db:"subtotal_santim" json:"subtotal_santim"`
+	VatSantim      int64      `db:"vat_santim" json:"vat_santim"`
+	TotalSantim    int64      `db:"total_santim" json:"total_santim"`
+	Status         string     `db:"status" json:"status"`
+	IssuedAt       time.Time  `db:"issued_at" json:"issued_at"`
+	DueAt          time.Time  `db:"due_at" json:"due_at"`
+	PaidAt         *time.Time `db:"paid_at" json:"paid_at"`
+	VoidedAt       *time.Time `db:"voided_at" json:"voided_at"`
+	CustomerName   string     `db:"customer_name" json:"customer_name"`
+	CustomerTin    *string    `db:"customer_tin" json:"customer_tin"`
+	CustomerCity   *string    `db:"customer_city" json:"customer_city"`
+	CreatedBy      *uuid.UUID `db:"created_by" json:"created_by"`
+	TenantName     string     `db:"tenant_name" json:"tenant_name"`
 }
 
 func (q *Queries) ListAllInvoices(ctx context.Context, arg ListAllInvoicesParams) ([]ListAllInvoicesRow, error) {
@@ -834,7 +835,7 @@ type ListBillingContactsRow struct {
 
 // The company's active admins with an email address: invoices and billing
 // notices go to those who confirmed theirs.
-func (q *Queries) ListBillingContacts(ctx context.Context, tenantID pgtype.UUID) ([]ListBillingContactsRow, error) {
+func (q *Queries) ListBillingContacts(ctx context.Context, tenantID uuid.UUID) ([]ListBillingContactsRow, error) {
 	rows, err := q.db.Query(ctx, listBillingContacts, tenantID)
 	if err != nil {
 		return nil, err
@@ -859,8 +860,8 @@ SELECT id, tenant_id, number, kind, plan, billing_cycle, period_start, period_en
 `
 
 type ListInvoicesParams struct {
-	TenantID pgtype.UUID `db:"tenant_id" json:"tenant_id"`
-	Limit    int32       `db:"limit" json:"limit"`
+	TenantID *uuid.UUID `db:"tenant_id" json:"tenant_id"`
+	Limit    int32      `db:"limit" json:"limit"`
 }
 
 func (q *Queries) ListInvoices(ctx context.Context, arg ListInvoicesParams) ([]Invoice, error) {
@@ -918,7 +919,7 @@ WHERE t.is_active AND i.status = 'open' AND i.kind IN ('renewal', 'usage') AND i
 
 // Unpaid renewal and usage invoices past their due date, until the company
 // has been told it is read-only.
-func (q *Queries) ListOverdueDebts(ctx context.Context, dueAt pgtype.Timestamptz) ([]Invoice, error) {
+func (q *Queries) ListOverdueDebts(ctx context.Context, dueAt time.Time) ([]Invoice, error) {
 	rows, err := q.db.Query(ctx, listOverdueDebts, dueAt)
 	if err != nil {
 		return nil, err
@@ -966,8 +967,8 @@ SELECT id, tenant_id, invoice_id, provider, reference, provider_ref, payer_phone
 `
 
 type ListPaymentsByInvoiceParams struct {
-	InvoiceID pgtype.UUID `db:"invoice_id" json:"invoice_id"`
-	TenantID  pgtype.UUID `db:"tenant_id" json:"tenant_id"`
+	InvoiceID uuid.UUID  `db:"invoice_id" json:"invoice_id"`
+	TenantID  *uuid.UUID `db:"tenant_id" json:"tenant_id"`
 }
 
 func (q *Queries) ListPaymentsByInvoice(ctx context.Context, arg ListPaymentsByInvoiceParams) ([]Payment, error) {
@@ -1019,10 +1020,10 @@ LIMIT 50
 `
 
 type ListPaymentsToCheckParams struct {
-	Providers     []string           `db:"providers" json:"providers"`
-	StartedBefore pgtype.Timestamptz `db:"started_before" json:"started_before"`
-	StartedAfter  pgtype.Timestamptz `db:"started_after" json:"started_after"`
-	CheckedBefore pgtype.Timestamptz `db:"checked_before" json:"checked_before"`
+	Providers     []string   `db:"providers" json:"providers"`
+	StartedBefore time.Time  `db:"started_before" json:"started_before"`
+	StartedAfter  time.Time  `db:"started_after" json:"started_after"`
+	CheckedBefore *time.Time `db:"checked_before" json:"checked_before"`
 }
 
 // tenant: none, the payment checker, across every company.
@@ -1083,26 +1084,26 @@ LIMIT $1
 `
 
 type ListRecentPaymentsRow struct {
-	ID              pgtype.UUID        `db:"id" json:"id"`
-	TenantID        pgtype.UUID        `db:"tenant_id" json:"tenant_id"`
-	InvoiceID       pgtype.UUID        `db:"invoice_id" json:"invoice_id"`
-	Provider        string             `db:"provider" json:"provider"`
-	Reference       string             `db:"reference" json:"reference"`
-	ProviderRef     *string            `db:"provider_ref" json:"provider_ref"`
-	PayerPhone      *string            `db:"payer_phone" json:"payer_phone"`
-	AmountSantim    int64              `db:"amount_santim" json:"amount_santim"`
-	Status          string             `db:"status" json:"status"`
-	Raw             []byte             `db:"raw" json:"raw"`
-	Note            *string            `db:"note" json:"note"`
-	RefundDue       bool               `db:"refund_due" json:"refund_due"`
-	RefundedAt      pgtype.Timestamptz `db:"refunded_at" json:"refunded_at"`
-	RefundReference *string            `db:"refund_reference" json:"refund_reference"`
-	RecordedBy      pgtype.UUID        `db:"recorded_by" json:"recorded_by"`
-	CreatedAt       pgtype.Timestamptz `db:"created_at" json:"created_at"`
-	CompletedAt     pgtype.Timestamptz `db:"completed_at" json:"completed_at"`
-	CheckedAt       pgtype.Timestamptz `db:"checked_at" json:"checked_at"`
-	InvoiceNumber   string             `db:"invoice_number" json:"invoice_number"`
-	TenantName      string             `db:"tenant_name" json:"tenant_name"`
+	ID              uuid.UUID  `db:"id" json:"id"`
+	TenantID        *uuid.UUID `db:"tenant_id" json:"tenant_id"`
+	InvoiceID       uuid.UUID  `db:"invoice_id" json:"invoice_id"`
+	Provider        string     `db:"provider" json:"provider"`
+	Reference       string     `db:"reference" json:"reference"`
+	ProviderRef     *string    `db:"provider_ref" json:"provider_ref"`
+	PayerPhone      *string    `db:"payer_phone" json:"payer_phone"`
+	AmountSantim    int64      `db:"amount_santim" json:"amount_santim"`
+	Status          string     `db:"status" json:"status"`
+	Raw             []byte     `db:"raw" json:"raw"`
+	Note            *string    `db:"note" json:"note"`
+	RefundDue       bool       `db:"refund_due" json:"refund_due"`
+	RefundedAt      *time.Time `db:"refunded_at" json:"refunded_at"`
+	RefundReference *string    `db:"refund_reference" json:"refund_reference"`
+	RecordedBy      *uuid.UUID `db:"recorded_by" json:"recorded_by"`
+	CreatedAt       time.Time  `db:"created_at" json:"created_at"`
+	CompletedAt     *time.Time `db:"completed_at" json:"completed_at"`
+	CheckedAt       *time.Time `db:"checked_at" json:"checked_at"`
+	InvoiceNumber   string     `db:"invoice_number" json:"invoice_number"`
+	TenantName      string     `db:"tenant_name" json:"tenant_name"`
 }
 
 func (q *Queries) ListRecentPayments(ctx context.Context, limit int32) ([]ListRecentPaymentsRow, error) {
@@ -1156,26 +1157,26 @@ ORDER BY p.created_at
 `
 
 type ListRefundsDueRow struct {
-	ID              pgtype.UUID        `db:"id" json:"id"`
-	TenantID        pgtype.UUID        `db:"tenant_id" json:"tenant_id"`
-	InvoiceID       pgtype.UUID        `db:"invoice_id" json:"invoice_id"`
-	Provider        string             `db:"provider" json:"provider"`
-	Reference       string             `db:"reference" json:"reference"`
-	ProviderRef     *string            `db:"provider_ref" json:"provider_ref"`
-	PayerPhone      *string            `db:"payer_phone" json:"payer_phone"`
-	AmountSantim    int64              `db:"amount_santim" json:"amount_santim"`
-	Status          string             `db:"status" json:"status"`
-	Raw             []byte             `db:"raw" json:"raw"`
-	Note            *string            `db:"note" json:"note"`
-	RefundDue       bool               `db:"refund_due" json:"refund_due"`
-	RefundedAt      pgtype.Timestamptz `db:"refunded_at" json:"refunded_at"`
-	RefundReference *string            `db:"refund_reference" json:"refund_reference"`
-	RecordedBy      pgtype.UUID        `db:"recorded_by" json:"recorded_by"`
-	CreatedAt       pgtype.Timestamptz `db:"created_at" json:"created_at"`
-	CompletedAt     pgtype.Timestamptz `db:"completed_at" json:"completed_at"`
-	CheckedAt       pgtype.Timestamptz `db:"checked_at" json:"checked_at"`
-	InvoiceNumber   string             `db:"invoice_number" json:"invoice_number"`
-	TenantName      string             `db:"tenant_name" json:"tenant_name"`
+	ID              uuid.UUID  `db:"id" json:"id"`
+	TenantID        *uuid.UUID `db:"tenant_id" json:"tenant_id"`
+	InvoiceID       uuid.UUID  `db:"invoice_id" json:"invoice_id"`
+	Provider        string     `db:"provider" json:"provider"`
+	Reference       string     `db:"reference" json:"reference"`
+	ProviderRef     *string    `db:"provider_ref" json:"provider_ref"`
+	PayerPhone      *string    `db:"payer_phone" json:"payer_phone"`
+	AmountSantim    int64      `db:"amount_santim" json:"amount_santim"`
+	Status          string     `db:"status" json:"status"`
+	Raw             []byte     `db:"raw" json:"raw"`
+	Note            *string    `db:"note" json:"note"`
+	RefundDue       bool       `db:"refund_due" json:"refund_due"`
+	RefundedAt      *time.Time `db:"refunded_at" json:"refunded_at"`
+	RefundReference *string    `db:"refund_reference" json:"refund_reference"`
+	RecordedBy      *uuid.UUID `db:"recorded_by" json:"recorded_by"`
+	CreatedAt       time.Time  `db:"created_at" json:"created_at"`
+	CompletedAt     *time.Time `db:"completed_at" json:"completed_at"`
+	CheckedAt       *time.Time `db:"checked_at" json:"checked_at"`
+	InvoiceNumber   string     `db:"invoice_number" json:"invoice_number"`
+	TenantName      string     `db:"tenant_name" json:"tenant_name"`
 }
 
 func (q *Queries) ListRefundsDue(ctx context.Context) ([]ListRefundsDueRow, error) {
@@ -1225,7 +1226,7 @@ SELECT id, name, slug, plan, max_drivers, is_active, created_at, updated_at, con
 
 // tenant: none, the usage billing job, across every company.
 // Companies with a finished month whose texts are not yet settled.
-func (q *Queries) ListTenantsForUsageBilling(ctx context.Context, smsBilledMonth pgtype.Date) ([]Tenant, error) {
+func (q *Queries) ListTenantsForUsageBilling(ctx context.Context, smsBilledMonth *time.Time) ([]Tenant, error) {
 	rows, err := q.db.Query(ctx, listTenantsForUsageBilling, smsBilledMonth)
 	if err != nil {
 		return nil, err
@@ -1301,19 +1302,19 @@ WHERE (max_drivers > 0 AND active_drivers * 5 >= max_drivers * 4)
 `
 
 type ListTenantsNearLimitsRow struct {
-	ID            pgtype.UUID        `db:"id" json:"id"`
-	Plan          string             `db:"plan" json:"plan"`
-	MaxDrivers    int32              `db:"max_drivers" json:"max_drivers"`
-	SmsMonthQuota int32              `db:"sms_month_quota" json:"sms_month_quota"`
-	PeriodStart   pgtype.Timestamptz `db:"period_start" json:"period_start"`
-	TrialEndsAt   pgtype.Timestamptz `db:"trial_ends_at" json:"trial_ends_at"`
-	ActiveDrivers int64              `db:"active_drivers" json:"active_drivers"`
-	SmsSent       int64              `db:"sms_sent" json:"sms_sent"`
+	ID            uuid.UUID  `db:"id" json:"id"`
+	Plan          string     `db:"plan" json:"plan"`
+	MaxDrivers    int32      `db:"max_drivers" json:"max_drivers"`
+	SmsMonthQuota int32      `db:"sms_month_quota" json:"sms_month_quota"`
+	PeriodStart   *time.Time `db:"period_start" json:"period_start"`
+	TrialEndsAt   *time.Time `db:"trial_ends_at" json:"trial_ends_at"`
+	ActiveDrivers int64      `db:"active_drivers" json:"active_drivers"`
+	SmsSent       int64      `db:"sms_sent" json:"sms_sent"`
 }
 
 // Companies using 80% or more of their driver places or of the month's
 // texts.
-func (q *Queries) ListTenantsNearLimits(ctx context.Context, monthStart pgtype.Timestamptz) ([]ListTenantsNearLimitsRow, error) {
+func (q *Queries) ListTenantsNearLimits(ctx context.Context, monthStart time.Time) ([]ListTenantsNearLimitsRow, error) {
 	rows, err := q.db.Query(ctx, listTenantsNearLimits, monthStart)
 	if err != nil {
 		return nil, err
@@ -1355,7 +1356,7 @@ WHERE t.is_active AND t.plan <> 'trial' AND t.period_end IS NOT NULL AND t.perio
 // ---------------------------------------------------------------------------
 // Paid periods that have ended, unless the last renewal is still unpaid or
 // the company turned renewal off.
-func (q *Queries) ListTenantsToRenew(ctx context.Context, periodEnd pgtype.Timestamptz) ([]Tenant, error) {
+func (q *Queries) ListTenantsToRenew(ctx context.Context, periodEnd *time.Time) ([]Tenant, error) {
 	rows, err := q.db.Query(ctx, listTenantsToRenew, periodEnd)
 	if err != nil {
 		return nil, err
@@ -1426,7 +1427,7 @@ WHERE t.is_active AND t.plan = 'trial' AND t.trial_ends_at IS NOT NULL AND t.tri
 
 // Trials ending before $1 whose end hasn't been announced yet. The episode
 // is the end time, so an extended trial is announced again.
-func (q *Queries) ListTrialsEnding(ctx context.Context, trialEndsAt pgtype.Timestamptz) ([]Tenant, error) {
+func (q *Queries) ListTrialsEnding(ctx context.Context, trialEndsAt *time.Time) ([]Tenant, error) {
 	rows, err := q.db.Query(ctx, listTrialsEnding, trialEndsAt)
 	if err != nil {
 		return nil, err
@@ -1490,8 +1491,8 @@ SELECT id, tenant_id, number, kind, plan, billing_cycle, period_start, period_en
 `
 
 type LockInvoiceParams struct {
-	ID       pgtype.UUID `db:"id" json:"id"`
-	TenantID pgtype.UUID `db:"tenant_id" json:"tenant_id"`
+	ID       uuid.UUID  `db:"id" json:"id"`
+	TenantID *uuid.UUID `db:"tenant_id" json:"tenant_id"`
 }
 
 func (q *Queries) LockInvoice(ctx context.Context, arg LockInvoiceParams) (Invoice, error) {
@@ -1567,30 +1568,30 @@ FOR UPDATE OF p
 `
 
 type LockPaymentRow struct {
-	ID              pgtype.UUID        `db:"id" json:"id"`
-	TenantID        pgtype.UUID        `db:"tenant_id" json:"tenant_id"`
-	InvoiceID       pgtype.UUID        `db:"invoice_id" json:"invoice_id"`
-	Provider        string             `db:"provider" json:"provider"`
-	Reference       string             `db:"reference" json:"reference"`
-	ProviderRef     *string            `db:"provider_ref" json:"provider_ref"`
-	PayerPhone      *string            `db:"payer_phone" json:"payer_phone"`
-	AmountSantim    int64              `db:"amount_santim" json:"amount_santim"`
-	Status          string             `db:"status" json:"status"`
-	Raw             []byte             `db:"raw" json:"raw"`
-	Note            *string            `db:"note" json:"note"`
-	RefundDue       bool               `db:"refund_due" json:"refund_due"`
-	RefundedAt      pgtype.Timestamptz `db:"refunded_at" json:"refunded_at"`
-	RefundReference *string            `db:"refund_reference" json:"refund_reference"`
-	RecordedBy      pgtype.UUID        `db:"recorded_by" json:"recorded_by"`
-	CreatedAt       pgtype.Timestamptz `db:"created_at" json:"created_at"`
-	CompletedAt     pgtype.Timestamptz `db:"completed_at" json:"completed_at"`
-	CheckedAt       pgtype.Timestamptz `db:"checked_at" json:"checked_at"`
-	InvoiceNumber   string             `db:"invoice_number" json:"invoice_number"`
-	InvoiceTotal    int64              `db:"invoice_total" json:"invoice_total"`
+	ID              uuid.UUID  `db:"id" json:"id"`
+	TenantID        *uuid.UUID `db:"tenant_id" json:"tenant_id"`
+	InvoiceID       uuid.UUID  `db:"invoice_id" json:"invoice_id"`
+	Provider        string     `db:"provider" json:"provider"`
+	Reference       string     `db:"reference" json:"reference"`
+	ProviderRef     *string    `db:"provider_ref" json:"provider_ref"`
+	PayerPhone      *string    `db:"payer_phone" json:"payer_phone"`
+	AmountSantim    int64      `db:"amount_santim" json:"amount_santim"`
+	Status          string     `db:"status" json:"status"`
+	Raw             []byte     `db:"raw" json:"raw"`
+	Note            *string    `db:"note" json:"note"`
+	RefundDue       bool       `db:"refund_due" json:"refund_due"`
+	RefundedAt      *time.Time `db:"refunded_at" json:"refunded_at"`
+	RefundReference *string    `db:"refund_reference" json:"refund_reference"`
+	RecordedBy      *uuid.UUID `db:"recorded_by" json:"recorded_by"`
+	CreatedAt       time.Time  `db:"created_at" json:"created_at"`
+	CompletedAt     *time.Time `db:"completed_at" json:"completed_at"`
+	CheckedAt       *time.Time `db:"checked_at" json:"checked_at"`
+	InvoiceNumber   string     `db:"invoice_number" json:"invoice_number"`
+	InvoiceTotal    int64      `db:"invoice_total" json:"invoice_total"`
 }
 
 // tenant: none, an operator's action on any company's payment.
-func (q *Queries) LockPayment(ctx context.Context, id pgtype.UUID) (LockPaymentRow, error) {
+func (q *Queries) LockPayment(ctx context.Context, id uuid.UUID) (LockPaymentRow, error) {
 	row := q.db.QueryRow(ctx, lockPayment, id)
 	var i LockPaymentRow
 	err := row.Scan(
@@ -1660,11 +1661,11 @@ WHERE id = $4 AND tenant_id = $5
 `
 
 type MarkInvoicePaidParams struct {
-	PaidAt      pgtype.Timestamptz `db:"paid_at" json:"paid_at"`
-	PeriodStart pgtype.Timestamptz `db:"period_start" json:"period_start"`
-	PeriodEnd   pgtype.Timestamptz `db:"period_end" json:"period_end"`
-	ID          pgtype.UUID        `db:"id" json:"id"`
-	TenantID    pgtype.UUID        `db:"tenant_id" json:"tenant_id"`
+	PaidAt      *time.Time `db:"paid_at" json:"paid_at"`
+	PeriodStart *time.Time `db:"period_start" json:"period_start"`
+	PeriodEnd   *time.Time `db:"period_end" json:"period_end"`
+	ID          uuid.UUID  `db:"id" json:"id"`
+	TenantID    *uuid.UUID `db:"tenant_id" json:"tenant_id"`
 }
 
 // A plan's period runs from when it is paid for, so a subscription invoice
@@ -1689,9 +1690,9 @@ WHERE id = $3
 `
 
 type MarkPaymentRefundedParams struct {
-	RefundReference *string     `db:"refund_reference" json:"refund_reference"`
-	Note            *string     `db:"note" json:"note"`
-	ID              pgtype.UUID `db:"id" json:"id"`
+	RefundReference *string   `db:"refund_reference" json:"refund_reference"`
+	Note            *string   `db:"note" json:"note"`
+	ID              uuid.UUID `db:"id" json:"id"`
 }
 
 // tenant: none, an operator's action on any company's payment.
@@ -1735,18 +1736,18 @@ WHERE id = $12
 `
 
 type SaveSubscriptionParams struct {
-	Plan               string             `db:"plan" json:"plan"`
-	BillingCycle       string             `db:"billing_cycle" json:"billing_cycle"`
-	MaxDrivers         int32              `db:"max_drivers" json:"max_drivers"`
-	SmsQuota           int32              `db:"sms_quota" json:"sms_quota"`
-	PeriodStart        pgtype.Timestamptz `db:"period_start" json:"period_start"`
-	PeriodEnd          pgtype.Timestamptz `db:"period_end" json:"period_end"`
-	SubscribedAt       pgtype.Timestamptz `db:"subscribed_at" json:"subscribed_at"`
-	PendingPlan        *string            `db:"pending_plan" json:"pending_plan"`
-	PendingCycle       *string            `db:"pending_cycle" json:"pending_cycle"`
-	BillingAnchorDay   *int32             `db:"billing_anchor_day" json:"billing_anchor_day"`
-	RenewalCancelledAt pgtype.Timestamptz `db:"renewal_cancelled_at" json:"renewal_cancelled_at"`
-	ID                 pgtype.UUID        `db:"id" json:"id"`
+	Plan               string     `db:"plan" json:"plan"`
+	BillingCycle       string     `db:"billing_cycle" json:"billing_cycle"`
+	MaxDrivers         int32      `db:"max_drivers" json:"max_drivers"`
+	SmsQuota           int32      `db:"sms_quota" json:"sms_quota"`
+	PeriodStart        *time.Time `db:"period_start" json:"period_start"`
+	PeriodEnd          *time.Time `db:"period_end" json:"period_end"`
+	SubscribedAt       *time.Time `db:"subscribed_at" json:"subscribed_at"`
+	PendingPlan        *string    `db:"pending_plan" json:"pending_plan"`
+	PendingCycle       *string    `db:"pending_cycle" json:"pending_cycle"`
+	BillingAnchorDay   *int32     `db:"billing_anchor_day" json:"billing_anchor_day"`
+	RenewalCancelledAt *time.Time `db:"renewal_cancelled_at" json:"renewal_cancelled_at"`
+	ID                 uuid.UUID  `db:"id" json:"id"`
 }
 
 // tenant: none, the company itself, by its ID; the caller holds it from the principal or the payment.
@@ -1780,10 +1781,10 @@ WHERE id = $4
 `
 
 type SetEnterpriseOfferParams struct {
-	PriceSantim *int64      `db:"price_santim" json:"price_santim"`
-	MaxDrivers  *int32      `db:"max_drivers" json:"max_drivers"`
-	SmsQuota    *int32      `db:"sms_quota" json:"sms_quota"`
-	ID          pgtype.UUID `db:"id" json:"id"`
+	PriceSantim *int64    `db:"price_santim" json:"price_santim"`
+	MaxDrivers  *int32    `db:"max_drivers" json:"max_drivers"`
+	SmsQuota    *int32    `db:"sms_quota" json:"sms_quota"`
+	ID          uuid.UUID `db:"id" json:"id"`
 }
 
 // tenant: none, the company itself, by its ID; the caller holds it from the principal or the payment.
@@ -1802,8 +1803,8 @@ UPDATE payments SET provider_ref = $2 WHERE id = $1
 `
 
 type SetPaymentProviderRefParams struct {
-	ID          pgtype.UUID `db:"id" json:"id"`
-	ProviderRef *string     `db:"provider_ref" json:"provider_ref"`
+	ID          uuid.UUID `db:"id" json:"id"`
+	ProviderRef *string   `db:"provider_ref" json:"provider_ref"`
 }
 
 // tenant: none, a payment the caller has already found, by its ID.
@@ -1817,8 +1818,8 @@ UPDATE tenants SET sms_billed_month = $2, sms_month_quota = sms_quota WHERE id =
 `
 
 type SetSMSBilledMonthParams struct {
-	ID             pgtype.UUID `db:"id" json:"id"`
-	SmsBilledMonth pgtype.Date `db:"sms_billed_month" json:"sms_billed_month"`
+	ID             uuid.UUID  `db:"id" json:"id"`
+	SmsBilledMonth *time.Time `db:"sms_billed_month" json:"sms_billed_month"`
 }
 
 // tenant: none, the company itself, by its ID; the caller holds it from the principal or the payment.
@@ -1833,8 +1834,8 @@ UPDATE tenants SET trial_ends_at = $2, updated_at = NOW() WHERE id = $1 AND plan
 `
 
 type SetTrialEndParams struct {
-	ID          pgtype.UUID        `db:"id" json:"id"`
-	TrialEndsAt pgtype.Timestamptz `db:"trial_ends_at" json:"trial_ends_at"`
+	ID          uuid.UUID  `db:"id" json:"id"`
+	TrialEndsAt *time.Time `db:"trial_ends_at" json:"trial_ends_at"`
 }
 
 // tenant: none, the company itself, by its ID; the caller holds it from the principal or the payment.
@@ -1848,7 +1849,7 @@ SELECT COALESCE(SUM(amount_santim), 0)::bigint FROM payments WHERE status = 'pai
 `
 
 // tenant: none, the platform's revenue, across every company, for operators.
-func (q *Queries) SumPaidSince(ctx context.Context, completedAt pgtype.Timestamptz) (int64, error) {
+func (q *Queries) SumPaidSince(ctx context.Context, completedAt *time.Time) (int64, error) {
 	row := q.db.QueryRow(ctx, sumPaidSince, completedAt)
 	var column_1 int64
 	err := row.Scan(&column_1)
@@ -1861,8 +1862,8 @@ WHERE id = $1 AND tenant_id = $2 AND status = 'open'
 `
 
 type VoidInvoiceParams struct {
-	ID       pgtype.UUID `db:"id" json:"id"`
-	TenantID pgtype.UUID `db:"tenant_id" json:"tenant_id"`
+	ID       uuid.UUID  `db:"id" json:"id"`
+	TenantID *uuid.UUID `db:"tenant_id" json:"tenant_id"`
 }
 
 func (q *Queries) VoidInvoice(ctx context.Context, arg VoidInvoiceParams) (int64, error) {
@@ -1880,14 +1881,14 @@ RETURNING id, tenant_id, number
 `
 
 type VoidLapsedPlanInvoicesRow struct {
-	ID       pgtype.UUID `db:"id" json:"id"`
-	TenantID pgtype.UUID `db:"tenant_id" json:"tenant_id"`
-	Number   string      `db:"number" json:"number"`
+	ID       uuid.UUID  `db:"id" json:"id"`
+	TenantID *uuid.UUID `db:"tenant_id" json:"tenant_id"`
+	Number   string     `db:"number" json:"number"`
 }
 
 // For the billing job, across companies: a plan invoice left unpaid past
 // its due date lapses, since its price was worked out for that moment.
-func (q *Queries) VoidLapsedPlanInvoices(ctx context.Context, dueAt pgtype.Timestamptz) ([]VoidLapsedPlanInvoicesRow, error) {
+func (q *Queries) VoidLapsedPlanInvoices(ctx context.Context, dueAt time.Time) ([]VoidLapsedPlanInvoicesRow, error) {
 	rows, err := q.db.Query(ctx, voidLapsedPlanInvoices, dueAt)
 	if err != nil {
 		return nil, err
@@ -1913,7 +1914,7 @@ WHERE tenant_id = $1 AND status = 'open' AND kind IN ('subscription', 'upgrade')
 `
 
 // A new plan choice replaces one not yet paid for.
-func (q *Queries) VoidOpenPlanInvoices(ctx context.Context, tenantID pgtype.UUID) error {
+func (q *Queries) VoidOpenPlanInvoices(ctx context.Context, tenantID *uuid.UUID) error {
 	_, err := q.db.Exec(ctx, voidOpenPlanInvoices, tenantID)
 	return err
 }

@@ -13,7 +13,7 @@ import (
 	"encoding/json"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/google/uuid"
 
 	"github.com/kiflet/backend/internal/platform/database"
 )
@@ -57,9 +57,9 @@ type Event struct {
 // Phone is where to reach a driver's app: the token Expo gave the phone,
 // and the sign-in it is good for.
 type Phone struct {
-	TenantID  pgtype.UUID
-	DriverID  pgtype.UUID
-	SessionID pgtype.UUID
+	TenantID  uuid.UUID
+	DriverID  uuid.UUID
+	SessionID uuid.UUID
 	DeviceID  string
 	Platform  string // android or ios
 	Token     string
@@ -77,5 +77,5 @@ type Pushes interface {
 	// lets go of the phones that no longer have the app.
 	CheckReceipts(ctx context.Context) error
 	// Forget deletes a driver's tokens, in conn's transaction.
-	Forget(ctx context.Context, conn database.Conn, tenantID, driverID pgtype.UUID) error
+	Forget(ctx context.Context, conn database.Conn, tenantID, driverID uuid.UUID) error
 }

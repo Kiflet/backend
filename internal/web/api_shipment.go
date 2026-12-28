@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/kiflet/backend/internal/db"
@@ -69,7 +70,7 @@ func (s *Server) ofShipment(do func(w http.ResponseWriter, r *http.Request, sh s
 }
 
 // partID is the ID of a part of a shipment in the path.
-func partID(r *http.Request, name, missing string) (pgtype.UUID, error) {
+func partID(r *http.Request, name, missing string) (uuid.UUID, error) {
 	id, err := pathID(r, name)
 	if err != nil {
 		return id, &service.Error{Kind: service.KindNotFound, Message: missing}
@@ -83,7 +84,7 @@ func officeActions(sh shipments.Shipment, readOnly bool) []string {
 	out := []string{}
 	for _, a := range domain.Actions(sh.Status) {
 		switch {
-		case a == domain.ActionReopen && (readOnly || sh.AnonymisedAt.Valid):
+		case a == domain.ActionReopen && (readOnly || sh.AnonymisedAt != nil):
 		case a == domain.ActionAssign && readOnly && sh.Status == model.StatusPending:
 		default:
 			out = append(out, a)
@@ -125,43 +126,43 @@ func (s *Server) apiShipmentOverview(w http.ResponseWriter, r *http.Request, sh 
 	in, now := service.InputOf(sh), time.Now()
 	out := shipmentOverview{Shipment: s.toAPIShipment(r, sh), ShipmentOverview: api.ShipmentOverview{
 		OriginPinned: in.OriginLat != nil, DestinationPinned: sh.DestinationPrecise, DueByOffice: sh.EtaManual, Late: late(sh, now),
-		DetailsRemovedAt: timeOf(sh.AnonymisedAt), Trip: tripJSON(d), ToReview: make([]api.DeliveryProof, len(review)),
+		DetailsRemovedAt: utc(sh.AnonymisedAt), Trip: tripJSON(d), ToReview: make([]api.DeliveryProof, len(review)),
 		Actions: officeActions(sh, service.StandingOf(p, now).ReadOnly()), Moves: []api.StatusOption{}, CancelReasons: []api.CodeLabel{},
 		QuickMessages: service.QuickMessages, EventCount: len(d.Events), DocumentCount: len(documents),
 	}}
 	if len(d.Events) > 0 {
 		out.BookedBy = d.Events[0].ActorName // the oldest
 	}
-	if sh.ActualDelivery.Valid && sh.EstimatedDelivery.Valid {
-		onTime := !sh.ActualDelivery.Time.After(sh.EstimatedDelivery.Time)
+	if sh.ActualDelivery != nil && sh.EstimatedDelivery != nil {
+		onTime := !sh.ActualDelivery.After(*sh.EstimatedDelivery)
 		out.OnTime = &onTime
 	}
-	if sh.CustomerConfirmedAt.Valid {
-		out.Confirmation = &api.ReceiptAnswer{At: sh.CustomerConfirmedAt.Time.UTC(), Problem: sh.CustomerFeedback}
+	if sh.CustomerConfirmedAt != nil {
+		out.Confirmation = &api.ReceiptAnswer{At: sh.CustomerConfirmedAt.UTC(), Problem: sh.CustomerFeedback}
 	}
 	if len(charges) > 0 {
 		out.ChargesSantim = &total
 	}
 	if d.Driver != nil {
-		out.Driver = &api.TripDriver{Id: d.Driver.ID.Bytes, Name: d.Driver.FullName, Phone: d.Driver.Phone, Connection: connection(d.LastSync.Time), LastSyncAt: timeOf(d.LastSync)}
+		out.Driver = &api.TripDriver{Id: d.Driver.ID, Name: d.Driver.FullName, Phone: d.Driver.Phone, Connection: connection(d.LastSync), LastSyncAt: utc(d.LastSync)}
 	}
 	if d.Vehicle != nil {
-		out.Vehicle = &api.TripVehicle{Id: d.Vehicle.ID.Bytes, Plate: d.Vehicle.PlateNumber, Type: vehicleType(d.Vehicle.VehicleType)}
+		out.Vehicle = &api.TripVehicle{Id: d.Vehicle.ID, Plate: d.Vehicle.PlateNumber, Type: vehicleType(d.Vehicle.VehicleType)}
 	}
 	if d.POD != nil {
 		out.Proof = acceptedProof(sh.ID, *d.POD)
 	}
 	for i, pod := range review {
-		out.ToReview[i] = heldProof(sh.ID, pod, d.POD == nil && !sh.AnonymisedAt.Valid)
+		out.ToReview[i] = heldProof(sh.ID, pod, d.POD == nil && sh.AnonymisedAt == nil)
 	}
 	if !model.IsFinalStatus(sh.Status) {
-		if sh.DriverID.Valid {
+		if sh.DriverID != nil {
 			out.Actions = append(out.Actions, "message")
 		}
 		out.Actions = append(out.Actions, "note")
 	}
 	if !service.StandingOf(p, now).ReadOnly() {
-		if !sh.AnonymisedAt.Valid {
+		if sh.AnonymisedAt == nil {
 			out.Actions = append(out.Actions, "add_document")
 		}
 		out.Actions = append(out.Actions, "add_charge")
@@ -181,7 +182,7 @@ func (s *Server) apiShipmentOverview(w http.ResponseWriter, r *http.Request, sh 
 // late reports whether a shipment is past its due time and still to be
 // delivered.
 func late(sh shipments.Shipment, now time.Time) bool {
-	return sh.EstimatedDelivery.Valid && !model.IsFinalStatus(sh.Status) && now.After(sh.EstimatedDelivery.Time)
+	return sh.EstimatedDelivery != nil && !model.IsFinalStatus(sh.Status) && now.After(*sh.EstimatedDelivery)
 }
 
 // officeCodes are codes of one kind with their words, in their order.
@@ -215,22 +216,22 @@ func tripJSON(d *service.ShipmentDetail) api.Trip {
 	return out
 }
 
-func acceptedProof(shipment pgtype.UUID, pod db.GetPODByShipmentIDRow) *api.DeliveryProof {
+func acceptedProof(shipment uuid.UUID, pod db.GetPODByShipmentIDRow) *api.DeliveryProof {
 	out := proofJSON(shipment, db.ListReviewPODsRow{
 		ID: pod.ID, DriverID: pod.DriverID, RecipientName: pod.RecipientName, RecipientPhone: pod.RecipientPhone, HasSignature: pod.HasSignature, Photos: pod.Photos,
 		DeliveryNotes: pod.DeliveryNotes, DeliveryLatitude: pod.DeliveryLatitude, DeliveryLongitude: pod.DeliveryLongitude, LocationVerified: pod.LocationVerified,
 		LocationMismatchMeters: pod.LocationMismatchMeters, LocationReason: pod.LocationReason, RecordedAt: pod.RecordedAt, Status: service.PODAccepted, DriverName: pod.DriverName,
 	})
-	out.SyncedAt = timeOf(pod.SyncedAt)
+	out.SyncedAt = utc(pod.SyncedAt)
 	return &out
 }
 
 // heldProof is a delivery held for review, or dismissed. It can be accepted
 // while the shipment has no proof of its own.
-func heldProof(shipment pgtype.UUID, pod db.ListReviewPODsRow, acceptable bool) api.DeliveryProof {
+func heldProof(shipment uuid.UUID, pod db.ListReviewPODsRow, acceptable bool) api.DeliveryProof {
 	out := proofJSON(shipment, pod)
 	why := api.CodeLabel{Code: deref(pod.HeldReason), Label: service.HeldReasonLabel(deref(pod.HeldReason))}
-	out.HeldReason, out.ReviewedAt, out.ReviewedBy = &why, timeOf(pod.ReviewedAt), pod.ReviewerName
+	out.HeldReason, out.ReviewedAt, out.ReviewedBy = &why, utc(pod.ReviewedAt), pod.ReviewerName
 	if pod.Status == service.PODHeld {
 		if acceptable {
 			out.Actions = append(out.Actions, "accept")
@@ -240,9 +241,9 @@ func heldProof(shipment pgtype.UUID, pod db.ListReviewPODsRow, acceptable bool) 
 	return out
 }
 
-func proofJSON(shipment pgtype.UUID, pod db.ListReviewPODsRow) api.DeliveryProof {
+func proofJSON(shipment uuid.UUID, pod db.ListReviewPODsRow) api.DeliveryProof {
 	out := api.DeliveryProof{
-		Id: pod.ID.Bytes, State: pod.Status, ReceivedBy: pod.RecipientName, ReceivedByPhone: pod.RecipientPhone, RecordedAt: pod.RecordedAt.Time.UTC(),
+		Id: pod.ID, State: pod.Status, ReceivedBy: pod.RecipientName, ReceivedByPhone: pod.RecipientPhone, RecordedAt: pod.RecordedAt.UTC(),
 		Driver: pod.DriverName, Notes: deref(pod.DeliveryNotes), LocationVerified: pod.LocationVerified, DistanceM: numberOf(pod.LocationMismatchMeters), Media: []api.DeliveryPicture{}, Actions: []string{},
 	}
 	if pod.LocationReason != nil && !deref(pod.LocationVerified) {
@@ -298,7 +299,7 @@ func (s *Server) apiShipmentTimeline(w http.ResponseWriter, r *http.Request, sh 
 }
 
 // timelineJSON is an event in the office's words, with the drivers' names.
-func timelineJSON(e shipments.Event, names map[pgtype.UUID]string) api.TimelineItem {
+func timelineJSON(e shipments.Event, names map[uuid.UUID]string) api.TimelineItem {
 	it := timelineFrom(e, names)
 	out := api.TimelineItem{
 		Kind: it.Kind, Title: it.Title, Detail: it.Detail, Note: it.Note, By: it.Actor, Source: officeCode(text.KindSource, e.Source), At: it.At.UTC(), Lat: it.Lat, Lng: it.Lng,
@@ -332,7 +333,7 @@ func (s *Server) apiShipmentPositions(w http.ResponseWriter, r *http.Request, sh
 	for i := len(pts) - 1; i >= 0 && len(out.Positions) < listedPositions; i-- {
 		pt := pts[i]
 		out.Positions = append(out.Positions, api.TripPosition{
-			At: pt.RecordedAt.Time.UTC(), Lat: pt.Latitude, Lng: pt.Longitude, AccuracyM: wide(pt.AccuracyMeters), SpeedKph: wide(pt.SpeedKph), Battery: intOf(pt.BatteryLevel),
+			At: pt.RecordedAt.UTC(), Lat: pt.Latitude, Lng: pt.Longitude, AccuracyM: wide(pt.AccuracyMeters), SpeedKph: wide(pt.SpeedKph), Battery: intOf(pt.BatteryLevel),
 		})
 	}
 	writeJSON(w, http.StatusOK, out)
@@ -465,10 +466,10 @@ func (s *Server) apiPODMedia(w http.ResponseWriter, r *http.Request, sh shipment
 // Documents and charges
 // ---------------------------------------------------------------------------
 
-func documentJSON(shipment pgtype.UUID, d shipments.Document) api.ShipmentDocument {
+func documentJSON(shipment uuid.UUID, d shipments.Document) api.ShipmentDocument {
 	return api.ShipmentDocument{
-		Id: d.ID.Bytes, Name: d.Name, Kind: officeCode(text.KindDocument, d.Kind), ContentType: d.ContentType, SizeBytes: int(d.SizeBytes),
-		AddedAt: d.CreatedAt.Time.UTC(), AddedBy: d.UploadedByName, Url: "/api/v1/shipments/" + shipment.String() + "/documents/" + d.ID.String(),
+		Id: d.ID, Name: d.Name, Kind: officeCode(text.KindDocument, d.Kind), ContentType: d.ContentType, SizeBytes: int(d.SizeBytes),
+		AddedAt: d.CreatedAt.UTC(), AddedBy: d.UploadedByName, Url: "/api/v1/shipments/" + shipment.String() + "/documents/" + d.ID.String(),
 	}
 }
 
@@ -555,7 +556,7 @@ func (s *Server) writeCharges(w http.ResponseWriter, r *http.Request, status int
 	}
 	out := api.ShipmentCharges{Charges: make([]api.ShipmentCharge, len(rows)), TotalSantim: total}
 	for i, c := range rows {
-		out.Charges[i] = api.ShipmentCharge{Id: c.ID.Bytes, Description: c.Description, AmountSantim: c.AmountSantim, AddedAt: c.CreatedAt.Time.UTC()}
+		out.Charges[i] = api.ShipmentCharge{Id: c.ID, Description: c.Description, AmountSantim: c.AmountSantim, AddedAt: c.CreatedAt.UTC()}
 	}
 	writeJSON(w, status, out)
 	return nil

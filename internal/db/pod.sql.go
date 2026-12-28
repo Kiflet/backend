@@ -7,7 +7,9 @@ package db
 
 import (
 	"context"
+	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
@@ -21,17 +23,17 @@ INSERT INTO pod_media (
 `
 
 type AddPODMediaParams struct {
-	TenantID    pgtype.UUID        `db:"tenant_id" json:"tenant_id"`
-	PodID       pgtype.UUID        `db:"pod_id" json:"pod_id"`
-	Kind        string             `db:"kind" json:"kind"`
-	Position    int16              `db:"position" json:"position"`
-	StorageKey  string             `db:"storage_key" json:"storage_key"`
-	ContentType string             `db:"content_type" json:"content_type"`
-	SizeBytes   *int64             `db:"size_bytes" json:"size_bytes"`
-	Md5         *string            `db:"md5" json:"md5"`
-	TakenAt     pgtype.Timestamptz `db:"taken_at" json:"taken_at"`
-	Latitude    *float64           `db:"latitude" json:"latitude"`
-	Longitude   *float64           `db:"longitude" json:"longitude"`
+	TenantID    uuid.UUID  `db:"tenant_id" json:"tenant_id"`
+	PodID       uuid.UUID  `db:"pod_id" json:"pod_id"`
+	Kind        string     `db:"kind" json:"kind"`
+	Position    int16      `db:"position" json:"position"`
+	StorageKey  string     `db:"storage_key" json:"storage_key"`
+	ContentType string     `db:"content_type" json:"content_type"`
+	SizeBytes   *int64     `db:"size_bytes" json:"size_bytes"`
+	Md5         *string    `db:"md5" json:"md5"`
+	TakenAt     *time.Time `db:"taken_at" json:"taken_at"`
+	Latitude    *float64   `db:"latitude" json:"latitude"`
+	Longitude   *float64   `db:"longitude" json:"longitude"`
 }
 
 // A stored file of a proof: position 0 is the signature, 1, 2… the photos.
@@ -58,8 +60,8 @@ WHERE shipment_id = $1 AND tenant_id = $2 AND status = 'held'
 `
 
 type CountHeldPODsParams struct {
-	ShipmentID pgtype.UUID `db:"shipment_id" json:"shipment_id"`
-	TenantID   pgtype.UUID `db:"tenant_id" json:"tenant_id"`
+	ShipmentID uuid.UUID `db:"shipment_id" json:"shipment_id"`
+	TenantID   uuid.UUID `db:"tenant_id" json:"tenant_id"`
 }
 
 func (q *Queries) CountHeldPODs(ctx context.Context, arg CountHeldPODsParams) (int64, error) {
@@ -91,28 +93,28 @@ INSERT INTO proof_of_deliveries (
 `
 
 type CreatePODParams struct {
-	TenantID               pgtype.UUID        `db:"tenant_id" json:"tenant_id"`
-	ShipmentID             pgtype.UUID        `db:"shipment_id" json:"shipment_id"`
-	DriverID               pgtype.UUID        `db:"driver_id" json:"driver_id"`
-	RecipientName          string             `db:"recipient_name" json:"recipient_name"`
-	RecipientPhone         *string            `db:"recipient_phone" json:"recipient_phone"`
-	SignatureData          *string            `db:"signature_data" json:"signature_data"`
-	SignatureUrl           *string            `db:"signature_url" json:"signature_url"`
-	PhotoUrls              []string           `db:"photo_urls" json:"photo_urls"`
-	DeliveryAddress        *string            `db:"delivery_address" json:"delivery_address"`
-	Latitude               *float64           `db:"latitude" json:"latitude"`
-	Longitude              *float64           `db:"longitude" json:"longitude"`
-	DeliveryNotes          *string            `db:"delivery_notes" json:"delivery_notes"`
-	LocationVerified       *bool              `db:"location_verified" json:"location_verified"`
-	LocationMismatchMeters pgtype.Numeric     `db:"location_mismatch_meters" json:"location_mismatch_meters"`
-	LocationReason         *string            `db:"location_reason" json:"location_reason"`
-	RecordedAt             pgtype.Timestamptz `db:"recorded_at" json:"recorded_at"`
-	ClientID               *string            `db:"client_id" json:"client_id"`
-	Status                 string             `db:"status" json:"status"`
-	HeldReason             *string            `db:"held_reason" json:"held_reason"`
+	TenantID               uuid.UUID      `db:"tenant_id" json:"tenant_id"`
+	ShipmentID             uuid.UUID      `db:"shipment_id" json:"shipment_id"`
+	DriverID               uuid.UUID      `db:"driver_id" json:"driver_id"`
+	RecipientName          string         `db:"recipient_name" json:"recipient_name"`
+	RecipientPhone         *string        `db:"recipient_phone" json:"recipient_phone"`
+	SignatureData          *string        `db:"signature_data" json:"signature_data"`
+	SignatureUrl           *string        `db:"signature_url" json:"signature_url"`
+	PhotoUrls              []string       `db:"photo_urls" json:"photo_urls"`
+	DeliveryAddress        *string        `db:"delivery_address" json:"delivery_address"`
+	Latitude               *float64       `db:"latitude" json:"latitude"`
+	Longitude              *float64       `db:"longitude" json:"longitude"`
+	DeliveryNotes          *string        `db:"delivery_notes" json:"delivery_notes"`
+	LocationVerified       *bool          `db:"location_verified" json:"location_verified"`
+	LocationMismatchMeters pgtype.Numeric `db:"location_mismatch_meters" json:"location_mismatch_meters"`
+	LocationReason         *string        `db:"location_reason" json:"location_reason"`
+	RecordedAt             time.Time      `db:"recorded_at" json:"recorded_at"`
+	ClientID               *string        `db:"client_id" json:"client_id"`
+	Status                 string         `db:"status" json:"status"`
+	HeldReason             *string        `db:"held_reason" json:"held_reason"`
 }
 
-func (q *Queries) CreatePOD(ctx context.Context, arg CreatePODParams) (pgtype.UUID, error) {
+func (q *Queries) CreatePOD(ctx context.Context, arg CreatePODParams) (uuid.UUID, error) {
 	row := q.db.QueryRow(ctx, createPOD,
 		arg.TenantID,
 		arg.ShipmentID,
@@ -134,7 +136,7 @@ func (q *Queries) CreatePOD(ctx context.Context, arg CreatePODParams) (pgtype.UU
 		arg.Status,
 		arg.HeldReason,
 	)
-	var id pgtype.UUID
+	var id uuid.UUID
 	err := row.Scan(&id)
 	return id, err
 }
@@ -149,19 +151,19 @@ FOR UPDATE OF p
 `
 
 type GetHeldPODParams struct {
-	ID         pgtype.UUID `db:"id" json:"id"`
-	ShipmentID pgtype.UUID `db:"shipment_id" json:"shipment_id"`
-	TenantID   pgtype.UUID `db:"tenant_id" json:"tenant_id"`
+	ID         uuid.UUID `db:"id" json:"id"`
+	ShipmentID uuid.UUID `db:"shipment_id" json:"shipment_id"`
+	TenantID   uuid.UUID `db:"tenant_id" json:"tenant_id"`
 }
 
 type GetHeldPODRow struct {
-	ID             pgtype.UUID        `db:"id" json:"id"`
-	DriverID       pgtype.UUID        `db:"driver_id" json:"driver_id"`
-	RecipientName  string             `db:"recipient_name" json:"recipient_name"`
-	RecipientPhone *string            `db:"recipient_phone" json:"recipient_phone"`
-	RecordedAt     pgtype.Timestamptz `db:"recorded_at" json:"recorded_at"`
-	DriverName     string             `db:"driver_name" json:"driver_name"`
-	DriverActive   bool               `db:"driver_active" json:"driver_active"`
+	ID             uuid.UUID `db:"id" json:"id"`
+	DriverID       uuid.UUID `db:"driver_id" json:"driver_id"`
+	RecipientName  string    `db:"recipient_name" json:"recipient_name"`
+	RecipientPhone *string   `db:"recipient_phone" json:"recipient_phone"`
+	RecordedAt     time.Time `db:"recorded_at" json:"recorded_at"`
+	DriverName     string    `db:"driver_name" json:"driver_name"`
+	DriverActive   bool      `db:"driver_active" json:"driver_active"`
 }
 
 func (q *Queries) GetHeldPOD(ctx context.Context, arg GetHeldPODParams) (GetHeldPODRow, error) {
@@ -186,16 +188,16 @@ WHERE tenant_id = $1 AND driver_id = $2 AND client_id = $3
 `
 
 type GetPODByClientIDParams struct {
-	TenantID pgtype.UUID `db:"tenant_id" json:"tenant_id"`
-	DriverID pgtype.UUID `db:"driver_id" json:"driver_id"`
-	ClientID *string     `db:"client_id" json:"client_id"`
+	TenantID uuid.UUID `db:"tenant_id" json:"tenant_id"`
+	DriverID uuid.UUID `db:"driver_id" json:"driver_id"`
+	ClientID *string   `db:"client_id" json:"client_id"`
 }
 
 type GetPODByClientIDRow struct {
-	ID         pgtype.UUID `db:"id" json:"id"`
-	ShipmentID pgtype.UUID `db:"shipment_id" json:"shipment_id"`
-	Status     string      `db:"status" json:"status"`
-	HeldReason *string     `db:"held_reason" json:"held_reason"`
+	ID         uuid.UUID `db:"id" json:"id"`
+	ShipmentID uuid.UUID `db:"shipment_id" json:"shipment_id"`
+	Status     string    `db:"status" json:"status"`
+	HeldReason *string   `db:"held_reason" json:"held_reason"`
 }
 
 // The device's identifier for a proof: a replayed upload finds the first.
@@ -230,29 +232,29 @@ WHERE p.shipment_id = $1 AND p.tenant_id = $2 AND p.status = 'accepted'
 `
 
 type GetPODByShipmentIDParams struct {
-	ShipmentID pgtype.UUID `db:"shipment_id" json:"shipment_id"`
-	TenantID   pgtype.UUID `db:"tenant_id" json:"tenant_id"`
+	ShipmentID uuid.UUID `db:"shipment_id" json:"shipment_id"`
+	TenantID   uuid.UUID `db:"tenant_id" json:"tenant_id"`
 }
 
 type GetPODByShipmentIDRow struct {
-	ID                     pgtype.UUID        `db:"id" json:"id"`
-	TenantID               pgtype.UUID        `db:"tenant_id" json:"tenant_id"`
-	ShipmentID             pgtype.UUID        `db:"shipment_id" json:"shipment_id"`
-	DriverID               pgtype.UUID        `db:"driver_id" json:"driver_id"`
-	RecipientName          string             `db:"recipient_name" json:"recipient_name"`
-	RecipientPhone         *string            `db:"recipient_phone" json:"recipient_phone"`
-	HasSignature           bool               `db:"has_signature" json:"has_signature"`
-	Photos                 []int32            `db:"photos" json:"photos"`
-	DeliveryAddress        *string            `db:"delivery_address" json:"delivery_address"`
-	DeliveryLatitude       float64            `db:"delivery_latitude" json:"delivery_latitude"`
-	DeliveryLongitude      float64            `db:"delivery_longitude" json:"delivery_longitude"`
-	DeliveryNotes          *string            `db:"delivery_notes" json:"delivery_notes"`
-	LocationVerified       *bool              `db:"location_verified" json:"location_verified"`
-	LocationMismatchMeters pgtype.Numeric     `db:"location_mismatch_meters" json:"location_mismatch_meters"`
-	LocationReason         *string            `db:"location_reason" json:"location_reason"`
-	RecordedAt             pgtype.Timestamptz `db:"recorded_at" json:"recorded_at"`
-	SyncedAt               pgtype.Timestamptz `db:"synced_at" json:"synced_at"`
-	DriverName             *string            `db:"driver_name" json:"driver_name"`
+	ID                     uuid.UUID      `db:"id" json:"id"`
+	TenantID               uuid.UUID      `db:"tenant_id" json:"tenant_id"`
+	ShipmentID             uuid.UUID      `db:"shipment_id" json:"shipment_id"`
+	DriverID               uuid.UUID      `db:"driver_id" json:"driver_id"`
+	RecipientName          string         `db:"recipient_name" json:"recipient_name"`
+	RecipientPhone         *string        `db:"recipient_phone" json:"recipient_phone"`
+	HasSignature           bool           `db:"has_signature" json:"has_signature"`
+	Photos                 []int32        `db:"photos" json:"photos"`
+	DeliveryAddress        *string        `db:"delivery_address" json:"delivery_address"`
+	DeliveryLatitude       float64        `db:"delivery_latitude" json:"delivery_latitude"`
+	DeliveryLongitude      float64        `db:"delivery_longitude" json:"delivery_longitude"`
+	DeliveryNotes          *string        `db:"delivery_notes" json:"delivery_notes"`
+	LocationVerified       *bool          `db:"location_verified" json:"location_verified"`
+	LocationMismatchMeters pgtype.Numeric `db:"location_mismatch_meters" json:"location_mismatch_meters"`
+	LocationReason         *string        `db:"location_reason" json:"location_reason"`
+	RecordedAt             time.Time      `db:"recorded_at" json:"recorded_at"`
+	SyncedAt               *time.Time     `db:"synced_at" json:"synced_at"`
+	DriverName             *string        `db:"driver_name" json:"driver_name"`
 }
 
 func (q *Queries) GetPODByShipmentID(ctx context.Context, arg GetPODByShipmentIDParams) (GetPODByShipmentIDRow, error) {
@@ -287,9 +289,9 @@ WHERE tenant_id = $1 AND pod_id = $2 AND position = $3
 `
 
 type GetPODMediaKeyParams struct {
-	TenantID pgtype.UUID `db:"tenant_id" json:"tenant_id"`
-	PodID    pgtype.UUID `db:"pod_id" json:"pod_id"`
-	Position int16       `db:"position" json:"position"`
+	TenantID uuid.UUID `db:"tenant_id" json:"tenant_id"`
+	PodID    uuid.UUID `db:"pod_id" json:"pod_id"`
+	Position int16     `db:"position" json:"position"`
 }
 
 type GetPODMediaKeyRow struct {
@@ -318,14 +320,14 @@ ORDER BY receiver_phone, last_at DESC
 `
 
 type ListRecentRecipientsParams struct {
-	TenantID pgtype.UUID `db:"tenant_id" json:"tenant_id"`
-	Phones   []string    `db:"phones" json:"phones"`
+	TenantID uuid.UUID `db:"tenant_id" json:"tenant_id"`
+	Phones   []string  `db:"phones" json:"phones"`
 }
 
 type ListRecentRecipientsRow struct {
-	ReceiverPhone string             `db:"receiver_phone" json:"receiver_phone"`
-	RecipientName string             `db:"recipient_name" json:"recipient_name"`
-	LastAt        pgtype.Timestamptz `db:"last_at" json:"last_at"`
+	ReceiverPhone string    `db:"receiver_phone" json:"receiver_phone"`
+	RecipientName string    `db:"recipient_name" json:"recipient_name"`
+	LastAt        time.Time `db:"last_at" json:"last_at"`
 }
 
 // Who signed for each receiver's deliveries in the last year, newest first,
@@ -370,29 +372,29 @@ ORDER BY p.recorded_at DESC
 `
 
 type ListReviewPODsParams struct {
-	ShipmentID pgtype.UUID `db:"shipment_id" json:"shipment_id"`
-	TenantID   pgtype.UUID `db:"tenant_id" json:"tenant_id"`
+	ShipmentID uuid.UUID `db:"shipment_id" json:"shipment_id"`
+	TenantID   uuid.UUID `db:"tenant_id" json:"tenant_id"`
 }
 
 type ListReviewPODsRow struct {
-	ID                     pgtype.UUID        `db:"id" json:"id"`
-	DriverID               pgtype.UUID        `db:"driver_id" json:"driver_id"`
-	RecipientName          string             `db:"recipient_name" json:"recipient_name"`
-	RecipientPhone         *string            `db:"recipient_phone" json:"recipient_phone"`
-	HasSignature           bool               `db:"has_signature" json:"has_signature"`
-	Photos                 []int32            `db:"photos" json:"photos"`
-	DeliveryNotes          *string            `db:"delivery_notes" json:"delivery_notes"`
-	DeliveryLatitude       float64            `db:"delivery_latitude" json:"delivery_latitude"`
-	DeliveryLongitude      float64            `db:"delivery_longitude" json:"delivery_longitude"`
-	LocationVerified       *bool              `db:"location_verified" json:"location_verified"`
-	LocationMismatchMeters pgtype.Numeric     `db:"location_mismatch_meters" json:"location_mismatch_meters"`
-	LocationReason         *string            `db:"location_reason" json:"location_reason"`
-	RecordedAt             pgtype.Timestamptz `db:"recorded_at" json:"recorded_at"`
-	Status                 string             `db:"status" json:"status"`
-	HeldReason             *string            `db:"held_reason" json:"held_reason"`
-	ReviewedAt             pgtype.Timestamptz `db:"reviewed_at" json:"reviewed_at"`
-	DriverName             *string            `db:"driver_name" json:"driver_name"`
-	ReviewerName           *string            `db:"reviewer_name" json:"reviewer_name"`
+	ID                     uuid.UUID      `db:"id" json:"id"`
+	DriverID               uuid.UUID      `db:"driver_id" json:"driver_id"`
+	RecipientName          string         `db:"recipient_name" json:"recipient_name"`
+	RecipientPhone         *string        `db:"recipient_phone" json:"recipient_phone"`
+	HasSignature           bool           `db:"has_signature" json:"has_signature"`
+	Photos                 []int32        `db:"photos" json:"photos"`
+	DeliveryNotes          *string        `db:"delivery_notes" json:"delivery_notes"`
+	DeliveryLatitude       float64        `db:"delivery_latitude" json:"delivery_latitude"`
+	DeliveryLongitude      float64        `db:"delivery_longitude" json:"delivery_longitude"`
+	LocationVerified       *bool          `db:"location_verified" json:"location_verified"`
+	LocationMismatchMeters pgtype.Numeric `db:"location_mismatch_meters" json:"location_mismatch_meters"`
+	LocationReason         *string        `db:"location_reason" json:"location_reason"`
+	RecordedAt             time.Time      `db:"recorded_at" json:"recorded_at"`
+	Status                 string         `db:"status" json:"status"`
+	HeldReason             *string        `db:"held_reason" json:"held_reason"`
+	ReviewedAt             *time.Time     `db:"reviewed_at" json:"reviewed_at"`
+	DriverName             *string        `db:"driver_name" json:"driver_name"`
+	ReviewerName           *string        `db:"reviewer_name" json:"reviewer_name"`
 }
 
 // Proofs of delivery held for the office to review, and those it dismissed.
@@ -442,10 +444,10 @@ WHERE id = $3 AND tenant_id = $4
 `
 
 type ReviewPODParams struct {
-	Status     string      `db:"status" json:"status"`
-	ReviewedBy pgtype.UUID `db:"reviewed_by" json:"reviewed_by"`
-	ID         pgtype.UUID `db:"id" json:"id"`
-	TenantID   pgtype.UUID `db:"tenant_id" json:"tenant_id"`
+	Status     string     `db:"status" json:"status"`
+	ReviewedBy *uuid.UUID `db:"reviewed_by" json:"reviewed_by"`
+	ID         uuid.UUID  `db:"id" json:"id"`
+	TenantID   uuid.UUID  `db:"tenant_id" json:"tenant_id"`
 }
 
 func (q *Queries) ReviewPOD(ctx context.Context, arg ReviewPODParams) error {

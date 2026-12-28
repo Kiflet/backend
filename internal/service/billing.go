@@ -6,10 +6,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/google/uuid"
 
 	"github.com/kiflet/backend/internal/db"
 	"github.com/kiflet/backend/internal/model"
+	"github.com/kiflet/backend/internal/platform/database"
 	"github.com/kiflet/backend/pkg/payments"
 )
 
@@ -122,7 +123,7 @@ func (s *BillingService) ProviderLabel(code string) string {
 
 // emailBilling sends a billing email to the company's admins: those who
 // have confirmed their address or, while none has, every admin with one.
-func (c *core) emailBilling(ctx context.Context, q *db.Queries, after *afterCommit, tenantID pgtype.UUID, purpose, subject string, paragraphs ...string) error {
+func (c *core) emailBilling(ctx context.Context, q *db.Queries, after *afterCommit, tenantID uuid.UUID, purpose, subject string, paragraphs ...string) error {
 	contacts, err := q.ListBillingContacts(ctx, tenantID)
 	if err != nil {
 		return err
@@ -163,7 +164,7 @@ func (c *core) anchorOf(t db.Tenant) int32 {
 	if t.BillingAnchorDay != nil {
 		return *t.BillingAnchorDay
 	}
-	return int32(model.AnchorDay(t.PeriodStart.Time.In(c.cfg.Location), t.SubscribedAt.Time.In(c.cfg.Location)))
+	return int32(model.AnchorDay(database.OrZero(t.PeriodStart).In(c.cfg.Location), database.OrZero(t.SubscribedAt).In(c.cfg.Location)))
 }
 
 func (c *core) date(t time.Time) string { return t.In(c.cfg.Location).Format("2 Jan 2006") }
@@ -209,11 +210,11 @@ func monthStart(t time.Time, loc *time.Location) time.Time {
 	return time.Date(t.Year(), t.Month(), 1, 0, 0, 0, 0, loc)
 }
 
-func toDate(t time.Time) pgtype.Date {
-	return pgtype.Date{Time: time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, time.UTC), Valid: true}
+func toDate(t time.Time) time.Time {
+	return time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, time.UTC)
 }
 
 // fromDate is the start of a calendar date in loc.
-func fromDate(d pgtype.Date, loc *time.Location) time.Time {
-	return time.Date(d.Time.Year(), d.Time.Month(), d.Time.Day(), 0, 0, 0, 0, loc)
+func fromDate(d time.Time, loc *time.Location) time.Time {
+	return time.Date(d.Year(), d.Month(), d.Day(), 0, 0, 0, 0, loc)
 }

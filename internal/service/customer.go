@@ -47,7 +47,7 @@ func newCustomers(s *ShipmentService) customer.Customers {
 func (s *ShipmentService) lastFix(ctx context.Context, sh shipments.Shipment) (customerapp.Fix, bool) {
 	start, _ := shipmentWindow(sh, s.now())
 	pos, err := s.q.GetLatestShipmentPosition(ctx, db.GetLatestShipmentPositionParams{
-		TenantID: sh.TenantID, ShipmentID: sh.ID, DriverID: sh.DriverID, WindowStart: toTimestamp(start),
+		TenantID: sh.TenantID, ShipmentID: sh.ID, DriverID: sh.DriverID, WindowStart: start,
 	})
 	if err != nil {
 		if !isNoRows(err) {
@@ -55,7 +55,7 @@ func (s *ShipmentService) lastFix(ctx context.Context, sh shipments.Shipment) (c
 		}
 		return customerapp.Fix{}, false
 	}
-	return customerapp.Fix{Lat: pos.Latitude, Lng: pos.Longitude, At: pos.RecordedAt.Time}, true
+	return customerapp.Fix{Lat: pos.Latitude, Lng: pos.Longitude, At: pos.RecordedAt}, true
 }
 
 // customerProof is a load's proof of delivery as its receiver sees it, or
@@ -68,7 +68,7 @@ func (s *ShipmentService) customerProof(ctx context.Context, sh shipments.Shipme
 		}
 		return nil
 	}
-	p := &customer.Proof{ReceivedBy: pod.RecipientName, RecordedAt: pod.RecordedAt.Time, Signature: pod.HasSignature}
+	p := &customer.Proof{ReceivedBy: pod.RecipientName, RecordedAt: pod.RecordedAt, Signature: pod.HasSignature}
 	for _, n := range pod.Photos {
 		p.Photos = append(p.Photos, int(n))
 	}

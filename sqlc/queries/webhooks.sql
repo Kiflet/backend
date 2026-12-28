@@ -7,10 +7,11 @@ VALUES ($1, $2, $3, $4, $5)
 RETURNING *;
 
 -- name: ListWebhookEndpoints :many
+-- One that has delivered nothing did so last at Go's zero time.
 SELECT e.*,
        (SELECT COUNT(*) FROM webhook_deliveries d WHERE d.endpoint_id = e.id AND d.status = 'failed'
           AND d.created_at > NOW() - INTERVAL '7 days')::bigint AS failed_week,
-       (SELECT MAX(d.delivered_at) FROM webhook_deliveries d WHERE d.endpoint_id = e.id)::timestamptz AS last_delivered_at
+       COALESCE((SELECT MAX(d.delivered_at) FROM webhook_deliveries d WHERE d.endpoint_id = e.id), '0001-01-01 00:00:00+00')::timestamptz AS last_delivered_at
 FROM webhook_endpoints e
 WHERE e.tenant_id = $1
 ORDER BY e.created_at;

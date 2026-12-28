@@ -5,10 +5,9 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgtype"
-
 	"github.com/kiflet/backend/internal/db"
 	"github.com/kiflet/backend/internal/model"
+	"github.com/kiflet/backend/internal/platform/database"
 )
 
 // PlanChange is the outcome of choosing a plan: an invoice to pay, or a
@@ -43,8 +42,8 @@ func (s *BillingService) ChoosePlan(ctx context.Context, p *Principal, code, cyc
 		}
 		now := s.now()
 		fresh := !subscribed(t) || ended(t, now)
-		if !fresh && t.RenewalCancelledAt.Valid {
-			return conflict(fmt.Sprintf("Your plan ends on %s and won't renew. Turn renewal back on first, then change your plan.", s.date(t.PeriodEnd.Time)))
+		if !fresh && t.RenewalCancelledAt != nil {
+			return conflict(fmt.Sprintf("Your plan ends on %s and won't renew. Turn renewal back on first, then change your plan.", s.date(database.OrZero(t.PeriodEnd))))
 		}
 		drivers, err := s.users.CountDrivers(ctx, q.Conn(), t.ID)
 		if err != nil {
@@ -59,7 +58,7 @@ func (s *BillingService) ChoosePlan(ctx context.Context, p *Principal, code, cyc
 			s.audit(ctx, q, actor, "plan_chosen", "tenant", t.ID, map[string]any{"plan": t.Plan, "cycle": t.BillingCycle},
 				map[string]any{"plan": code, "cycle": cycle, "change": change})
 		}
-		open, err := q.GetOpenPlanInvoice(ctx, t.ID)
+		open, err := q.GetOpenPlanInvoice(ctx, database.OrNull(t.ID))
 		hasOpen := err == nil
 		if err != nil && !isNoRows(err) {
 			return err
@@ -72,7 +71,7 @@ func (s *BillingService) ChoosePlan(ctx context.Context, p *Principal, code, cyc
 				out.Invoice = &open // the same choice, made again
 				return nil
 			}
-			if err := q.VoidOpenPlanInvoices(ctx, t.ID); err != nil {
+			if err := q.VoidOpenPlanInvoices(ctx, database.OrNull(t.ID)); err != nil {
 				return err
 			}
 			amount := model.PeriodPrice(next.monthly, cycle)
@@ -93,7 +92,7 @@ func (s *BillingService) ChoosePlan(ctx context.Context, p *Principal, code, cyc
 		// A new plan waits until what is owed is paid. Keeping the plan, or
 		// changing only how often it is billed, doesn't.
 		if code != t.Plan {
-			if debt, err := q.GetOldestDebt(ctx, t.ID); err == nil {
+			if debt, err := q.GetOldestDebt(ctx, database.OrNull(t.ID)); err == nil {
 				return conflict(fmt.Sprintf("Pay invoice %s first, then change your plan.", debt.Number))
 			} else if !isNoRows(err) {
 				return err
@@ -103,7 +102,7 @@ func (s *BillingService) ChoosePlan(ctx context.Context, p *Principal, code, cyc
 		if err != nil {
 			return err
 		}
-		endsOn := s.date(t.PeriodEnd.Time)
+		endsOn := s.date(database.OrZero(t.PeriodEnd))
 		sub := subscriptionOf(t)
 		var pendingCycle *string
 		if cycle != t.BillingCycle {
@@ -113,7 +112,7 @@ func (s *BillingService) ChoosePlan(ctx context.Context, p *Principal, code, cyc
 		switch {
 		case code == t.Plan:
 			if hasOpen {
-				if err := q.VoidOpenPlanInvoices(ctx, t.ID); err != nil {
+				if err := q.VoidOpenPlanInvoices(ctx, database.OrNull(t.ID)); err != nil {
 					return err
 				}
 			}
@@ -141,11 +140,11 @@ func (s *BillingService) ChoosePlan(ctx context.Context, p *Principal, code, cyc
 				out.Invoice = &open
 				return nil
 			}
-			if err := q.VoidOpenPlanInvoices(ctx, t.ID); err != nil {
+			if err := q.VoidOpenPlanInvoices(ctx, database.OrNull(t.ID)); err != nil {
 				return err
 			}
 			diff := model.PeriodPrice(next.monthly-cur.monthly, t.BillingCycle)
-			amount := model.Prorate(diff, t.PeriodStart.Time, t.PeriodEnd.Time, now)
+			amount := model.Prorate(diff, database.OrZero(t.PeriodStart), database.OrZero(t.PeriodEnd), now)
 			if amount == 0 {
 				sub = withTerms(sub, next)
 				out.Message = fmt.Sprintf("You're now on the %s plan.", next.plan.Name)
@@ -153,16 +152,16 @@ func (s *BillingService) ChoosePlan(ctx context.Context, p *Principal, code, cyc
 				// The difference was worked out for the period in progress,
 				// so the invoice lapses when the period ends.
 				due := now.AddDate(0, 0, model.InvoiceDueDays)
-				if t.PeriodEnd.Time.Before(due) {
-					due = t.PeriodEnd.Time
+				if database.OrZero(t.PeriodEnd).Before(due) {
+					due = database.OrZero(t.PeriodEnd)
 				}
 				start := now
-				if t.PeriodStart.Time.After(start) {
-					start = t.PeriodStart.Time
+				if database.OrZero(t.PeriodStart).After(start) {
+					start = database.OrZero(t.PeriodStart)
 				}
 				inv, err := s.issueInvoice(ctx, q, after, t, invoiceDraft{
 					Kind: invoiceUpgrade, Plan: code, Cycle: t.BillingCycle, By: p.UserID,
-					PeriodStart: start, PeriodEnd: t.PeriodEnd.Time, Due: due,
+					PeriodStart: start, PeriodEnd: database.OrZero(t.PeriodEnd), Due: due,
 					Lines: []InvoiceLine{line(fmt.Sprintf("Upgrade from %s to %s for the rest of the period, %s to %s",
 						cur.plan.Name, next.plan.Name, s.date(start), endsOn), 1, amount)},
 					Intro: fmt.Sprintf("Your upgrade to the %s plan applies as soon as this invoice is paid.", next.plan.Name),
@@ -178,7 +177,7 @@ func (s *BillingService) ChoosePlan(ctx context.Context, p *Principal, code, cyc
 			audit("upgrade")
 
 		case next.monthly == cur.monthly:
-			if err := q.VoidOpenPlanInvoices(ctx, t.ID); err != nil {
+			if err := q.VoidOpenPlanInvoices(ctx, database.OrNull(t.ID)); err != nil {
 				return err
 			}
 			sub = withTerms(sub, next)
@@ -190,7 +189,7 @@ func (s *BillingService) ChoosePlan(ctx context.Context, p *Principal, code, cyc
 			audit("switch")
 
 		default:
-			if err := q.VoidOpenPlanInvoices(ctx, t.ID); err != nil {
+			if err := q.VoidOpenPlanInvoices(ctx, database.OrNull(t.ID)); err != nil {
 				return err
 			}
 			sub.PendingPlan, sub.PendingCycle = &code, pendingCycle
@@ -233,19 +232,19 @@ func (s *BillingService) CancelRenewal(ctx context.Context, p *Principal, ci Cli
 		if !subscribed(t) || ended(t, now) {
 			return conflict("There's no subscription renewing to cancel.")
 		}
-		if t.RenewalCancelledAt.Valid {
-			return conflict(fmt.Sprintf("Renewal is already off: your plan ends on %s.", s.date(t.PeriodEnd.Time)))
+		if t.RenewalCancelledAt != nil {
+			return conflict(fmt.Sprintf("Renewal is already off: your plan ends on %s.", s.date(database.OrZero(t.PeriodEnd))))
 		}
 		sub := subscriptionOf(t)
 		sub.PendingPlan, sub.PendingCycle = nil, nil
-		sub.RenewalCancelledAt = toTimestamp(now)
+		sub.RenewalCancelledAt = database.OrNull(now)
 		var voided *db.Invoice
-		switch inv, err := q.GetOpenRenewal(ctx, t.ID); {
+		switch inv, err := q.GetOpenRenewal(ctx, database.OrNull(t.ID)); {
 		case err == nil:
-			if _, err := q.VoidInvoice(ctx, db.VoidInvoiceParams{ID: inv.ID, TenantID: t.ID}); err != nil {
+			if _, err := q.VoidInvoice(ctx, db.VoidInvoiceParams{ID: inv.ID, TenantID: database.OrNull(t.ID)}); err != nil {
 				return err
 			}
-			if inv.PeriodStart.Valid {
+			if inv.PeriodStart != nil {
 				sub.PeriodStart, sub.PeriodEnd = inv.PeriodStart, inv.PeriodStart
 			}
 			voided = &inv
@@ -255,14 +254,14 @@ func (s *BillingService) CancelRenewal(ctx context.Context, p *Principal, ci Cli
 		if err := q.SaveSubscription(ctx, sub); err != nil {
 			return err
 		}
-		change := map[string]any{"ends": sub.PeriodEnd.Time}
+		change := map[string]any{"ends": database.OrZero(sub.PeriodEnd)}
 		if voided != nil {
 			change["invoice_voided"] = voided.Number
 		}
 		s.audit(ctx, q, p.Actor(SourceDashboard, ci.IP, ci.UserAgent), "renewal_cancelled", "tenant", t.ID,
-			map[string]any{"plan": t.Plan, "period_end": t.PeriodEnd.Time}, change)
+			map[string]any{"plan": t.Plan, "period_end": database.OrZero(t.PeriodEnd)}, change)
 
-		plan, ends := model.PlanName(t.Plan), s.date(sub.PeriodEnd.Time)
+		plan, ends := model.PlanName(t.Plan), s.date(database.OrZero(sub.PeriodEnd))
 		var paragraphs []string
 		if voided != nil {
 			msg = fmt.Sprintf("Your %s plan has ended and invoice %s is cancelled. The account is read-only until you choose a plan again.", plan, voided.Number)
@@ -297,19 +296,19 @@ func (s *BillingService) ResumeRenewal(ctx context.Context, p *Principal, ci Cli
 			return err
 		}
 		switch {
-		case !subscribed(t) || !t.RenewalCancelledAt.Valid:
+		case !subscribed(t) || t.RenewalCancelledAt == nil:
 			return conflict("Your plan already renews.")
 		case ended(t, s.now()):
 			return conflict("Your plan has ended. Choose a plan below to start again.")
 		}
 		sub := subscriptionOf(t)
-		sub.RenewalCancelledAt = pgtype.Timestamptz{}
+		sub.RenewalCancelledAt = nil
 		if err := q.SaveSubscription(ctx, sub); err != nil {
 			return err
 		}
 		s.audit(ctx, q, p.Actor(SourceDashboard, ci.IP, ci.UserAgent), "renewal_resumed", "tenant", t.ID, nil,
-			map[string]any{"plan": t.Plan, "renews": t.PeriodEnd.Time})
-		msg = fmt.Sprintf("Your %s plan renews on %s as before.", model.PlanName(t.Plan), s.date(t.PeriodEnd.Time))
+			map[string]any{"plan": t.Plan, "renews": database.OrZero(t.PeriodEnd)})
+		msg = fmt.Sprintf("Your %s plan renews on %s as before.", model.PlanName(t.Plan), s.date(database.OrZero(t.PeriodEnd)))
 		return nil
 	})
 	return msg, err
@@ -318,8 +317,8 @@ func (s *BillingService) ResumeRenewal(ctx context.Context, p *Principal, ci Cli
 // trialNote explains when a first period starts for a company still on its
 // trial.
 func (s *BillingService) trialNote(t db.Tenant, now time.Time) string {
-	if t.Plan == model.PlanTrial && t.TrialEndsAt.Valid && t.TrialEndsAt.Time.After(now) {
-		return ", and not before your free trial ends on " + s.date(t.TrialEndsAt.Time)
+	if t.Plan == model.PlanTrial && t.TrialEndsAt != nil && t.TrialEndsAt.After(now) {
+		return ", and not before your free trial ends on " + s.date(*t.TrialEndsAt)
 	}
 	return ""
 }

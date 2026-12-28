@@ -7,7 +7,9 @@ package store
 
 import (
 	"context"
+	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
@@ -19,8 +21,8 @@ WHERE driver_id = $1
 `
 
 type CountActiveShipmentsByDriverParams struct {
-	DriverID pgtype.UUID `db:"driver_id" json:"driver_id"`
-	TenantID pgtype.UUID `db:"tenant_id" json:"tenant_id"`
+	DriverID *uuid.UUID `db:"driver_id" json:"driver_id"`
+	TenantID uuid.UUID  `db:"tenant_id" json:"tenant_id"`
 }
 
 func (q *Queries) CountActiveShipmentsByDriver(ctx context.Context, arg CountActiveShipmentsByDriverParams) (int64, error) {
@@ -36,8 +38,8 @@ WHERE tenant_id = $1 AND status = 'delivered' AND actual_delivery >= $2
 `
 
 type CountDeliveredSinceParams struct {
-	TenantID       pgtype.UUID        `db:"tenant_id" json:"tenant_id"`
-	ActualDelivery pgtype.Timestamptz `db:"actual_delivery" json:"actual_delivery"`
+	TenantID       uuid.UUID  `db:"tenant_id" json:"tenant_id"`
+	ActualDelivery *time.Time `db:"actual_delivery" json:"actual_delivery"`
 }
 
 func (q *Queries) CountDeliveredSince(ctx context.Context, arg CountDeliveredSinceParams) (int64, error) {
@@ -59,7 +61,7 @@ type CountShipmentsByStatusRow struct {
 	Total  int64  `db:"total" json:"total"`
 }
 
-func (q *Queries) CountShipmentsByStatus(ctx context.Context, tenantID pgtype.UUID) ([]CountShipmentsByStatusRow, error) {
+func (q *Queries) CountShipmentsByStatus(ctx context.Context, tenantID uuid.UUID) ([]CountShipmentsByStatusRow, error) {
 	rows, err := q.db.Query(ctx, countShipmentsByStatus, tenantID)
 	if err != nil {
 		return nil, err
@@ -85,8 +87,8 @@ WHERE tenant_id = $1 AND created_at >= $2
 `
 
 type CountShipmentsCreatedSinceParams struct {
-	TenantID  pgtype.UUID        `db:"tenant_id" json:"tenant_id"`
-	CreatedAt pgtype.Timestamptz `db:"created_at" json:"created_at"`
+	TenantID  uuid.UUID `db:"tenant_id" json:"tenant_id"`
+	CreatedAt time.Time `db:"created_at" json:"created_at"`
 }
 
 func (q *Queries) CountShipmentsCreatedSince(ctx context.Context, arg CountShipmentsCreatedSinceParams) (int64, error) {
@@ -118,35 +120,35 @@ INSERT INTO shipments (
 `
 
 type CreateShipmentParams struct {
-	TenantID            pgtype.UUID        `db:"tenant_id" json:"tenant_id"`
-	TrackingNumber      string             `db:"tracking_number" json:"tracking_number"`
-	Priority            string             `db:"priority" json:"priority"`
-	OriginCity          *string            `db:"origin_city" json:"origin_city"`
-	OriginAddress       string             `db:"origin_address" json:"origin_address"`
-	OriginLat           *float64           `db:"origin_lat" json:"origin_lat"`
-	OriginLng           *float64           `db:"origin_lng" json:"origin_lng"`
-	DestinationCity     *string            `db:"destination_city" json:"destination_city"`
-	DestinationAddress  string             `db:"destination_address" json:"destination_address"`
-	DestinationLat      *float64           `db:"destination_lat" json:"destination_lat"`
-	DestinationLng      *float64           `db:"destination_lng" json:"destination_lng"`
-	DestinationPrecise  bool               `db:"destination_precise" json:"destination_precise"`
-	CustomerName        string             `db:"customer_name" json:"customer_name"`
-	CustomerPhone       string             `db:"customer_phone" json:"customer_phone"`
-	CargoDescription    *string            `db:"cargo_description" json:"cargo_description"`
-	CargoWeight         pgtype.Numeric     `db:"cargo_weight" json:"cargo_weight"`
-	CargoValueSantim    int64              `db:"cargo_value_santim" json:"cargo_value_santim"`
-	SpecialInstructions *string            `db:"special_instructions" json:"special_instructions"`
-	DriverID            pgtype.UUID        `db:"driver_id" json:"driver_id"`
-	VehicleID           pgtype.UUID        `db:"vehicle_id" json:"vehicle_id"`
-	Status              string             `db:"status" json:"status"`
-	EstimatedDelivery   pgtype.Timestamptz `db:"estimated_delivery" json:"estimated_delivery"`
-	EtaManual           bool               `db:"eta_manual" json:"eta_manual"`
-	CreatedBy           pgtype.UUID        `db:"created_by" json:"created_by"`
-	PlannedPickupAt     pgtype.Timestamptz `db:"planned_pickup_at" json:"planned_pickup_at"`
-	ConsigneeName       *string            `db:"consignee_name" json:"consignee_name"`
-	ConsigneePhone      *string            `db:"consignee_phone" json:"consignee_phone"`
-	CargoPieces         *int32             `db:"cargo_pieces" json:"cargo_pieces"`
-	CargoUnit           *string            `db:"cargo_unit" json:"cargo_unit"`
+	TenantID            uuid.UUID      `db:"tenant_id" json:"tenant_id"`
+	TrackingNumber      string         `db:"tracking_number" json:"tracking_number"`
+	Priority            string         `db:"priority" json:"priority"`
+	OriginCity          *string        `db:"origin_city" json:"origin_city"`
+	OriginAddress       string         `db:"origin_address" json:"origin_address"`
+	OriginLat           *float64       `db:"origin_lat" json:"origin_lat"`
+	OriginLng           *float64       `db:"origin_lng" json:"origin_lng"`
+	DestinationCity     *string        `db:"destination_city" json:"destination_city"`
+	DestinationAddress  string         `db:"destination_address" json:"destination_address"`
+	DestinationLat      *float64       `db:"destination_lat" json:"destination_lat"`
+	DestinationLng      *float64       `db:"destination_lng" json:"destination_lng"`
+	DestinationPrecise  bool           `db:"destination_precise" json:"destination_precise"`
+	CustomerName        string         `db:"customer_name" json:"customer_name"`
+	CustomerPhone       string         `db:"customer_phone" json:"customer_phone"`
+	CargoDescription    *string        `db:"cargo_description" json:"cargo_description"`
+	CargoWeight         pgtype.Numeric `db:"cargo_weight" json:"cargo_weight"`
+	CargoValueSantim    int64          `db:"cargo_value_santim" json:"cargo_value_santim"`
+	SpecialInstructions *string        `db:"special_instructions" json:"special_instructions"`
+	DriverID            *uuid.UUID     `db:"driver_id" json:"driver_id"`
+	VehicleID           *uuid.UUID     `db:"vehicle_id" json:"vehicle_id"`
+	Status              string         `db:"status" json:"status"`
+	EstimatedDelivery   *time.Time     `db:"estimated_delivery" json:"estimated_delivery"`
+	EtaManual           bool           `db:"eta_manual" json:"eta_manual"`
+	CreatedBy           *uuid.UUID     `db:"created_by" json:"created_by"`
+	PlannedPickupAt     *time.Time     `db:"planned_pickup_at" json:"planned_pickup_at"`
+	ConsigneeName       *string        `db:"consignee_name" json:"consignee_name"`
+	ConsigneePhone      *string        `db:"consignee_phone" json:"consignee_phone"`
+	CargoPieces         *int32         `db:"cargo_pieces" json:"cargo_pieces"`
+	CargoUnit           *string        `db:"cargo_unit" json:"cargo_unit"`
 }
 
 func (q *Queries) CreateShipment(ctx context.Context, arg CreateShipmentParams) (Shipment, error) {
@@ -294,8 +296,8 @@ WHERE id = $1 AND tenant_id = $2
 `
 
 type GetShipmentByIDParams struct {
-	ID       pgtype.UUID `db:"id" json:"id"`
-	TenantID pgtype.UUID `db:"tenant_id" json:"tenant_id"`
+	ID       uuid.UUID `db:"id" json:"id"`
+	TenantID uuid.UUID `db:"tenant_id" json:"tenant_id"`
 }
 
 // The shipments module's shipments.
@@ -357,8 +359,8 @@ FOR UPDATE
 `
 
 type GetShipmentByIDForUpdateParams struct {
-	ID       pgtype.UUID `db:"id" json:"id"`
-	TenantID pgtype.UUID `db:"tenant_id" json:"tenant_id"`
+	ID       uuid.UUID `db:"id" json:"id"`
+	TenantID uuid.UUID `db:"tenant_id" json:"tenant_id"`
 }
 
 // Row lock for the read-modify-write of a status transition, so two
@@ -483,8 +485,8 @@ ORDER BY CASE priority WHEN 'urgent' THEN 0 WHEN 'high' THEN 1 ELSE 2 END,
 `
 
 type ListActiveShipmentsByDriverParams struct {
-	DriverID pgtype.UUID `db:"driver_id" json:"driver_id"`
-	TenantID pgtype.UUID `db:"tenant_id" json:"tenant_id"`
+	DriverID *uuid.UUID `db:"driver_id" json:"driver_id"`
+	TenantID uuid.UUID  `db:"tenant_id" json:"tenant_id"`
 }
 
 func (q *Queries) ListActiveShipmentsByDriver(ctx context.Context, arg ListActiveShipmentsByDriverParams) ([]Shipment, error) {
@@ -559,9 +561,9 @@ LIMIT $3
 `
 
 type ListRecentShipmentsByDriverParams struct {
-	DriverID pgtype.UUID `db:"driver_id" json:"driver_id"`
-	TenantID pgtype.UUID `db:"tenant_id" json:"tenant_id"`
-	Limit    int32       `db:"limit" json:"limit"`
+	DriverID *uuid.UUID `db:"driver_id" json:"driver_id"`
+	TenantID uuid.UUID  `db:"tenant_id" json:"tenant_id"`
+	Limit    int32      `db:"limit" json:"limit"`
 }
 
 func (q *Queries) ListRecentShipmentsByDriver(ctx context.Context, arg ListRecentShipmentsByDriverParams) ([]Shipment, error) {
@@ -634,8 +636,8 @@ WHERE tenant_id = $1 AND id = ANY($2::uuid[])
 `
 
 type ListShipmentsByIDsParams struct {
-	TenantID pgtype.UUID   `db:"tenant_id" json:"tenant_id"`
-	Ids      []pgtype.UUID `db:"ids" json:"ids"`
+	TenantID uuid.UUID   `db:"tenant_id" json:"tenant_id"`
+	Ids      []uuid.UUID `db:"ids" json:"ids"`
 }
 
 // The loads a driver's feed names, as they are now.
@@ -716,14 +718,14 @@ LIMIT 50
 `
 
 type ListShipmentsByPhoneRow struct {
-	TrackingNumber    string             `db:"tracking_number" json:"tracking_number"`
-	Status            string             `db:"status" json:"status"`
-	OriginCity        *string            `db:"origin_city" json:"origin_city"`
-	DestinationCity   *string            `db:"destination_city" json:"destination_city"`
-	EstimatedDelivery pgtype.Timestamptz `db:"estimated_delivery" json:"estimated_delivery"`
-	ActualDelivery    pgtype.Timestamptz `db:"actual_delivery" json:"actual_delivery"`
-	CreatedAt         pgtype.Timestamptz `db:"created_at" json:"created_at"`
-	CompanyName       string             `db:"company_name" json:"company_name"`
+	TrackingNumber    string     `db:"tracking_number" json:"tracking_number"`
+	Status            string     `db:"status" json:"status"`
+	OriginCity        *string    `db:"origin_city" json:"origin_city"`
+	DestinationCity   *string    `db:"destination_city" json:"destination_city"`
+	EstimatedDelivery *time.Time `db:"estimated_delivery" json:"estimated_delivery"`
+	ActualDelivery    *time.Time `db:"actual_delivery" json:"actual_delivery"`
+	CreatedAt         time.Time  `db:"created_at" json:"created_at"`
+	CompanyName       string     `db:"company_name" json:"company_name"`
 }
 
 // tenant: none, a person's shipments with every company: the ones booked
@@ -770,8 +772,8 @@ LIMIT 200
 `
 
 type ListShipmentsForDriverSyncParams struct {
-	DriverID pgtype.UUID `db:"driver_id" json:"driver_id"`
-	TenantID pgtype.UUID `db:"tenant_id" json:"tenant_id"`
+	DriverID *uuid.UUID `db:"driver_id" json:"driver_id"`
+	TenantID uuid.UUID  `db:"tenant_id" json:"tenant_id"`
 }
 
 // Everything the driver's device should hold, for a full download: active
@@ -855,9 +857,9 @@ LIMIT 50
 `
 
 type RouteTransitHoursParams struct {
-	TenantID        pgtype.UUID `db:"tenant_id" json:"tenant_id"`
-	OriginCity      *string     `db:"origin_city" json:"origin_city"`
-	DestinationCity *string     `db:"destination_city" json:"destination_city"`
+	TenantID        uuid.UUID `db:"tenant_id" json:"tenant_id"`
+	OriginCity      *string   `db:"origin_city" json:"origin_city"`
+	DestinationCity *string   `db:"destination_city" json:"destination_city"`
 }
 
 // Hours from departure to delivery for recent deliveries between two cities.
@@ -892,9 +894,9 @@ RETURNING id, tenant_id, tracking_number, origin_address, destination_address, c
 `
 
 type SetCustomerConfirmationParams struct {
-	Feedback *string     `db:"feedback" json:"feedback"`
-	ID       pgtype.UUID `db:"id" json:"id"`
-	TenantID pgtype.UUID `db:"tenant_id" json:"tenant_id"`
+	Feedback *string   `db:"feedback" json:"feedback"`
+	ID       uuid.UUID `db:"id" json:"id"`
+	TenantID uuid.UUID `db:"tenant_id" json:"tenant_id"`
 }
 
 func (q *Queries) SetCustomerConfirmation(ctx context.Context, arg SetCustomerConfirmationParams) (Shipment, error) {
@@ -956,9 +958,9 @@ RETURNING id, tenant_id, tracking_number, origin_address, destination_address, c
 `
 
 type SetCustomerFeedbackParams struct {
-	Feedback *string     `db:"feedback" json:"feedback"`
-	ID       pgtype.UUID `db:"id" json:"id"`
-	TenantID pgtype.UUID `db:"tenant_id" json:"tenant_id"`
+	Feedback *string   `db:"feedback" json:"feedback"`
+	ID       uuid.UUID `db:"id" json:"id"`
+	TenantID uuid.UUID `db:"tenant_id" json:"tenant_id"`
 }
 
 // A problem report: the customer has answered but not confirmed receipt.
@@ -1025,11 +1027,11 @@ RETURNING id, tenant_id, tracking_number, origin_address, destination_address, c
 `
 
 type SetShipmentAssignmentParams struct {
-	ID        pgtype.UUID `db:"id" json:"id"`
-	TenantID  pgtype.UUID `db:"tenant_id" json:"tenant_id"`
-	DriverID  pgtype.UUID `db:"driver_id" json:"driver_id"`
-	VehicleID pgtype.UUID `db:"vehicle_id" json:"vehicle_id"`
-	Status    string      `db:"status" json:"status"`
+	ID        uuid.UUID  `db:"id" json:"id"`
+	TenantID  uuid.UUID  `db:"tenant_id" json:"tenant_id"`
+	DriverID  *uuid.UUID `db:"driver_id" json:"driver_id"`
+	VehicleID *uuid.UUID `db:"vehicle_id" json:"vehicle_id"`
+	Status    string     `db:"status" json:"status"`
 }
 
 func (q *Queries) SetShipmentAssignment(ctx context.Context, arg SetShipmentAssignmentParams) (Shipment, error) {
@@ -1095,9 +1097,9 @@ WHERE id = $2 AND tenant_id = $3 AND confirm_token IS NULL
 `
 
 type SetShipmentConfirmTokenParams struct {
-	ConfirmToken *string     `db:"confirm_token" json:"confirm_token"`
-	ID           pgtype.UUID `db:"id" json:"id"`
-	TenantID     pgtype.UUID `db:"tenant_id" json:"tenant_id"`
+	ConfirmToken *string   `db:"confirm_token" json:"confirm_token"`
+	ID           uuid.UUID `db:"id" json:"id"`
+	TenantID     uuid.UUID `db:"tenant_id" json:"tenant_id"`
 }
 
 func (q *Queries) SetShipmentConfirmToken(ctx context.Context, arg SetShipmentConfirmTokenParams) error {
@@ -1113,9 +1115,9 @@ RETURNING id, tenant_id, tracking_number, origin_address, destination_address, c
 `
 
 type SetShipmentDriverParams struct {
-	DriverID pgtype.UUID `db:"driver_id" json:"driver_id"`
-	ID       pgtype.UUID `db:"id" json:"id"`
-	TenantID pgtype.UUID `db:"tenant_id" json:"tenant_id"`
+	DriverID *uuid.UUID `db:"driver_id" json:"driver_id"`
+	ID       uuid.UUID  `db:"id" json:"id"`
+	TenantID uuid.UUID  `db:"tenant_id" json:"tenant_id"`
 }
 
 // Credits a delivery to the driver who made it, when the office accepts a
@@ -1177,9 +1179,9 @@ WHERE id = $1 AND tenant_id = $2 AND NOT eta_manual
 `
 
 type SetShipmentETAParams struct {
-	ID                pgtype.UUID        `db:"id" json:"id"`
-	TenantID          pgtype.UUID        `db:"tenant_id" json:"tenant_id"`
-	EstimatedDelivery pgtype.Timestamptz `db:"estimated_delivery" json:"estimated_delivery"`
+	ID                uuid.UUID  `db:"id" json:"id"`
+	TenantID          uuid.UUID  `db:"tenant_id" json:"tenant_id"`
+	EstimatedDelivery *time.Time `db:"estimated_delivery" json:"estimated_delivery"`
 }
 
 // Recalculated estimates never overwrite one a dispatcher entered by hand.
@@ -1201,11 +1203,11 @@ RETURNING id, tenant_id, tracking_number, origin_address, destination_address, c
 `
 
 type SetShipmentMoveTimeParams struct {
-	IsLast   bool               `db:"is_last" json:"is_last"`
-	MadeAt   pgtype.Timestamptz `db:"made_at" json:"made_at"`
-	Status   string             `db:"status" json:"status"`
-	ID       pgtype.UUID        `db:"id" json:"id"`
-	TenantID pgtype.UUID        `db:"tenant_id" json:"tenant_id"`
+	IsLast   bool       `db:"is_last" json:"is_last"`
+	MadeAt   *time.Time `db:"made_at" json:"made_at"`
+	Status   string     `db:"status" json:"status"`
+	ID       uuid.UUID  `db:"id" json:"id"`
+	TenantID uuid.UUID  `db:"tenant_id" json:"tenant_id"`
 }
 
 // When a move the driver told by SMS was made, once their app says: sooner
@@ -1289,13 +1291,13 @@ RETURNING id, tenant_id, tracking_number, origin_address, destination_address, c
 `
 
 type SetShipmentStatusParams struct {
-	Status       string             `db:"status" json:"status"`
-	StatusNote   *string            `db:"status_note" json:"status_note"`
-	StatusReason *string            `db:"status_reason" json:"status_reason"`
-	ChangedAt    pgtype.Timestamptz `db:"changed_at" json:"changed_at"`
-	DeliveredAt  pgtype.Timestamptz `db:"delivered_at" json:"delivered_at"`
-	ID           pgtype.UUID        `db:"id" json:"id"`
-	TenantID     pgtype.UUID        `db:"tenant_id" json:"tenant_id"`
+	Status       string     `db:"status" json:"status"`
+	StatusNote   *string    `db:"status_note" json:"status_note"`
+	StatusReason *string    `db:"status_reason" json:"status_reason"`
+	ChangedAt    *time.Time `db:"changed_at" json:"changed_at"`
+	DeliveredAt  *time.Time `db:"delivered_at" json:"delivered_at"`
+	ID           uuid.UUID  `db:"id" json:"id"`
+	TenantID     uuid.UUID  `db:"tenant_id" json:"tenant_id"`
 }
 
 // actual_delivery is stamped the first time a shipment is delivered and kept
@@ -1372,10 +1374,10 @@ RETURNING id, tenant_id, tracking_number, origin_address, destination_address, c
 `
 
 type SetShipmentStatusDetailParams struct {
-	StatusReason *string     `db:"status_reason" json:"status_reason"`
-	StatusNote   *string     `db:"status_note" json:"status_note"`
-	ID           pgtype.UUID `db:"id" json:"id"`
-	TenantID     pgtype.UUID `db:"tenant_id" json:"tenant_id"`
+	StatusReason *string   `db:"status_reason" json:"status_reason"`
+	StatusNote   *string   `db:"status_note" json:"status_note"`
+	ID           uuid.UUID `db:"id" json:"id"`
+	TenantID     uuid.UUID `db:"tenant_id" json:"tenant_id"`
 }
 
 // A new cause for the status a shipment is already in, such as a second
@@ -1467,31 +1469,31 @@ RETURNING id, tenant_id, tracking_number, origin_address, destination_address, c
 `
 
 type UpdateShipmentDetailsParams struct {
-	ID                  pgtype.UUID        `db:"id" json:"id"`
-	TenantID            pgtype.UUID        `db:"tenant_id" json:"tenant_id"`
-	Priority            string             `db:"priority" json:"priority"`
-	OriginCity          *string            `db:"origin_city" json:"origin_city"`
-	OriginAddress       string             `db:"origin_address" json:"origin_address"`
-	OriginLat           *float64           `db:"origin_lat" json:"origin_lat"`
-	OriginLng           *float64           `db:"origin_lng" json:"origin_lng"`
-	DestinationCity     *string            `db:"destination_city" json:"destination_city"`
-	DestinationAddress  string             `db:"destination_address" json:"destination_address"`
-	DestinationLat      *float64           `db:"destination_lat" json:"destination_lat"`
-	DestinationLng      *float64           `db:"destination_lng" json:"destination_lng"`
-	DestinationPrecise  bool               `db:"destination_precise" json:"destination_precise"`
-	CustomerName        string             `db:"customer_name" json:"customer_name"`
-	CustomerPhone       string             `db:"customer_phone" json:"customer_phone"`
-	CargoDescription    *string            `db:"cargo_description" json:"cargo_description"`
-	CargoWeight         pgtype.Numeric     `db:"cargo_weight" json:"cargo_weight"`
-	CargoValueSantim    int64              `db:"cargo_value_santim" json:"cargo_value_santim"`
-	SpecialInstructions *string            `db:"special_instructions" json:"special_instructions"`
-	EstimatedDelivery   pgtype.Timestamptz `db:"estimated_delivery" json:"estimated_delivery"`
-	EtaManual           bool               `db:"eta_manual" json:"eta_manual"`
-	PlannedPickupAt     pgtype.Timestamptz `db:"planned_pickup_at" json:"planned_pickup_at"`
-	ConsigneeName       *string            `db:"consignee_name" json:"consignee_name"`
-	ConsigneePhone      *string            `db:"consignee_phone" json:"consignee_phone"`
-	CargoPieces         *int32             `db:"cargo_pieces" json:"cargo_pieces"`
-	CargoUnit           *string            `db:"cargo_unit" json:"cargo_unit"`
+	ID                  uuid.UUID      `db:"id" json:"id"`
+	TenantID            uuid.UUID      `db:"tenant_id" json:"tenant_id"`
+	Priority            string         `db:"priority" json:"priority"`
+	OriginCity          *string        `db:"origin_city" json:"origin_city"`
+	OriginAddress       string         `db:"origin_address" json:"origin_address"`
+	OriginLat           *float64       `db:"origin_lat" json:"origin_lat"`
+	OriginLng           *float64       `db:"origin_lng" json:"origin_lng"`
+	DestinationCity     *string        `db:"destination_city" json:"destination_city"`
+	DestinationAddress  string         `db:"destination_address" json:"destination_address"`
+	DestinationLat      *float64       `db:"destination_lat" json:"destination_lat"`
+	DestinationLng      *float64       `db:"destination_lng" json:"destination_lng"`
+	DestinationPrecise  bool           `db:"destination_precise" json:"destination_precise"`
+	CustomerName        string         `db:"customer_name" json:"customer_name"`
+	CustomerPhone       string         `db:"customer_phone" json:"customer_phone"`
+	CargoDescription    *string        `db:"cargo_description" json:"cargo_description"`
+	CargoWeight         pgtype.Numeric `db:"cargo_weight" json:"cargo_weight"`
+	CargoValueSantim    int64          `db:"cargo_value_santim" json:"cargo_value_santim"`
+	SpecialInstructions *string        `db:"special_instructions" json:"special_instructions"`
+	EstimatedDelivery   *time.Time     `db:"estimated_delivery" json:"estimated_delivery"`
+	EtaManual           bool           `db:"eta_manual" json:"eta_manual"`
+	PlannedPickupAt     *time.Time     `db:"planned_pickup_at" json:"planned_pickup_at"`
+	ConsigneeName       *string        `db:"consignee_name" json:"consignee_name"`
+	ConsigneePhone      *string        `db:"consignee_phone" json:"consignee_phone"`
+	CargoPieces         *int32         `db:"cargo_pieces" json:"cargo_pieces"`
+	CargoUnit           *string        `db:"cargo_unit" json:"cargo_unit"`
 }
 
 // Edits replace every editable field; the form always submits all of them.

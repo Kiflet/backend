@@ -5,7 +5,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/google/uuid"
 )
 
 // livePositionsEvery is how often a company's dashboards are told where its
@@ -32,14 +32,14 @@ type LivePosition struct {
 // the newest of each.
 type livePositions struct {
 	mu    sync.Mutex
-	moved map[pgtype.UUID]map[string]LivePosition // by company, then driver
+	moved map[uuid.UUID]map[string]LivePosition // by company, then driver
 }
 
-func (l *livePositions) add(tenantID pgtype.UUID, p LivePosition) {
+func (l *livePositions) add(tenantID uuid.UUID, p LivePosition) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	if l.moved == nil {
-		l.moved = map[pgtype.UUID]map[string]LivePosition{}
+		l.moved = map[uuid.UUID]map[string]LivePosition{}
 	}
 	drivers := l.moved[tenantID]
 	if drivers == nil {
@@ -51,7 +51,7 @@ func (l *livePositions) add(tenantID pgtype.UUID, p LivePosition) {
 	}
 }
 
-func (l *livePositions) take() map[pgtype.UUID]map[string]LivePosition {
+func (l *livePositions) take() map[uuid.UUID]map[string]LivePosition {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	moved := l.moved

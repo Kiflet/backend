@@ -5,9 +5,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/google/uuid"
 
 	"github.com/kiflet/backend/internal/db"
+	"github.com/kiflet/backend/internal/platform/database"
 	"github.com/kiflet/backend/internal/platform/geo"
 )
 
@@ -19,7 +20,7 @@ type ReportService struct{ *core }
 // (FR-034 AC-034.5).
 type ReportFilter struct {
 	From, To    time.Time // To is exclusive
-	DriverID    pgtype.UUID
+	DriverID    uuid.UUID
 	Origin      string
 	Destination string
 }
@@ -85,7 +86,7 @@ func Town(name string) string {
 
 // Build computes every section of the report, from the copy of the database
 // when there is one.
-func (s *ReportService) Build(ctx context.Context, tenantID pgtype.UUID, rf ReportFilter) (r *Report, err error) {
+func (s *ReportService) Build(ctx context.Context, tenantID uuid.UUID, rf ReportFilter) (r *Report, err error) {
 	err = s.pool.FromCopy(ctx, func(ctx context.Context) error {
 		r, err = s.build(ctx, tenantID, rf)
 		return err
@@ -93,48 +94,47 @@ func (s *ReportService) Build(ctx context.Context, tenantID pgtype.UUID, rf Repo
 	return r, err
 }
 
-func (s *ReportService) build(ctx context.Context, tenantID pgtype.UUID, rf ReportFilter) (*Report, error) {
+func (s *ReportService) build(ctx context.Context, tenantID uuid.UUID, rf ReportFilter) (*Report, error) {
 	from, to := rf.From, rf.To
 	r := &Report{From: from, To: to, Filter: rf}
-	f, t := toTimestamp(from), toTimestamp(to)
-	driver, origin, dest := rf.DriverID, toText(rf.Origin), toText(rf.Destination)
+	driver, origin, dest := database.OrNull(rf.DriverID), toText(rf.Origin), toText(rf.Destination)
 	var err error
 	if r.Summary, err = s.q.ReportSummary(ctx, db.ReportSummaryParams{
-		TenantID: tenantID, DateFrom: f, DateTo: t, DriverID: driver, Origin: origin, Destination: dest,
+		TenantID: tenantID, DateFrom: from, DateTo: to, DriverID: driver, Origin: origin, Destination: dest,
 	}); err != nil {
 		return nil, err
 	}
 	daily, err := s.q.ReportDeliveriesPerDay(ctx, db.ReportDeliveriesPerDayParams{
-		Tz: s.cfg.Location.String(), TenantID: tenantID, DateFrom: f, DateTo: t, DriverID: driver, Origin: origin, Destination: dest,
+		Tz: s.cfg.Location.String(), TenantID: tenantID, DateFrom: &from, DateTo: &to, DriverID: driver, Origin: origin, Destination: dest,
 	})
 	if err != nil {
 		return nil, err
 	}
 	byDay := make(map[string]db.ReportDeliveriesPerDayRow, len(daily))
 	for _, d := range daily {
-		byDay[d.Day.Time.Format("2006-01-02")] = d
+		byDay[d.Day.Format("2006-01-02")] = d
 	}
 	for day := from; day.Before(to); day = day.AddDate(0, 0, 1) {
 		row := byDay[day.Format("2006-01-02")]
 		r.Daily = append(r.Daily, DailyDeliveries{Day: day, Delivered: row.Delivered, OnTime: row.OnTime})
 	}
 	if r.Drivers, err = s.q.ReportDriverPerformance(ctx, db.ReportDriverPerformanceParams{
-		TenantID: tenantID, DateFrom: f, DateTo: t, DriverID: driver, Origin: origin, Destination: dest,
+		TenantID: tenantID, DateFrom: &from, DateTo: &to, DriverID: driver, Origin: origin, Destination: dest,
 	}); err != nil {
 		return nil, err
 	}
 	if r.Routes, err = s.q.ReportRoutes(ctx, db.ReportRoutesParams{
-		TenantID: tenantID, DateFrom: f, DateTo: t, DriverID: driver, Origin: origin, Destination: dest,
+		TenantID: tenantID, DateFrom: &from, DateTo: &to, DriverID: driver, Origin: origin, Destination: dest,
 	}); err != nil {
 		return nil, err
 	}
 	if r.Customers, err = s.q.ReportCustomers(ctx, db.ReportCustomersParams{
-		TenantID: tenantID, DateFrom: f, DateTo: t, DriverID: driver, Origin: origin, Destination: dest,
+		TenantID: tenantID, DateFrom: from, DateTo: to, DriverID: driver, Origin: origin, Destination: dest,
 	}); err != nil {
 		return nil, err
 	}
 	if r.Cancellations, err = s.q.ReportCancellations(ctx, db.ReportCancellationsParams{
-		TenantID: tenantID, DateFrom: f, DateTo: t, DriverID: driver, Origin: origin, Destination: dest,
+		TenantID: tenantID, DateFrom: &from, DateTo: &to, DriverID: driver, Origin: origin, Destination: dest,
 	}); err != nil {
 		return nil, err
 	}

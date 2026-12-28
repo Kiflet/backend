@@ -13,9 +13,9 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
-	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/kiflet/backend/internal/db"
 	"github.com/kiflet/backend/internal/modules/audit"
@@ -362,13 +362,13 @@ func (a *afterCommit) fn() func(func()) {
 }
 
 // publish sends a live update to every dashboard of a tenant.
-func (c *core) publish(tenantID pgtype.UUID, kind string, data any) {
+func (c *core) publish(tenantID uuid.UUID, kind string, data any) {
 	c.publishTo(tenantID, nil, kind, data)
 }
 
 // publishTo sends a live update to the company's dashboards of the given
 // roles only (audit P1); nil is every role.
-func (c *core) publishTo(tenantID pgtype.UUID, roles []string, kind string, data any) {
+func (c *core) publishTo(tenantID uuid.UUID, roles []string, kind string, data any) {
 	envelope := map[string]any{"type": kind, "data": data}
 	if roles != nil {
 		envelope["roles"] = roles
@@ -449,19 +449,19 @@ func mustJSON(v any) []byte {
 // tenant loads a company through the tenancy module, on q's connection
 // (its transaction, if it has one), as the rest of internal/service knows
 // it until it moves into modules.
-func (c *core) tenant(ctx context.Context, q *db.Queries, id pgtype.UUID) (db.Tenant, error) {
+func (c *core) tenant(ctx context.Context, q *db.Queries, id uuid.UUID) (db.Tenant, error) {
 	t, err := c.tenancy.Get(ctx, q.Conn(), id)
 	return db.Tenant(t), err
 }
 
 // tenantKey keeps a company in a transaction's scope.
-type tenantKey pgtype.UUID
+type tenantKey uuid.UUID
 
 // tenantIn is the company, read once in a transaction: what a change reads
 // is what its events carry to their subscribers (audit D9). Only for
 // transactions that don't change the company. Without a transaction it
 // reads the company each time.
-func (c *core) tenantIn(ctx context.Context, q *db.Queries, after *afterCommit, id pgtype.UUID) (db.Tenant, error) {
+func (c *core) tenantIn(ctx context.Context, q *db.Queries, after *afterCommit, id uuid.UUID) (db.Tenant, error) {
 	if after == nil || after.scope == nil {
 		return c.tenant(ctx, q, id)
 	}
@@ -480,7 +480,7 @@ func (c *core) tenantIn(ctx context.Context, q *db.Queries, after *afterCommit, 
 // the identity module's people on q's connection (its transaction, if it
 // has one), as the rest of internal/service knows them until it moves into
 // modules.
-func (c *core) user(ctx context.Context, q *db.Queries, tenantID, id pgtype.UUID) (db.User, error) {
+func (c *core) user(ctx context.Context, q *db.Queries, tenantID, id uuid.UUID) (db.User, error) {
 	u, err := c.users.Get(ctx, q.Conn(), tenantID, id)
 	return db.User(u), err
 }
@@ -498,7 +498,7 @@ func (c *core) userByEmail(ctx context.Context, q *db.Queries, email string) (db
 	return db.User(u), err
 }
 
-func (c *core) staff(ctx context.Context, q *db.Queries, tenantID pgtype.UUID) ([]db.User, error) {
+func (c *core) staff(ctx context.Context, q *db.Queries, tenantID uuid.UUID) ([]db.User, error) {
 	us, err := c.users.Staff(ctx, q.Conn(), tenantID)
 	out := make([]db.User, len(us))
 	for i, u := range us {
@@ -519,12 +519,12 @@ func (c *core) updateProfile(ctx context.Context, q *db.Queries, p identity.Prof
 
 // vehicle and activeVehicles reach the fleet module's vehicles on q's
 // connection, as the rest of internal/service knows them until it moves.
-func (c *core) vehicle(ctx context.Context, q *db.Queries, tenantID, id pgtype.UUID) (db.Vehicle, error) {
+func (c *core) vehicle(ctx context.Context, q *db.Queries, tenantID, id uuid.UUID) (db.Vehicle, error) {
 	v, err := c.fleet.Vehicle(ctx, q.Conn(), tenantID, id)
 	return db.Vehicle(v), err
 }
 
-func (c *core) activeVehicles(ctx context.Context, q *db.Queries, tenantID pgtype.UUID) ([]db.Vehicle, error) {
+func (c *core) activeVehicles(ctx context.Context, q *db.Queries, tenantID uuid.UUID) ([]db.Vehicle, error) {
 	vs, err := c.fleet.ActiveVehicles(ctx, q.Conn(), tenantID)
 	out := make([]db.Vehicle, len(vs))
 	for i, v := range vs {

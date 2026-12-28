@@ -12,7 +12,6 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
-	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/kiflet/backend/internal/model"
 	"github.com/kiflet/backend/internal/modules/shipments"
@@ -121,14 +120,6 @@ func apiLang(r *http.Request) string {
 		return l
 	}
 	return text.English
-}
-
-func timeOf(t pgtype.Timestamptz) *time.Time {
-	if !t.Valid {
-		return nil
-	}
-	u := t.Time.UTC()
-	return &u
 }
 
 // optional is a JSON field that tells "absent" from "null" from a value,
@@ -396,7 +387,7 @@ func (s *Server) apiShipmentEvents(w http.ResponseWriter, r *http.Request) {
 	events := make([]apiEvent, 0, len(d.Events))
 	for _, e := range d.Events {
 		ev := service.NewEventJSON(apiLang(r), e.EventType, deref(e.FromStatus), deref(e.ToStatus), deref(e.Reason))
-		ev.Note, ev.Source, ev.Actor, ev.Lat, ev.Lng, ev.At = deref(e.Note), e.Source, e.ActorName, e.Latitude, e.Longitude, e.OccurredAt.Time.UTC()
+		ev.Note, ev.Source, ev.Actor, ev.Lat, ev.Lng, ev.At = deref(e.Note), e.Source, e.ActorName, e.Latitude, e.Longitude, e.OccurredAt.UTC()
 		events = append(events, ev)
 	}
 	// Detail lists the newest first; an integration reads a history forwards.
@@ -408,7 +399,7 @@ func (s *Server) apiShipmentEvents(w http.ResponseWriter, r *http.Request) {
 	var last *apiPosition
 	if n := len(d.Route); n > 0 {
 		p := d.Route[n-1]
-		last = &apiPosition{Lat: p.Latitude, Lng: p.Longitude, RecordedAt: p.RecordedAt.Time.UTC()}
+		last = &apiPosition{Lat: p.Latitude, Lng: p.Longitude, RecordedAt: p.RecordedAt.UTC()}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"data": events, "last_position": last})
 }
@@ -437,7 +428,7 @@ func (s *Server) apiDriverList(w http.ResponseWriter, r *http.Request) {
 	for _, d := range rows {
 		data = append(data, apiDriver{
 			ID: d.ID.String(), Name: d.FullName, Phone: deref(d.Phone), Active: d.IsActive, VehiclePlate: deref(d.VehiclePlate),
-			ActiveShipments: d.ActiveShipments, LastSyncAt: timeOf(d.LastSyncAt),
+			ActiveShipments: d.ActiveShipments, LastSyncAt: utc(d.LastSyncAt),
 		})
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"data": data})

@@ -5,9 +5,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgtype"
-
 	"github.com/kiflet/backend/internal/platform/apperror"
+	"github.com/kiflet/backend/internal/platform/database"
 )
 
 func TestVehicleFormClean(t *testing.T) {
@@ -18,7 +17,7 @@ func TestVehicleFormClean(t *testing.T) {
 		t.Fatal(err)
 	}
 	if v.Plate != "3-A 12345 AA" || v.Type == nil || *v.Type != "tanker" || !v.CapacityKg.Valid || !v.Active ||
-		!v.Insurance.Valid || v.Insurance.Time.Day() != 2 || v.Inspection.Valid {
+		v.Insurance == nil || v.Insurance.Day() != 2 || v.Inspection != nil {
 		t.Errorf("cleaned: %+v", v)
 	}
 
@@ -48,21 +47,21 @@ func TestVehicleFormClean(t *testing.T) {
 
 func TestPaperState(t *testing.T) {
 	today := time.Date(2026, 11, 19, 15, 0, 0, 0, time.UTC)
-	day := func(y int, m time.Month, d int) pgtype.Date {
-		return pgtype.Date{Time: time.Date(y, m, d, 0, 0, 0, 0, time.UTC), Valid: true}
+	day := func(y int, m time.Month, d int) *time.Time {
+		return new(time.Date(y, m, d, 0, 0, 0, 0, time.UTC))
 	}
 	for _, c := range []struct {
-		day  pgtype.Date
+		day  *time.Time
 		want string
 	}{
-		{pgtype.Date{}, PaperNone},
+		{nil, PaperNone},
 		{day(2026, 11, 18), PaperLapsed},
 		{day(2026, 11, 19), PaperDue},
 		{day(2026, 12, 19), PaperDue},
 		{day(2026, 12, 20), PaperValid},
 	} {
 		if got := PaperState(c.day, today); got != c.want {
-			t.Errorf("PaperState(%v) = %q, want %q", c.day.Time, got, c.want)
+			t.Errorf("PaperState(%v) = %q, want %q", database.OrZero(c.day), got, c.want)
 		}
 	}
 }

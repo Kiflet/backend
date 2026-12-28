@@ -11,8 +11,8 @@ import (
 	"math/big"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/kiflet/backend/internal/modules/identity"
 	"github.com/kiflet/backend/internal/modules/identity/store"
@@ -57,7 +57,7 @@ func (c *Codes) Issue(ctx context.Context, conn database.Conn, phone, purpose st
 		return "", err
 	}
 	recent, err := q.CountVerificationCodesSince(ctx, store.CountVerificationCodesSinceParams{
-		Phone: phone, Purpose: purpose, CreatedAt: pgtype.Timestamptz{Time: c.now().Add(-codeWindow), Valid: true},
+		Phone: phone, Purpose: purpose, CreatedAt: c.now().Add(-codeWindow),
 	})
 	if err != nil {
 		return "", err
@@ -73,33 +73,33 @@ func (c *Codes) Issue(ctx context.Context, conn database.Conn, phone, purpose st
 	code := digits(6)
 	_, err = q.CreateVerificationCode(ctx, store.CreateVerificationCodeParams{
 		Phone: phone, Purpose: purpose, CodeHash: c.hash(phone, purpose, code),
-		ExpiresAt: pgtype.Timestamptz{Time: c.now().Add(identity.CodeTTL), Valid: true},
+		ExpiresAt: c.now().Add(identity.CodeTTL),
 	})
 	return code, err
 }
 
-func (c *Codes) Verify(ctx context.Context, phone, purpose, code string) (pgtype.UUID, error) {
+func (c *Codes) Verify(ctx context.Context, phone, purpose, code string) (uuid.UUID, error) {
 	vc, err := c.q.GetActiveVerificationCode(ctx, store.GetActiveVerificationCodeParams{Phone: phone, Purpose: purpose})
 	if errors.Is(err, pgx.ErrNoRows) {
-		return pgtype.UUID{}, identity.ErrCodeInvalid
+		return uuid.Nil, identity.ErrCodeInvalid
 	}
 	if err != nil {
-		return pgtype.UUID{}, err
+		return uuid.Nil, err
 	}
 	// Counted first, in one statement that also enforces the limit, so
 	// guesses sent together can't get more tries between them.
 	if _, err := c.q.CountVerificationAttempt(ctx, store.CountVerificationAttemptParams{ID: vc.ID, MaxAttempts: codeMaxAttempts}); errors.Is(err, pgx.ErrNoRows) {
-		return pgtype.UUID{}, identity.ErrCodeAttempts
+		return uuid.Nil, identity.ErrCodeAttempts
 	} else if err != nil {
-		return pgtype.UUID{}, err
+		return uuid.Nil, err
 	}
 	if !hmac.Equal([]byte(vc.CodeHash), []byte(c.hash(phone, purpose, code))) {
-		return pgtype.UUID{}, identity.ErrCodeInvalid
+		return uuid.Nil, identity.ErrCodeInvalid
 	}
 	return vc.ID, nil
 }
 
-func (c *Codes) Consume(ctx context.Context, conn database.Conn, id pgtype.UUID) error {
+func (c *Codes) Consume(ctx context.Context, conn database.Conn, id uuid.UUID) error {
 	n, err := store.New(conn).ConsumeVerificationCode(ctx, id)
 	if err != nil {
 		return err

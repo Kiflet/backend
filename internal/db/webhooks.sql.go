@@ -7,8 +7,9 @@ package db
 
 import (
 	"context"
+	"time"
 
-	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/google/uuid"
 )
 
 const claimQueuedWebhooks = `-- name: ClaimQueuedWebhooks :many
@@ -79,7 +80,7 @@ RETURNING id, tenant_id, endpoint_id, event_id, event_type, shipment_id, payload
 
 // tenant: none, the webhook queue, which delivers every company's events.
 // As ClaimSMSByIDs (webhook.deliver); a paused endpoint's wait.
-func (q *Queries) ClaimWebhooksByIDs(ctx context.Context, ids []pgtype.UUID) ([]WebhookDelivery, error) {
+func (q *Queries) ClaimWebhooksByIDs(ctx context.Context, ids []uuid.UUID) ([]WebhookDelivery, error) {
 	rows, err := q.db.Query(ctx, claimWebhooksByIDs, ids)
 	if err != nil {
 		return nil, err
@@ -120,7 +121,7 @@ const countWebhookEndpoints = `-- name: CountWebhookEndpoints :one
 SELECT COUNT(*) FROM webhook_endpoints WHERE tenant_id = $1
 `
 
-func (q *Queries) CountWebhookEndpoints(ctx context.Context, tenantID pgtype.UUID) (int64, error) {
+func (q *Queries) CountWebhookEndpoints(ctx context.Context, tenantID uuid.UUID) (int64, error) {
 	row := q.db.QueryRow(ctx, countWebhookEndpoints, tenantID)
 	var count int64
 	err := row.Scan(&count)
@@ -135,11 +136,11 @@ RETURNING id, tenant_id, url, events, secret, active, created_by, created_at, ve
 `
 
 type CreateWebhookEndpointParams struct {
-	TenantID  pgtype.UUID `db:"tenant_id" json:"tenant_id"`
-	Url       string      `db:"url" json:"url"`
-	Events    []string    `db:"events" json:"events"`
-	Secret    string      `db:"secret" json:"secret"`
-	CreatedBy pgtype.UUID `db:"created_by" json:"created_by"`
+	TenantID  uuid.UUID  `db:"tenant_id" json:"tenant_id"`
+	Url       string     `db:"url" json:"url"`
+	Events    []string   `db:"events" json:"events"`
+	Secret    string     `db:"secret" json:"secret"`
+	CreatedBy *uuid.UUID `db:"created_by" json:"created_by"`
 }
 
 // Webhooks (FR-047): a company's endpoints, and the outbox of messages to
@@ -172,7 +173,7 @@ DELETE FROM webhook_deliveries WHERE created_at < $1
 `
 
 // tenant: none, retention, across every company.
-func (q *Queries) DeleteOldWebhookDeliveries(ctx context.Context, createdAt pgtype.Timestamptz) error {
+func (q *Queries) DeleteOldWebhookDeliveries(ctx context.Context, createdAt time.Time) error {
 	_, err := q.db.Exec(ctx, deleteOldWebhookDeliveries, createdAt)
 	return err
 }
@@ -183,8 +184,8 @@ RETURNING id, tenant_id, url, events, secret, active, created_by, created_at, ve
 `
 
 type DeleteWebhookEndpointParams struct {
-	ID       pgtype.UUID `db:"id" json:"id"`
-	TenantID pgtype.UUID `db:"tenant_id" json:"tenant_id"`
+	ID       uuid.UUID `db:"id" json:"id"`
+	TenantID uuid.UUID `db:"tenant_id" json:"tenant_id"`
 }
 
 func (q *Queries) DeleteWebhookEndpoint(ctx context.Context, arg DeleteWebhookEndpointParams) (WebhookEndpoint, error) {
@@ -214,15 +215,15 @@ LIMIT $1
 
 // tenant: none, the webhook queue, which delivers every company's events.
 // Not a paused endpoint's: they would go round until it is resumed.
-func (q *Queries) DueWebhookIDs(ctx context.Context, maxMessages int32) ([]pgtype.UUID, error) {
+func (q *Queries) DueWebhookIDs(ctx context.Context, maxMessages int32) ([]uuid.UUID, error) {
 	rows, err := q.db.Query(ctx, dueWebhookIDs, maxMessages)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []pgtype.UUID{}
+	items := []uuid.UUID{}
 	for rows.Next() {
-		var id pgtype.UUID
+		var id uuid.UUID
 		if err := rows.Scan(&id); err != nil {
 			return nil, err
 		}
@@ -241,11 +242,11 @@ RETURNING id, tenant_id, endpoint_id, event_id, event_type, shipment_id, payload
 `
 
 type EnqueueWebhookToParams struct {
-	TenantID   pgtype.UUID `db:"tenant_id" json:"tenant_id"`
-	EndpointID pgtype.UUID `db:"endpoint_id" json:"endpoint_id"`
-	EventID    pgtype.UUID `db:"event_id" json:"event_id"`
-	EventType  string      `db:"event_type" json:"event_type"`
-	Payload    []byte      `db:"payload" json:"payload"`
+	TenantID   uuid.UUID `db:"tenant_id" json:"tenant_id"`
+	EndpointID uuid.UUID `db:"endpoint_id" json:"endpoint_id"`
+	EventID    uuid.UUID `db:"event_id" json:"event_id"`
+	EventType  string    `db:"event_type" json:"event_type"`
+	Payload    []byte    `db:"payload" json:"payload"`
 }
 
 // A message to one endpoint, whatever it asked for: a test.
@@ -288,16 +289,16 @@ RETURNING id
 `
 
 type EnqueueWebhooksParams struct {
-	EventID    pgtype.UUID `db:"event_id" json:"event_id"`
-	EventType  string      `db:"event_type" json:"event_type"`
-	ShipmentID pgtype.UUID `db:"shipment_id" json:"shipment_id"`
-	Payload    []byte      `db:"payload" json:"payload"`
-	TenantID   pgtype.UUID `db:"tenant_id" json:"tenant_id"`
+	EventID    uuid.UUID  `db:"event_id" json:"event_id"`
+	EventType  string     `db:"event_type" json:"event_type"`
+	ShipmentID *uuid.UUID `db:"shipment_id" json:"shipment_id"`
+	Payload    []byte     `db:"payload" json:"payload"`
+	TenantID   uuid.UUID  `db:"tenant_id" json:"tenant_id"`
 }
 
 // One message to each of the company's endpoints that asked for this
 // event. A paused endpoint's wait for it to be resumed.
-func (q *Queries) EnqueueWebhooks(ctx context.Context, arg EnqueueWebhooksParams) ([]pgtype.UUID, error) {
+func (q *Queries) EnqueueWebhooks(ctx context.Context, arg EnqueueWebhooksParams) ([]uuid.UUID, error) {
 	rows, err := q.db.Query(ctx, enqueueWebhooks,
 		arg.EventID,
 		arg.EventType,
@@ -309,9 +310,9 @@ func (q *Queries) EnqueueWebhooks(ctx context.Context, arg EnqueueWebhooksParams
 		return nil, err
 	}
 	defer rows.Close()
-	items := []pgtype.UUID{}
+	items := []uuid.UUID{}
 	for rows.Next() {
-		var id pgtype.UUID
+		var id uuid.UUID
 		if err := rows.Scan(&id); err != nil {
 			return nil, err
 		}
@@ -328,8 +329,8 @@ SELECT id, tenant_id, url, events, secret, active, created_by, created_at, versi
 `
 
 type GetWebhookEndpointParams struct {
-	ID       pgtype.UUID `db:"id" json:"id"`
-	TenantID pgtype.UUID `db:"tenant_id" json:"tenant_id"`
+	ID       uuid.UUID `db:"id" json:"id"`
+	TenantID uuid.UUID `db:"tenant_id" json:"tenant_id"`
 }
 
 func (q *Queries) GetWebhookEndpoint(ctx context.Context, arg GetWebhookEndpointParams) (WebhookEndpoint, error) {
@@ -354,8 +355,8 @@ SELECT id, tenant_id, url, events, secret, active, created_by, created_at, versi
 `
 
 type GetWebhookEndpointForUpdateParams struct {
-	ID       pgtype.UUID `db:"id" json:"id"`
-	TenantID pgtype.UUID `db:"tenant_id" json:"tenant_id"`
+	ID       uuid.UUID `db:"id" json:"id"`
+	TenantID uuid.UUID `db:"tenant_id" json:"tenant_id"`
 }
 
 func (q *Queries) GetWebhookEndpointForUpdate(ctx context.Context, arg GetWebhookEndpointForUpdateParams) (WebhookEndpoint, error) {
@@ -388,7 +389,7 @@ type GetWebhookTargetRow struct {
 // tenant: none, the webhook queue, which delivers every company's events.
 // Where a claimed message goes, read as it is sent: a changed address or
 // secret applies to messages still waiting.
-func (q *Queries) GetWebhookTarget(ctx context.Context, id pgtype.UUID) (GetWebhookTargetRow, error) {
+func (q *Queries) GetWebhookTarget(ctx context.Context, id uuid.UUID) (GetWebhookTargetRow, error) {
 	row := q.db.QueryRow(ctx, getWebhookTarget, id)
 	var i GetWebhookTargetRow
 	err := row.Scan(&i.Url, &i.Secret, &i.Active)
@@ -405,30 +406,30 @@ LIMIT $3 OFFSET $4
 `
 
 type ListWebhookDeliveriesParams struct {
-	EndpointID pgtype.UUID `db:"endpoint_id" json:"endpoint_id"`
-	TenantID   pgtype.UUID `db:"tenant_id" json:"tenant_id"`
-	Limit      int32       `db:"limit" json:"limit"`
-	Offset     int32       `db:"offset" json:"offset"`
+	EndpointID uuid.UUID `db:"endpoint_id" json:"endpoint_id"`
+	TenantID   uuid.UUID `db:"tenant_id" json:"tenant_id"`
+	Limit      int32     `db:"limit" json:"limit"`
+	Offset     int32     `db:"offset" json:"offset"`
 }
 
 type ListWebhookDeliveriesRow struct {
-	ID             pgtype.UUID        `db:"id" json:"id"`
-	TenantID       pgtype.UUID        `db:"tenant_id" json:"tenant_id"`
-	EndpointID     pgtype.UUID        `db:"endpoint_id" json:"endpoint_id"`
-	EventID        pgtype.UUID        `db:"event_id" json:"event_id"`
-	EventType      string             `db:"event_type" json:"event_type"`
-	ShipmentID     pgtype.UUID        `db:"shipment_id" json:"shipment_id"`
-	Payload        []byte             `db:"payload" json:"payload"`
-	Status         string             `db:"status" json:"status"`
-	Attempts       int32              `db:"attempts" json:"attempts"`
-	NextAttemptAt  pgtype.Timestamptz `db:"next_attempt_at" json:"next_attempt_at"`
-	ResponseStatus *int32             `db:"response_status" json:"response_status"`
-	ResponseBody   *string            `db:"response_body" json:"response_body"`
-	LastError      *string            `db:"last_error" json:"last_error"`
-	DurationMs     *int32             `db:"duration_ms" json:"duration_ms"`
-	CreatedAt      pgtype.Timestamptz `db:"created_at" json:"created_at"`
-	DeliveredAt    pgtype.Timestamptz `db:"delivered_at" json:"delivered_at"`
-	TrackingNumber *string            `db:"tracking_number" json:"tracking_number"`
+	ID             uuid.UUID  `db:"id" json:"id"`
+	TenantID       uuid.UUID  `db:"tenant_id" json:"tenant_id"`
+	EndpointID     uuid.UUID  `db:"endpoint_id" json:"endpoint_id"`
+	EventID        uuid.UUID  `db:"event_id" json:"event_id"`
+	EventType      string     `db:"event_type" json:"event_type"`
+	ShipmentID     *uuid.UUID `db:"shipment_id" json:"shipment_id"`
+	Payload        []byte     `db:"payload" json:"payload"`
+	Status         string     `db:"status" json:"status"`
+	Attempts       int32      `db:"attempts" json:"attempts"`
+	NextAttemptAt  time.Time  `db:"next_attempt_at" json:"next_attempt_at"`
+	ResponseStatus *int32     `db:"response_status" json:"response_status"`
+	ResponseBody   *string    `db:"response_body" json:"response_body"`
+	LastError      *string    `db:"last_error" json:"last_error"`
+	DurationMs     *int32     `db:"duration_ms" json:"duration_ms"`
+	CreatedAt      time.Time  `db:"created_at" json:"created_at"`
+	DeliveredAt    *time.Time `db:"delivered_at" json:"delivered_at"`
+	TrackingNumber *string    `db:"tracking_number" json:"tracking_number"`
 }
 
 func (q *Queries) ListWebhookDeliveries(ctx context.Context, arg ListWebhookDeliveriesParams) ([]ListWebhookDeliveriesRow, error) {
@@ -478,27 +479,28 @@ const listWebhookEndpoints = `-- name: ListWebhookEndpoints :many
 SELECT e.id, e.tenant_id, e.url, e.events, e.secret, e.active, e.created_by, e.created_at, e.version,
        (SELECT COUNT(*) FROM webhook_deliveries d WHERE d.endpoint_id = e.id AND d.status = 'failed'
           AND d.created_at > NOW() - INTERVAL '7 days')::bigint AS failed_week,
-       (SELECT MAX(d.delivered_at) FROM webhook_deliveries d WHERE d.endpoint_id = e.id)::timestamptz AS last_delivered_at
+       COALESCE((SELECT MAX(d.delivered_at) FROM webhook_deliveries d WHERE d.endpoint_id = e.id), '0001-01-01 00:00:00+00')::timestamptz AS last_delivered_at
 FROM webhook_endpoints e
 WHERE e.tenant_id = $1
 ORDER BY e.created_at
 `
 
 type ListWebhookEndpointsRow struct {
-	ID              pgtype.UUID        `db:"id" json:"id"`
-	TenantID        pgtype.UUID        `db:"tenant_id" json:"tenant_id"`
-	Url             string             `db:"url" json:"url"`
-	Events          []string           `db:"events" json:"events"`
-	Secret          string             `db:"secret" json:"secret"`
-	Active          bool               `db:"active" json:"active"`
-	CreatedBy       pgtype.UUID        `db:"created_by" json:"created_by"`
-	CreatedAt       pgtype.Timestamptz `db:"created_at" json:"created_at"`
-	Version         int32              `db:"version" json:"version"`
-	FailedWeek      int64              `db:"failed_week" json:"failed_week"`
-	LastDeliveredAt pgtype.Timestamptz `db:"last_delivered_at" json:"last_delivered_at"`
+	ID              uuid.UUID  `db:"id" json:"id"`
+	TenantID        uuid.UUID  `db:"tenant_id" json:"tenant_id"`
+	Url             string     `db:"url" json:"url"`
+	Events          []string   `db:"events" json:"events"`
+	Secret          string     `db:"secret" json:"secret"`
+	Active          bool       `db:"active" json:"active"`
+	CreatedBy       *uuid.UUID `db:"created_by" json:"created_by"`
+	CreatedAt       time.Time  `db:"created_at" json:"created_at"`
+	Version         int32      `db:"version" json:"version"`
+	FailedWeek      int64      `db:"failed_week" json:"failed_week"`
+	LastDeliveredAt time.Time  `db:"last_delivered_at" json:"last_delivered_at"`
 }
 
-func (q *Queries) ListWebhookEndpoints(ctx context.Context, tenantID pgtype.UUID) ([]ListWebhookEndpointsRow, error) {
+// One that has delivered nothing did so last at Go's zero time.
+func (q *Queries) ListWebhookEndpoints(ctx context.Context, tenantID uuid.UUID) ([]ListWebhookEndpointsRow, error) {
 	rows, err := q.db.Query(ctx, listWebhookEndpoints, tenantID)
 	if err != nil {
 		return nil, err
@@ -537,10 +539,10 @@ WHERE id = $1
 `
 
 type MarkWebhookDeliveredParams struct {
-	ID             pgtype.UUID `db:"id" json:"id"`
-	ResponseStatus *int32      `db:"response_status" json:"response_status"`
-	ResponseBody   *string     `db:"response_body" json:"response_body"`
-	DurationMs     *int32      `db:"duration_ms" json:"duration_ms"`
+	ID             uuid.UUID `db:"id" json:"id"`
+	ResponseStatus *int32    `db:"response_status" json:"response_status"`
+	ResponseBody   *string   `db:"response_body" json:"response_body"`
+	DurationMs     *int32    `db:"duration_ms" json:"duration_ms"`
 }
 
 // tenant: none, the webhook queue, which delivers every company's events.
@@ -561,11 +563,11 @@ WHERE id = $1
 `
 
 type MarkWebhookFailedParams struct {
-	ID             pgtype.UUID `db:"id" json:"id"`
-	ResponseStatus *int32      `db:"response_status" json:"response_status"`
-	ResponseBody   *string     `db:"response_body" json:"response_body"`
-	DurationMs     *int32      `db:"duration_ms" json:"duration_ms"`
-	LastError      *string     `db:"last_error" json:"last_error"`
+	ID             uuid.UUID `db:"id" json:"id"`
+	ResponseStatus *int32    `db:"response_status" json:"response_status"`
+	ResponseBody   *string   `db:"response_body" json:"response_body"`
+	DurationMs     *int32    `db:"duration_ms" json:"duration_ms"`
+	LastError      *string   `db:"last_error" json:"last_error"`
 }
 
 // tenant: none, the webhook queue, which delivers every company's events.
@@ -587,12 +589,12 @@ WHERE id = $1
 `
 
 type MarkWebhookRetryParams struct {
-	ID             pgtype.UUID        `db:"id" json:"id"`
-	ResponseStatus *int32             `db:"response_status" json:"response_status"`
-	ResponseBody   *string            `db:"response_body" json:"response_body"`
-	DurationMs     *int32             `db:"duration_ms" json:"duration_ms"`
-	LastError      *string            `db:"last_error" json:"last_error"`
-	NextAttemptAt  pgtype.Timestamptz `db:"next_attempt_at" json:"next_attempt_at"`
+	ID             uuid.UUID `db:"id" json:"id"`
+	ResponseStatus *int32    `db:"response_status" json:"response_status"`
+	ResponseBody   *string   `db:"response_body" json:"response_body"`
+	DurationMs     *int32    `db:"duration_ms" json:"duration_ms"`
+	LastError      *string   `db:"last_error" json:"last_error"`
+	NextAttemptAt  time.Time `db:"next_attempt_at" json:"next_attempt_at"`
 }
 
 // tenant: none, the webhook queue, which delivers every company's events.
@@ -616,7 +618,7 @@ WHERE id = ANY($1::uuid[]) AND status = 'sending'
 
 // tenant: none, the webhook queue, which delivers every company's events.
 // As ReleaseEmails.
-func (q *Queries) ReleaseWebhooks(ctx context.Context, ids []pgtype.UUID) error {
+func (q *Queries) ReleaseWebhooks(ctx context.Context, ids []uuid.UUID) error {
 	_, err := q.db.Exec(ctx, releaseWebhooks, ids)
 	return err
 }
@@ -641,9 +643,9 @@ RETURNING id, tenant_id, endpoint_id, event_id, event_type, shipment_id, payload
 `
 
 type ResendWebhookParams struct {
-	ID         pgtype.UUID `db:"id" json:"id"`
-	TenantID   pgtype.UUID `db:"tenant_id" json:"tenant_id"`
-	EndpointID pgtype.UUID `db:"endpoint_id" json:"endpoint_id"`
+	ID         uuid.UUID `db:"id" json:"id"`
+	TenantID   uuid.UUID `db:"tenant_id" json:"tenant_id"`
+	EndpointID uuid.UUID `db:"endpoint_id" json:"endpoint_id"`
 }
 
 // Sends a message again, from the start of its retries.
@@ -678,9 +680,9 @@ RETURNING id, tenant_id, url, events, secret, active, created_by, created_at, ve
 `
 
 type SetWebhookEndpointActiveParams struct {
-	ID       pgtype.UUID `db:"id" json:"id"`
-	TenantID pgtype.UUID `db:"tenant_id" json:"tenant_id"`
-	Active   bool        `db:"active" json:"active"`
+	ID       uuid.UUID `db:"id" json:"id"`
+	TenantID uuid.UUID `db:"tenant_id" json:"tenant_id"`
+	Active   bool      `db:"active" json:"active"`
 }
 
 func (q *Queries) SetWebhookEndpointActive(ctx context.Context, arg SetWebhookEndpointActiveParams) (WebhookEndpoint, error) {
@@ -707,9 +709,9 @@ RETURNING id, tenant_id, url, events, secret, active, created_by, created_at, ve
 `
 
 type SetWebhookSecretParams struct {
-	ID       pgtype.UUID `db:"id" json:"id"`
-	TenantID pgtype.UUID `db:"tenant_id" json:"tenant_id"`
-	Secret   string      `db:"secret" json:"secret"`
+	ID       uuid.UUID `db:"id" json:"id"`
+	TenantID uuid.UUID `db:"tenant_id" json:"tenant_id"`
+	Secret   string    `db:"secret" json:"secret"`
 }
 
 func (q *Queries) SetWebhookSecret(ctx context.Context, arg SetWebhookSecretParams) (WebhookEndpoint, error) {
@@ -736,10 +738,10 @@ RETURNING id, tenant_id, url, events, secret, active, created_by, created_at, ve
 `
 
 type UpdateWebhookEndpointParams struct {
-	ID       pgtype.UUID `db:"id" json:"id"`
-	TenantID pgtype.UUID `db:"tenant_id" json:"tenant_id"`
-	Url      string      `db:"url" json:"url"`
-	Events   []string    `db:"events" json:"events"`
+	ID       uuid.UUID `db:"id" json:"id"`
+	TenantID uuid.UUID `db:"tenant_id" json:"tenant_id"`
+	Url      string    `db:"url" json:"url"`
+	Events   []string  `db:"events" json:"events"`
 }
 
 func (q *Queries) UpdateWebhookEndpoint(ctx context.Context, arg UpdateWebhookEndpointParams) (WebhookEndpoint, error) {

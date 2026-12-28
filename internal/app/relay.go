@@ -7,8 +7,8 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/kiflet/backend/internal/db"
@@ -128,12 +128,12 @@ func (r *relay) batch(ctx context.Context) (int, error) {
 		return 0, err
 	}
 	msgs := make([]broker.Message, 0, len(rows))
-	ids := make([]pgtype.UUID, 0, len(rows))
+	ids := make([]uuid.UUID, 0, len(rows))
 	for _, e := range rows {
 		env := broker.Envelope{
-			ID: e.ID.String(), Type: e.Type, Version: int(e.Version), OccurredAt: e.CreatedAt.Time.UTC(), Payload: e.Payload,
+			ID: e.ID.String(), Type: e.Type, Version: int(e.Version), OccurredAt: e.CreatedAt.UTC(), Payload: e.Payload,
 		}
-		if e.TenantID.Valid {
+		if e.TenantID != nil {
 			env.TenantID = e.TenantID.String()
 		}
 		if e.TraceID != nil {

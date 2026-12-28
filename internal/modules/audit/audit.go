@@ -12,7 +12,7 @@ import (
 	"encoding/json"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/google/uuid"
 
 	"github.com/kiflet/backend/internal/platform/database"
 )
@@ -25,24 +25,24 @@ type Log interface {
 	Write(ctx context.Context, conn database.Conn, e Entry)
 	// After is up to limit actions of a company's log from after a place in
 	// it, newest first; the zero Place is the newest.
-	After(ctx context.Context, tenantID pgtype.UUID, p Place, limit int) ([]Record, error)
+	After(ctx context.Context, tenantID uuid.UUID, p Place, limit int) ([]Record, error)
 	// Search is a page of every company's log, newest first, for the
 	// platform admin's investigations (AC-042.7). The caller checks that
 	// it is the platform admin asking.
 	Search(ctx context.Context, f Filter, page, perPage int) ([]Record, error)
 	// DeleteTenant removes a deleted company's rows, within the
 	// transaction that deletes it, which must allow it (data's purgeTx).
-	DeleteTenant(ctx context.Context, conn database.Conn, tenantID pgtype.UUID) error
+	DeleteTenant(ctx context.Context, conn database.Conn, tenantID uuid.UUID) error
 }
 
 // Entry is an action to record. OldValue and NewValue are marshalled to
 // JSON; nil records nothing.
 type Entry struct {
-	TenantID   pgtype.UUID
-	UserID     pgtype.UUID
+	TenantID   uuid.UUID
+	UserID     uuid.UUID
 	Action     string
 	EntityType string
-	EntityID   pgtype.UUID
+	EntityID   uuid.UUID
 	OldValue   any
 	NewValue   any
 	IP         string
@@ -51,12 +51,12 @@ type Entry struct {
 
 // Record is an action recorded.
 type Record struct {
-	ID         pgtype.UUID
-	TenantID   pgtype.UUID
-	UserID     pgtype.UUID
+	ID         uuid.UUID
+	TenantID   uuid.UUID
+	UserID     uuid.UUID
 	Action     string
 	EntityType string
-	EntityID   pgtype.UUID
+	EntityID   uuid.UUID
 	OldValue   json.RawMessage
 	NewValue   json.RawMessage
 	IP         string
@@ -68,14 +68,14 @@ type Record struct {
 // at At with this ID.
 type Place struct {
 	At time.Time
-	ID pgtype.UUID
+	ID uuid.UUID
 }
 
 // Filter narrows Search. Zero fields match all.
 type Filter struct {
 	// TenantID matches a company's own rows and the platform's actions on
 	// it.
-	TenantID     pgtype.UUID
+	TenantID     uuid.UUID
 	Action, IP   string
 	Since, Until time.Time
 	// After starts from after a place in the log, as Log.After does.

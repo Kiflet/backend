@@ -4,7 +4,7 @@ import (
 	"context"
 	"encoding/json"
 
-	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/google/uuid"
 
 	"github.com/kiflet/backend/internal/modules/driversync"
 )
@@ -28,19 +28,19 @@ type DiagnosticsLine struct {
 }
 
 // SendDiagnostics keeps a driver's report for support to read on their page.
-func (s *SyncService) SendDiagnostics(ctx context.Context, p *Principal, app driversync.App, r DiagnosticsReport) (pgtype.UUID, error) {
+func (s *SyncService) SendDiagnostics(ctx context.Context, p *Principal, app driversync.App, r DiagnosticsReport) (uuid.UUID, error) {
 	if !p.IsDriver() {
-		return pgtype.UUID{}, ErrNotDriver
+		return uuid.Nil, ErrNotDriver
 	}
 	if len(r.Log) > maxDiagnosticsLines {
-		return pgtype.UUID{}, invalid("log", "A report holds up to 2,000 lines.")
+		return uuid.Nil, invalid("log", "A report holds up to 2,000 lines.")
 	}
 	if r.Log == nil {
 		r.Log = []DiagnosticsLine{}
 	}
 	raw, err := json.Marshal(r)
 	if err != nil {
-		return pgtype.UUID{}, err
+		return uuid.Nil, err
 	}
 	return s.devices.AddDiagnostics(ctx, driversync.Diagnostics{
 		TenantID: p.TenantID, DriverID: p.UserID, DeviceID: r.DeviceID, App: app, Report: raw,
