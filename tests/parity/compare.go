@@ -10,6 +10,7 @@ package parity
 import (
 	"bytes"
 	"cmp"
+	"encoding/csv"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -177,6 +178,7 @@ func (p *pairs) json(older, newer []byte) []string {
 // lines is the first line that differs between two texts that aren't JSON:
 // a CSV file, a page, a picture.
 func (p *pairs) lines(older, newer string) []string {
+	older, newer = settledFile(older), settledFile(newer)
 	if p.text(older, newer) {
 		return nil
 	}
@@ -235,6 +237,9 @@ func (p *pairs) tree(at string, older, newer any) (diffs []string) {
 		if len(o) != len(n) {
 			return []string{fmt.Sprintf("%s: %d items, was %d", strings.TrimPrefix(at, "."), len(n), len(o))}
 		}
+		if t, ok := ties[at]; ok {
+			o, n = t.items(o), t.items(n)
+		}
 		for i := range o {
 			diffs = append(diffs, p.tree(fmt.Sprintf("%s[%d]", at, i), o[i], n[i])...)
 		}
@@ -262,6 +267,72 @@ func (p *pairs) tree(at string, older, newer any) (diffs []string) {
 // measured are the fields that say how the server is at that moment, and
 // which release it runs.
 var measured = []string{".version", ".database.reply_ms", ".database.size_bytes", ".database.connections_used"}
+
+// tie is a list whose order says nothing about items with the same count:
+// Postgres gives those in the order it met them, which differs between two
+// databases that hold the same rows. An item is told by its first fields.
+type tie struct {
+	header string // of the list as a CSV file
+	column int    // the count's place in it
+	count  string
+	by     []string // what tells the items apart
+}
+
+// ties are the reports' lists (docs/rewrite.md, section 10), by where they
+// are in the report's answer.
+var ties = map[string]tie{
+	".customers": {header: "Customer,Phone,Shipments,", column: 2, count: "shipments", by: []string{"name", "phone"}},
+	".routes":    {header: "Origin,Destination,Delivered,", column: 2, count: "delivered", by: []string{"origin", "destination"}},
+}
+
+// settle puts the items with the same count, which are next to each other,
+// in one order. The counts stay in the order they came.
+func settle[T any](items []T, count, name func(T) string) []T {
+	items = slices.Clone(items)
+	for from := 0; from < len(items); {
+		to := from + 1
+		for to < len(items) && count(items[to]) == count(items[from]) {
+			to++
+		}
+		slices.SortStableFunc(items[from:to], func(a, b T) int { return strings.Compare(name(a), name(b)) })
+		from = to
+	}
+	return items
+}
+
+func (t tie) items(items []any) []any {
+	field := func(item any, name string) string {
+		m, _ := item.(map[string]any)
+		return show(m[name])
+	}
+	return settle(items,
+		func(item any) string { return field(item, t.count) },
+		func(item any) string { return field(item, t.by[0]) + field(item, t.by[1]) })
+}
+
+// countIn is the count in a row of the CSV file; a row it can't read, such
+// as the empty one at the end, is its own.
+func (t tie) countIn(row string) string {
+	fields, err := csv.NewReader(strings.NewReader(row)).Read()
+	if err != nil || len(fields) <= t.column {
+		return row
+	}
+	return fields[t.column]
+}
+
+// settledFile is a CSV file of one of these lists with its ties settled,
+// and any other text as it is.
+func settledFile(text string) string {
+	for _, t := range ties {
+		if !strings.HasPrefix(strings.TrimPrefix(text, "\ufeff"), t.header) {
+			continue
+		}
+		header, rest, _ := strings.Cut(text, "\n")
+		rows := settle(strings.SplitAfter(rest, "\n"), t.countIn, func(row string) string { return row })
+		return header + "\n" + strings.Join(rows, "")
+	}
+	return text
+}
 
 // lasted finds the fields that say how long something took, in hours.
 var lasted = regexp.MustCompile(`_hours$`)

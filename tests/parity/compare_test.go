@@ -49,7 +49,23 @@ func TestPairs(t *testing.T) {
 		{"a shorter list", `{"a":[1,2]}`, `{"a":[1]}`, "a: 1 items, was 2"},
 		{"a new driver's PIN", `{"credential":{"value":"1234"}}`, `{"credential":{"value":"9876"}}`, ""},
 		{"a PIN elsewhere", `{"pin":{"value":"1234"}}`, `{"pin":{"value":"9876"}}`, "pin.value:"},
+		{
+			"customers with as many shipments", `{"customers":[{"name":"B","shipments":2},{"name":"A","shipments":2},{"name":"C","shipments":1}]}`,
+			`{"customers":[{"name":"A","shipments":2},{"name":"B","shipments":2},{"name":"C","shipments":1}]}`, "",
+		},
+		{
+			"another customer with as many", `{"customers":[{"name":"B","shipments":2},{"name":"A","shipments":2}]}`,
+			`{"customers":[{"name":"A","shipments":2},{"name":"C","shipments":2}]}`, "customers[1].name:",
+		},
 		{"not JSON", "a,b\n1,2\n", "a,b\n1,3\n", "line 2:"},
+		{
+			"customers with as many shipments, as a file", "\ufeffCustomer,Phone,Shipments,Delivered\nB,1,2,1\n\"A, sons\",2,2,1\nC,3,1,1\n",
+			"\ufeffCustomer,Phone,Shipments,Delivered\n\"A, sons\",2,2,1\nB,1,2,1\nC,3,1,1\n", "",
+		},
+		{
+			"another customer with as many, as a file", "Customer,Phone,Shipments,Delivered\nB,1,2,1\nA,2,2,1\n",
+			"Customer,Phone,Shipments,Delivered\nA,2,2,1\nC,1,2,1\n", "line 3:",
+		},
 		{"a longer file", "a\n1", "a\n1\n2", "lines, was"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
