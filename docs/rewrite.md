@@ -368,7 +368,8 @@ shorter, and it is empty at the end.
 - Config in groups (`cfg.Database`, `cfg.SMS`, `cfg.Storage`…), each
   checking itself, with the same environment variables (done).
 - `cmd/server`, a file for each command; `internal/app`, a function for
-  each thing it builds.
+  each thing it builds (done). The demo data (`cmd/server/seed*.go`) calls
+  the services throughout, so it follows them, module by module.
 - `internal/http`: the generated server beside today's router.
 
 ### Step 4: the pages go (2, done before step 3)

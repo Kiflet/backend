@@ -12,6 +12,7 @@ import (
 	"log/slog"
 	"math"
 	"math/rand/v2"
+	"slices"
 	"time"
 
 	"github.com/google/uuid"
@@ -23,6 +24,7 @@ import (
 	identityapp "github.com/kiflet/backend/internal/modules/identity/app"
 	"github.com/kiflet/backend/internal/modules/shipments"
 	"github.com/kiflet/backend/internal/platform/config"
+	"github.com/kiflet/backend/internal/platform/database"
 	"github.com/kiflet/backend/internal/platform/geo"
 	"github.com/kiflet/backend/internal/service"
 	"github.com/kiflet/backend/pkg/hash"
@@ -83,6 +85,19 @@ var (
 
 // errSeeded is the seed refusing a database that has its data already.
 var errSeeded = errors.New("demo data is already loaded (demo@kiflet.et exists)")
+
+// seedDemo is `server seed`. With --if-empty, a database already seeded is
+// left as it is, so a stack that seeds on start can be started again.
+func seedDemo(ctx context.Context, cfg *config.Config, log *slog.Logger, args []string) error {
+	return withMigrated(ctx, cfg, log, func(pool *pgxpool.Pool) error {
+		err := seed(database.ForEveryCompany(ctx), cfg, pool, log)
+		if errors.Is(err, errSeeded) && slices.Contains(args, "--if-empty") {
+			log.InfoContext(ctx, "demo data already loaded; left as it is")
+			return nil
+		}
+		return err
+	})
+}
 
 func seed(ctx context.Context, cfg *config.Config, pool *pgxpool.Pool, log *slog.Logger) error {
 	var exists bool

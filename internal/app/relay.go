@@ -132,7 +132,9 @@ func (r *relay) batch(ctx context.Context) (n int, err error) {
 			// Tried again after a pause that grows with the attempts, up to
 			// a minute.
 			delay := min(float64(int(1)<<min(rows[0].Attempts, 6)), 60)
-			return q.MarkOutboxFailed(ctx, db.MarkOutboxFailedParams{LastError: new(refused.Error()), DelaySeconds: delay, Ids: ids})
+			return q.MarkOutboxFailed(ctx, db.MarkOutboxFailedParams{
+				LastError: new(refused.Error()), DelaySeconds: delay, Ids: ids,
+			})
 		}
 		n = len(rows)
 		return q.MarkOutboxSent(ctx, ids)
