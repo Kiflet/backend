@@ -17,13 +17,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
-	"github.com/rs/zerolog"
 
 	"github.com/kiflet/backend/internal/platform/database"
 	"github.com/kiflet/backend/pkg/tracing"
@@ -126,7 +126,7 @@ type Bus interface {
 type InProcess struct {
 	outbox bool
 	now    func() time.Time
-	log    zerolog.Logger
+	log    *slog.Logger
 
 	mu     sync.RWMutex
 	within []sub[Handler]
@@ -141,7 +141,7 @@ type sub[H any] struct {
 var _ Bus = (*InProcess)(nil)
 
 // New is a bus. With outbox, every event is written to event_outbox.
-func New(outbox bool, now func() time.Time, log zerolog.Logger) *InProcess {
+func New(outbox bool, now func() time.Time, log *slog.Logger) *InProcess {
 	if now == nil {
 		now = time.Now
 	}

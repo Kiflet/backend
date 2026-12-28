@@ -5,8 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
-
-	"github.com/rs/zerolog"
+	"log/slog"
 
 	"github.com/kiflet/backend/internal/platform/config"
 	"github.com/kiflet/backend/pkg/broker"
@@ -16,7 +15,7 @@ import (
 // their last attempt (docs/deploy.md, "Parked messages"), and with `retry
 // <queue>`, putting a queue's back to be tried again. Why each was parked
 // is in the worker's log, "message parked after its last attempt".
-func parked(ctx context.Context, cfg *config.Config, log zerolog.Logger, args []string, out io.Writer) error {
+func parked(ctx context.Context, cfg *config.Config, log *slog.Logger, args []string, out io.Writer) error {
 	if len(args) != 0 && (len(args) != 2 || args[0] != "retry") {
 		return errors.New("usage: parked, or parked retry <queue>")
 	}

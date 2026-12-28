@@ -4,11 +4,13 @@ import (
 	"context"
 	"fmt"
 	"testing"
+
+	"github.com/kiflet/backend/pkg/logger"
 )
 
 func TestMockProvider_Send_StoresMessage(t *testing.T) {
-	logger := &mockLogger{}
-	provider := NewMockProvider(logger)
+	log := logger.Discard()
+	provider := NewMockProvider(log)
 
 	_, err := provider.Send(context.Background(), "+251912345678", "Test message", MessageTypeNotification)
 	if err != nil {
@@ -32,8 +34,8 @@ func TestMockProvider_Send_StoresMessage(t *testing.T) {
 }
 
 func TestMockProvider_Send_NormalizesPhone(t *testing.T) {
-	logger := &mockLogger{}
-	provider := NewMockProvider(logger)
+	log := logger.Discard()
+	provider := NewMockProvider(log)
 
 	_, err := provider.Send(context.Background(), "0912345678", "Test message", MessageTypeOTP)
 	if err != nil {
@@ -51,8 +53,8 @@ func TestMockProvider_Send_NormalizesPhone(t *testing.T) {
 }
 
 func TestMockProvider_Send_InvalidPhone(t *testing.T) {
-	logger := &mockLogger{}
-	provider := NewMockProvider(logger)
+	log := logger.Discard()
+	provider := NewMockProvider(log)
 
 	_, err := provider.Send(context.Background(), "invalid", "Test message", MessageTypeNotification)
 	if err == nil {
@@ -61,8 +63,8 @@ func TestMockProvider_Send_InvalidPhone(t *testing.T) {
 }
 
 func TestMockProvider_GetMessages(t *testing.T) {
-	logger := &mockLogger{}
-	provider := NewMockProvider(logger)
+	log := logger.Discard()
+	provider := NewMockProvider(log)
 
 	send(t, provider, "+251912345678", "Message 1", MessageTypeNotification)
 	send(t, provider, "+251923456789", "Message 2", MessageTypeOTP)
@@ -74,8 +76,8 @@ func TestMockProvider_GetMessages(t *testing.T) {
 }
 
 func TestMockProvider_GetMessagesByPhone(t *testing.T) {
-	logger := &mockLogger{}
-	provider := NewMockProvider(logger)
+	log := logger.Discard()
+	provider := NewMockProvider(log)
 
 	phone1 := "+251912345678"
 	phone2 := "+251923456789"
@@ -97,8 +99,8 @@ func TestMockProvider_GetMessagesByPhone(t *testing.T) {
 }
 
 func TestMockProvider_GetMessagesByPhone_LocalFormat(t *testing.T) {
-	logger := &mockLogger{}
-	provider := NewMockProvider(logger)
+	log := logger.Discard()
+	provider := NewMockProvider(log)
 
 	send(t, provider, "0912345678", "Test", MessageTypeNotification)
 
@@ -109,8 +111,8 @@ func TestMockProvider_GetMessagesByPhone_LocalFormat(t *testing.T) {
 }
 
 func TestMockProvider_GetMessagesByPhone_InvalidPhone(t *testing.T) {
-	logger := &mockLogger{}
-	provider := NewMockProvider(logger)
+	log := logger.Discard()
+	provider := NewMockProvider(log)
 
 	send(t, provider, "+251912345678", "Test", MessageTypeNotification)
 
@@ -121,8 +123,8 @@ func TestMockProvider_GetMessagesByPhone_InvalidPhone(t *testing.T) {
 }
 
 func TestMockProvider_GetMessagesByPhone_NoMatch(t *testing.T) {
-	logger := &mockLogger{}
-	provider := NewMockProvider(logger)
+	log := logger.Discard()
+	provider := NewMockProvider(log)
 
 	send(t, provider, "+251912345678", "Test", MessageTypeNotification)
 
@@ -133,8 +135,8 @@ func TestMockProvider_GetMessagesByPhone_NoMatch(t *testing.T) {
 }
 
 func TestMockProvider_GetLastMessage(t *testing.T) {
-	logger := &mockLogger{}
-	provider := NewMockProvider(logger)
+	log := logger.Discard()
+	provider := NewMockProvider(log)
 
 	send(t, provider, "+251912345678", "Message 1", MessageTypeNotification)
 	send(t, provider, "+251923456789", "Message 2", MessageTypeOTP)
@@ -150,8 +152,8 @@ func TestMockProvider_GetLastMessage(t *testing.T) {
 }
 
 func TestMockProvider_GetLastMessage_Empty(t *testing.T) {
-	logger := &mockLogger{}
-	provider := NewMockProvider(logger)
+	log := logger.Discard()
+	provider := NewMockProvider(log)
 
 	lastMsg := provider.GetLastMessage()
 	if lastMsg != nil {
@@ -160,8 +162,8 @@ func TestMockProvider_GetLastMessage_Empty(t *testing.T) {
 }
 
 func TestMockProvider_Clear(t *testing.T) {
-	logger := &mockLogger{}
-	provider := NewMockProvider(logger)
+	log := logger.Discard()
+	provider := NewMockProvider(log)
 
 	send(t, provider, "+251912345678", "Test", MessageTypeNotification)
 
@@ -177,8 +179,8 @@ func TestMockProvider_Clear(t *testing.T) {
 }
 
 func TestMockProvider_Count(t *testing.T) {
-	logger := &mockLogger{}
-	provider := NewMockProvider(logger)
+	log := logger.Discard()
+	provider := NewMockProvider(log)
 
 	if provider.Count() != 0 {
 		t.Errorf("Count() = %d, want 0 for new provider", provider.Count())
@@ -196,8 +198,8 @@ func TestMockProvider_Count(t *testing.T) {
 }
 
 func TestMockProvider_Name(t *testing.T) {
-	logger := &mockLogger{}
-	provider := NewMockProvider(logger)
+	log := logger.Discard()
+	provider := NewMockProvider(log)
 
 	if provider.Name() != "mock" {
 		t.Errorf("Name() = %q, want %q", provider.Name(), "mock")
@@ -205,8 +207,8 @@ func TestMockProvider_Name(t *testing.T) {
 }
 
 func TestMockProvider_MessageID(t *testing.T) {
-	logger := &mockLogger{}
-	provider := NewMockProvider(logger)
+	log := logger.Discard()
+	provider := NewMockProvider(log)
 
 	id, _ := provider.Send(context.Background(), "+251912345678", "Test", MessageTypeNotification)
 
@@ -221,8 +223,8 @@ func TestMockProvider_MessageID(t *testing.T) {
 }
 
 func TestMockProvider_MessageCreatedAt(t *testing.T) {
-	logger := &mockLogger{}
-	provider := NewMockProvider(logger)
+	log := logger.Discard()
+	provider := NewMockProvider(log)
 
 	send(t, provider, "+251912345678", "Test", MessageTypeNotification)
 
@@ -237,7 +239,7 @@ func TestMockProvider_MessageCreatedAt(t *testing.T) {
 }
 
 func TestMockProvider_KeepsTheMostRecent(t *testing.T) {
-	provider := NewMockProvider(&mockLogger{})
+	provider := NewMockProvider(logger.Discard())
 	for i := range mockKeep + 5 {
 		if _, err := provider.Send(context.Background(), "0911234567", fmt.Sprintf("message %d", i), MessageTypeNotification); err != nil {
 			t.Fatal(err)

@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"strings"
 	"time"
 
@@ -225,7 +226,8 @@ func (s *DataService) DeleteCompany(ctx context.Context, p *Principal, id pgtype
 		after.do(func() {
 			go func() {
 				s.media.Delete(context.Background(), keys...)
-				s.log.Info().Str("company", name).Int("files", len(keys)).Msg("deleted company's delivery photos and documents")
+				s.log.InfoContext(ctx, "deleted company's delivery photos and documents",
+					slog.String("company", name), slog.Int("files", len(keys)))
 			}()
 		})
 		return nil

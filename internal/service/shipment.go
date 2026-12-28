@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"errors"
 	"fmt"
+	"log/slog"
 	"math"
 	"strconv"
 	"strings"
@@ -22,6 +23,7 @@ import (
 	"github.com/kiflet/backend/internal/platform/events"
 	"github.com/kiflet/backend/internal/platform/geo"
 	"github.com/kiflet/backend/internal/platform/phone"
+	"github.com/kiflet/backend/pkg/logger"
 )
 
 // ShipmentService owns the shipment lifecycle: creation, edits, assignment,
@@ -1078,7 +1080,7 @@ func (s *ShipmentService) event(ctx context.Context, q *db.Queries, after *after
 	if err != nil {
 		// A failed write spoils the transaction, so the change fails with
 		// it: no change goes in without its event.
-		s.log.Error().Err(err).Str("type", e.Type).Msg("record shipment event")
+		s.log.ErrorContext(ctx, "record shipment event", logger.Err(err), slog.String("type", e.Type))
 	}
 	return recorded
 }

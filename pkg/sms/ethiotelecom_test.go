@@ -12,6 +12,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/kiflet/backend/pkg/logger"
 )
 
 // fakeGateway answers the Ethio telecom adapter's calls. send decides each
@@ -80,13 +82,13 @@ func (g *fakeGateway) serve(tb testing.TB) *httptest.Server {
 }
 
 func TestEthioTelecomProvider_Name(t *testing.T) {
-	provider := NewEthioTelecomProvider("http://api.example.com", "api-key", "SENDER", &mockLogger{})
+	provider := NewEthioTelecomProvider("http://api.example.com", "api-key", "SENDER", logger.Discard())
 	assert.Equal(t, "ethiotelecom", provider.Name())
 }
 
 func TestEthioTelecomProvider_Send_Success(t *testing.T) {
 	g := &fakeGateway{expiresIn: 3600}
-	provider := NewEthioTelecomProvider(g.serve(t).URL+"/", "api-key", "SENDER", &mockLogger{})
+	provider := NewEthioTelecomProvider(g.serve(t).URL+"/", "api-key", "SENDER", logger.Discard())
 
 	id, err := provider.Send(context.Background(), "0912345678", "Test message", MessageTypeNotification)
 	require.NoError(t, err)
@@ -97,7 +99,7 @@ func TestEthioTelecomProvider_Send_Success(t *testing.T) {
 
 func TestEthioTelecomProvider_Send_InvalidPhone(t *testing.T) {
 	g := &fakeGateway{expiresIn: 3600}
-	provider := NewEthioTelecomProvider(g.serve(t).URL, "api-key", "SENDER", &mockLogger{})
+	provider := NewEthioTelecomProvider(g.serve(t).URL, "api-key", "SENDER", logger.Discard())
 
 	_, err := provider.Send(context.Background(), "invalid", "Test message", MessageTypeNotification)
 	assert.ErrorIs(t, err, ErrInvalidPhone)
@@ -107,7 +109,7 @@ func TestEthioTelecomProvider_Send_InvalidPhone(t *testing.T) {
 
 func TestEthioTelecomProvider_ReusesItsToken(t *testing.T) {
 	g := &fakeGateway{expiresIn: 3600}
-	provider := NewEthioTelecomProvider(g.serve(t).URL, "api-key", "SENDER", &mockLogger{})
+	provider := NewEthioTelecomProvider(g.serve(t).URL, "api-key", "SENDER", logger.Discard())
 
 	for _, body := range []string{"Test 1", "Test 2"} {
 		_, err := provider.Send(context.Background(), "0912345678", body, MessageTypeNotification)
@@ -133,7 +135,7 @@ func TestEthioTelecomProvider_SignsInAgainWhenTheTokenIsRefused(t *testing.T) {
 		}
 		return http.StatusOK, map[string]any{"message_id": "MSG-RETRY", "status": "queued"}
 	}
-	provider := NewEthioTelecomProvider(g.serve(t).URL, "api-key", "SENDER", &mockLogger{})
+	provider := NewEthioTelecomProvider(g.serve(t).URL, "api-key", "SENDER", logger.Discard())
 
 	id, err := provider.Send(context.Background(), "0912345678", "Test", MessageTypeNotification)
 	require.NoError(t, err)
@@ -159,7 +161,7 @@ func TestEthioTelecomProvider_SignsInOnceForMessagesRefusedTogether(t *testing.T
 		}
 		return http.StatusOK, map[string]any{"message_id": fmt.Sprintf("MSG%d", n), "status": "accepted"}
 	}
-	provider := NewEthioTelecomProvider(g.serve(t).URL, "api-key", "SENDER", &mockLogger{})
+	provider := NewEthioTelecomProvider(g.serve(t).URL, "api-key", "SENDER", logger.Discard())
 	_, err := provider.Send(context.Background(), "0912345678", "First", MessageTypeNotification)
 	require.NoError(t, err)
 
@@ -184,7 +186,7 @@ func TestEthioTelecomProvider_SignsInOnceForMessagesRefusedTogether(t *testing.T
 
 func TestEthioTelecomProvider_RefusedKey(t *testing.T) {
 	g := &fakeGateway{expiresIn: 3600}
-	provider := NewEthioTelecomProvider(g.serve(t).URL, "wrong-key", "SENDER", &mockLogger{})
+	provider := NewEthioTelecomProvider(g.serve(t).URL, "wrong-key", "SENDER", logger.Discard())
 
 	_, err := provider.Send(context.Background(), "0912345678", "Test", MessageTypeNotification)
 	require.Error(t, err)
@@ -210,7 +212,7 @@ func TestEthioTelecomProvider_ErrorClasses(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			g := &fakeGateway{expiresIn: 3600, send: func(int) (int, any) { return c.status, c.body }}
-			provider := NewEthioTelecomProvider(g.serve(t).URL, "api-key", "SENDER", &mockLogger{})
+			provider := NewEthioTelecomProvider(g.serve(t).URL, "api-key", "SENDER", logger.Discard())
 
 			_, err := provider.Send(context.Background(), "0912345678", "Test", MessageTypeNotification)
 			require.Error(t, err)
@@ -222,7 +224,7 @@ func TestEthioTelecomProvider_ErrorClasses(t *testing.T) {
 
 func BenchmarkEthioTelecomProvider_Send(b *testing.B) {
 	g := &fakeGateway{expiresIn: 3600}
-	provider := NewEthioTelecomProvider(g.serve(b).URL, "api-key", "SENDER", &mockLogger{})
+	provider := NewEthioTelecomProvider(g.serve(b).URL, "api-key", "SENDER", logger.Discard())
 	ctx := context.Background()
 
 	b.ResetTimer()

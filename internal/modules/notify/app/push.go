@@ -5,13 +5,13 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"maps"
 	"slices"
 	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
-	"github.com/rs/zerolog"
 
 	"github.com/kiflet/backend/internal/modules/driversync"
 	"github.com/kiflet/backend/internal/modules/identity"
@@ -21,6 +21,7 @@ import (
 	"github.com/kiflet/backend/internal/platform/apperror"
 	"github.com/kiflet/backend/internal/platform/database"
 	"github.com/kiflet/backend/internal/platform/text"
+	"github.com/kiflet/backend/pkg/logger"
 	"github.com/kiflet/backend/pkg/metrics"
 	"github.com/kiflet/backend/pkg/push"
 )
@@ -60,7 +61,7 @@ type Deps struct {
 	Users    Users
 	Loads    Loads
 	Location *time.Location // the zone times are told in
-	Log      zerolog.Logger
+	Log      *slog.Logger
 	Now      func() time.Time // nil is the clock
 }
 
@@ -204,7 +205,7 @@ func (s *Pushes) Tell(ctx context.Context, evs []notify.Event) []error {
 		ns, err := For(e)
 		if err != nil {
 			// It will read no better the next time.
-			s.Log.Error().Err(err).Str("type", e.Type).Msg("an event no push could be made of")
+			s.Log.ErrorContext(ctx, "an event no push could be made of", logger.Err(err), slog.String("type", e.Type))
 			continue
 		}
 		notices[i] = ns
@@ -377,7 +378,7 @@ func (s *Pushes) send(ctx context.Context, batch []outgoing) error {
 		case t.Err != nil:
 			// Something is wrong with the message or our account, which
 			// sending it again doesn't change.
-			s.Log.Error().Err(t.Err).Msg("a push was refused")
+			s.Log.ErrorContext(ctx, "a push was refused", logger.Err(t.Err))
 			count("failed", 1)
 		default:
 			count("sent", 1)
@@ -389,7 +390,7 @@ func (s *Pushes) send(ctx context.Context, batch []outgoing) error {
 	s.drop(ctx, gone)
 	if len(keep.Tokens) > 0 {
 		if err := s.q.KeepTickets(ctx, keep); err != nil {
-			s.Log.Warn().Err(err).Msg("keep the pushes' tickets")
+			s.Log.WarnContext(ctx, "keep the pushes' tickets", logger.Err(err))
 		}
 	}
 	return nil
@@ -401,7 +402,7 @@ func (s *Pushes) drop(ctx context.Context, tokens []string) {
 		return
 	}
 	if err := s.q.DropTokens(ctx, tokens); err != nil {
-		s.Log.Warn().Err(err).Msg("let go of push tokens")
+		s.Log.WarnContext(ctx, "let go of push tokens", logger.Err(err))
 	}
 }
 
@@ -422,7 +423,7 @@ func (s *Pushes) CheckReceipts(ctx context.Context) error {
 		receipts, err := s.Sender.Receipts(ctx, ids)
 		if err != nil {
 			// Expo is away, not this job: they are asked about the next time.
-			s.Log.Warn().Err(err).Msg("ask for the pushes' receipts")
+			s.Log.WarnContext(ctx, "ask for the pushes' receipts", logger.Err(err))
 			return nil
 		}
 		var gone []string
@@ -436,7 +437,7 @@ func (s *Pushes) CheckReceipts(ctx context.Context) error {
 			}
 		}
 		for why, n := range refused {
-			s.Log.Error().Str("why", why).Int("pushes", n).Msg("Google or Apple refused pushes")
+			s.Log.ErrorContext(ctx, "Google or Apple refused pushes", slog.String("why", why), slog.Int("pushes", n))
 			metrics.Messages.WithLabelValues("push", s.Sender.Name(), "failed").Add(float64(n))
 		}
 		s.drop(ctx, gone)

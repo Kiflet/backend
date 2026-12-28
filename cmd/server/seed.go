@@ -9,13 +9,13 @@ import (
 	"image"
 	"image/color"
 	"image/png"
+	"log/slog"
 	"math"
 	"math/rand/v2"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/rs/zerolog"
 
 	"github.com/kiflet/backend/internal/app"
 	"github.com/kiflet/backend/internal/db"
@@ -84,7 +84,7 @@ var (
 // errSeeded is the seed refusing a database that has its data already.
 var errSeeded = errors.New("demo data is already loaded (demo@kiflet.et exists)")
 
-func seed(ctx context.Context, cfg *config.Config, pool *pgxpool.Pool, log zerolog.Logger) error {
+func seed(ctx context.Context, cfg *config.Config, pool *pgxpool.Pool, log *slog.Logger) error {
 	var exists bool
 	if err := pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM users WHERE email = 'demo@kiflet.et')`).Scan(&exists); err != nil {
 		return err
@@ -376,7 +376,7 @@ func seed(ctx context.Context, cfg *config.Config, pool *pgxpool.Pool, log zerol
 		}
 	}
 
-	log.Info().Msg("demo data loaded")
+	log.InfoContext(ctx, "demo data loaded")
 	fmt.Printf(`
 Demo data is loaded.
 

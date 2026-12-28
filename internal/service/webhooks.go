@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net"
 	"net/http"
 	"net/netip"
@@ -30,6 +31,7 @@ import (
 	"github.com/kiflet/backend/internal/platform/database"
 	"github.com/kiflet/backend/internal/platform/events"
 	"github.com/kiflet/backend/internal/platform/text"
+	"github.com/kiflet/backend/pkg/logger"
 	"github.com/kiflet/backend/pkg/metrics"
 	"github.com/kiflet/backend/pkg/tracing"
 )
@@ -468,7 +470,7 @@ func (c *core) enqueueWebhooks(ctx context.Context, q *db.Queries, after func(fu
 			EventID: newUUID(), EventType: t, ShipmentID: sh.ID, Payload: webhookBody(t, at, data), TenantID: sh.TenantID,
 		})
 		if err != nil {
-			c.log.Error().Err(err).Str("event", t).Msg("enqueue webhook")
+			c.log.ErrorContext(ctx, "enqueue webhook", logger.Err(err), slog.String("event", t))
 			return
 		}
 		sent = append(sent, ids...)
@@ -531,7 +533,7 @@ func (s *WebhookService) drain(ctx context.Context) {
 	for ctx.Err() == nil {
 		batch, err := s.q.ClaimQueuedWebhooks(context.WithoutCancel(ctx), 20)
 		if err != nil {
-			s.log.Error().Err(err).Msg("claim queued webhooks")
+			s.log.ErrorContext(ctx, "claim queued webhooks", logger.Err(err))
 			return
 		}
 		if len(batch) == 0 {
@@ -565,7 +567,7 @@ func (s *WebhookService) release(batch []db.WebhookDelivery) {
 	ctx, cancel := context.WithTimeout(database.ForEveryCompany(context.Background()), 5*time.Second)
 	defer cancel()
 	if err := s.q.ReleaseWebhooks(ctx, ids); err != nil {
-		s.log.Warn().Err(err).Int("webhooks", len(ids)).Msg("hand back claimed webhooks")
+		s.log.WarnContext(ctx, "hand back claimed webhooks", logger.Err(err), slog.Int("webhooks", len(ids)))
 	}
 }
 
@@ -576,7 +578,7 @@ func (s *WebhookService) deliver(ctx context.Context, m db.WebhookDelivery) {
 	ctx = database.ForCompany(context.WithoutCancel(ctx), m.TenantID)
 	target, err := s.q.GetWebhookTarget(ctx, m.EndpointID)
 	if err != nil {
-		s.log.Error().Err(err).Msg("read webhook endpoint")
+		s.log.ErrorContext(ctx, "read webhook endpoint", logger.Err(err))
 		s.release([]db.WebhookDelivery{m})
 		return
 	}
@@ -597,7 +599,7 @@ func (s *WebhookService) deliver(ctx context.Context, m db.WebhookDelivery) {
 	if err == nil && status >= 200 && status < 300 {
 		metrics.Messages.WithLabelValues("webhook", "http", "sent").Inc()
 		if err := s.q.MarkWebhookDelivered(ctx, db.MarkWebhookDeliveredParams{ID: m.ID, ResponseStatus: code, ResponseBody: respBody, DurationMs: &ms}); err != nil {
-			s.log.Error().Err(err).Msg("mark webhook delivered")
+			s.log.ErrorContext(ctx, "mark webhook delivered", logger.Err(err))
 		}
 		return
 	}

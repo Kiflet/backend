@@ -4,12 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"strconv"
 	"strings"
 	"time"
-
-	"github.com/rs/zerolog"
 
 	"github.com/kiflet/backend/pkg/storage/garage"
 )
@@ -27,7 +26,7 @@ import (
 //	S3_BUCKET, S3_ACCESS_KEY, S3_SECRET_KEY   the app's, as the app has them
 //	PUBLIC_URL            the origin allowed to use presigned URLs (CORS)
 //	GARAGE_EXPIRE_DAYS    delete objects this old; unset keeps them
-func setupStorage(ctx context.Context, log zerolog.Logger) error {
+func setupStorage(ctx context.Context, log *slog.Logger) error {
 	token := os.Getenv("GARAGE_ADMIN_TOKEN")
 	if f := os.Getenv("GARAGE_ADMIN_TOKEN_FILE"); f != "" {
 		raw, err := os.ReadFile(f) //nolint:gosec // G304: the secret file the operator names
@@ -60,13 +59,13 @@ func setupStorage(ctx context.Context, log zerolog.Logger) error {
 		bucket.CORSOrigins = []string{origin}
 	}
 	c := &garage.Client{URL: adminURL, Token: token, Log: func(format string, args ...any) {
-		log.Info().Msgf(format, args...)
+		log.InfoContext(ctx, "setting up storage", slog.String("step", fmt.Sprintf(format, args...)))
 	}}
 	plan := garage.Plan{Nodes: max(1, len(peers)), Peers: peers, Keys: []garage.Key{key}, Buckets: []garage.Bucket{bucket}}
 	if err := c.Apply(ctx, plan, 5*time.Minute); err != nil {
 		return fmt.Errorf("garage: %w", err)
 	}
-	log.Info().Str("bucket", bucket.Name).Msg("storage ready")
+	log.InfoContext(ctx, "storage ready", slog.String("bucket", bucket.Name))
 	return nil
 }
 

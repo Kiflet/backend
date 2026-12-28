@@ -10,6 +10,8 @@ import (
 	"path"
 	"strings"
 	"time"
+
+	"github.com/kiflet/backend/pkg/logger"
 )
 
 // driverApp serves the driver PWA, and build.json, the version its service
@@ -45,7 +47,7 @@ func (s *Server) driverVersion(w http.ResponseWriter, r *http.Request) {
 		// DEV_RELOAD: the files may have changed since the last request.
 		var err error
 		if build, err = driverBuild(s.assets); err != nil {
-			s.log.Error().Err(err).Msg("driver app version")
+			s.log.ErrorContext(r.Context(), "driver app version", logger.Err(err))
 			http.Error(w, "the driver app's files are unreadable", http.StatusInternalServerError)
 			return
 		}

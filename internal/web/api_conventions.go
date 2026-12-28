@@ -15,6 +15,7 @@ import (
 
 	"github.com/kiflet/backend/internal/modules/shipments"
 	"github.com/kiflet/backend/internal/service"
+	"github.com/kiflet/backend/pkg/logger"
 )
 
 // The API's conventions for changing a record (docs/architecture.md,
@@ -159,7 +160,7 @@ func (s *Server) idempotent(next http.HandlerFunc) http.HandlerFunc {
 		defer func() {
 			if !kept {
 				if err := s.svc.Idempotency.Release(ctx, req); err != nil {
-					s.log.Error().Err(err).Msg("idempotency key not given back")
+					s.log.ErrorContext(ctx, "idempotency key not given back", logger.Err(err))
 				}
 			}
 		}()
@@ -178,7 +179,7 @@ func (s *Server) idempotent(next http.HandlerFunc) http.HandlerFunc {
 			}
 		}
 		if err := s.svc.Idempotency.Finish(ctx, req, resp); err != nil {
-			s.log.Error().Err(err).Msg("idempotent response not kept")
+			s.log.ErrorContext(ctx, "idempotent response not kept", logger.Err(err))
 			return
 		}
 		kept = true

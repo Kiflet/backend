@@ -1251,7 +1251,8 @@ flowchart TB
   requests counted without Redis; Garage's own `/metrics` (on its admin port, with its
   metrics token): requests and errors, blocks waiting to sync, disk used
   per node.
-- **Logs:** JSON (zerolog), with `request_id` and `trace_id`; to Loki, later.
+- **Logs:** JSON (`pkg/logger`, on `log/slog`), with `request_id` and
+  `trace_id` on every line of a request; to Loki, later.
 - **Traces:** OpenTelemetry from Next.js through the API, RabbitMQ (the
   envelope's `trace_id`, which the outbox keeps too) and workers
   (`pkg/tracing`; `docs/deploy.md`, "Traces"). A span is a request by its

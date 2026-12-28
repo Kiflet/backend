@@ -18,6 +18,7 @@ import (
 	"github.com/kiflet/backend/internal/modules/proof"
 	"github.com/kiflet/backend/internal/modules/shipments"
 	"github.com/kiflet/backend/internal/platform/geo"
+	"github.com/kiflet/backend/pkg/logger"
 	"github.com/kiflet/backend/pkg/metrics"
 	"github.com/kiflet/backend/pkg/storage"
 )
@@ -409,7 +410,7 @@ func (s *SyncService) Sync(ctx context.Context, p *Principal, req SyncRequest, c
 		}
 	}
 	if err := s.devices.Report(ctx, device); err != nil {
-		s.log.Error().Err(err).Msg("the phone's report of itself")
+		s.log.ErrorContext(ctx, "the phone's report of itself", logger.Err(err))
 	}
 	if st := req.Settings; st != nil {
 		lang := st.Language

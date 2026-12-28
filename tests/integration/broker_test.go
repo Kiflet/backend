@@ -20,7 +20,6 @@ import (
 	"time"
 
 	amqp "github.com/rabbitmq/amqp091-go"
-	"github.com/rs/zerolog"
 	"github.com/testcontainers/testcontainers-go"
 	"github.com/testcontainers/testcontainers-go/wait"
 	"go.opentelemetry.io/otel"
@@ -32,6 +31,7 @@ import (
 	"github.com/kiflet/backend/internal/service"
 	"github.com/kiflet/backend/pkg/broker"
 	"github.com/kiflet/backend/pkg/console"
+	"github.com/kiflet/backend/pkg/logger"
 )
 
 // rabbitImage is the version deployments/ runs.
@@ -290,7 +290,7 @@ func TestBrokerRetries(t *testing.T) {
 
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	b, err := broker.Dial(ctx, url, zerolog.Nop())
+	b, err := broker.Dial(ctx, url, logger.Discard())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -390,7 +390,7 @@ func (w *watched) set(tenants ...string) {
 func TestLiveSubscriptions(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	b, err := broker.Dial(ctx, rabbitURL(t), zerolog.Nop())
+	b, err := broker.Dial(ctx, rabbitURL(t), logger.Discard())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -444,7 +444,7 @@ func TestBrokerErrors(t *testing.T) {
 	t.Cleanup(func() { broker.Topology = broker.Topology[:len(broker.Topology)-1] })
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	b, err := broker.Dial(ctx, "amqp://kiflet:kiflet@127.0.0.1:1/,"+rabbitURL(t), zerolog.Nop())
+	b, err := broker.Dial(ctx, "amqp://kiflet:kiflet@127.0.0.1:1/,"+rabbitURL(t), logger.Discard())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -496,7 +496,7 @@ func TestParkedMessages(t *testing.T) {
 	t.Cleanup(func() { broker.Topology = broker.Topology[:len(broker.Topology)-1] })
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	b, err := broker.Dial(ctx, rabbitURL(t), zerolog.Nop())
+	b, err := broker.Dial(ctx, rabbitURL(t), logger.Discard())
 	if err != nil {
 		t.Fatal(err)
 	}

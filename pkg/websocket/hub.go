@@ -2,11 +2,10 @@ package websocket
 
 import (
 	"encoding/json"
+	"log/slog"
 	"maps"
 	"slices"
 	"sync"
-
-	"github.com/rs/zerolog"
 
 	"github.com/kiflet/backend/pkg/metrics"
 )
@@ -21,7 +20,7 @@ type Hub struct {
 	changed   chan struct{}
 	mutex     sync.RWMutex
 	tenants   map[string]map[*Client]bool // each company's clients, by tenant ID
-	logger    zerolog.Logger
+	log       *slog.Logger
 }
 
 type tenantMessage struct {
@@ -29,14 +28,14 @@ type tenantMessage struct {
 	message  []byte
 }
 
-func NewHub(logger zerolog.Logger) *Hub {
+func NewHub(log *slog.Logger) *Hub {
 	return &Hub{
 		Register:   make(chan *Client),
 		Unregister: make(chan *Client),
 		broadcast:  make(chan tenantMessage, 512),
 		changed:    make(chan struct{}, 1),
 		tenants:    make(map[string]map[*Client]bool),
-		logger:     logger,
+		log:        log,
 	}
 }
 
@@ -71,10 +70,8 @@ func (h *Hub) registerClient(client *Client) {
 	clients[client] = true
 	metrics.WebSocketConnections.Inc()
 
-	h.logger.Info().
-		Str("user_id", client.UserID).
-		Str("tenant_id", client.TenantID).
-		Msg("WebSocket client connected")
+	h.log.Info("WebSocket client connected",
+		slog.String("user_id", client.UserID), slog.String("tenant_id", client.TenantID))
 }
 
 func (h *Hub) unregisterClient(client *Client) {
@@ -93,10 +90,8 @@ func (h *Hub) unregisterClient(client *Client) {
 	close(client.Send)
 	metrics.WebSocketConnections.Dec()
 
-	h.logger.Info().
-		Str("user_id", client.UserID).
-		Str("tenant_id", client.TenantID).
-		Msg("WebSocket client disconnected")
+	h.log.Info("WebSocket client disconnected",
+		slog.String("user_id", client.UserID), slog.String("tenant_id", client.TenantID))
 }
 
 // signal says that the companies connected have changed; one is enough
@@ -138,9 +133,7 @@ func (h *Hub) send(msg tenantMessage) {
 		select {
 		case client.Send <- msg.message:
 		default:
-			h.logger.Warn().
-				Str("user_id", client.UserID).
-				Msg("Client send buffer full, skipping message")
+			h.log.Warn("Client send buffer full, skipping message", slog.String("user_id", client.UserID))
 		}
 	}
 }

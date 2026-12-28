@@ -3,6 +3,7 @@ package web
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"log/slog"
 	"net/http"
 	"strings"
 	"time"
@@ -10,6 +11,7 @@ import (
 	"github.com/go-chi/httprate"
 	httprateredis "github.com/go-chi/httprate-redis"
 
+	"github.com/kiflet/backend/pkg/logger"
 	"github.com/kiflet/backend/pkg/metrics"
 )
 
@@ -25,7 +27,7 @@ func (s *Server) limit(name string, n int, key httprate.KeyFunc) func(http.Handl
 			PrefixKey:       "kiflet:limit:" + name,
 			FallbackTimeout: 100 * time.Millisecond,
 			OnError: func(err error) {
-				s.log.Warn().Err(err).Str("limit", name).Msg("redis: request limit")
+				s.log.Warn("redis: request limit", logger.Err(err), slog.String("limit", name))
 			},
 			OnFallbackChange: func(on bool) {
 				v := 0.0
@@ -33,7 +35,8 @@ func (s *Server) limit(name string, n int, key httprate.KeyFunc) func(http.Handl
 					v = 1
 				}
 				metrics.LimitsLocal.WithLabelValues(name).Set(v)
-				s.log.Warn().Bool("local", on).Str("limit", name).Msg("redis: request limits counted per instance")
+				s.log.Warn("redis: request limits counted per instance",
+					slog.Bool("local", on), slog.String("limit", name))
 			},
 		}))
 	}

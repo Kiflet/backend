@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/kiflet/backend/internal/db"
+	"github.com/kiflet/backend/pkg/logger"
 )
 
 // APIService manages the keys of the public API (FR-046) and says whose a
@@ -117,7 +118,7 @@ func (s *APIService) Authenticate(ctx context.Context, key string, ci ClientInfo
 		return Actor{}, s.suspended()
 	}
 	if err := s.q.TouchAPIKey(ctx, k.ID); err != nil {
-		s.log.Warn().Err(err).Msg("record an API key's use")
+		s.log.WarnContext(ctx, "record an API key's use", logger.Err(err))
 	}
 	return Actor{TenantID: k.TenantID, KeyID: k.ID, Name: "API: " + k.Name, Source: SourceAPI, IP: ci.IP, UserAgent: ci.UserAgent}, nil
 }

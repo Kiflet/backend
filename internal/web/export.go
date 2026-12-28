@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"path"
 	"strconv"
@@ -15,6 +16,7 @@ import (
 
 	"github.com/kiflet/backend/internal/model"
 	"github.com/kiflet/backend/internal/service"
+	"github.com/kiflet/backend/pkg/logger"
 )
 
 func (s *Server) sendExport(w http.ResponseWriter, r *http.Request, ex *service.Export) {
@@ -30,7 +32,7 @@ func (s *Server) sendExport(w http.ResponseWriter, r *http.Request, ex *service.
 	if err != nil {
 		// The download has started, so it can only be cut off: the browser
 		// then reports it failed rather than saving a broken file.
-		s.log.Error().Err(err).Msg("data export")
+		s.log.ErrorContext(r.Context(), "data export", logger.Err(err))
 		panic(http.ErrAbortHandler)
 	}
 }
@@ -210,7 +212,7 @@ it from the shipment's page while it is kept.
 		rc, _, err := s.svc.Media.Open(ctx, f.key)
 		if err != nil {
 			// A file lost from storage shouldn't cost the company the rest.
-			s.log.Warn().Err(err).Str("key", f.key).Msg("export: stored file missing")
+			s.log.WarnContext(ctx, "export: stored file missing", logger.Err(err), slog.String("key", f.key))
 			continue
 		}
 		err = writeZipFile(zw, f.name, rc)

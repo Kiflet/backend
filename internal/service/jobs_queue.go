@@ -4,11 +4,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/kiflet/backend/internal/db"
+	"github.com/kiflet/backend/pkg/logger"
 	"github.com/kiflet/backend/pkg/tracing"
 )
 
@@ -51,7 +53,7 @@ func (j *Jobs) RunJob(ctx context.Context, name string) error {
 	fn, ok := j.jobs()[name]
 	every, _ := JobEvery(name)
 	if !ok {
-		j.log.Warn().Str("job", name).Msg("no such job")
+		j.log.WarnContext(ctx, "no such job", slog.String("job", name))
 		return nil
 	}
 	lease := every + jobLeaseSpare
@@ -64,14 +66,14 @@ func (j *Jobs) RunJob(ctx context.Context, name string) error {
 	}
 	defer func() {
 		if err := j.q.ReleaseJob(context.WithoutCancel(ctx), name); err != nil {
-			j.log.Warn().Err(err).Str("job", name).Msg("release job")
+			j.log.WarnContext(ctx, "release job", logger.Err(err), slog.String("job", name))
 		}
 	}()
 	ctx, span := tracing.Start(ctx, "job "+name)
 	err = j.record(ctx, name, fn)
 	tracing.End(span, err)
 	if err != nil && ctx.Err() == nil {
-		j.log.Error().Err(err).Str("job", name).Msg("job")
+		j.log.ErrorContext(ctx, "job", logger.Err(err), slog.String("job", name))
 	}
 	return nil
 }
@@ -89,7 +91,7 @@ func (j *Jobs) Schedule(ctx context.Context, publish func(ctx context.Context, n
 			return
 		}
 		if err != nil {
-			j.log.Warn().Err(err).Msg("scheduler stopped")
+			j.log.WarnContext(ctx, "scheduler stopped", logger.Err(err))
 		}
 		select {
 		case <-ctx.Done():
@@ -115,7 +117,7 @@ func (j *Jobs) lead(ctx context.Context, publish func(ctx context.Context, name 
 	if !leader {
 		return nil
 	}
-	j.log.Info().Msg("scheduler leading")
+	j.log.InfoContext(ctx, "scheduler leading")
 	published := map[string]time.Time{}
 	tick := time.NewTicker(time.Minute)
 	defer tick.Stop()
@@ -152,7 +154,7 @@ func (j *Jobs) lead(ctx context.Context, publish func(ctx context.Context, name 
 			published[s.Name] = now
 		}
 		if err := errors.Join(errs...); err != nil && ctx.Err() == nil {
-			j.log.Warn().Err(err).Msg("publish jobs")
+			j.log.WarnContext(ctx, "publish jobs", logger.Err(err))
 		}
 		select {
 		case <-ctx.Done():

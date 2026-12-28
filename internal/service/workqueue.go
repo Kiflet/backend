@@ -2,10 +2,13 @@ package service
 
 import (
 	"context"
+	"log/slog"
 	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/kiflet/backend/pkg/logger"
 )
 
 // The senders whose work can go through RabbitMQ.
@@ -54,7 +57,8 @@ func (c *core) handOff(ctx context.Context, after func(func()), kind string, ids
 			if err == nil {
 				return
 			}
-			c.log.Warn().Err(err).Str("sender", kind).Msg("publish queued work; the sweeper will")
+			c.log.WarnContext(ctx, "publish queued work; the sweeper will",
+				logger.Err(err), slog.String("sender", kind))
 		}
 		kick()
 	})
@@ -74,7 +78,7 @@ func (c *core) sweep(ctx context.Context, kind string, wake <-chan struct{}, eve
 	for {
 		if n, err := c.work.Ready(ctx, kind); err != nil {
 			if ctx.Err() == nil {
-				c.log.Warn().Err(err).Str("sender", kind).Msg("sweep: queue depth")
+				c.log.WarnContext(ctx, "sweep: queue depth", logger.Err(err), slog.String("sender", kind))
 			}
 		} else if n == 0 {
 			ids, err := due(ctx, sweepBatch)
@@ -82,7 +86,7 @@ func (c *core) sweep(ctx context.Context, kind string, wake <-chan struct{}, eve
 				err = c.work.Publish(ctx, kind, ids)
 			}
 			if err != nil && ctx.Err() == nil {
-				c.log.Warn().Err(err).Str("sender", kind).Msg("sweep")
+				c.log.WarnContext(ctx, "sweep", logger.Err(err), slog.String("sender", kind))
 			}
 		}
 		select {

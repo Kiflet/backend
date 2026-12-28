@@ -6,7 +6,6 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
-	"github.com/rs/zerolog"
 
 	"github.com/kiflet/backend/internal/db"
 	"github.com/kiflet/backend/internal/modules/identity"
@@ -14,6 +13,7 @@ import (
 	"github.com/kiflet/backend/internal/modules/tenancy"
 	"github.com/kiflet/backend/internal/platform/database"
 	"github.com/kiflet/backend/internal/platform/events"
+	"github.com/kiflet/backend/pkg/logger"
 )
 
 // countingCompanies is the tenancy module, counting how often a company is
@@ -45,7 +45,7 @@ func (h *recordingHistory) Record(_ context.Context, _ events.Tx, _ identity.Act
 func TestCompanyReadOncePerTransaction(t *testing.T) {
 	ctx := context.Background()
 	companies, history := &countingCompanies{}, &recordingHistory{}
-	s := &ShipmentService{core: &core{tenancy: companies, shipmentData: history, log: zerolog.Nop(), now: time.Now}}
+	s := &ShipmentService{core: &core{tenancy: companies, shipmentData: history, log: logger.Discard(), now: time.Now}}
 	q := db.New(nil)
 	id := pgtype.UUID{Bytes: [16]byte{1}, Valid: true}
 	after := &afterCommit{scope: &events.Scope{}}

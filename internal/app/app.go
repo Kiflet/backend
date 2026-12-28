@@ -8,6 +8,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"os"
 	"strings"
@@ -17,7 +18,6 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/redis/go-redis/v9"
-	"github.com/rs/zerolog"
 
 	auditapp "github.com/kiflet/backend/internal/modules/audit/app"
 	driversyncapp "github.com/kiflet/backend/internal/modules/driversync/app"
@@ -35,6 +35,7 @@ import (
 	"github.com/kiflet/backend/internal/web"
 	"github.com/kiflet/backend/pkg/broker"
 	"github.com/kiflet/backend/pkg/console"
+	"github.com/kiflet/backend/pkg/logger"
 	"github.com/kiflet/backend/pkg/mail"
 	"github.com/kiflet/backend/pkg/metrics"
 	"github.com/kiflet/backend/pkg/payments"
@@ -68,7 +69,7 @@ type App struct {
 
 // New builds the app. It refuses stand-in providers in production unless
 // the settings allow them.
-func New(cfg *config.Config, raw *pgxpool.Pool, log zerolog.Logger, opts Options) (*App, error) {
+func New(cfg *config.Config, raw *pgxpool.Pool, log *slog.Logger, opts Options) (*App, error) {
 	if mocked := cfg.MockedProviders(); cfg.IsProduction() && len(mocked) > 0 && !cfg.AllowMockProviders {
 		return nil, fmt.Errorf("%s would be stand-ins in production, sending nothing and taking no money: configure real providers, "+
 			"or set ALLOW_MOCK_PROVIDERS=true for a demo site", strings.Join(mocked, ", "))
@@ -99,7 +100,7 @@ func New(cfg *config.Config, raw *pgxpool.Pool, log zerolog.Logger, opts Options
 		Provider:           sms.ProviderType(cfg.SMSProvider),
 		EthioTelecomAPIURL: cfg.EthioTelecomAPIURL, EthioTelecomAPIKey: cfg.EthioTelecomAPIKey, EthioTelecomSenderID: cfg.EthioTelecomSenderID,
 		Console: out,
-	}, smsLog{log.With().Str("component", "sms").Logger()})
+	}, log.With(slog.String("component", "sms")))
 	if err != nil {
 		return nil, fmt.Errorf("sms: %w", err)
 	}
@@ -124,7 +125,7 @@ func New(cfg *config.Config, raw *pgxpool.Pool, log zerolog.Logger, opts Options
 	// The reports and the exports are the web processes'.
 	var copied *database.Copy
 	if cfg.Roles.Has("web") {
-		copied, err = direct.Copy(context.Background(), raw, log.With().Str("component", "copy").Logger())
+		copied, err = direct.Copy(context.Background(), raw, log.With(slog.String("component", "copy")))
 		if err != nil {
 			return nil, err
 		}
@@ -134,7 +135,7 @@ func New(cfg *config.Config, raw *pgxpool.Pool, log zerolog.Logger, opts Options
 	// between processes: the relay of events and the live updates.
 	pool := database.Guard(raw, copied)
 
-	hub := websocket.NewHub(log.With().Str("component", "live").Logger())
+	hub := websocket.NewHub(log.With(slog.String("component", "live")))
 	go hub.Run()
 	roles := cfg.Roles
 	a := &App{roles: roles}
@@ -142,18 +143,18 @@ func New(cfg *config.Config, raw *pgxpool.Pool, log zerolog.Logger, opts Options
 		a.workers = append(a.workers, copied.Watch)
 	}
 	if cfg.RabbitMQURL != "" {
-		a.broker, err = broker.Dial(context.Background(), cfg.RabbitMQURL, log.With().Str("component", "broker").Logger())
+		a.broker, err = broker.Dial(context.Background(), cfg.RabbitMQURL, log.With(slog.String("component", "broker")))
 		if err != nil {
 			return nil, err
 		}
 		if roles.Has("relay") {
-			a.workers = append(a.workers, (&relay{pool: raw, direct: direct, broker: a.broker, log: log.With().Str("component", "relay").Logger()}).Run)
+			a.workers = append(a.workers, (&relay{pool: raw, direct: direct, broker: a.broker, log: log.With(slog.String("component", "relay"))}).Run)
 		}
 	}
 	// Updates reach the hub through RabbitMQ or Postgres, so that every
 	// instance's dashboards get them. Every role publishes them; the web
 	// processes, where dashboards connect, listen.
-	liveLog := log.With().Str("component", "live").Logger()
+	liveLog := log.With(slog.String("component", "live"))
 	var live service.Publisher
 	if cfg.WorkerLive == "queue" {
 		bl := &brokerLive{broker: a.broker, hub: hub, log: liveLog}
@@ -185,7 +186,7 @@ func New(cfg *config.Config, raw *pgxpool.Pool, log zerolog.Logger, opts Options
 	bus := events.New(a.broker != nil, nil, log)
 	phones := driversyncapp.New(pool, bus)
 	sessions, users, loads := identityapp.NewSessions(pool, nil, cfg.SupportEmail), identityapp.NewUsers(pool), shipmentsapp.New(bus)
-	pushLog := log.With().Str("component", "push").Logger()
+	pushLog := log.With(slog.String("component", "push"))
 	pushes := notifyapp.NewPushes(notifyapp.Deps{
 		Pool: pool, Sender: pushSender(cfg, out), Sessions: sessions, Users: users, Loads: loads, Location: cfg.Timezone, Log: pushLog,
 	})
@@ -251,7 +252,7 @@ func New(cfg *config.Config, raw *pgxpool.Pool, log zerolog.Logger, opts Options
 	}
 	if roles.Has("worker") {
 		a.workers = append(a.workers, svc.SMS.Run, svc.Mail.Run, svc.Webhooks.Run,
-			(&workListener{direct: direct, svc: svc, log: log.With().Str("component", "work").Logger()}).Run)
+			(&workListener{direct: direct, svc: svc, log: log.With(slog.String("component", "work"))}).Run)
 		if positions != nil {
 			a.workers = append(a.workers, func(ctx context.Context) {
 				a.broker.Consume(ctx, "tracking.ingest", trackingPrefetch, storePositions(svc.Tracking))
@@ -281,7 +282,7 @@ func New(cfg *config.Config, raw *pgxpool.Pool, log zerolog.Logger, opts Options
 	} else if roles.Has("scheduler") && !opts.NoJobs {
 		a.workers = append(a.workers, svc.Jobs.Run)
 	}
-	log.Info().Str("roles", roles.String()).Msg("roles")
+	log.Info("roles", slog.String("roles", roles.String()))
 	return a, nil
 }
 
@@ -326,7 +327,7 @@ func (a *App) Close() {
 // counted again or fetched from Postgres, so Redis is answered quickly or
 // not at all: short timeouts and no retries, and an app that starts while
 // Redis is down still starts.
-func connectRedis(url string, log zerolog.Logger) (redis.UniversalClient, error) {
+func connectRedis(url string, log *slog.Logger) (redis.UniversalClient, error) {
 	opts, err := redis.ParseURL(url)
 	if err != nil {
 		return nil, fmt.Errorf("REDIS_URL: %w", err)
@@ -342,7 +343,8 @@ func connectRedis(url string, log zerolog.Logger) (redis.UniversalClient, error)
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
 	if err := rdb.Ping(ctx).Err(); err != nil {
-		log.Warn().Err(err).Msg("redis not answering; request limits are counted per instance until it does")
+		log.WarnContext(ctx, "redis not answering; request limits are counted per instance until it does",
+			logger.Err(err))
 	}
 	return rdb, nil
 }
@@ -423,11 +425,3 @@ func (m mailSender) Send(ctx context.Context, to, subject, body string) error {
 	tracing.End(span, err)
 	return err
 }
-
-// smsLog routes the provider's logging into ours.
-type smsLog struct{ l zerolog.Logger }
-
-func (s smsLog) Info(msg string, kv ...interface{})  { s.l.Info().Fields(kv).Msg(msg) }
-func (s smsLog) Error(msg string, kv ...interface{}) { s.l.Error().Fields(kv).Msg(msg) }
-func (s smsLog) Warn(msg string, kv ...interface{})  { s.l.Warn().Fields(kv).Msg(msg) }
-func (s smsLog) Debug(msg string, kv ...interface{}) { s.l.Debug().Fields(kv).Msg(msg) }

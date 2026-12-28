@@ -2,9 +2,11 @@ package service
 
 import (
 	"context"
+	"log/slog"
 	"time"
 
 	"github.com/kiflet/backend/internal/db"
+	"github.com/kiflet/backend/pkg/logger"
 	"github.com/kiflet/backend/pkg/metrics"
 )
 
@@ -152,7 +154,7 @@ func (j *Jobs) record(ctx context.Context, name string, fn func(context.Context)
 	if rerr := j.q.RecordJobRun(ctx, db.RecordJobRunParams{
 		Name: name, StartedAt: toTimestamp(start), DurationMs: int32(time.Since(begun).Milliseconds()), Error: msg,
 	}); rerr != nil && ctx.Err() == nil {
-		j.log.Error().Err(rerr).Str("job", name).Msg("record job run")
+		j.log.ErrorContext(ctx, "record job run", logger.Err(rerr), slog.String("job", name))
 	}
 	return err
 }

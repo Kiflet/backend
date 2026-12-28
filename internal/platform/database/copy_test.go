@@ -8,7 +8,8 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/rs/zerolog"
+
+	"github.com/kiflet/backend/pkg/logger"
 )
 
 // A database without a copy has none to read.
@@ -17,7 +18,7 @@ func TestNoCopy(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c, err := d.Copy(t.Context(), nil, zerolog.Nop()); c != nil || err != nil {
+	if c, err := d.Copy(t.Context(), nil, logger.Discard()); c != nil || err != nil {
 		t.Errorf("a copy of one database: %v, %v", c, err)
 	}
 }
@@ -25,7 +26,7 @@ func TestNoCopy(t *testing.T) {
 // Queries and read-only transactions go to the copy inside FromCopy, while
 // the copy is current, and again to the main database when they fail there.
 func TestFromCopy(t *testing.T) {
-	copied := &Copy{pool: &pgxpool.Pool{}, log: zerolog.Nop()}
+	copied := &Copy{pool: &pgxpool.Pool{}, log: logger.Discard()}
 	p := &Pool{pool: &pgxpool.Pool{}, copy: copied}
 	gone := errors.New("gone")
 	asked := func(ctx context.Context, fails int) (from []string, err error) {

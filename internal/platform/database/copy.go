@@ -3,14 +3,15 @@ package database
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"sync/atomic"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/rs/zerolog"
 
+	"github.com/kiflet/backend/pkg/logger"
 	"github.com/kiflet/backend/pkg/metrics"
 )
 
@@ -32,7 +33,7 @@ const (
 // Copy is the copy of the database, while there is one to read.
 type Copy struct {
 	main, pool *pgxpool.Pool
-	log        zerolog.Logger
+	log        *slog.Logger
 	// current is there while the copy had, at the last check, all that the
 	// main database had at the one before.
 	current atomic.Pointer[spell]
@@ -49,7 +50,7 @@ type spell struct {
 
 // Copy finds the copy among the addresses d names, or nil when they name one
 // database only. It reads nothing until Watch runs.
-func (d *Direct) Copy(ctx context.Context, main *pgxpool.Pool, log zerolog.Logger) (*Copy, error) {
+func (d *Direct) Copy(ctx context.Context, main *pgxpool.Pool, log *slog.Logger) (*Copy, error) {
 	if d.Copies() == 0 {
 		return nil, nil
 	}
@@ -83,9 +84,10 @@ func (c *Copy) Watch(ctx context.Context) {
 		had = now
 		if c.set(current) {
 			if current {
-				c.log.Info().Msg("reports and exports read the copy of the database")
+				c.log.InfoContext(ctx, "reports and exports read the copy of the database")
 			} else {
-				c.log.Warn().Err(err).Msg("reports and exports read the main database: its copy is away or behind")
+				c.log.WarnContext(ctx, "reports and exports read the main database: its copy is away or behind",
+					logger.Err(err))
 			}
 		}
 		if err != nil {
@@ -167,7 +169,7 @@ func (p *Pool) FromCopy(ctx context.Context, read func(ctx context.Context) erro
 			metrics.CopyReads.WithLabelValues("copy").Inc()
 			return err
 		}
-		p.copy.log.Warn().Err(err).Msg("a read of the copy of the database failed: asking the main one")
+		p.copy.log.WarnContext(ctx, "a read of the copy of the database failed: asking the main one", logger.Err(err))
 	}
 	metrics.CopyReads.WithLabelValues("main").Inc()
 	return read(ctx)

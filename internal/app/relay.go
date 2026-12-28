@@ -4,16 +4,17 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/rs/zerolog"
 
 	"github.com/kiflet/backend/internal/db"
 	"github.com/kiflet/backend/internal/platform/database"
 	"github.com/kiflet/backend/pkg/broker"
+	"github.com/kiflet/backend/pkg/logger"
 	"github.com/kiflet/backend/pkg/metrics"
 	"github.com/kiflet/backend/pkg/retry"
 )
@@ -39,7 +40,7 @@ type relay struct {
 	pool   *pgxpool.Pool
 	direct *database.Direct
 	broker *broker.Broker
-	log    zerolog.Logger
+	log    *slog.Logger
 }
 
 // Run relays until ctx ends. Every instance runs one; the one holding the
@@ -58,7 +59,7 @@ func (r *relay) Run(ctx context.Context) {
 			}
 		}
 	}, func(err error, wait time.Duration) {
-		r.log.Warn().Err(err).Dur("retry_in", wait).Msg("outbox relay stopped")
+		r.log.WarnContext(ctx, "outbox relay stopped", logger.Err(err), slog.Duration("retry_in", wait))
 	})
 }
 
@@ -87,7 +88,7 @@ func (r *relay) lead(ctx context.Context) error {
 	if _, err := conn.Exec(ctx, "LISTEN event_outbox"); err != nil {
 		return err
 	}
-	r.log.Info().Msg("outbox relay leading")
+	r.log.InfoContext(ctx, "outbox relay leading")
 	for {
 		if err := r.drain(ctx); err != nil {
 			return err

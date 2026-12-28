@@ -360,7 +360,7 @@ shorter, and it is empty at the end.
 
 ### Step 3: the foundations (6)
 
-- `pkg/logger`, and zerolog out.
+- `pkg/logger`, and zerolog out (done).
 - Plain types from sqlc, set once for every module. Trialled for this plan
   on Postgres 17: IDs, missing values, dates and lists of IDs all come
   back right.

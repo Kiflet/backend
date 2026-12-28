@@ -178,6 +178,10 @@ make lint                          # golangci-lint, node --check, gitleaks over 
   that the two files match.
 - Metrics live in `pkg/metrics`. Label them by route pattern or another short
   fixed list, never by company, user or shipment ID.
+- Logging is `log/slog` through `pkg/logger`: a `*slog.Logger` is passed
+  in, and a line is logged with the context (`WarnContext(ctx, …)`), which
+  adds the request's and the trace's IDs. An error is `logger.Err(err)`.
+  Add a secret's name to `hidden` there, and still don't log it.
 - Traces live in `pkg/tracing` (`docs/deploy.md`, "Traces"). A span is named
   after the kind of work (a route, a query's name, a queue, a provider) and
   ended with `tracing.End`, which keeps the error's words out. Never put a

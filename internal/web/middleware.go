@@ -8,7 +8,9 @@ import (
 	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/hex"
+	"fmt"
 	"io/fs"
+	"log/slog"
 	"net"
 	"net/http"
 	"net/url"
@@ -24,6 +26,7 @@ import (
 	"github.com/kiflet/backend/internal/platform/database"
 	"github.com/kiflet/backend/internal/platform/text"
 	"github.com/kiflet/backend/internal/service"
+	"github.com/kiflet/backend/pkg/logger"
 	"github.com/kiflet/backend/pkg/metrics"
 	"github.com/kiflet/backend/pkg/tracing"
 )
@@ -107,7 +110,8 @@ func (s *Server) recoverer(next http.Handler) http.Handler {
 				if v == http.ErrAbortHandler {
 					panic(v)
 				}
-				s.log.Error().Interface("panic", v).Bytes("stack", debug.Stack()).Str("path", logPath(r)).Msg("handler panic")
+				s.log.ErrorContext(r.Context(), "handler panic", slog.String("panic", fmt.Sprint(v)),
+					slog.String("stack", string(debug.Stack())), slog.String("path", logPath(r)))
 				http.Error(w, "Something went wrong on our side.", http.StatusInternalServerError)
 			}
 		}()
@@ -145,20 +149,16 @@ func (s *Server) logRequests(next http.Handler) http.Handler {
 		if counted {
 			observeRequest(r, answerOf(ww), time.Since(start))
 		}
-		ev := s.log.Info()
+		level := slog.LevelInfo
 		if quiet && ww.Status() < 400 {
-			ev = s.log.Debug()
+			level = slog.LevelDebug
 		}
 		if ww.Status() >= 500 {
-			ev = s.log.Error()
+			level = slog.LevelError
 		}
-		ev.Str("method", r.Method).Str("path", logPath(r)).Int("status", ww.Status()).
-			Int("bytes", ww.BytesWritten()).Dur("duration", time.Since(start)).
-			Str("ip", remoteIP(r)).Str("request_id", chimw.GetReqID(r.Context()))
-		if id := tracing.ID(r.Context()); id != "" {
-			ev.Str("trace_id", id)
-		}
-		ev.Msg("request")
+		s.log.LogAttrs(r.Context(), level, "request", slog.String("method", r.Method), slog.String("path", logPath(r)),
+			slog.Int("status", ww.Status()), slog.Int("bytes", ww.BytesWritten()),
+			slog.Duration("duration", time.Since(start)), slog.String("ip", remoteIP(r)))
 	})
 }
 
@@ -385,7 +385,8 @@ func requestID(next http.Handler) http.Handler {
 			id = hex.EncodeToString(b[:])
 		}
 		w.Header().Set("X-Request-Id", id)
-		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), chimw.RequestIDKey, id)))
+		ctx := logger.With(r.Context(), slog.String("request_id", id))
+		next.ServeHTTP(w, r.WithContext(context.WithValue(ctx, chimw.RequestIDKey, id)))
 	})
 }
 

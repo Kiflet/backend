@@ -33,7 +33,6 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/pressly/goose/v3"
-	"github.com/rs/zerolog"
 	"github.com/testcontainers/testcontainers-go"
 	"github.com/testcontainers/testcontainers-go/modules/postgres"
 	"github.com/testcontainers/testcontainers-go/wait"
@@ -44,6 +43,7 @@ import (
 	"github.com/kiflet/backend/internal/service"
 	"github.com/kiflet/backend/migrations"
 	"github.com/kiflet/backend/pkg/console"
+	"github.com/kiflet/backend/pkg/logger"
 )
 
 var pool *pgxpool.Pool
@@ -209,9 +209,9 @@ func newEnv(t *testing.T, options ...func(*setup)) *env {
 	for _, o := range options {
 		o(s)
 	}
-	log := zerolog.Nop()
+	log := logger.Discard()
 	if os.Getenv("TEST_LOG") != "" { // the server's log, to see why a request failed
-		log = zerolog.New(zerolog.ConsoleWriter{Out: os.Stderr}).With().Timestamp().Logger()
+		log = logger.New(logger.Options{Text: true, Output: os.Stderr})
 	}
 	inbox := console.New(nil)
 	a, err := app.New(cfg, s.pool, log, app.Options{Console: inbox, NoJobs: !s.jobs})

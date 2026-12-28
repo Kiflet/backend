@@ -743,6 +743,15 @@ What changed in each release, newest first.
 
 ### Changed
 
+- **The logs are written by the standard library** (`docs/rewrite.md`,
+  step 3): `pkg/logger`, on `log/slog`, replaces zerolog. The fields keep
+  their names. New: every line of a request has its `request_id` and
+  `trace_id`, not only the last; the values of passwords, PINs, codes and
+  tokens are hidden wherever they are logged; and `time` has fractions of a
+  second. Four messages are constant now, with what varied as a field:
+  `the server is running` (`app`), `stand-ins: …` (`for`), `retention`
+  (`removed`) and `setting up storage` (`step`). On a terminal the log is
+  plain `key=value` text, without colours.
 - **No caches in Redis** (`docs/architecture.md`, section 7): the plan had
   sessions, companies and positions kept there. Measured with 12,000 trucks,
   they would save Postgres 8% of a core, and could be out of date. Redis

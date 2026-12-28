@@ -16,6 +16,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net"
 	"net/http"
 	"os"
@@ -27,23 +28,23 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/pressly/goose/v3"
-	"github.com/rs/zerolog"
 
 	"github.com/kiflet/backend/internal/app"
 	"github.com/kiflet/backend/internal/platform/config"
 	"github.com/kiflet/backend/internal/platform/database"
 	"github.com/kiflet/backend/migrations"
+	"github.com/kiflet/backend/pkg/logger"
 	"github.com/kiflet/backend/pkg/tracing"
 )
 
 // alone are the commands that need none of the app's settings, and run before
 // they are read.
-var alone = map[string]func(context.Context, zerolog.Logger) error{
+var alone = map[string]func(context.Context, *slog.Logger) error{
 	"setup-storage": setupStorage,
-	"backup-files": func(ctx context.Context, _ zerolog.Logger) error {
+	"backup-files": func(ctx context.Context, _ *slog.Logger) error {
 		return backupFiles(ctx, os.Args[2:], os.Stdout)
 	},
-	"restore-files": func(ctx context.Context, _ zerolog.Logger) error {
+	"restore-files": func(ctx context.Context, _ *slog.Logger) error {
 		return restoreFiles(ctx, os.Args[2:], os.Stdout)
 	},
 }
@@ -56,9 +57,9 @@ func main() {
 	if run, ok := alone[cmd]; ok {
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 		defer stop()
-		log := zerolog.New(os.Stdout).With().Timestamp().Str("component", cmd).Logger()
+		log := logger.New(logger.Options{Output: os.Stdout}).With(slog.String("component", cmd))
 		if err := run(ctx, log); err != nil {
-			log.Error().Err(err).Msg("exiting")
+			log.ErrorContext(ctx, "exiting", logger.Err(err))
 			stop()
 			os.Exit(1) //nolint:gocritic // stop ran above
 		}
@@ -89,7 +90,7 @@ func main() {
 			// --if-empty: a database already seeded is left as it is, so a
 			// stack that seeds on start can be started again.
 			if errors.Is(err, errSeeded) && slices.Contains(os.Args[2:], "--if-empty") {
-				log.Info().Msg("demo data already loaded; left as it is")
+				log.InfoContext(ctx, "demo data already loaded; left as it is")
 				return nil
 			}
 			return err
@@ -112,28 +113,20 @@ func main() {
 		err = fmt.Errorf("unknown command %q (want serve, migrate, seed, seed-load, sms-in, parked, setup-storage, backup-files or restore-files)", cmd)
 	}
 	if err != nil {
-		log.Error().Err(err).Msg("exiting")
+		log.ErrorContext(ctx, "exiting", logger.Err(err))
 		os.Exit(1)
 	}
 }
 
-func newLogger(cfg *config.Config) zerolog.Logger {
-	level, err := zerolog.ParseLevel(cfg.LogLevel)
-	if err != nil || cfg.LogLevel == "" {
-		level = zerolog.InfoLevel
-	}
-	var log zerolog.Logger
-	if cfg.IsProduction() {
-		log = zerolog.New(os.Stdout)
-	} else {
-		log = zerolog.New(zerolog.ConsoleWriter{Out: os.Stdout, TimeFormat: "15:04:05"})
-	}
-	return log.Level(level).With().Timestamp().Logger()
+func newLogger(cfg *config.Config) *slog.Logger {
+	return logger.New(logger.Options{
+		Level: logger.Level(cfg.LogLevel), Text: !cfg.IsProduction(), Output: os.Stdout, TraceID: tracing.ID,
+	})
 }
 
 // connect opens the database pool, waiting for the database to come up so
 // the app and database can start together.
-func connect(ctx context.Context, cfg *config.Config, log zerolog.Logger) (*pgxpool.Pool, error) {
+func connect(ctx context.Context, cfg *config.Config, log *slog.Logger) (*pgxpool.Pool, error) {
 	pc, err := database.PoolConfig(cfg.DatabaseURL)
 	if err != nil {
 		return nil, err
@@ -155,7 +148,7 @@ func connect(ctx context.Context, cfg *config.Config, log zerolog.Logger) (*pgxp
 		if time.Now().After(deadline) || ctx.Err() != nil {
 			return nil, fmt.Errorf("connect to database: %w", err)
 		}
-		log.Warn().Err(err).Msg("database not ready, retrying")
+		log.WarnContext(ctx, "database not ready, retrying", logger.Err(err))
 		select {
 		case <-ctx.Done():
 			return nil, ctx.Err()
@@ -164,7 +157,7 @@ func connect(ctx context.Context, cfg *config.Config, log zerolog.Logger) (*pgxp
 	}
 }
 
-func withPool(ctx context.Context, cfg *config.Config, log zerolog.Logger, fn func(*pgxpool.Pool) error) error {
+func withPool(ctx context.Context, cfg *config.Config, log *slog.Logger, fn func(*pgxpool.Pool) error) error {
 	pool, err := connect(ctx, cfg, log)
 	if err != nil {
 		return err
@@ -180,7 +173,7 @@ const migrateLockKey = 7_311_043
 
 // migrate applies what is pending, past PgBouncer: the lock is a session's,
 // and so may be what a migration sets.
-func migrate(ctx context.Context, cfg *config.Config, pool *pgxpool.Pool, log zerolog.Logger) error {
+func migrate(ctx context.Context, cfg *config.Config, pool *pgxpool.Pool, log *slog.Logger) error {
 	direct, err := database.NewDirect(cfg.DatabaseDirectURL, pool)
 	if err != nil {
 		return err
@@ -207,7 +200,7 @@ func migrate(ctx context.Context, cfg *config.Config, pool *pgxpool.Pool, log ze
 	}
 	after, _ := goose.GetDBVersionContext(ctx, db)
 	if after != before {
-		log.Info().Int64("from", before).Int64("to", after).Msg("database migrated")
+		log.InfoContext(ctx, "database migrated", slog.Int64("from", before), slog.Int64("to", after))
 	}
 	return nil
 }
@@ -216,9 +209,9 @@ func migrate(ctx context.Context, cfg *config.Config, pool *pgxpool.Pool, log ze
 // and the text or email being sent. Compose's stop_grace_period allows for it.
 const shutdownGrace = 30 * time.Second
 
-func serve(ctx context.Context, cfg *config.Config, log zerolog.Logger) error {
+func serve(ctx context.Context, cfg *config.Config, log *slog.Logger) error {
 	traced, err := tracing.Setup(ctx, cfg.TracesTo, "kiflet", cfg.Roles.String(), func(err error) {
-		log.Warn().Err(err).Msg("traces lost: the collector isn't taking them")
+		log.WarnContext(ctx, "traces lost: the collector isn't taking them", logger.Err(err))
 	})
 	if err != nil {
 		return err
@@ -271,8 +264,10 @@ func serve(ctx context.Context, cfg *config.Config, log zerolog.Logger) error {
 	}
 	errc := make(chan error, 1)
 	go func() {
-		log.Info().Str("addr", httpSrv.Addr).Str("url", cfg.PublicURL).Str("sms", svc.SMS.ProviderName()).
-			Str("email", svc.Mail.ProviderName()).Str("payments", cfg.PaymentProvider).Msg(cfg.AppName + " is running")
+		log.InfoContext(ctx, "the server is running",
+			slog.String("app", cfg.AppName), slog.String("addr", httpSrv.Addr), slog.String("url", cfg.PublicURL),
+			slog.String("sms", svc.SMS.ProviderName()), slog.String("email", svc.Mail.ProviderName()),
+			slog.String("payments", cfg.PaymentProvider))
 		var printed []string
 		if svc.SMS.ProviderName() == "mock" {
 			printed = append(printed, "SMS")
@@ -281,13 +276,14 @@ func serve(ctx context.Context, cfg *config.Config, log zerolog.Logger) error {
 			printed = append(printed, "email")
 		}
 		if len(printed) > 0 {
-			log.Info().Msgf("Stand-ins for %s: what they would send is printed here", strings.Join(printed, " and "))
+			log.InfoContext(ctx, "stand-ins: what they would send is printed here", slog.String("for", strings.Join(printed, " and ")))
 		}
 		if cfg.PaymentProvider == "mock" {
-			log.Info().Msg("Payments are simulated: the providers' pages are pages of this server, and no money moves")
+			log.InfoContext(ctx, "Payments are simulated: the providers' pages are pages of this server, and no money moves")
 		}
 		if cfg.SandboxURL != "" {
-			log.Info().Str("sandbox", cfg.SandboxURL).Msg("The providers are the sandbox's: no text reaches a phone and no money moves")
+			log.InfoContext(ctx, "The providers are the sandbox's: no text reaches a phone and no money moves",
+				slog.String("sandbox", cfg.SandboxURL))
 		}
 		if err := httpSrv.Serve(listener); err != nil && !errors.Is(err, http.ErrServerClosed) && !leaving.on.Load() {
 			errc <- err
@@ -303,7 +299,7 @@ func serve(ctx context.Context, cfg *config.Config, log zerolog.Logger) error {
 	// Requests in progress finish first, so whatever they queue is in the
 	// outbox. Then the workers finish the message in hand and hand back the
 	// rest, which the next start sends.
-	log.Info().Msg("shutting down")
+	log.InfoContext(ctx, "shutting down")
 	if cfg.TrustProxy && cfg.Roles.Has("web") {
 		leaving.start(listener)
 	}
@@ -314,7 +310,7 @@ func serve(ctx context.Context, cfg *config.Config, log zerolog.Logger) error {
 	select {
 	case <-worked:
 	case <-done.Done():
-		log.Warn().Msg("stopped while still sending: what was being sent goes again within five minutes")
+		log.WarnContext(ctx, "stopped while still sending: what was being sent goes again within five minutes")
 	}
 	return err
 }

@@ -10,12 +10,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
-	"github.com/rs/zerolog"
 
 	"github.com/kiflet/backend/internal/db"
 	"github.com/kiflet/backend/internal/modules/audit"
@@ -29,6 +29,7 @@ import (
 	"github.com/kiflet/backend/internal/modules/tenancy"
 	"github.com/kiflet/backend/internal/platform/database"
 	"github.com/kiflet/backend/internal/platform/events"
+	"github.com/kiflet/backend/pkg/logger"
 	"github.com/kiflet/backend/pkg/payments"
 	"github.com/kiflet/backend/pkg/storage"
 )
@@ -106,7 +107,7 @@ type Deps struct {
 	// Uploads are the proof module's: files a driver's app is about to
 	// store.
 	Uploads   proof.Uploads
-	Log       zerolog.Logger
+	Log       *slog.Logger
 	Publisher Publisher
 	// Positions, when set, takes GPS fixes for the tracking workers; nil
 	// stores them at once.
@@ -214,7 +215,7 @@ type core struct {
 	pool     *database.Pool
 	direct   *database.Direct
 	q        *db.Queries
-	log      zerolog.Logger
+	log      *slog.Logger
 	pub      Publisher
 	now      func() time.Time
 	cfg      Settings
@@ -259,7 +260,7 @@ func (c *core) wakeWorkers(kind string) {
 	ctx, cancel := context.WithTimeout(database.ForEveryCompany(context.Background()), 2*time.Second)
 	defer cancel()
 	if _, err := c.pool.Exec(ctx, "SELECT pg_notify($1, $2)", WorkChannel, kind); err != nil {
-		c.log.Warn().Err(err).Str("sender", kind).Msg("wake the workers")
+		c.log.WarnContext(ctx, "wake the workers", logger.Err(err), slog.String("sender", kind))
 	}
 }
 
@@ -374,7 +375,7 @@ func (c *core) publishTo(tenantID pgtype.UUID, roles []string, kind string, data
 	}
 	msg, err := json.Marshal(envelope)
 	if err != nil {
-		c.log.Error().Err(err).Str("type", kind).Msg("marshal live update")
+		c.log.Error("marshal live update", logger.Err(err), slog.String("type", kind))
 		return
 	}
 	c.pub.BroadcastToTenant(tenantID.String(), msg)

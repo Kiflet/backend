@@ -13,6 +13,7 @@ import (
 	"github.com/kiflet/backend/internal/model"
 	"github.com/kiflet/backend/internal/modules/shipments"
 	"github.com/kiflet/backend/internal/service"
+	"github.com/kiflet/backend/pkg/logger"
 )
 
 func (s *Server) writePositionsCSV(w http.ResponseWriter, sh shipments.Shipment, track []db.ListShipmentRouteRow) {
@@ -77,7 +78,7 @@ func (s *Server) shipmentCSV(w http.ResponseWriter, r *http.Request, f service.S
 		if err != nil {
 			// The download has started: cut off, it fails in the browser
 			// rather than passing for every shipment.
-			s.log.Error().Err(err).Msg("csv export")
+			s.log.ErrorContext(r.Context(), "csv export", logger.Err(err))
 			panic(http.ErrAbortHandler)
 		}
 		for _, row := range rows {

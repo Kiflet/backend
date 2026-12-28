@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/rs/zerolog"
+	"github.com/kiflet/backend/pkg/logger"
 )
 
 // With RabbitMQ gone, and its machine not even refusing, nobody waits longer
@@ -32,7 +32,7 @@ func TestChannelDoesNotWait(t *testing.T) {
 			mu.Unlock()
 		}
 	}()
-	b := &Broker{urls: addresses("amqp://" + l.Addr().String()), log: zerolog.Nop()}
+	b := &Broker{urls: addresses("amqp://" + l.Addr().String()), log: logger.Discard()}
 
 	var callers sync.WaitGroup
 	for range 20 {

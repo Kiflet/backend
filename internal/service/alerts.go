@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -15,6 +16,7 @@ import (
 	"github.com/kiflet/backend/internal/platform/database"
 	"github.com/kiflet/backend/internal/platform/events"
 	"github.com/kiflet/backend/internal/platform/text"
+	"github.com/kiflet/backend/pkg/logger"
 )
 
 // Alert types.
@@ -245,7 +247,7 @@ func (c *core) raise(ctx context.Context, q *db.Queries, after *afterCommit, a n
 		return
 	}
 	if err != nil {
-		c.log.Error().Err(err).Str("type", a.Type).Msg("create alert")
+		c.log.ErrorContext(ctx, "create alert", logger.Err(err), slog.String("type", a.Type))
 		return
 	}
 	c.emailAlert(ctx, q, after, row)
@@ -267,7 +269,7 @@ func (c *core) raise(ctx context.Context, q *db.Queries, after *afterCommit, a n
 func (c *core) emailAlert(ctx context.Context, q *db.Queries, after *afterCommit, a db.Alert) {
 	to, err := q.ListAlertEmailRecipients(ctx, db.ListAlertEmailRecipientsParams{TenantID: a.TenantID, AlertType: a.AlertType})
 	if err != nil {
-		c.log.Error().Err(err).Msg("alert email recipients")
+		c.log.ErrorContext(ctx, "alert email recipients", logger.Err(err))
 		return
 	}
 	link := c.cfg.BaseURL + "/app/alerts"

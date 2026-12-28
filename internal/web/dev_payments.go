@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"html/template"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -19,6 +20,7 @@ import (
 
 	"github.com/kiflet/backend/internal/db"
 	"github.com/kiflet/backend/internal/service"
+	"github.com/kiflet/backend/pkg/logger"
 	"github.com/kiflet/backend/pkg/payments"
 )
 
@@ -49,7 +51,7 @@ type cbeBirrPage struct {
 func (s *Server) devPage(w http.ResponseWriter, name string, data any) {
 	var page bytes.Buffer
 	if err := devPages.ExecuteTemplate(&page, name, data); err != nil {
-		s.log.Error().Err(err).Str("page", name).Msg("render")
+		s.log.Error("render", logger.Err(err), slog.String("page", name))
 		http.Error(w, "The page could not be shown.", http.StatusInternalServerError)
 		return
 	}
@@ -64,7 +66,7 @@ func (s *Server) devFailed(w http.ResponseWriter, r *http.Request, err error) {
 		http.Error(w, e.Message, e.Kind.HTTPStatus())
 		return
 	}
-	s.log.Error().Err(err).Str("path", logPath(r)).Msg("simulated payment")
+	s.log.ErrorContext(r.Context(), "simulated payment", logger.Err(err), slog.String("path", logPath(r)))
 	http.Error(w, err.Error(), http.StatusInternalServerError)
 }
 

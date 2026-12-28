@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"strings"
 	"sync"
@@ -26,7 +27,7 @@ type EthioTelecomProvider struct {
 	apiKey      string
 	senderID    string
 	client      *http.Client
-	logger      Logger
+	log         *slog.Logger
 	token       string
 	tokenExpiry time.Time
 	tokenMutex  sync.Mutex
@@ -53,13 +54,13 @@ type ethioTelecomSMSResponse struct {
 	Error     string `json:"error,omitempty"`
 }
 
-func NewEthioTelecomProvider(apiURL, apiKey, senderID string, logger Logger) *EthioTelecomProvider {
+func NewEthioTelecomProvider(apiURL, apiKey, senderID string, log *slog.Logger) *EthioTelecomProvider {
 	return &EthioTelecomProvider{
 		apiURL:   strings.TrimRight(apiURL, "/"),
 		apiKey:   apiKey,
 		senderID: senderID,
 		client:   &http.Client{Timeout: 25 * time.Second},
-		logger:   logger,
+		log:      log,
 	}
 }
 
@@ -86,7 +87,8 @@ func (e *EthioTelecomProvider) Send(ctx context.Context, to, message string, msg
 	if err != nil {
 		return "", err
 	}
-	e.logger.Debug("SMS accepted", "message_id", id, "type", msgType, "provider", "ethiotelecom")
+	e.log.DebugContext(ctx, "SMS accepted", slog.String("message_id", id), slog.String("type", string(msgType)),
+		slog.String("provider", "ethiotelecom"))
 	return id, nil
 }
 
@@ -167,7 +169,7 @@ func (e *EthioTelecomProvider) ensureToken(ctx context.Context, refused string) 
 	}
 	e.token = auth.Token
 	e.tokenExpiry = time.Now().Add(time.Duration(auth.ExpiresIn) * time.Second)
-	e.logger.Info("signed in to the SMS gateway", "expires_in", auth.ExpiresIn)
+	e.log.InfoContext(ctx, "signed in to the SMS gateway", slog.Int("expires_in", auth.ExpiresIn))
 	return e.token, nil
 }
 

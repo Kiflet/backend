@@ -7,11 +7,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/rs/zerolog"
-
 	"github.com/kiflet/backend/internal/modules/notify"
 	"github.com/kiflet/backend/internal/platform/events"
 	"github.com/kiflet/backend/pkg/broker"
+	"github.com/kiflet/backend/pkg/logger"
 )
 
 // brokenPushes fails each event as many times as its type says.
@@ -47,7 +46,7 @@ func broken(fails map[string]int) *brokenPushes {
 // up on rather than parked.
 func TestTellDrivers(t *testing.T) {
 	p := broken(map[string]int{"shipment.b": 9})
-	tell := tellDrivers(p, zerolog.Nop())
+	tell := tellDrivers(p, logger.Discard())
 	batch := func(attempt int) []broker.Delivery {
 		return []broker.Delivery{{Envelope: broker.Envelope{Type: "shipment.a"}, Attempt: attempt}, {Envelope: broker.Envelope{Type: "shipment.b"}, Attempt: attempt}}
 	}
@@ -64,7 +63,7 @@ func TestTellDrivers(t *testing.T) {
 // mean, trying again what fails.
 func TestLocalPushes(t *testing.T) {
 	p := broken(map[string]int{"shipment.once": 1, "shipment.always": 99})
-	l := newLocalPushes(p, zerolog.Nop())
+	l := newLocalPushes(p, logger.Discard())
 	l.retry = time.Millisecond
 	for _, typ := range []string{"shipment.fine", "shipment.once", "shipment.always"} {
 		l.add(context.Background(), events.Event{Type: typ, Payload: map[string]string{}})

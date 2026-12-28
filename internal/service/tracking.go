@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"maps"
 	"math"
 	"slices"
@@ -18,6 +19,7 @@ import (
 	"github.com/kiflet/backend/internal/model"
 	"github.com/kiflet/backend/internal/modules/shipments"
 	"github.com/kiflet/backend/internal/platform/geo"
+	"github.com/kiflet/backend/pkg/logger"
 	"github.com/kiflet/backend/pkg/metrics"
 )
 
@@ -248,12 +250,13 @@ func (s *TrackingService) record(ctx context.Context, a Actor, deviceID string, 
 			return len(valid), rejected
 		}
 		// Stored here instead: slower, but nothing waits on RabbitMQ.
-		s.log.Warn().Err(err).Int("fixes", len(valid)).Msg("queue gps fixes; storing them directly")
+		s.log.WarnContext(ctx, "queue gps fixes; storing them directly",
+			logger.Err(err), slog.Int("fixes", len(valid)))
 	}
 	metrics.PositionsQueued.WithLabelValues("direct").Add(float64(len(valid)))
 	// The phone keeps what it wasn't told was stored, and sends it again.
 	if err := s.store(ctx, []PositionBatch{b}); err != nil {
-		s.log.Error().Err(err).Int("fixes", len(valid)).Msg("store gps fixes")
+		s.log.ErrorContext(ctx, "store gps fixes", logger.Err(err), slog.Int("fixes", len(valid)))
 		return 0, rejected
 	}
 	return len(valid), rejected

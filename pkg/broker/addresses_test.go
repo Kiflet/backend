@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/rs/zerolog"
+	"github.com/kiflet/backend/pkg/logger"
 )
 
 func TestAddresses(t *testing.T) {
@@ -22,7 +22,7 @@ func TestAddresses(t *testing.T) {
 			t.Errorf("%q: %q, want %q", list, got, want)
 		}
 	}
-	if _, err := Dial(context.Background(), " , ", zerolog.Nop()); err == nil {
+	if _, err := Dial(context.Background(), " , ", logger.Discard()); err == nil {
 		t.Error("no address was accepted")
 	}
 }
@@ -49,7 +49,7 @@ func TestOpenTriesEveryNode(t *testing.T) {
 		}()
 		return "amqp://" + l.Addr().String() + "/"
 	}
-	b := &Broker{urls: []string{node("a"), node("b")}, log: zerolog.Nop()}
+	b := &Broker{urls: []string{node("a"), node("b")}, log: logger.Discard()}
 	start := time.Now()
 	_, _, err := b.open("test")
 	if err == nil {

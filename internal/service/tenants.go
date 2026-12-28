@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -17,6 +18,7 @@ import (
 	"github.com/kiflet/backend/internal/platform/apperror"
 	"github.com/kiflet/backend/internal/platform/geo"
 	"github.com/kiflet/backend/pkg/hash"
+	"github.com/kiflet/backend/pkg/logger"
 )
 
 // TrialLength is how long a new company may use the product before choosing
@@ -209,7 +211,7 @@ func (s *TenantService) CompleteSignup(ctx context.Context, token, code string, 
 		// the trial, from which the plan can be chosen again.
 		change, err := s.billing.ChoosePlan(ctx, login.Principal, plan, cycle, ci)
 		if err != nil {
-			s.log.Error().Err(err).Str("plan", plan).Msg("plan chosen at sign-up")
+			s.log.ErrorContext(ctx, "plan chosen at sign-up", logger.Err(err), slog.String("plan", plan))
 		} else {
 			res.Invoice = change.Invoice
 		}

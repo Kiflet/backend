@@ -3,10 +3,12 @@ package sms
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"sync"
 	"time"
 
 	"github.com/kiflet/backend/pkg/console"
+	"github.com/kiflet/backend/pkg/logger"
 )
 
 // MockProvider stands in for a gateway: messages are kept, and printed to
@@ -14,7 +16,7 @@ import (
 // mockKeep, as a demo site may run for months.
 type MockProvider struct {
 	Console  *console.Console
-	logger   Logger
+	log      *slog.Logger
 	messages []MockMessage
 	mutex    sync.RWMutex
 }
@@ -30,9 +32,9 @@ type MockMessage struct {
 	CreatedAt time.Time
 }
 
-func NewMockProvider(logger Logger) *MockProvider {
+func NewMockProvider(log *slog.Logger) *MockProvider {
 	return &MockProvider{
-		logger:   logger,
+		log:      log,
 		messages: make([]MockMessage, 0),
 	}
 }
@@ -44,7 +46,7 @@ func (m *MockProvider) Name() string {
 func (m *MockProvider) Send(ctx context.Context, to, message string, msgType MessageType) (string, error) {
 	normalizedPhone, err := NormalizeEthiopianPhone(to)
 	if err != nil {
-		m.logger.Error("invalid phone number", "phone", to, "error", err)
+		m.log.ErrorContext(ctx, "invalid phone number", slog.String("phone", to), logger.Err(err))
 		return "", fmt.Errorf("%w: %w", ErrRejected, err)
 	}
 
@@ -67,7 +69,8 @@ func (m *MockProvider) Send(ctx context.Context, to, message string, msgType Mes
 	if m.Console != nil {
 		m.Console.Print(console.Item{Kind: "sms", To: to, Body: message, At: msg.CreatedAt})
 	} else {
-		m.logger.Info("[MOCK SMS] Message sent", "id", msg.ID, "to", normalizedPhone, "type", msgType, "body", message)
+		m.log.InfoContext(ctx, "[MOCK SMS] Message sent", slog.String("id", msg.ID), slog.String("to", normalizedPhone),
+			slog.String("type", string(msgType)), slog.String("body", message))
 	}
 	return msg.ID, nil
 }

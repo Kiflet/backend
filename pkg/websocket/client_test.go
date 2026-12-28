@@ -1,16 +1,17 @@
 package websocket
 
 import (
-	"io"
+	"log/slog"
 	"testing"
 
-	"github.com/rs/zerolog"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/kiflet/backend/pkg/logger"
 )
 
-func newClientTestLogger() zerolog.Logger {
-	return zerolog.New(io.Discard)
+func newClientTestLogger() *slog.Logger {
+	return logger.Discard()
 }
 
 func TestNewClient(t *testing.T) {
