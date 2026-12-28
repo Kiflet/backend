@@ -157,6 +157,8 @@ paths:
         '201':
           description: Booked. `Location` is the shipment's address in the API.
           headers:
+            Location:
+              $ref: '#/components/headers/Location'
             ETag:
               $ref: '#/components/headers/ETag'
           content:
@@ -492,6 +494,9 @@ paths:
       responses:
         '201':
           description: Added, with their first PIN
+          headers:
+            Location:
+              $ref: '#/components/headers/Location'
           content:
             application/json:
               schema:
@@ -2475,6 +2480,8 @@ paths:
         '201':
           description: Added
           headers:
+            Location:
+              $ref: '#/components/headers/Location'
             ETag:
               $ref: '#/components/headers/ETag'
           content:
@@ -2639,6 +2646,9 @@ paths:
       responses:
         '201':
           description: Added, with their temporary password
+          headers:
+            Location:
+              $ref: '#/components/headers/Location'
           content:
             application/json:
               schema:
@@ -5714,6 +5724,10 @@ components:
       name: lookup
       description: The cookie verifyTrackingCode sets, for the loads of one phone.
   headers:
+    Location:
+      description: The new record's address in the API.
+      schema:
+        type: string
     ETag:
       description: 'The record''s version, quoted ("3"). Send it back as If-Match to change the record only if no one has since.'
       schema:
