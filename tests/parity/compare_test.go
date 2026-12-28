@@ -57,6 +57,7 @@ func TestPairs(t *testing.T) {
 			"another customer with as many", `{"customers":[{"name":"B","shipments":2},{"name":"A","shipments":2}]}`,
 			`{"customers":[{"name":"A","shipments":2},{"name":"C","shipments":2}]}`, "customers[1].name:",
 		},
+		{"a new migration", `{"database":{"schema_version":1,"tables":2}}`, `{"database":{"schema_version":2,"tables":2}}`, ""},
 		{"not JSON", "a,b\n1,2\n", "a,b\n1,3\n", "line 2:"},
 		{
 			"customers with as many shipments, as a file", "\ufeffCustomer,Phone,Shipments,Delivered\nB,1,2,1\n\"A, sons\",2,2,1\nC,3,1,1\n",

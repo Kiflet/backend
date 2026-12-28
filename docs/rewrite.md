@@ -92,7 +92,7 @@ progress: it ends at zero.
 | Kept as it is | Why |
 |---|---|
 | `api/openapi/v1.yaml`, `api/asyncapi/`, `@kiflet/api` | the clients depend on them |
-| The 29 migrations and the schema | nothing here needs a schema change |
+| The 29 migrations and the schema | nothing here needs a schema change; step 3 adds one, which says that nine times are never missing |
 | The 378 SQL queries | tested, scoped by company; they move folder, their SQL does not change |
 | The status rules, plans and prices | right, and tested; they get typed names |
 | The words in English and Amharic (`internal/platform/text`) | complete, and checked by tests |
@@ -123,7 +123,7 @@ internal/
   modules/<name>/       one folder for each module
   platform/             api, apperror, config, database, events, geo, phone, text…
   sandbox/  tools/
-migrations/             unchanged
+migrations/             unchanged, and one more
 pkg/                    logger (new), broker, mail, payments, sms, storage…
 sqlc/                   sqlc.yaml
 tests/                  integration, e2e, load, parity (new)
