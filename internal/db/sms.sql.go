@@ -370,7 +370,7 @@ func (q *Queries) IsPhoneOptedOut(ctx context.Context, phone string) (bool, erro
 	return exists, err
 }
 
-const keepEarlySMSReport = `-- name: KeepEarlySMSReport :exec
+const keepEarlySMSReport = `-- name: KeepEarlySMSReport :execrows
 INSERT INTO sms_early_reports (provider, provider_message_id, delivery, delivery_at, last_error)
 SELECT $1, $2, $3, $4, $5
 WHERE NOT EXISTS (
@@ -393,17 +393,20 @@ type KeepEarlySMSReportParams struct {
 
 // tenant: none, a provider's report names its message, not a company.
 // A report that found no text: kept until the text is recorded as sent.
-// One for a text already recorded (a late failure after delivered) isn't
-// kept. Delivered is final here too.
-func (q *Queries) KeepEarlySMSReport(ctx context.Context, arg KeepEarlySMSReportParams) error {
-	_, err := q.db.Exec(ctx, keepEarlySMSReport,
+// One for a text already recorded isn't kept: none, then, says to look for
+// the text again. Delivered is final here too.
+func (q *Queries) KeepEarlySMSReport(ctx context.Context, arg KeepEarlySMSReportParams) (int64, error) {
+	result, err := q.db.Exec(ctx, keepEarlySMSReport,
 		arg.Provider,
 		arg.ProviderMessageID,
 		arg.Delivery,
 		arg.DeliveryAt,
 		arg.LastError,
 	)
-	return err
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const listSMSByTenant = `-- name: ListSMSByTenant :many
