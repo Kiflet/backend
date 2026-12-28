@@ -14,10 +14,10 @@ end-to-end test names one; unit tests may.
 
 | Requirement | Integration | End to end | Unit |
 |:--|:--|:--|:--|
-| FR-001 User Registration | TestAccountAPI, TestChangedEmailNeedsConfirming, TestCodesDontWait, TestFailedSignupKeepsItsCode, TestSignupAPI, TestSignupConfirmsPhoneAndEmail |  |  |
-| FR-002 User Authentication | TestAccountAPI, TestCodeBudget, TestDriverPINReset, TestDriversBehindOneAddress, TestExpiredCodesAreNotSent, TestLockoutStartsAgainAfterExpiry, TestPasswordReset, TestPasswordResetAPI, TestRateLimits, TestSessionAPI, TestStaffResetByPhone, TestUnconfirmedStaffEmailGetsNoReset, TestWrongAppNeedsTheRightCredential | TestDriverAppInABrowser |  |
-| FR-003 Session Management | TestAccountAPI, TestDeactivatedDriverIsSignedOut, TestLiveFeedSessionCheck, TestMe, TestPasswordReset, TestPasswordResetAPI, TestSessionAPI |  |  |
-| FR-004 Role-Based Access Control | TestAPIKeysAreTheAdminsAlone, TestDriversAPI, TestLiveUpdatesByRole, TestStaffRoles, TestTeamAPI, TestTeamPage |  |  |
+| FR-001 User Registration | TestAccountAPI, TestChangedEmailNeedsConfirming, TestCodesDontWait, TestFailedSignupKeepsItsCode, TestSignupAPI |  |  |
+| FR-002 User Authentication | TestAccountAPI, TestCodeBudget, TestDriverPINReset, TestDriversBehindOneAddress, TestExpiredCodesAreNotSent, TestLockoutStartsAgainAfterExpiry, TestPasswordResetAPI, TestRateLimits, TestSessionAPI, TestUnconfirmedStaffEmailGetsNoReset, TestWrongAppNeedsTheRightCredential | TestDriverAppInABrowser |  |
+| FR-003 Session Management | TestAccountAPI, TestDeactivatedDriverIsSignedOut, TestLiveFeedSessionCheck, TestMe, TestPasswordResetAPI, TestSessionAPI |  |  |
+| FR-004 Role-Based Access Control | TestAPIKeysAreTheAdminsAlone, TestDriversAPI, TestLiveUpdatesByRole, TestStaffRoles, TestTeamAPI |  |  |
 | FR-005 Multi-Tenant Isolation | TestAForgottenCompany, TestAnotherCompanysRowsAreRefused, TestBackgroundWorkIsWalledOff, TestCompaniesAreIsolated, TestEveryTableIsWalledOff, TestLiveSocketForTheWeb, TestReferencesCarryTheTenant, TestTwoInstances, TestVehiclesAPI |  |  |
 | FR-006 Shipment Creation | TestAmharicNamesFit, TestBookingAPI, TestCargoPieces, TestConsignee, TestDeliveryLifecycle, TestPlannedPickup | TestDelivery |  |
 | FR-007 Shipment Assignment | TestAssignManyAPI, TestDeliveryLifecycle, TestLoadLimitUnderALock, TestPushes, TestVehicleOnOneTripWithinCapacity | TestDelivery |  |
@@ -61,7 +61,7 @@ end-to-end test names one; unit tests may.
 | FR-045 Usage Tracking | TestTextOverageIsInvoiced, TestTrialTextsStopAtTheAllowance, TestUsageAlerts |  |  |
 | FR-046 Public API (in part not built: Appendix D) | TestAPIKeysAPI, TestAPIKeysAreTheAdminsAlone, TestCreateWithIdempotencyKey, TestIdempotencyKeys, TestPublicAPI, TestShipmentCodesAndActions, TestShipmentVersions, TestSpecificationMatchesTheAPI |  |  |
 | FR-047 Webhooks (in part not built: Appendix D) | TestWebhooks, TestWebhooksAPI, TestWebhooksStayOnTheInternet |  |  |
-| FR-048 Company Onboarding | TestOverviewAPI, TestSignupAPI, TestSignupConfirmsPhoneAndEmail, TestSignupWithAPaidPlan |  |  |
+| FR-048 Company Onboarding | TestOverviewAPI, TestSignupAPI, TestSignupWithAPaidPlan |  |  |
 | FR-049 Platform Admin Dashboard | TestDeleteCompany, TestPlatformAdminStaysOnPlatform, TestPlatformAuditAPI, TestPlatformAuditAndHealth, TestPlatformBillingAPI, TestPlatformCompaniesAPI, TestPlatformHealthAPI, TestPlatformTicketsAPI, TestSupportTickets, TestTicketsAPI |  |  |
 
 ## Requirements no test names

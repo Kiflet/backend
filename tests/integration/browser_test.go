@@ -213,14 +213,8 @@ func (b *browser) live() <-chan string {
 // liveRaw is live with each update as it was sent.
 func (b *browser) liveRaw() <-chan []byte {
 	b.e.t.Helper()
-	return b.liveAt("/ws")
-}
-
-// liveAt is liveRaw on either address of the live socket.
-func (b *browser) liveAt(path string) <-chan []byte {
-	b.e.t.Helper()
 	dialer := websocket.Dialer{Jar: b.c.Jar, HandshakeTimeout: 5 * time.Second}
-	conn, res, err := dialer.Dial("ws"+strings.TrimPrefix(b.e.srv.URL, "http")+path, http.Header{"Origin": {b.e.srv.URL}})
+	conn, res, err := dialer.Dial("ws"+strings.TrimPrefix(b.e.srv.URL, "http")+"/ws", http.Header{"Origin": {b.e.srv.URL}})
 	if err != nil {
 		status := 0
 		if res != nil {
@@ -306,6 +300,3 @@ func errorText(body string) string {
 	}
 	return strings.Join(out, "; ")
 }
-
-// secretRe finds a PIN or password shown once on a page.
-var secretRe = regexp.MustCompile(`data-secret>([^<]+)<`)

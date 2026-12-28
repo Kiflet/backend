@@ -43,26 +43,26 @@ func pagesOf(me api.Me) string {
 	return strings.Join(out, "; ")
 }
 
-// TestSessionAPI (FR-002, FR-003): one session serves the Go pages and
-// Kiflet/web, whichever began or ended it, and no other site can use it.
+// TestSessionAPI (FR-002, FR-003): signing in and out, which no other site
+// can do for someone.
 func TestSessionAPI(t *testing.T) {
 	e := newEnv(t)
 	office := e.company("One Session")
 	const session = "/api/v1/session"
 	details := map[string]any{"identifier": office.phone, "password": "correct-horse-1"}
 
-	// Signed in on the Go page, known to the API.
 	if me := office.me(); me.Person.Name != "Owner of One Session" || me.Company == nil || me.Company.Name != "One Session" {
-		t.Errorf("signed in on the Go page: %+v", me)
+		t.Errorf("after signing up: %+v", me)
 	}
 
 	b := e.browser()
 	// A database that doesn't answer signs nobody out.
-	for _, path := range []string{"/app", "/ws"} {
+	for _, path := range []string{"/api/v1/me", "/ws"} {
 		ctx, cancel := context.WithCancel(context.Background())
 		cancel()
 		r := httptest.NewRequest("GET", path, nil).WithContext(ctx)
 		r.Header.Set("Cookie", "session=any")
+		r.Header.Set(expectFault, "true")
 		w := httptest.NewRecorder()
 		e.srv.Config.Handler.ServeHTTP(w, r)
 		if w.Code != http.StatusInternalServerError || len(w.Header().Values("Set-Cookie")) != 0 {
@@ -78,7 +78,6 @@ func TestSessionAPI(t *testing.T) {
 	b.refused("signing in from another site", http.StatusForbidden, "cross_site", "POST", session, crossSite, details)
 	b.refused("with an API key", http.StatusForbidden, "forbidden", "POST", session, map[string]string{"Authorization": "Bearer kf_key"}, details)
 
-	// Signed in through the API, known to the Go page.
 	var in api.SignedIn
 	status, h := b.api("POST", session, nil, details, &in)
 	if status != http.StatusCreated || in.Role.Code != "admin" || in.Role.Label == "" || in.MustChangePassword || in.InvoiceId != nil {
@@ -87,16 +86,13 @@ func TestSessionAPI(t *testing.T) {
 	if c := setCookie(t, h, "session"); !c.HttpOnly || c.Path != "/" || c.SameSite != http.SameSiteLaxMode || !c.Expires.IsZero() {
 		t.Errorf("the session's cookie: %+v", c)
 	}
-	if p := b.get("/app"); p.Status != http.StatusOK {
-		t.Errorf("the Go page after signing in through the API: status %d", p.Status)
-	}
+	b.me()
 	details["remember"] = true
 	if _, h := e.browser().api("POST", session, nil, details, nil); time.Until(setCookie(t, h, "session").Expires) < 29*24*time.Hour {
 		t.Errorf("a remembered session's cookie: %+v", setCookie(t, h, "session"))
 	}
 
-	// Signed out through the API, signed out of the Go page; but not by
-	// another site.
+	// Signed out, but not by another site.
 	b.refused("signing out from another site", http.StatusForbidden, "cross_site", "DELETE", session, crossSite, nil)
 	b.me()
 	token := ""
@@ -108,9 +104,6 @@ func TestSessionAPI(t *testing.T) {
 	}
 	if status, h := b.api("DELETE", session, nil, nil, nil); status != http.StatusOK || setCookie(t, h, "session").MaxAge >= 0 {
 		t.Errorf("sign out: status %d", status)
-	}
-	if p := b.get("/app"); !strings.HasPrefix(p.Location, "/login") {
-		t.Errorf("the Go page after signing out through the API: status %d", p.Status)
 	}
 	if status, h := e.apiSending("GET", "/api/v1/me", "", map[string]string{"Cookie": "session=" + token}, nil, nil); status != http.StatusUnauthorized ||
 		setCookie(t, h, "session").MaxAge >= 0 {
@@ -183,6 +176,9 @@ func TestSignupAPI(t *testing.T) {
 	b.refused("no sign-up", http.StatusNotFound, "not_found", "GET", "/api/v1/signup", nil, nil)
 
 	first := e.code(phone)
+	if n := scalar[int64](t, `SELECT COUNT(*) FROM users WHERE email = $1`, email); n != 0 {
+		t.Error("the account exists before the phone was confirmed")
+	}
 	if status, _ := b.api("POST", "/api/v1/signup/resend", mine, nil, nil); status != http.StatusOK {
 		t.Fatalf("send the code again: status %d", status)
 	}
@@ -200,17 +196,14 @@ func TestSignupAPI(t *testing.T) {
 	if setCookie(t, h, "signup").MaxAge >= 0 {
 		t.Error("the finished sign-up's cookie isn't cleared")
 	}
-	if p := b.get("/app/billing/invoices/" + in.InvoiceId.String()); p.Status != http.StatusOK {
-		t.Errorf("the first invoice's page: status %d", p.Status)
-	}
+	b.call(http.StatusOK, "GET", "/api/v1/invoices/"+in.InvoiceId.String(), nil, nil)
 
 	me := b.me()
 	if me.Person.Email != email || me.Person.EmailConfirmed || me.Standing == nil || me.Standing.State != "trialing" ||
 		me.Standing.DaysLeft != options.TrialDays || me.Standing.Action == nil || *me.Standing.Action != "choose_plan" || me.Standing.ReadOnly {
 		t.Errorf("the new company's admin: %+v standing %+v", me, me.Standing)
 	}
-	link := verifyLinkRe.FindString(e.received("email", email, "/verify-email/").Body)
-	path := "/api/v1/email/verify/" + strings.TrimPrefix(link, "/verify-email/")
+	path := "/api/v1/email/verify/" + verifyLinkRe.FindStringSubmatch(e.received("email", email, "/verify-email/").Body)[1]
 	for range 2 { // opened again, it says the same
 		var out struct{ Email string }
 		if status, _ := e.apiSending("POST", path, "", nil, nil, &out); status != http.StatusOK || out.Email != email {
@@ -230,21 +223,24 @@ func TestPasswordResetAPI(t *testing.T) {
 	e := newEnv(t)
 	office := e.company("Forgetful API")
 	office.confirmEmail()
-	const forgot = "/api/v1/password/forgot"
 	b := e.browser()
 
-	if f := b.refused("nothing typed", http.StatusBadRequest, "validation_error", "POST", forgot, nil, map[string]any{"identifier": "  "}); f.Error.Fields["identifier"] == "" {
+	if f := b.refused("nothing typed", http.StatusBadRequest, "validation_error", "POST", forgotPath, nil, map[string]any{"identifier": "  "}); f.Error.Fields["identifier"] == "" {
 		t.Errorf("nothing typed: %+v", f)
 	}
 	stranger := fmt.Sprintf("nobody%d@example.et", rand.IntN(1e9))
 	for _, email := range []string{stranger, strings.ToUpper(office.email)} {
 		var sent struct{ By, To string }
-		if status, _ := b.api("POST", forgot, nil, map[string]any{"identifier": email}, &sent); status != http.StatusOK || sent.By != "email" || sent.To != strings.ToLower(email) {
+		if status, _ := b.api("POST", forgotPath, nil, map[string]any{"identifier": email}, &sent); status != http.StatusOK || sent.By != "email" || sent.To != strings.ToLower(email) {
 			t.Fatalf("forgot %s: status %d %+v", email, status, sent)
 		}
 	}
-	link := resetLinkRe.FindString(e.received("email", office.email, "/reset/").Body)
-	path := "/api/v1/password/reset/" + strings.TrimPrefix(link, "/reset/")
+	path := e.resetPath(office.email)
+	for _, it := range e.inbox.Items() {
+		if it.To == stranger {
+			t.Error("an email went to an address with no account")
+		}
+	}
 	var who struct{ Name, Email string }
 	if status, _ := b.api("GET", path, nil, nil, &who); status != http.StatusOK || who.Name != "Owner of Forgetful API" || who.Email != office.email {
 		t.Errorf("whose link it is: status %d %+v", status, who)
@@ -260,18 +256,30 @@ func TestPasswordResetAPI(t *testing.T) {
 	b.me()
 	office.refused("the session before the reset", http.StatusUnauthorized, "unauthorized", "GET", "/api/v1/me", nil, nil)
 	b.refused("the link again", http.StatusNotFound, "not_found", "GET", path, nil, nil)
+	b.refused("the old password", http.StatusUnauthorized, "unauthorized", "POST", "/api/v1/session", nil, fields{"identifier": office.email, "password": ownersPassword})
+	e.signInAs(office.email, chosen)
 
-	// By SMS, for someone without a confirmed address.
+	// By SMS, for someone without a confirmed address. A number without an
+	// office account is answered the same, and not texted.
 	var sent struct{ By, To string }
-	if status, _ := b.api("POST", forgot, nil, map[string]any{"identifier": "+251" + office.phone[1:]}, &sent); status != http.StatusOK || sent.By != "sms" || sent.To != office.phone {
+	unknown := phoneNumber()
+	if b.call(http.StatusOK, "POST", forgotPath, fields{"identifier": unknown}, &sent); sent.By != "sms" || sent.To != unknown {
+		t.Errorf("forgot by an unknown phone: %+v", sent)
+	}
+	if status, _ := b.api("POST", forgotPath, nil, map[string]any{"identifier": "+251" + office.phone[1:]}, &sent); status != http.StatusOK || sent.By != "sms" || sent.To != office.phone {
 		t.Fatalf("forgot by phone: status %d %+v", status, sent)
 	}
 	phone := e.browser()
-	if status, _ := phone.api("POST", "/api/v1/password/reset-phone", nil,
-		map[string]any{"phone": sent.To, "code": e.code(office.phone), "new_password": "phone-horse-9"}, &in); status != http.StatusCreated {
-		t.Fatalf("reset by code: status %d", status)
-	}
+	reset := fields{"phone": sent.To, "code": e.code(office.phone), "new_password": "phone-horse-9"}
+	phone.call(http.StatusCreated, "POST", "/api/v1/password/reset-phone", reset, &in)
 	phone.me()
+	e.signInAs(office.phone, "phone-horse-9")
+	if !scalar[bool](t, `SELECT bool_and(consumed_at IS NOT NULL) FROM verification_codes WHERE phone = $1`, office.phone) {
+		t.Error("the code still works after it was used")
+	}
+	if n := scalar[int64](t, `SELECT COUNT(*) FROM sms_messages WHERE phone = $1`, unknown); n != 0 {
+		t.Errorf("%d texts to a number with no account", n)
+	}
 	b.refused("the session before the second reset", http.StatusUnauthorized, "unauthorized", "GET", "/api/v1/me", nil, nil)
 }
 
@@ -295,24 +303,17 @@ func TestMe(t *testing.T) {
 	}
 
 	// A colleague with a password they were given.
-	email := "dispatch" + phoneNumber() + "@example.et"
-	p := office.post("/app/team", url.Values{"full_name": {"Dawit Bekele"}, "email": {email}, "phone": {phoneNumber()}, "role": {"dispatcher"}})
-	m := secretRe.FindStringSubmatch(p.Body)
-	if m == nil {
-		t.Fatalf("add a dispatcher: status %d %s", p.Status, errorText(p.Body))
-	}
+	email, _, given := office.addStaff("Dawit Bekele", "dispatcher")
 	colleague := e.browser()
 	var in api.SignedIn
-	if status, _ := colleague.api("POST", "/api/v1/session", nil, map[string]any{"identifier": email, "password": strings.TrimSpace(m[1])}, &in); status != http.StatusCreated || !in.MustChangePassword {
-		t.Fatalf("sign in with the password given: status %d %+v", status, in)
+	if colleague.call(http.StatusCreated, "POST", "/api/v1/session", fields{"identifier": email, "password": given}, &in); !in.MustChangePassword {
+		t.Errorf("signed in with the password given: %+v", in)
 	}
 	if me := colleague.me(); !me.MustChangePassword || len(me.Navigation) != 0 || len(me.Actions) != 0 {
 		t.Errorf("before choosing a password: %+v", me)
 	}
 	colleague.refused("live updates before choosing a password", http.StatusForbidden, "password_change_required", "GET", "/ws", nil, nil)
-	colleague.mustPost("/app/account/password", url.Values{
-		"current_password": {strings.TrimSpace(m[1])}, "new_password": {"dispatch-pass-9"}, "confirm_password": {"dispatch-pass-9"},
-	})
+	colleague.call(http.StatusOK, "POST", "/api/v1/me/password", fields{"current_password": given, "new_password": "dispatch-pass-9"}, nil)
 	me = colleague.me()
 	if got := pagesOf(me); got != dispatch+"; "+help || me.Role.Code != "dispatcher" || len(me.Simulated) != 0 {
 		t.Errorf("a dispatcher: %s %+v", got, me)
@@ -336,23 +337,21 @@ func TestMe(t *testing.T) {
 	operator.refused("a company's live updates, to the operator", http.StatusForbidden, "forbidden", "GET", "/ws", nil, nil)
 }
 
-// TestLiveSocketForTheWeb (FR-005, FR-027): Kiflet/web's address of the live
-// socket sends what the Go dashboard's does, to the same people.
+// TestLiveSocketForTheWeb (FR-005, FR-027): the live socket tells a
+// company's people of its own loads, and nobody else.
 func TestLiveSocketForTheWeb(t *testing.T) {
 	e := newEnv(t)
 	office, other := e.company("Socket Freight"), e.company("Other Socket")
-	mine, page, theirs := office.liveAt("/ws"), office.liveAt("/app/live"), other.liveAt("/ws")
+	mine, theirs := office.liveRaw(), other.liveRaw()
 	time.Sleep(200 * time.Millisecond) // the hub registers them
 	id, _ := office.book("Addis Ababa", "Adama", "")
-	for name, feed := range map[string]<-chan []byte{"/ws": mine, "/app/live": page} {
-		select {
-		case raw := <-feed:
-			if !strings.Contains(string(raw), id) {
-				t.Errorf("%s: %s", name, raw)
-			}
-		case <-time.After(5 * time.Second):
-			t.Errorf("%s: no update on the booking", name)
+	select {
+	case raw := <-mine:
+		if !strings.Contains(string(raw), id) {
+			t.Errorf("the update: %s", raw)
 		}
+	case <-time.After(5 * time.Second):
+		t.Error("no update on the booking")
 	}
 	select {
 	case raw := <-theirs:
