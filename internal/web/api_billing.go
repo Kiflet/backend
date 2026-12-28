@@ -31,7 +31,7 @@ func (s *Server) mountBillingAPI(r chi.Router) {
 		r.Post("/billing/cancel", s.apiStopRenewal)
 		r.Post("/billing/resume", s.apiResumeRenewal)
 		r.Get("/invoices/{id}", s.apiInvoice)
-		r.Post("/invoices/{id}/pay", asStaff(s.idempotent(s.apiPayInvoice)))
+		r.Post("/invoices/{id}/pay", asStaff(s.replays.Once(s.apiPayInvoice)))
 		r.Get("/payments/{id}", s.apiPayment)
 	})
 }

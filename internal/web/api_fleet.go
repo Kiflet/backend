@@ -14,6 +14,7 @@ import (
 	"github.com/oapi-codegen/runtime/types"
 
 	"github.com/kiflet/backend/internal/db"
+	apihttp "github.com/kiflet/backend/internal/http"
 	"github.com/kiflet/backend/internal/model"
 	fleet "github.com/kiflet/backend/internal/modules/fleet/domain"
 	"github.com/kiflet/backend/internal/platform/api"
@@ -39,18 +40,18 @@ func (s *Server) mountFleetAPI(r chi.Router) {
 		r.Get("/vehicles", s.apiVehicles)
 		r.Get("/vehicles/{id}", s.apiVehicle)
 		r.Get("/broadcasts", s.apiBroadcasts)
-		r.Post("/broadcasts", asStaff(s.idempotent(s.apiSendBroadcast)))
+		r.Post("/broadcasts", asStaff(s.replays.Once(s.apiSendBroadcast)))
 
 		r.Group(func(r chi.Router) {
 			r.Use(s.requireAPIRole((*service.Principal).CanManageFleet))
 			r.Get("/drivers/options", s.apiDriverOptions)
-			r.Post("/drivers", asStaff(s.idempotent(s.apiCreateDriver)))
+			r.Post("/drivers", asStaff(s.replays.Once(s.apiCreateDriver)))
 			r.Patch("/drivers/{id}", s.apiUpdateDriver)
 			r.Post("/drivers/{id}/active", s.apiPersonActive(true))
 			r.Post("/drivers/{id}/reset", s.apiPersonReset(true))
 			r.Post("/drivers/{id}/licence-reminder", s.apiRemindLicence)
 			r.Get("/vehicles/options", s.apiVehicleOptions)
-			r.Post("/vehicles", asStaff(s.idempotent(s.apiCreateVehicle)))
+			r.Post("/vehicles", asStaff(s.replays.Once(s.apiCreateVehicle)))
 			r.Patch("/vehicles/{id}", s.apiUpdateVehicle)
 		})
 
@@ -58,7 +59,7 @@ func (s *Server) mountFleetAPI(r chi.Router) {
 			r.Use(s.requireAPIRole((*service.Principal).CanManageCompany))
 			r.Post("/drivers/{id}/anonymise", s.apiPersonAnonymise(true))
 			r.Get("/team", s.apiTeam)
-			r.Post("/team", asStaff(s.idempotent(s.apiInviteStaff)))
+			r.Post("/team", asStaff(s.replays.Once(s.apiInviteStaff)))
 			r.Get("/team/{id}", s.apiStaff)
 			r.Patch("/team/{id}", s.apiUpdateStaff)
 			r.Post("/team/{id}/active", s.apiPersonActive(false))
@@ -473,7 +474,7 @@ func (s *Server) writeAdded(w http.ResponseWriter, acct *service.NewAccount, pat
 	out := api.PersonAdded{Id: acct.User.ID, Name: acct.User.FullName, Credential: s.credential(acct.User, acct.Credential, acct.Texted)}
 	kept := out
 	kept.Credential.Value = nil
-	keepForReplays(w, kept)
+	apihttp.KeepForReplays(w, kept)
 	w.Header().Set("Location", path+acct.User.ID.String())
 	writeJSON(w, http.StatusCreated, out)
 }

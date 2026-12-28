@@ -25,11 +25,12 @@ func TestEveryQueryIsScopedByTenant(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	modules, err := filepath.Glob("../internal/modules/*/store/queries/*.sql")
+	// The modules', and those of the platform packages that keep something.
+	stores, err := filepath.Glob("../internal/*/*/store/queries/*.sql")
 	if err != nil {
 		t.Fatal(err)
 	}
-	files = append(files, modules...)
+	files = append(files, stores...)
 	if len(files) < 20 {
 		t.Fatalf("found only %d queries files", len(files))
 	}

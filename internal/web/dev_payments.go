@@ -19,6 +19,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"github.com/kiflet/backend/internal/db"
+	apihttp "github.com/kiflet/backend/internal/http"
 	"github.com/kiflet/backend/internal/service"
 	"github.com/kiflet/backend/pkg/logger"
 	"github.com/kiflet/backend/pkg/payments"
@@ -66,7 +67,7 @@ func (s *Server) devFailed(w http.ResponseWriter, r *http.Request, err error) {
 		http.Error(w, e.Message, e.Kind.HTTPStatus())
 		return
 	}
-	s.log.ErrorContext(r.Context(), "simulated payment", logger.Err(err), slog.String("path", logPath(r)))
+	s.log.ErrorContext(r.Context(), "simulated payment", logger.Err(err), slog.String("path", apihttp.LogPath(r)))
 	http.Error(w, err.Error(), http.StatusInternalServerError)
 }
 

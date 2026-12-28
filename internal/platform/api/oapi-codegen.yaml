@@ -16,3 +16,7 @@ output-options:
     number:
       default:
         type: float64
+  # Fields of a partial update that may be null, and the like.
+  overlay:
+    path: internal/platform/api/overlay.yaml
+    strict: true

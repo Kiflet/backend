@@ -13,6 +13,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/kiflet/backend/internal/db"
+	apihttp "github.com/kiflet/backend/internal/http"
 	"github.com/kiflet/backend/internal/model"
 	"github.com/kiflet/backend/internal/modules/shipments"
 	"github.com/kiflet/backend/internal/modules/shipments/domain"
@@ -40,7 +41,7 @@ func (s *Server) mountShipmentsAPI(r chi.Router) {
 		r.Get("/shipments/import", s.apiImportGuide)
 		r.Get("/shipments/import/template.csv", s.shipmentImportTemplate)
 		r.Post("/shipments/import", s.apiImportCheck)
-		r.Post("/shipments/import/confirm", asStaff(importBody(s.idempotent(s.apiImportConfirm))))
+		r.Post("/shipments/import/confirm", asStaff(importBody(s.replays.Once(s.apiImportConfirm))))
 		r.Get("/views", s.apiViews)
 		r.Post("/views", s.apiSaveView)
 		r.Delete("/views/{id}", s.apiDeleteView)
@@ -350,7 +351,7 @@ func importBody(next http.HandlerFunc) http.HandlerFunc {
 // readImport reads the file a request sends and checks its rows.
 func (s *Server) readImport(r *http.Request) (*service.Import, error) {
 	file, err := io.ReadAll(r.Body)
-	if tooLarge(err) {
+	if apihttp.TooLarge(err) {
 		return nil, &service.Error{Kind: service.KindTooLarge, Message: "That file is too large. An import holds at most " + strconv.Itoa(service.MaxImportRows) + " shipments."}
 	}
 	if err != nil {

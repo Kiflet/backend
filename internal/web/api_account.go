@@ -1,7 +1,6 @@
 package web
 
 import (
-	"context"
 	"encoding/base64"
 	"net/http"
 	"slices"
@@ -15,6 +14,7 @@ import (
 	"github.com/kiflet/backend/internal/db"
 	"github.com/kiflet/backend/internal/model"
 	"github.com/kiflet/backend/internal/modules/audit"
+	"github.com/kiflet/backend/internal/modules/identity"
 	"github.com/kiflet/backend/internal/platform/api"
 	"github.com/kiflet/backend/internal/platform/text"
 	"github.com/kiflet/backend/internal/service"
@@ -42,7 +42,7 @@ func (s *Server) mountAccountAPI(r chi.Router, signIn func(http.Handler) http.Ha
 			// Kiflet's operator answers any company's question; the rest is
 			// for the company's own people.
 			r.Get("/tickets/{id}", s.apiTicket)
-			r.Post("/tickets/{id}/reply", asStaff(s.idempotent(s.apiTicketReply)))
+			r.Post("/tickets/{id}/reply", asStaff(s.replays.Once(s.apiTicketReply)))
 			r.Post("/tickets/{id}/close", s.apiTicketClose)
 
 			r.Group(func(r chi.Router) {
@@ -51,7 +51,7 @@ func (s *Server) mountAccountAPI(r chi.Router, signIn func(http.Handler) http.Ha
 				r.Put("/me/alert-emails", s.apiSetAlertEmails)
 				r.Get("/support", s.apiSupport)
 				r.Get("/tickets", s.apiTickets)
-				r.Post("/tickets", asStaff(s.idempotent(s.apiOpenTicket)))
+				r.Post("/tickets", asStaff(s.replays.Once(s.apiOpenTicket)))
 				r.Get("/audit", s.apiAudit)
 			})
 		})
@@ -62,7 +62,7 @@ func (s *Server) mountAccountAPI(r chi.Router, signIn func(http.Handler) http.Ha
 // (idempotent), which go by who is acting.
 func asStaff(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		next(w, r.WithContext(context.WithValue(r.Context(), apiActorKey{}, actor(r))))
+		next(w, r.WithContext(identity.WithActor(r.Context(), actor(r))))
 	}
 }
 

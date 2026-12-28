@@ -747,6 +747,12 @@ What changed in each release, newest first.
 
 ### Changed
 
+- **`internal/http` has what every operation shares** (`docs/rewrite.md`,
+  step 3), once each: the shape of answers and errors, `Idempotency-Key`,
+  `ETag` and `If-Match`, and the server generated from the specification, to
+  which the operations move module by module, beside those that haven't. The
+  Go types tell `null` from a field left out in a partial update. Nothing a
+  client sees changes.
 - **`cmd/server` has a file for each command, and `internal/app` a function
   for each thing it builds** (`docs/rewrite.md`, step 3): the connections,
   the providers, the modules, and the background loops of each role. What

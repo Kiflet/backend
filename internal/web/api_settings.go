@@ -10,6 +10,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/kiflet/backend/internal/db"
+	apihttp "github.com/kiflet/backend/internal/http"
 	"github.com/kiflet/backend/internal/model"
 	"github.com/kiflet/backend/internal/platform/api"
 	"github.com/kiflet/backend/internal/platform/geo"
@@ -41,11 +42,11 @@ func (s *Server) mountSettingsAPI(r chi.Router) {
 			r.Post("/export", s.apiExport)
 
 			r.Get("/api-keys", s.apiKeys)
-			r.Post("/api-keys", asStaff(s.idempotent(s.apiCreateKey)))
+			r.Post("/api-keys", asStaff(s.replays.Once(s.apiCreateKey)))
 			r.Post("/api-keys/{id}/revoke", s.apiRevokeKey)
 
 			r.Get("/webhooks", s.apiWebhooks)
-			r.Post("/webhooks", asStaff(s.idempotent(s.apiCreateWebhook)))
+			r.Post("/webhooks", asStaff(s.replays.Once(s.apiCreateWebhook)))
 			r.Get("/webhooks/{id}", s.apiWebhook)
 			r.Patch("/webhooks/{id}", s.apiUpdateWebhook)
 			r.Delete("/webhooks/{id}", s.ofWebhook(s.svc.Webhooks.DeleteEndpoint))
@@ -354,7 +355,7 @@ func (s *Server) apiCreateKey(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out := api.ApiKeyMade{ApiKey: apiKeyJSON(k)}
-	keepForReplays(w, out) // without the key, which isn't kept anywhere
+	apihttp.KeepForReplays(w, out) // without the key, which isn't kept anywhere
 	out.Secret = &secret
 	writeJSON(w, http.StatusCreated, out)
 }

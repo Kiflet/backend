@@ -18,6 +18,7 @@ import (
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 	"github.com/redis/go-redis/v9"
 
+	apihttp "github.com/kiflet/backend/internal/http"
 	"github.com/kiflet/backend/internal/platform/config"
 	"github.com/kiflet/backend/internal/platform/database"
 	"github.com/kiflet/backend/internal/service"
@@ -56,6 +57,8 @@ type Server struct {
 	// redis, when set, keeps the request limits' counts, shared by every
 	// instance.
 	redis redis.UniversalClient
+	// replays has a create run once for each Idempotency-Key.
+	replays apihttp.Replays
 }
 
 // New builds the server.
@@ -71,6 +74,7 @@ func New(cfg *config.Config, svc *service.Services, pool *database.Pool, hub *we
 	}
 	s := &Server{
 		cfg: cfg, svc: svc, log: log, hub: hub, pool: pool, assets: assets, started: time.Now(), redis: rdb,
+		replays: apihttp.NewReplays(svc.Idempotency, log),
 		mockSMS: svc.SMS.ProviderName() == "mock", mockMail: svc.Mail.ProviderName() == "mock",
 	}
 	s.driverConfig = sync.OnceValues(s.buildDriverConfig)
@@ -189,7 +193,7 @@ func (s *Server) Handler() http.Handler {
 				r.With(s.requireAppVersion).Post("/driver/sync", s.apiSync)
 				r.With(s.requireAppVersion).Post("/driver/uploads", s.apiPrepareUploads)
 				r.Post("/driver/push-token", s.apiPushToken)
-				r.Post("/driver/diagnostics", asActor(s.idempotent(s.apiDriverDiagnostics)))
+				r.Post("/driver/diagnostics", asActor(s.replays.Once(s.apiDriverDiagnostics)))
 			})
 		})
 		// Everything else: signing in, and the public API.

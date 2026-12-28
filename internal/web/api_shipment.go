@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/kiflet/backend/internal/db"
+	apihttp "github.com/kiflet/backend/internal/http"
 	"github.com/kiflet/backend/internal/model"
 	"github.com/kiflet/backend/internal/modules/shipments"
 	"github.com/kiflet/backend/internal/modules/shipments/domain"
@@ -41,16 +42,16 @@ func (s *Server) mountShipmentAPI(r chi.Router) {
 		r.Get("/waybill", s.ofShipment(s.apiWaybill))
 		r.Post("/status", s.ofShipment(s.apiShipmentStatus))
 		r.Post("/reopen", s.ofShipment(s.apiShipmentReopen))
-		r.Post("/notes", s.idempotent(s.ofShipment(s.apiShipmentNote)))
+		r.Post("/notes", s.replays.Once(s.ofShipment(s.apiShipmentNote)))
 		r.Post("/pods/{pod}/accept", s.ofShipment(s.apiAcceptPOD))
 		r.Post("/pods/{pod}/dismiss", s.ofShipment(s.apiDismissPOD))
 		r.Get("/pods/{pod}/media/{n}", s.ofShipment(s.apiPODMedia))
 		r.Get("/documents", s.ofShipment(s.apiDocuments))
-		r.Post("/documents", documentBody(s.idempotent(s.ofShipment(s.apiAddDocument))))
+		r.Post("/documents", documentBody(s.replays.Once(s.ofShipment(s.apiAddDocument))))
 		r.Get("/documents/{document}", s.ofShipment(s.apiDocument))
 		r.Delete("/documents/{document}", s.ofShipment(s.apiDeleteDocument))
 		r.Get("/charges", s.ofShipment(s.apiCharges))
-		r.Post("/charges", s.idempotent(s.ofShipment(s.apiAddCharge)))
+		r.Post("/charges", s.replays.Once(s.ofShipment(s.apiAddCharge)))
 		r.Delete("/charges/{charge}", s.ofShipment(s.apiDeleteCharge))
 	})
 }
@@ -499,7 +500,7 @@ func documentBody(next http.HandlerFunc) http.HandlerFunc {
 
 func (s *Server) apiAddDocument(w http.ResponseWriter, r *http.Request, sh shipments.Shipment) error {
 	file, err := io.ReadAll(r.Body)
-	if tooLarge(err) {
+	if apihttp.TooLarge(err) {
 		return &service.Error{Kind: service.KindTooLarge, Message: "The file is larger than 10 MB. Scan it at a lower resolution, or split it."}
 	}
 	if err != nil {
