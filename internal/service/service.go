@@ -29,6 +29,7 @@ import (
 	"github.com/kiflet/backend/internal/platform/database"
 	"github.com/kiflet/backend/internal/platform/events"
 	"github.com/kiflet/backend/internal/platform/idempotency"
+	"github.com/kiflet/backend/internal/platform/work"
 	"github.com/kiflet/backend/pkg/logger"
 	"github.com/kiflet/backend/pkg/payments"
 	"github.com/kiflet/backend/pkg/storage"
@@ -112,15 +113,11 @@ type Deps struct {
 	// Positions, when set, takes GPS fixes for the tracking workers; nil
 	// stores them at once.
 	Positions PositionQueue
-	// Work, when set, carries the senders' work through RabbitMQ.
-	Work WorkQueue
-	// RemoteWorkers says the senders of texts, email and webhooks run in
-	// other processes: work queued here wakes them through Postgres
-	// (WorkChannel) instead of in this process.
-	RemoteWorkers bool
-	Storage       storage.Storage
-	SMS           SMSSender
-	Mail          MailSender
+	// Work gets queued texts, email and webhooks to their senders.
+	Work    *work.Handoff
+	Storage storage.Storage
+	SMS     SMSSender
+	Mail    MailSender
 	// Payments are the mobile-money providers, in the order offered.
 	Payments []payments.Provider
 	Settings Settings
@@ -176,7 +173,7 @@ func New(d Deps) *Services {
 		d.Publisher = nopPublisher{}
 	}
 	c := &core{pool: d.Pool, direct: d.Direct, q: db.New(d.Pool), log: d.Log, pub: d.Publisher, now: d.Now, cfg: d.Settings, auditLog: d.Audit, tenancy: d.Tenancy, sessions: d.Sessions, codes: d.Codes, links: d.Links, signups: d.Signups, users: d.Users, fleet: d.Fleet, shipmentData: d.Shipments, shipmentFiles: d.ShipmentFiles, feed: d.Feed, devices: d.Devices, pushes: d.Pushes, uploads: d.Uploads,
-		positions: d.Positions, bus: d.Bus, remoteWorkers: d.RemoteWorkers, work: d.Work}
+		positions: d.Positions, bus: d.Bus, work: d.Work}
 
 	s := &Services{Uploads: d.Uploads}
 	s.Audit = &AuditService{core: c}
@@ -243,41 +240,9 @@ type core struct {
 	pushes        notify.Pushes
 	uploads       proof.Uploads
 	// positions and outbox: see Deps.
-	positions     PositionQueue
-	bus           events.Bus
-	remoteWorkers bool
-	work          WorkQueue
-}
-
-// WorkChannel is the Postgres channel that wakes the senders in worker
-// processes; the payload names which: sms, codes, mail or webhooks.
-const WorkChannel = "kiflet_work"
-
-// wakeWorkers tells the worker processes there is work for a sender, when
-// they are elsewhere. Missed, the sender finds it at its next look, within
-// seconds.
-func (c *core) wakeWorkers(kind string) {
-	if !c.remoteWorkers {
-		return
-	}
-	ctx, cancel := context.WithTimeout(database.ForEveryCompany(context.Background()), 2*time.Second)
-	defer cancel()
-	if _, err := c.pool.Exec(ctx, "SELECT pg_notify($1, $2)", WorkChannel, kind); err != nil {
-		c.log.WarnContext(ctx, "wake the workers", logger.Err(err), slog.String("sender", kind))
-	}
-}
-
-// Wake wakes this process's sender of a kind (sms, codes, mail or webhooks), as
-// a worker does when told through WorkChannel.
-func (s *Services) Wake(kind string) {
-	switch kind {
-	case WorkSMS, WorkCodes:
-		s.SMS.poke(kind)
-	case "mail":
-		s.Mail.poke()
-	case "webhooks":
-		s.Webhooks.poke()
-	}
+	positions PositionQueue
+	bus       events.Bus
+	work      *work.Handoff
 }
 
 // tx runs fn in a transaction, committing if it returns nil. q runs its

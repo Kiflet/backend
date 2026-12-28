@@ -20,6 +20,7 @@ import (
 	"github.com/kiflet/backend/internal/modules/shipments"
 	"github.com/kiflet/backend/internal/platform/database"
 	"github.com/kiflet/backend/internal/platform/phone"
+	"github.com/kiflet/backend/internal/platform/work"
 	"github.com/kiflet/backend/pkg/logger"
 	"github.com/kiflet/backend/pkg/metrics"
 )
@@ -60,18 +61,17 @@ var smsBackoff = []time.Duration{time.Minute, 5 * time.Minute, 15 * time.Minute}
 type SMSService struct {
 	*core
 	sender    SMSSender
-	wake      map[string]chan struct{} // by kind: WorkSMS and WorkCodes
 	shipments *ShipmentService
 }
 
 // smsKind is the sender a text goes to. Someone is waiting for a code or a
 // password with the page open, so those don't queue behind the texts to
 // customers.
-func smsKind(purpose string) string {
+func smsKind(purpose string) work.Kind {
 	if purpose == PurposeOTP || purpose == PurposeCredential {
-		return WorkCodes
+		return work.Codes
 	}
-	return WorkSMS
+	return work.Texts
 }
 
 // smsSenders is how many texts each sender has on their way to the gateway
@@ -79,9 +79,7 @@ func smsKind(purpose string) string {
 const smsSenders = 4
 
 func newSMSService(c *core, sender SMSSender) *SMSService {
-	return &SMSService{core: c, sender: sender, wake: map[string]chan struct{}{
-		WorkSMS: make(chan struct{}, 1), WorkCodes: make(chan struct{}, 1),
-	}}
+	return &SMSService{core: c, sender: sender}
 }
 
 // ProviderName is the configured provider, for the settings page.
@@ -138,8 +136,7 @@ func (c *core) enqueueSMS(ctx context.Context, q *db.Queries, tx *database.Tx, m
 		c.log.ErrorContext(ctx, "enqueue sms", logger.Err(err), slog.String("purpose", m.Purpose))
 		return
 	}
-	kind := smsKind(m.Purpose)
-	tx.AfterCommit(func() { c.handOff(ctx, kind, []uuid.UUID{row.ID}, func() { c.sms.kick(kind) }) })
+	tx.AfterCommit(func() { c.work.Give(ctx, smsKind(m.Purpose), []uuid.UUID{row.ID}) })
 }
 
 // smsRefusal says why a company's text must not be sent, or "" if it may.
@@ -215,57 +212,43 @@ func redactIf(sensitive bool, body string) string {
 	return body
 }
 
-// kick wakes a sender, here or in the worker processes.
-func (s *SMSService) kick(kind string) {
-	s.poke(kind)
-	s.wakeWorkers(kind)
-}
-
-// poke wakes this process's sender of a kind.
-func (s *SMSService) poke(kind string) {
-	select {
-	case s.wake[kind] <- struct{}{}:
-	default:
-	}
-}
-
 // Run delivers queued messages until ctx ends: codes and passwords with a
 // sender of their own, and the rest.
 func (s *SMSService) Run(ctx context.Context) {
 	var wg sync.WaitGroup
-	for kind := range s.wake {
-		wg.Go(func() { s.run(ctx, kind) })
+	for _, kind := range []work.Kind{work.Texts, work.Codes} {
+		wg.Go(func() {
+			s.work.Run(ctx, work.Sender{
+				Kind: kind, Every: 5 * time.Second,
+				Send: func(ctx context.Context) { s.drain(ctx, kind) },
+				Due: func(ctx context.Context, most int32) ([]uuid.UUID, error) {
+					return s.q.DueSMSIDs(ctx, db.DueSMSIDsParams{Codes: kind == work.Codes, MaxMessages: most})
+				},
+			})
+		})
 	}
 	wg.Wait()
 }
 
-func (s *SMSService) run(ctx context.Context, kind string) {
-	if s.queued(kind) {
-		s.sweep(ctx, kind, s.wake[kind], 5*time.Second, func(ctx context.Context, n int32) ([]uuid.UUID, error) {
-			return s.q.DueSMSIDs(ctx, db.DueSMSIDsParams{Codes: kind == WorkCodes, MaxMessages: n})
-		})
-		return
+// DeliverQueued sends the texts a notify.sms or notify.code message names
+// that are still due. Told to stop, it finishes the texts in hand and hands
+// back the rest, as drain does, and returns ctx's error so the message is
+// left for another worker.
+func (s *SMSService) DeliverQueued(ctx context.Context, ids []uuid.UUID) error {
+	batch, err := s.q.ClaimSMSByIDs(context.WithoutCancel(ctx), ids)
+	if err != nil {
+		return err
 	}
-	tick := time.NewTicker(5 * time.Second)
-	defer tick.Stop()
-	for {
-		s.drain(ctx, kind)
-		select {
-		case <-ctx.Done():
-			return
-		case <-tick.C:
-		case <-s.wake[kind]:
-		}
-	}
+	return s.sendAll(ctx, batch)
 }
 
 // drain sends what is due of a kind. Told to stop, it finishes the messages in
 // hand and hands back the rest of its batch.
-func (s *SMSService) drain(ctx context.Context, kind string) {
+func (s *SMSService) drain(ctx context.Context, kind work.Kind) {
 	for ctx.Err() == nil {
 		// A claim isn't cut short: one cancelled after the database made
 		// it would leave its messages waiting out the lease.
-		batch, err := s.q.ClaimQueuedSMS(context.WithoutCancel(ctx), db.ClaimQueuedSMSParams{Codes: kind == WorkCodes, MaxMessages: 20})
+		batch, err := s.q.ClaimQueuedSMS(context.WithoutCancel(ctx), db.ClaimQueuedSMSParams{Codes: kind == work.Codes, MaxMessages: 20})
 		if err != nil {
 			s.log.ErrorContext(ctx, "claim queued sms", logger.Err(err))
 			return

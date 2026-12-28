@@ -18,6 +18,7 @@ import (
 	"github.com/kiflet/backend/internal/platform/config"
 	"github.com/kiflet/backend/internal/platform/database"
 	"github.com/kiflet/backend/internal/platform/events"
+	"github.com/kiflet/backend/internal/platform/work"
 	"github.com/kiflet/backend/internal/service"
 	"github.com/kiflet/backend/internal/web"
 	"github.com/kiflet/backend/pkg/console"
@@ -40,8 +41,10 @@ type App struct {
 	Services *service.Services
 	// Vehicles is the fleet module's, for the demo data.
 	Vehicles *fleetapp.Vehicles
-	web      *web.Server
-	roles    config.Roles
+	// Work gets queued texts, email and webhooks to their senders.
+	Work  *work.Handoff
+	web   *web.Server
+	roles config.Roles
 	// loops are the background work Run does.
 	loops []loop
 	conns *connections
@@ -75,6 +78,7 @@ func New(cfg *config.Config, raw *pgxpool.Pool, log *slog.Logger, opts Options) 
 	tell := tellLoop(cfg, conns.broker, bus, mods.pushes, component(log, "push"))
 	live := newLive(cfg.Queues, conns, hub, component(log, "live"))
 	queues := newQueues(cfg.Queues, conns.broker)
+	handoff := newHandoff(cfg.Roles, queues, conns, log)
 	svc := service.New(service.Deps{
 		Audit:         mods.audit,
 		Tenancy:       mods.tenancy,
@@ -96,8 +100,7 @@ func New(cfg *config.Config, raw *pgxpool.Pool, log *slog.Logger, opts Options) 
 		Log:           log,
 		Publisher:     live,
 		Positions:     queues.positions,
-		RemoteWorkers: !cfg.Roles.Has("worker"),
-		Work:          queues.work,
+		Work:          handoff,
 		Storage:       outside.storage,
 		SMS:           smsSender{outside.sms},
 		Mail:          mailSender{outside.mail},
@@ -112,12 +115,13 @@ func New(cfg *config.Config, raw *pgxpool.Pool, log *slog.Logger, opts Options) 
 		return nil, err
 	}
 	w := workers{
-		cfg: cfg, conns: conns, live: live, queues: queues,
+		cfg: cfg, conns: conns, live: live, queues: queues, work: handoff,
 		tell: tell, svc: svc, noJobs: opts.NoJobs, log: log,
 	}
 	log.Info("roles", slog.String("roles", cfg.Roles.String()))
 	return &App{
-		Services: svc, Vehicles: fleet.vehicles, web: srv, roles: cfg.Roles, loops: w.loops(), conns: conns,
+		Services: svc, Vehicles: fleet.vehicles, Work: handoff,
+		web: srv, roles: cfg.Roles, loops: w.loops(), conns: conns,
 	}, nil
 }
 
