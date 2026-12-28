@@ -131,7 +131,7 @@ func (s *Server) apiShipmentBoard(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out := api.ShipmentBoard{
-		Tabs: tabs(text.KindShipmentTab, domain.Tabs, tabCounts(counts)), Shipments: make([]api.BoardShipment, len(rows)),
+		Tabs: apihttp.Tabs(text.KindShipmentTab, domain.Tabs, tabCounts(counts)), Shipments: make([]api.BoardShipment, len(rows)),
 		Page: f.Page, PerPage: f.PerPage, Total: int(total), Actions: []string{},
 	}
 	now := time.Now()
@@ -191,20 +191,20 @@ func (s *Server) apiShipmentFilters(w http.ResponseWriter, r *http.Request) {
 		s.apiError(w, r, err)
 		return
 	}
-	vehicles, err := s.svc.Vehicles.List(r.Context(), tenant)
+	vehicles, err := s.svc.Fleet.All(r.Context(), s.pool, tenant)
 	if err != nil {
 		s.apiError(w, r, err)
 		return
 	}
 	out := api.ShipmentFilters{
-		Statuses: officeCodes(text.KindStatus, model.AllStatuses), Priorities: officeCodes(text.KindPriority, model.Priorities),
+		Statuses: apihttp.Codes(text.KindStatus, model.AllStatuses), Priorities: apihttp.Codes(text.KindPriority, model.Priorities),
 		Drivers: make([]api.DriverFilter, len(drivers)), Vehicles: make([]api.VehicleRef, len(vehicles)), Towns: townOptions(),
 	}
 	for i, d := range drivers {
 		out.Drivers[i] = api.DriverFilter{Id: d.ID, Name: d.FullName, Active: d.IsActive}
 	}
 	for i, v := range vehicles {
-		out.Vehicles[i] = api.VehicleRef{Id: v.ID, Plate: v.PlateNumber}
+		out.Vehicles[i] = api.VehicleRef{Id: v.ID, Plate: v.Plate}
 	}
 	writeJSON(w, http.StatusOK, out)
 }
@@ -234,14 +234,14 @@ func (s *Server) apiShipmentOptions(w http.ResponseWriter, r *http.Request) {
 		s.apiError(w, r, err)
 		return
 	}
-	vehicles, err := s.svc.Vehicles.Active(r.Context(), tenant.ID)
+	vehicles, err := s.svc.Fleet.InService(r.Context(), s.pool, tenant.ID)
 	if err != nil {
 		s.apiError(w, r, err)
 		return
 	}
 	out := api.ShipmentOptions{
 		Drivers: make([]api.DriverChoice, len(drivers)), Vehicles: make([]api.VehicleChoice, len(vehicles)),
-		Priorities: officeCodes(text.KindPriority, model.Priorities), OfficeTown: tenant.RegionCity, TextsCustomer: tenant.SmsOnCreated,
+		Priorities: apihttp.Codes(text.KindPriority, model.Priorities), OfficeTown: tenant.RegionCity, TextsCustomer: tenant.SmsOnCreated,
 	}
 	out.Towns = townOptions()
 	if n := int(tenant.MaxActivePerDriver); n > 0 {
@@ -258,7 +258,10 @@ func (s *Server) apiShipmentOptions(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	for i, v := range vehicles {
-		out.Vehicles[i] = api.VehicleChoice{Id: v.ID, Plate: v.PlateNumber, Type: vehicleType(v.VehicleType), CapacityKg: capacity(v.CapacityKg)}
+		out.Vehicles[i] = api.VehicleChoice{Id: v.ID, Plate: v.Plate, Type: vehicleType(v.Type)}
+		if v.CapacityKg > 0 {
+			out.Vehicles[i].CapacityKg = &v.CapacityKg
+		}
 	}
 	writeJSON(w, http.StatusOK, out)
 }

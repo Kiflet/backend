@@ -72,6 +72,10 @@ type Actor struct {
 // IsDriver reports whether a driver acted.
 func (a Actor) IsDriver() bool { return a.Role == domain.RoleDriver }
 
+// CanManageFleet reports whether whoever acted may change the vehicles and
+// the drivers.
+func (a Actor) CanManageFleet() bool { return domain.CanManageFleet(a.Role) }
+
 // Where an action came from, matching the shipment_events check
 // constraint.
 const (
@@ -109,6 +113,9 @@ const (
 	SessionAPI = "api"
 	SessionWeb = "web"
 )
+
+// ErrNotAllowed is an action that the caller's role doesn't allow.
+var ErrNotAllowed = apperror.Forbidden("You do not have permission to do that.")
 
 // The errors of signing in and of a session.
 var (

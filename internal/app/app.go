@@ -13,6 +13,8 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	apihttp "github.com/kiflet/backend/internal/http"
+	fleetapp "github.com/kiflet/backend/internal/modules/fleet/app"
 	"github.com/kiflet/backend/internal/platform/config"
 	"github.com/kiflet/backend/internal/platform/database"
 	"github.com/kiflet/backend/internal/platform/events"
@@ -36,6 +38,8 @@ type Options struct {
 // App is Kiflet, assembled: the roles its settings name (config.Roles).
 type App struct {
 	Services *service.Services
+	// Vehicles is the fleet module's, for the demo data.
+	Vehicles *fleetapp.Vehicles
 	web      *web.Server
 	roles    config.Roles
 	// loops are the background work Run does.
@@ -79,7 +83,7 @@ func New(cfg *config.Config, raw *pgxpool.Pool, log *slog.Logger, opts Options) 
 		Links:         mods.links,
 		Signups:       mods.signups,
 		Users:         mods.users,
-		Fleet:         mods.fleet,
+		Fleet:         fleetapp.Fleet{},
 		Shipments:     mods.shipments,
 		ShipmentFiles: mods.shipments,
 		Feed:          mods.driversync,
@@ -100,7 +104,10 @@ func New(cfg *config.Config, raw *pgxpool.Pool, log *slog.Logger, opts Options) 
 		Payments:      outside.payments,
 		Settings:      settings(cfg),
 	})
-	srv, err := web.New(cfg, svc, conns.pool, hub, conns.redis, log)
+	fleet := newFleet(cfg, conns.pool, mods, svc.ForFleet)
+	svc.Jobs.CheckPapers = fleet.papers.Check
+	ops := apihttp.Operations(operations{fleetOperations: fleet.operations}, apihttp.NewErrors(log))
+	srv, err := web.New(cfg, svc, conns.pool, hub, conns.redis, ops, log)
 	if err != nil {
 		return nil, err
 	}
@@ -109,7 +116,9 @@ func New(cfg *config.Config, raw *pgxpool.Pool, log *slog.Logger, opts Options) 
 		tell: tell, svc: svc, noJobs: opts.NoJobs, log: log,
 	}
 	log.Info("roles", slog.String("roles", cfg.Roles.String()))
-	return &App{Services: svc, web: srv, roles: cfg.Roles, loops: w.loops(), conns: conns}, nil
+	return &App{
+		Services: svc, Vehicles: fleet.vehicles, web: srv, roles: cfg.Roles, loops: w.loops(), conns: conns,
+	}, nil
 }
 
 // component is the log of one part of the app, which its lines name.

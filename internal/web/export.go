@@ -15,6 +15,7 @@ import (
 
 	"github.com/kiflet/backend/internal/model"
 	"github.com/kiflet/backend/internal/platform/database"
+	"github.com/kiflet/backend/internal/platform/text"
 	"github.com/kiflet/backend/internal/service"
 	"github.com/kiflet/backend/pkg/logger"
 )
@@ -186,7 +187,7 @@ it from the shipment's page while it is kept.
 	}
 	err = writeCSV(zw, "vehicles.csv", []string{"Plate", "Type", "Capacity (kg)", "Active", "Insurance valid to", "Inspection due", "Added"}, len(ex.Vehicles), func(i int) []string {
 		v := ex.Vehicles[i]
-		return []string{v.PlateNumber, service.VehicleTypeLabel(deref(v.VehicleType)), numStr(v.CapacityKg), yesNo(v.IsActive),
+		return []string{v.PlateNumber, text.Label(text.English, text.Office, text.KindVehicleType, deref(v.VehicleType)), numStr(v.CapacityKg), yesNo(v.IsActive),
 			formDay(v.InsuranceExpiresOn), formDay(v.InspectionDueOn), ts(database.OrNull(v.CreatedAt))}
 	})
 	if err != nil {

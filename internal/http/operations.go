@@ -23,6 +23,11 @@ import (
 	"github.com/kiflet/backend/internal/platform/versions"
 )
 
+// NotMoved stands for the operations that no module implements yet. The type
+// that puts the modules' operations together embeds it to be the whole
+// interface; internal/web serves those itself, and mounts none of these.
+type NotMoved struct{ api.StrictServerInterface }
+
 // Operations are the handlers of the operations ops implements, one method
 // for each, for the router to mount.
 func Operations(ops api.StrictServerInterface, errs Errors) *api.ServerInterfaceWrapper {

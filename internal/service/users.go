@@ -15,6 +15,8 @@ import (
 	"github.com/kiflet/backend/internal/db"
 	"github.com/kiflet/backend/internal/model"
 	"github.com/kiflet/backend/internal/modules/driversync"
+	"github.com/kiflet/backend/internal/modules/fleet"
+	fleetdomain "github.com/kiflet/backend/internal/modules/fleet/domain"
 	"github.com/kiflet/backend/internal/modules/identity"
 	"github.com/kiflet/backend/internal/modules/shipments"
 	"github.com/kiflet/backend/internal/platform/apperror"
@@ -57,7 +59,9 @@ func InputOfPerson(u db.User) PersonInput {
 	if u.VehicleID != nil {
 		in.VehicleID = u.VehicleID.String()
 	}
-	in.LicenceExpires = formDay(u.LicenceExpiresOn)
+	if u.LicenceExpiresOn != nil {
+		in.LicenceExpires = u.LicenceExpiresOn.Format(time.DateOnly)
+	}
 	return in
 }
 
@@ -66,7 +70,7 @@ func validateDriver(in PersonInput) (validPerson, *time.Time, error) {
 	var bad apperror.Problems
 	v, err := validatePerson(in, true)
 	bad.AddErr(err)
-	licence, err := parseDay("licence_expires_on", "the licence runs out", in.LicenceExpires)
+	licence, err := fleetdomain.ParseDay("licence_expires_on", "the licence runs out", in.LicenceExpires)
 	bad.AddErr(err)
 	return v, licence, bad.Err()
 }
@@ -293,18 +297,18 @@ func (s *UserService) UpdateDriver(ctx context.Context, p *Principal, id uuid.UU
 			return err
 		}
 		out.VehicleID = database.OrNull(vehicle)
-		if !sameDay(cur.LicenceExpiresOn, licence) {
+		if !deref(cur.LicenceExpiresOn).Equal(deref(licence)) {
 			if err := s.fleet.SetDriverLicence(ctx, q.Conn(), p.TenantID, id, licence); err != nil {
 				return err
 			}
-			if err := s.papersRenewed(ctx, q, p.TenantID, AlertLicenceDue, id, uuid.Nil); err != nil {
+			if err := (ForFleet{s.core}).PaperRenewed(ctx, q.Conn(), p.TenantID, fleetdomain.Licence, id); err != nil {
 				return err
 			}
 		}
 		out.LicenceExpiresOn = licence
 		s.audit(ctx, q, p.Actor(SourceDashboard, ci.IP, ci.UserAgent), "driver_updated", "user", id,
-			map[string]any{"name": cur.FullName, "phone": deref(cur.Phone), "licence": FormatDay(cur.LicenceExpiresOn)},
-			map[string]any{"name": out.FullName, "phone": deref(out.Phone), "licence": FormatDay(licence)})
+			map[string]any{"name": cur.FullName, "phone": deref(cur.Phone), "licence": fleetdomain.FormatDay(cur.LicenceExpiresOn)},
+			map[string]any{"name": out.FullName, "phone": deref(out.Phone), "licence": fleetdomain.FormatDay(licence)})
 		return nil
 	})
 	return out, err
@@ -318,7 +322,7 @@ func (s *UserService) ownVehicle(ctx context.Context, q *db.Queries, tenantID uu
 	if err != nil {
 		return uuid.Nil, invalid("vehicle_id", "Choose a vehicle.")
 	}
-	v, err := s.vehicle(ctx, q, tenantID, id)
+	v, err := s.fleet.Vehicle(ctx, q.Conn(), tenantID, id)
 	if err != nil {
 		return uuid.Nil, invalid("vehicle_id", "Choose a vehicle.")
 	}
@@ -519,7 +523,7 @@ func (s *UserService) SetActive(ctx context.Context, p *Principal, id uuid.UUID,
 				return err
 			}
 			// Someone who has left needs no reminder about their licence.
-			if err := s.papersRenewed(ctx, q, p.TenantID, AlertLicenceDue, id, uuid.Nil); err != nil {
+			if err := (ForFleet{s.core}).PaperRenewed(ctx, q.Conn(), p.TenantID, fleetdomain.Licence, id); err != nil {
 				return err
 			}
 		}
@@ -538,7 +542,7 @@ type DriverDetail struct {
 	// Status is the driver's line on the drivers page: whether they are
 	// on duty, how many shipments they carry.
 	Status      db.ListDriversWithStatusRow
-	Vehicle     *db.Vehicle
+	Vehicle     *fleet.Vehicle
 	Counts      db.GetDriverDeliveryCountsRow
 	Performance db.GetDriverPerformanceRow
 	Recent      []shipments.Shipment
@@ -562,7 +566,7 @@ func (s *UserService) Driver(ctx context.Context, tenantID, id uuid.UUID) (*Driv
 	}
 	d := &DriverDetail{Driver: u}
 	if u.VehicleID != nil {
-		if v, err := s.vehicle(ctx, s.q, tenantID, *u.VehicleID); err == nil {
+		if v, err := s.fleet.Vehicle(ctx, s.q.Conn(), tenantID, *u.VehicleID); err == nil {
 			d.Vehicle = &v
 		}
 	}

@@ -1,22 +1,22 @@
 package domain
 
-// What a driver or a vehicle is doing now, as the lists group them. The
-// words are internal/platform/text's (office.driver_group.*,
-// office.vehicle_group.*).
+// DriverGroup is what a driver is doing now. A driver is in one group.
+type DriverGroup string
 
-// Driver groups. A driver is in one of them.
+// The groups of drivers.
 const (
-	DriverOnTrip    = "trip"      // carries a load, or has one waiting
-	DriverAvailable = "available" // on duty with no load
-	DriverOffDuty   = "off"
-	DriverInactive  = "inactive" // deactivated
+	DriverOnTrip    DriverGroup = "trip"      // carries a load, or has one waiting
+	DriverAvailable DriverGroup = "available" // on duty with no load
+	DriverOffDuty   DriverGroup = "off"
+	DriverInactive  DriverGroup = "inactive" // deactivated
 )
 
 // DriverGroups are the drivers page's groups, in its order.
-var DriverGroups = []string{DriverOnTrip, DriverAvailable, DriverOffDuty, DriverInactive}
+var DriverGroups = []DriverGroup{DriverOnTrip, DriverAvailable, DriverOffDuty, DriverInactive}
 
-// DriverGroup is the group a driver is in.
-func DriverGroup(active bool, loads int64, onDuty bool) string {
+// GroupDriver is the group of a driver who is active or not, has so many
+// loads, and is on duty or not.
+func GroupDriver(active bool, loads int64, onDuty bool) DriverGroup {
 	switch {
 	case !active:
 		return DriverInactive
@@ -24,30 +24,21 @@ func DriverGroup(active bool, loads int64, onDuty bool) string {
 		return DriverOnTrip
 	case onDuty:
 		return DriverAvailable
+	default:
+		return DriverOffDuty
 	}
-	return DriverOffDuty
 }
 
-// Vehicle groups. A vehicle is in one of them.
+// VehicleGroup is what a vehicle is doing now. A vehicle is in one group.
+type VehicleGroup string
+
+// The groups of vehicles.
 const (
-	VehicleOnRoad    = "road"
-	VehicleBooked    = "booked" // has a load that hasn't left
-	VehicleAvailable = "available"
-	VehicleOut       = "out" // out of service
+	VehicleOnRoad    VehicleGroup = "road"
+	VehicleBooked    VehicleGroup = "booked" // has a load that hasn't left
+	VehicleAvailable VehicleGroup = "available"
+	VehicleOut       VehicleGroup = "out" // out of service
 )
 
 // VehicleGroups are the vehicles page's groups, in its order.
-var VehicleGroups = []string{VehicleOnRoad, VehicleBooked, VehicleAvailable, VehicleOut}
-
-// VehicleGroup is the group a vehicle is in.
-func VehicleGroup(active, onRoad bool, loads int64) string {
-	switch {
-	case !active:
-		return VehicleOut
-	case onRoad:
-		return VehicleOnRoad
-	case loads > 0:
-		return VehicleBooked
-	}
-	return VehicleAvailable
-}
+var VehicleGroups = []VehicleGroup{VehicleOnRoad, VehicleBooked, VehicleAvailable, VehicleOut}

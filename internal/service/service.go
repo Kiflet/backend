@@ -21,7 +21,6 @@ import (
 	"github.com/kiflet/backend/internal/modules/audit"
 	"github.com/kiflet/backend/internal/modules/customer"
 	"github.com/kiflet/backend/internal/modules/driversync"
-	"github.com/kiflet/backend/internal/modules/fleet"
 	"github.com/kiflet/backend/internal/modules/identity"
 	"github.com/kiflet/backend/internal/modules/notify"
 	"github.com/kiflet/backend/internal/modules/proof"
@@ -92,7 +91,7 @@ type Deps struct {
 	Links     identity.Links
 	Signups   identity.Signups
 	Users     identity.Users
-	Fleet     fleet.Fleet
+	Fleet     Fleet
 	Shipments shipments.Shipments
 	// Bus carries the events modules publish to the modules that react:
 	// the one the modules were made with. The services subscribe to it.
@@ -136,23 +135,26 @@ type Services struct {
 	// Customers is the customer module: tracking, and confirming a delivery.
 	Customers customer.Customers
 	Users     *UserService
-	Vehicles  *VehicleService
-	Tenants   *TenantService
-	Alerts    *AlertService
-	SMS       *SMSService
-	Mail      *MailService
-	Reports   *ReportService
-	Tracking  *TrackingService
-	Sync      *SyncService
-	Media     *MediaService
-	Jobs      *Jobs
-	Audit     *AuditService
-	Billing   *BillingService
-	Data      *DataService
-	Support   *SupportService
-	Health    *HealthService
-	API       *APIService
-	Webhooks  *WebhookService
+	// Fleet is the fleet module: vehicles, and the drivers' profile.
+	Fleet Fleet
+	// ForFleet is what that module needs of the services.
+	ForFleet ForFleet
+	Tenants  *TenantService
+	Alerts   *AlertService
+	SMS      *SMSService
+	Mail     *MailService
+	Reports  *ReportService
+	Tracking *TrackingService
+	Sync     *SyncService
+	Media    *MediaService
+	Jobs     *Jobs
+	Audit    *AuditService
+	Billing  *BillingService
+	Data     *DataService
+	Support  *SupportService
+	Health   *HealthService
+	API      *APIService
+	Webhooks *WebhookService
 	// Idempotency remembers the first answer to a keyed create.
 	Idempotency *idempotency.Keys
 	// Uploads are the proof module's, which the driver API calls.
@@ -197,7 +199,7 @@ func New(d Deps) *Services {
 	s.SMS.shipments = s.Shipments
 	s.Auth = &AuthService{core: c}
 	s.Users = &UserService{core: c}
-	s.Vehicles = &VehicleService{core: c}
+	s.Fleet, s.ForFleet = d.Fleet, ForFleet{core: c}
 	s.Billing = &BillingService{core: c, providers: d.Payments}
 	s.Tenants = &TenantService{core: c, auth: s.Auth, billing: s.Billing}
 	s.Reports = &ReportService{core: c}
@@ -231,7 +233,7 @@ type core struct {
 	links    identity.Links
 	signups  identity.Signups
 	users    identity.Users
-	fleet    fleet.Fleet
+	fleet    Fleet
 	// shipmentData is the shipments module; shipments is a field of
 	// some services already (the ShipmentService they call).
 	shipmentData  shipments.Shipments
@@ -442,18 +444,5 @@ func (c *core) updateProfile(ctx context.Context, q *db.Queries, p identity.Prof
 	return db.User(u), err
 }
 
-// vehicle and activeVehicles reach the fleet module's vehicles on q's
-// connection, as the rest of internal/service knows them until it moves.
-func (c *core) vehicle(ctx context.Context, q *db.Queries, tenantID, id uuid.UUID) (db.Vehicle, error) {
-	v, err := c.fleet.Vehicle(ctx, q.Conn(), tenantID, id)
-	return db.Vehicle(v), err
-}
-
-func (c *core) activeVehicles(ctx context.Context, q *db.Queries, tenantID uuid.UUID) ([]db.Vehicle, error) {
-	vs, err := c.fleet.ActiveVehicles(ctx, q.Conn(), tenantID)
-	out := make([]db.Vehicle, len(vs))
-	for i, v := range vs {
-		out[i] = db.Vehicle(v)
-	}
-	return out, err
-}
+// Today is the time where the companies are.
+func (c *core) Today() time.Time { return c.now().In(c.cfg.Location) }

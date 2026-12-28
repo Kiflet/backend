@@ -148,7 +148,7 @@ func (s *Server) apiShipmentOverview(w http.ResponseWriter, r *http.Request, sh 
 		out.Driver = &api.TripDriver{Id: d.Driver.ID, Name: d.Driver.FullName, Phone: d.Driver.Phone, Connection: connection(d.LastSync), LastSyncAt: utc(d.LastSync)}
 	}
 	if d.Vehicle != nil {
-		out.Vehicle = &api.TripVehicle{Id: d.Vehicle.ID, Plate: d.Vehicle.PlateNumber, Type: vehicleType(d.Vehicle.VehicleType)}
+		out.Vehicle = &api.TripVehicle{Id: d.Vehicle.ID, Plate: d.Vehicle.Plate, Type: vehicleType(d.Vehicle.Type)}
 	}
 	if d.POD != nil {
 		out.Proof = acceptedProof(sh.ID, *d.POD)
@@ -170,11 +170,11 @@ func (s *Server) apiShipmentOverview(w http.ResponseWriter, r *http.Request, sh 
 	}
 	for _, m := range domain.OfficeMoves(sh.Status) {
 		out.Moves = append(out.Moves, api.StatusOption{
-			Status: m.To, Label: officeCode(text.KindMove, m.Move.Move).Label, Reasons: officeCodes(text.KindReason, m.Reasons), WithoutProof: m.To == model.StatusDelivered,
+			Status: m.To, Label: officeCode(text.KindMove, m.Move.Move).Label, Reasons: apihttp.Codes(text.KindReason, m.Reasons), WithoutProof: m.To == model.StatusDelivered,
 		})
 	}
 	if model.CanCancel(sh.Status) {
-		out.CancelReasons = officeCodes(text.KindReason, model.CancelReasonsFor(sh.Status))
+		out.CancelReasons = apihttp.Codes(text.KindReason, model.CancelReasonsFor(sh.Status))
 	}
 	writeVersioned(w, http.StatusOK, sh.Version, out)
 	return nil
@@ -184,15 +184,6 @@ func (s *Server) apiShipmentOverview(w http.ResponseWriter, r *http.Request, sh 
 // delivered.
 func late(sh shipments.Shipment, now time.Time) bool {
 	return sh.EstimatedDelivery != nil && !model.IsFinalStatus(sh.Status) && now.After(*sh.EstimatedDelivery)
-}
-
-// officeCodes are codes of one kind with their words, in their order.
-func officeCodes(kind string, codes []string) []api.CodeLabel {
-	out := make([]api.CodeLabel, len(codes))
-	for i, c := range codes {
-		out[i] = officeCode(kind, c)
-	}
-	return out
 }
 
 func tripJSON(d *service.ShipmentDetail) api.Trip {
@@ -370,7 +361,7 @@ func (s *Server) apiWaybill(w http.ResponseWriter, r *http.Request, sh shipments
 		out.Driver = &api.WaybillDriver{Name: d.Driver.FullName, Phone: d.Driver.Phone}
 	}
 	if d.Vehicle != nil {
-		out.Plate = &d.Vehicle.PlateNumber
+		out.Plate = &d.Vehicle.Plate
 	}
 	writeJSON(w, http.StatusOK, out)
 	return nil
@@ -480,7 +471,7 @@ func (s *Server) apiDocuments(w http.ResponseWriter, r *http.Request, sh shipmen
 		return err
 	}
 	out := api.ShipmentDocuments{
-		Documents: make([]api.ShipmentDocument, len(docs)), Kinds: officeCodes(text.KindDocument, domain.DocumentKinds),
+		Documents: make([]api.ShipmentDocument, len(docs)), Kinds: apihttp.Codes(text.KindDocument, domain.DocumentKinds),
 		MaxBytes: domain.MaxDocumentBytes, Most: domain.MaxDocumentsPerLoad,
 	}
 	for i, d := range docs {

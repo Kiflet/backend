@@ -747,6 +747,12 @@ What changed in each release, newest first.
 
 ### Changed
 
+- **The fleet module is rewritten** (`docs/rewrite.md`, step 5), the first of
+  the modules and the pattern for the rest: vehicles, their papers and the
+  reminders of them, and the drivers' profile. Its rules are apart from its
+  use cases, one file each, and it has its own operations of the API. The
+  drivers' page and accounts follow with the identity module. Nothing a
+  client sees or the database keeps changes.
 - **`internal/http` has what every operation shares** (`docs/rewrite.md`,
   step 3), once each: the shape of answers and errors, `Idempotency-Key`,
   `ETag` and `If-Match`, and the server generated from the specification, to

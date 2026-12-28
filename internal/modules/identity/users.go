@@ -6,6 +6,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/kiflet/backend/internal/modules/identity/domain"
 	"github.com/kiflet/backend/internal/modules/identity/store"
 	"github.com/kiflet/backend/internal/platform/apperror"
 	"github.com/kiflet/backend/internal/platform/database"
@@ -15,6 +16,9 @@ import (
 // platform's operator. Its driver profile columns (VehicleID,
 // LicenceExpiresOn, the app settings) are the fleet module's.
 type User = store.User
+
+// IsDriver reports whether u is a driver, and not of the office.
+func IsDriver(u User) bool { return u.Role == domain.RoleDriver }
 
 // ErrNoUser is a person who isn't there, or isn't in that company.
 var ErrNoUser = apperror.NotFound("Person not found.")

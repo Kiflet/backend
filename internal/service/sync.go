@@ -861,8 +861,8 @@ func (s *SyncService) profile(ctx context.Context, q *db.Queries, p *Principal) 
 		d.OfficePhone = deref(t.ContactPhone)
 	}
 	if u.VehicleID != nil {
-		if v, err := s.vehicle(ctx, q, p.TenantID, *u.VehicleID); err == nil {
-			d.Vehicle = v.PlateNumber
+		if v, err := s.fleet.Vehicle(ctx, q.Conn(), p.TenantID, *u.VehicleID); err == nil {
+			d.Vehicle = v.Plate
 		}
 	}
 	return d, nil

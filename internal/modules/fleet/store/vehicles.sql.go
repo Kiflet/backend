@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5/pgtype"
 )
 
 const countVehiclesByTenant = `-- name: CountVehiclesByTenant :one
@@ -31,12 +30,12 @@ RETURNING id, tenant_id, plate_number, vehicle_type, is_active, created_at, upda
 `
 
 type CreateVehicleParams struct {
-	TenantID           uuid.UUID      `db:"tenant_id" json:"tenant_id"`
-	PlateNumber        string         `db:"plate_number" json:"plate_number"`
-	VehicleType        *string        `db:"vehicle_type" json:"vehicle_type"`
-	CapacityKg         pgtype.Numeric `db:"capacity_kg" json:"capacity_kg"`
-	InsuranceExpiresOn *time.Time     `db:"insurance_expires_on" json:"insurance_expires_on"`
-	InspectionDueOn    *time.Time     `db:"inspection_due_on" json:"inspection_due_on"`
+	TenantID           uuid.UUID  `db:"tenant_id" json:"tenant_id"`
+	PlateNumber        string     `db:"plate_number" json:"plate_number"`
+	VehicleType        *string    `db:"vehicle_type" json:"vehicle_type"`
+	CapacityKg         *float64   `db:"capacity_kg" json:"capacity_kg"`
+	InsuranceExpiresOn *time.Time `db:"insurance_expires_on" json:"insurance_expires_on"`
+	InspectionDueOn    *time.Time `db:"inspection_due_on" json:"inspection_due_on"`
 }
 
 func (q *Queries) CreateVehicle(ctx context.Context, arg CreateVehicleParams) (Vehicle, error) {
@@ -241,6 +240,65 @@ func (q *Queries) ListVehicleDrivers(ctx context.Context, arg ListVehicleDrivers
 	return items, nil
 }
 
+const listVehiclesWithDrivers = `-- name: ListVehiclesWithDrivers :many
+SELECT v.id, v.tenant_id, v.plate_number, v.vehicle_type, v.is_active, v.created_at, v.updated_at, v.capacity_kg, v.insurance_expires_on, v.inspection_due_on, v.version,
+       COALESCE((SELECT string_agg(u.full_name, ', ' ORDER BY u.full_name)
+        FROM users u WHERE u.vehicle_id = v.id AND u.is_active), '')::text AS driver_names,
+       (SELECT COUNT(*) FROM shipments s
+        WHERE s.vehicle_id = v.id
+          AND s.status IN ('assigned', 'in_transit', 'delayed', 'arrived', 'issue'))::bigint AS active_shipments,
+       EXISTS (SELECT 1 FROM shipments s
+               WHERE s.vehicle_id = v.id AND s.tenant_id = v.tenant_id
+                 AND s.status IN ('in_transit', 'delayed', 'arrived', 'issue'))::bool AS on_road
+FROM vehicles v
+WHERE v.tenant_id = $1
+ORDER BY v.is_active DESC, v.plate_number
+`
+
+type ListVehiclesWithDriversRow struct {
+	Vehicle         Vehicle `db:"vehicle" json:"vehicle"`
+	DriverNames     string  `db:"driver_names" json:"driver_names"`
+	ActiveShipments int64   `db:"active_shipments" json:"active_shipments"`
+	OnRoad          bool    `db:"on_road" json:"on_road"`
+}
+
+// The vehicles page: each vehicle with its drivers and what it carries, read
+// from identity's and shipments' tables, since the page is of the fleet.
+func (q *Queries) ListVehiclesWithDrivers(ctx context.Context, tenantID uuid.UUID) ([]ListVehiclesWithDriversRow, error) {
+	rows, err := q.db.Query(ctx, listVehiclesWithDrivers, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListVehiclesWithDriversRow{}
+	for rows.Next() {
+		var i ListVehiclesWithDriversRow
+		if err := rows.Scan(
+			&i.Vehicle.ID,
+			&i.Vehicle.TenantID,
+			&i.Vehicle.PlateNumber,
+			&i.Vehicle.VehicleType,
+			&i.Vehicle.IsActive,
+			&i.Vehicle.CreatedAt,
+			&i.Vehicle.UpdatedAt,
+			&i.Vehicle.CapacityKg,
+			&i.Vehicle.InsuranceExpiresOn,
+			&i.Vehicle.InspectionDueOn,
+			&i.Vehicle.Version,
+			&i.DriverNames,
+			&i.ActiveShipments,
+			&i.OnRoad,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const updateVehicle = `-- name: UpdateVehicle :one
 UPDATE vehicles
 SET plate_number = $3,
@@ -254,14 +312,14 @@ RETURNING id, tenant_id, plate_number, vehicle_type, is_active, created_at, upda
 `
 
 type UpdateVehicleParams struct {
-	ID                 uuid.UUID      `db:"id" json:"id"`
-	TenantID           uuid.UUID      `db:"tenant_id" json:"tenant_id"`
-	PlateNumber        string         `db:"plate_number" json:"plate_number"`
-	VehicleType        *string        `db:"vehicle_type" json:"vehicle_type"`
-	CapacityKg         pgtype.Numeric `db:"capacity_kg" json:"capacity_kg"`
-	IsActive           bool           `db:"is_active" json:"is_active"`
-	InsuranceExpiresOn *time.Time     `db:"insurance_expires_on" json:"insurance_expires_on"`
-	InspectionDueOn    *time.Time     `db:"inspection_due_on" json:"inspection_due_on"`
+	ID                 uuid.UUID  `db:"id" json:"id"`
+	TenantID           uuid.UUID  `db:"tenant_id" json:"tenant_id"`
+	PlateNumber        string     `db:"plate_number" json:"plate_number"`
+	VehicleType        *string    `db:"vehicle_type" json:"vehicle_type"`
+	CapacityKg         *float64   `db:"capacity_kg" json:"capacity_kg"`
+	IsActive           bool       `db:"is_active" json:"is_active"`
+	InsuranceExpiresOn *time.Time `db:"insurance_expires_on" json:"insurance_expires_on"`
+	InspectionDueOn    *time.Time `db:"inspection_due_on" json:"inspection_due_on"`
 }
 
 func (q *Queries) UpdateVehicle(ctx context.Context, arg UpdateVehicleParams) (Vehicle, error) {
