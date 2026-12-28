@@ -80,3 +80,20 @@ func TestPairs(t *testing.T) {
 		})
 	}
 }
+
+// TestEndingInAnID: an ID may hold, between its dashes, four digits that are
+// also the end of a tracking number. They aren't one there.
+func TestEndingInAnID(t *testing.T) {
+	const id = "6e130c32-9f43-4915-f758-f3eac28ebf83"
+	p := newPairs()
+	p.match("ET-20261228-YA83GV4915", "ET-20261228-5TMZMYXK2P")
+	if older, newer := "load 4915 of "+id, "load XK2P of "+id; !p.text(older, newer) {
+		t.Errorf("%q and %q aren't the same", older, newer)
+	}
+	if len(p.learned) != 2 {
+		t.Errorf("learned %q, want the tracking number and its end", p.learned)
+	}
+	if got, want := known(p.newer, "load 4915 of "+id), "load XK2P of "+id; got != want {
+		t.Errorf("known: %q, want %q", got, want)
+	}
+}

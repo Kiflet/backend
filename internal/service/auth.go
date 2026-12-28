@@ -100,11 +100,19 @@ func (s *AuthService) DriverLogin(ctx context.Context, rawPhone, pin string, ci 
 	if err := s.admit(ctx, u, ci); err != nil {
 		return nil, err
 	}
-	res, err := s.startSession(ctx, u, SessionAPI, false, ci)
+	// A driver is signed in on one phone: the new session and the end of the
+	// others go together.
+	var res *LoginResult
+	err = s.tx(ctx, func(q *db.Queries, _ *database.Tx) error {
+		var err error
+		if res, err = s.sessions.Start(ctx, q.Conn(), u.ID, u.TenantID, SessionAPI, false, ci); err != nil {
+			return err
+		}
+		return s.sessions.EndOthers(ctx, q.Conn(), u.ID, res.Principal.SessionID)
+	})
 	if err != nil {
 		return nil, err
 	}
-	_ = s.sessions.EndOthers(ctx, s.q.Conn(), u.ID, res.Principal.SessionID)
 	return res, nil
 }
 
@@ -273,12 +281,16 @@ func (s *AuthService) ChangePassword(ctx context.Context, p *Principal, current,
 	if err != nil {
 		return err
 	}
-	if err := s.users.SetPassword(ctx, s.q.Conn(), u.ID, h, false); err != nil {
-		return err
-	}
-	_ = s.sessions.EndOthers(ctx, s.q.Conn(), u.ID, p.SessionID)
-	s.audit(ctx, s.q, p.Actor(SourceDashboard, ci.IP, ci.UserAgent), "password_changed", "user", u.ID, nil, nil)
-	return nil
+	return s.tx(ctx, func(q *db.Queries, _ *database.Tx) error {
+		if err := s.users.SetPassword(ctx, q.Conn(), u.ID, h, false); err != nil {
+			return err
+		}
+		if err := s.sessions.EndOthers(ctx, q.Conn(), u.ID, p.SessionID); err != nil {
+			return err
+		}
+		s.audit(ctx, q, p.Actor(SourceDashboard, ci.IP, ci.UserAgent), "password_changed", "user", u.ID, nil, nil)
+		return nil
+	})
 }
 
 // ChangePIN sets a driver's PIN.
@@ -352,14 +364,23 @@ func (s *AuthService) ConfirmPINReset(ctx context.Context, rawPhone, code, newPI
 	if err != nil {
 		return nil, err
 	}
-	if err := s.users.SetPIN(ctx, s.q.Conn(), u.ID, h, false); err != nil {
+	var res *LoginResult
+	err = s.tx(ctx, func(q *db.Queries, _ *database.Tx) error {
+		if err := s.users.SetPIN(ctx, q.Conn(), u.ID, h, false); err != nil {
+			return err
+		}
+		if err := s.sessions.EndAll(ctx, q.Conn(), u.ID); err != nil {
+			return err
+		}
+		s.audit(ctx, q, userActor(u, ci), "pin_reset", "user", u.ID, nil, nil)
+		var err error
+		res, err = s.sessions.Start(ctx, q.Conn(), u.ID, u.TenantID, SessionAPI, false, ci)
+		return err
+	})
+	if err != nil {
 		return nil, err
 	}
-	_ = s.sessions.EndAll(ctx, s.q.Conn(), u.ID)
-	s.audit(ctx, s.q, Actor{UserID: u.ID, TenantID: u.TenantID, Name: u.FullName, Role: u.Role, IP: ci.IP, UserAgent: ci.UserAgent},
-		"pin_reset", "user", u.ID, nil, nil)
-	u.LockedUntil = nil
-	return s.startSession(ctx, u, SessionAPI, false, ci)
+	return res, nil
 }
 
 // ResetCredential issues a temporary PIN (drivers) or password (staff) that

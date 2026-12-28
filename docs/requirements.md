@@ -14,8 +14,8 @@ end-to-end test names one; unit tests may.
 
 | Requirement | Integration | End to end | Unit |
 |:--|:--|:--|:--|
-| FR-001 User Registration | TestAccountAPI, TestChangedEmailNeedsConfirming, TestCodesDontWait, TestFailedSignupKeepsItsCode, TestSignupAPI |  |  |
-| FR-002 User Authentication | TestAccountAPI, TestCodeBudget, TestDriverPINReset, TestDriversBehindOneAddress, TestExpiredCodesAreNotSent, TestLockoutStartsAgainAfterExpiry, TestPasswordResetAPI, TestRateLimits, TestSessionAPI, TestUnconfirmedStaffEmailGetsNoReset, TestWrongAppNeedsTheRightCredential | TestDriverAppInABrowser |  |
+| FR-001 User Registration | TestAccountAPI, TestChangedEmailNeedsConfirming, TestCodesDontWait, TestFailedSignupKeepsItsCode, TestOldSessionsEndOrNothingChanges, TestSignupAPI |  |  |
+| FR-002 User Authentication | TestAccountAPI, TestCodeBudget, TestDriverPINReset, TestDriversBehindOneAddress, TestExpiredCodesAreNotSent, TestLockoutStartsAgainAfterExpiry, TestOldSessionsEndOrNothingChanges, TestPasswordResetAPI, TestRateLimits, TestSessionAPI, TestUnconfirmedStaffEmailGetsNoReset, TestWrongAppNeedsTheRightCredential | TestDriverAppInABrowser |  |
 | FR-003 Session Management | TestAccountAPI, TestDeactivatedDriverIsSignedOut, TestLiveFeedSessionCheck, TestMe, TestPasswordResetAPI, TestSessionAPI |  |  |
 | FR-004 Role-Based Access Control | TestAPIKeysAreTheAdminsAlone, TestDriversAPI, TestLiveUpdatesByRole, TestStaffRoles, TestTeamAPI |  |  |
 | FR-005 Multi-Tenant Isolation | TestAForgottenCompany, TestAnotherCompanysRowsAreRefused, TestBackgroundWorkIsWalledOff, TestCompaniesAreIsolated, TestEveryTableIsWalledOff, TestFleetOfAnotherCompany, TestLiveSocketForTheWeb, TestReferencesCarryTheTenant, TestTwoInstances, TestVehicleOutOfService, TestVehiclesAPI |  |  |
