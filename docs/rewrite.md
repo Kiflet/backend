@@ -374,7 +374,7 @@ list only gets shorter, and it is empty at the end.
   This waits for the decision in section 12.
 - The PWA and the stand-in payment pages used in development stay.
 
-### Step 5: the modules (about 17)
+### Step 5: the modules (18)
 
 A module comes after the ones it calls.
 
