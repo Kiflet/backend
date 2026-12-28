@@ -1,11 +1,11 @@
 package service
 
 import (
-	"github.com/kiflet/backend/internal/modules/shipments"
 	"strings"
 	"testing"
 
 	"github.com/kiflet/backend/internal/model"
+	"github.com/kiflet/backend/internal/modules/shipments"
 )
 
 func TestParseSMSCommand(t *testing.T) {

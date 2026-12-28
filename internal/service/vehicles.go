@@ -4,12 +4,11 @@ import (
 	"context"
 	"time"
 
-	"github.com/kiflet/backend/internal/modules/fleet"
-	fleetdomain "github.com/kiflet/backend/internal/modules/fleet/domain"
-
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/kiflet/backend/internal/db"
+	"github.com/kiflet/backend/internal/modules/fleet"
+	fleetdomain "github.com/kiflet/backend/internal/modules/fleet/domain"
 )
 
 // The vehicle types and form are the fleet module's (fleet/domain).

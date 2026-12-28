@@ -10,6 +10,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/rs/zerolog"
+
+	"github.com/kiflet/backend/internal/db"
 	"github.com/kiflet/backend/internal/modules/audit"
 	"github.com/kiflet/backend/internal/modules/customer"
 	"github.com/kiflet/backend/internal/modules/driversync"
@@ -21,14 +29,6 @@ import (
 	"github.com/kiflet/backend/internal/modules/tenancy"
 	"github.com/kiflet/backend/internal/platform/database"
 	"github.com/kiflet/backend/internal/platform/events"
-	"time"
-
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgconn"
-	"github.com/jackc/pgx/v5/pgtype"
-	"github.com/rs/zerolog"
-
-	"github.com/kiflet/backend/internal/db"
 	"github.com/kiflet/backend/pkg/payments"
 	"github.com/kiflet/backend/pkg/storage"
 )

@@ -433,7 +433,7 @@ func (e Errors) Unwrap() []error { return e }
 
 // of is what err, a Handler's, says of message i.
 func of(err error, i int) error {
-	if each, ok := err.(Errors); ok { //nolint:errorlint // returned as it is, never wrapped
+	if each, ok := err.(Errors); ok { // returned as it is, never wrapped
 		if i < len(each) {
 			return each[i]
 		}

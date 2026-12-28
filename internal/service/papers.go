@@ -3,13 +3,13 @@ package service
 import (
 	"context"
 	"fmt"
-	fleetdomain "github.com/kiflet/backend/internal/modules/fleet/domain"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/kiflet/backend/internal/db"
 	"github.com/kiflet/backend/internal/model"
+	fleetdomain "github.com/kiflet/backend/internal/modules/fleet/domain"
 	"github.com/kiflet/backend/internal/platform/database"
 )
 

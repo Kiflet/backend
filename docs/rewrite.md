@@ -2,7 +2,7 @@
 
 The plan for rewriting this repository's Go code so that it reads as
 ordinary Go, without losing anything it does today. It was written on
-2026-12-28 against `0eb050b`. No code is rewritten until it is approved.
+2026-12-28 against `0eb050b`, and approved the same day.
 
 It keeps the architecture and the folders of `docs/architecture.md`
 (section 4). It replaces the order of the module moves in
@@ -20,7 +20,7 @@ backend.
 9. [The steps](#9-the-steps)
 10. [What changes on purpose](#10-what-changes-on-purpose)
 11. [Risks](#11-risks)
-12. [To decide](#12-to-decide)
+12. [Decided](#12-decided)
 
 ---
 
@@ -150,7 +150,7 @@ goes on checking who may import whom.
 
 ## 5. How the new code is written
 
-These rules go into `CONTRIBUTING.md` in step 1. The linters enforce the
+These rules are in `CONTRIBUTING.md` since step 1. The linters enforce the
 ones marked ●.
 
 **Functions and files**
@@ -341,11 +341,11 @@ To undo a step, revert its pull request: no step changes the schema.
 
 About 35 pull requests. The lines are today's.
 
-### Step 1: the rules (1 pull request)
+### Step 1: the rules (1 pull request, done)
 
-Section 5 goes into `CONTRIBUTING.md`, and its linters into
-`.golangci.yml`. Folders not rewritten yet are excused there by name; the
-list only gets shorter, and it is empty at the end.
+Section 5 is in `CONTRIBUTING.md`, and its linters in `.golangci.yml`.
+Folders not rewritten yet are excused there by name; the list only gets
+shorter, and it is empty at the end.
 
 ### Step 2: the safety net (5)
 
@@ -371,7 +371,6 @@ list only gets shorter, and it is empty at the end.
 
 - What the API borrows from the page files moves out of them.
 - The dashboard's and public pages, their templates and assets are deleted.
-  This waits for the decision in section 12.
 - The PWA and the stand-in payment pages used in development stay.
 
 ### Step 5: the modules (18)
@@ -457,15 +456,13 @@ Module by module ends at the same code, and it can be checked all the way.
 
 ---
 
-## 12. To decide
+## 12. Decided
 
-1. **When the old pages go.** Recommended: as step 4, before the modules.
-   Kiflet/web must be serving them first: a walk through staging, then
-   `WEB_PAGES=on`. The plan until now was to wait a week after that; no
-   company uses the product yet, so the week protects no one. If the pages
-   stay longer, step 5 has to keep about 7,000 lines working that are about
-   to be deleted. Steps 1 to 3 do not depend on this.
-2. **The folders.** Section 4 reads "keep the same folder structure" as the
-   one in `docs/architecture.md`: the same top-level folders and modules,
-   with `internal/service`, `internal/model` and `internal/db` emptied into
-   the modules, and `internal/web` renamed `internal/http`.
+1. **The old pages go as step 4,** before the modules (2026-12-28). The plan
+   until then was to wait a week after Kiflet/web served them; no company
+   uses the product yet, so the week protected no one. From step 4 on,
+   Kiflet/web serves every page.
+2. **The folders** are those of `docs/architecture.md`: the same top-level
+   folders and modules, with `internal/service`, `internal/model` and
+   `internal/db` emptied into the modules, and `internal/web` renamed
+   `internal/http`.

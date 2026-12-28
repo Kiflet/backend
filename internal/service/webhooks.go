@@ -10,10 +10,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/kiflet/backend/internal/modules/shipments"
-	"github.com/kiflet/backend/internal/platform/database"
-	"github.com/kiflet/backend/internal/platform/events"
-	"github.com/kiflet/backend/internal/platform/text"
 	"io"
 	"net"
 	"net/http"
@@ -31,6 +27,10 @@ import (
 
 	"github.com/kiflet/backend/internal/db"
 	"github.com/kiflet/backend/internal/model"
+	"github.com/kiflet/backend/internal/modules/shipments"
+	"github.com/kiflet/backend/internal/platform/database"
+	"github.com/kiflet/backend/internal/platform/events"
+	"github.com/kiflet/backend/internal/platform/text"
 	"github.com/kiflet/backend/pkg/metrics"
 	"github.com/kiflet/backend/pkg/tracing"
 )

@@ -362,7 +362,7 @@ func (b Backup) copy(ctx context.Context, o storage.Object, n name) (bool, error
 	if err != nil {
 		return false, err
 	}
-	defer r.Close() //nolint:errcheck // only read
+	defer r.Close() // only read
 	body, err := io.ReadAll(r)
 	if err != nil {
 		return false, err

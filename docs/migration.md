@@ -212,7 +212,7 @@ Where each module of the driver PWA goes is in
 
 ## 5. How a module moves
 
-What is left to move, in what order and to what rules, is proposed in
+What is left to move, in what order and to what rules, is in
 `docs/rewrite.md`.
 
 1. Create `internal/modules/<name>/` with `<name>.go` (its interface),

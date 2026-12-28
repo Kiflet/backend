@@ -138,7 +138,7 @@ func connect(ctx context.Context, cfg *config.Config, log zerolog.Logger) (*pgxp
 	if err != nil {
 		return nil, err
 	}
-	pc.MaxConns = int32(cfg.DatabaseConns) //nolint:gosec // G115: 5 to 1000 (config)
+	pc.MaxConns = int32(cfg.DatabaseConns) // 5 to 1000 (config)
 	pc.MaxConnIdleTime = 5 * time.Minute
 	if cfg.TracesTo != "" {
 		pc.ConnConfig.Tracer = tracing.Postgres{}
@@ -189,7 +189,7 @@ func migrate(ctx context.Context, cfg *config.Config, pool *pgxpool.Pool, log ze
 	if err != nil {
 		return fmt.Errorf("migrate: %w", err)
 	}
-	defer lock.Close(context.WithoutCancel(ctx)) //nolint:errcheck // closing, which frees the lock
+	defer lock.Close(context.WithoutCancel(ctx)) // closing, which frees the lock
 	if _, err := lock.Exec(ctx, "SELECT pg_advisory_lock($1)", migrateLockKey); err != nil {
 		return fmt.Errorf("migrate: wait for another instance: %w", err)
 	}

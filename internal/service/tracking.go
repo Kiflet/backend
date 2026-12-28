@@ -333,7 +333,7 @@ func batteryOrNone(v *int) int32 {
 	if v == nil {
 		return -1
 	}
-	return int32(*v) //nolint:gosec // G115: a percentage, checked in record
+	return int32(*v) // a percentage, checked in record
 }
 
 // store writes syncs' fixes in one transaction, keeps the newest of each

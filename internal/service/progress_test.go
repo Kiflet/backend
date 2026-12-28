@@ -1,10 +1,10 @@
 package service
 
 import (
-	"github.com/kiflet/backend/internal/modules/shipments"
 	"testing"
 
 	"github.com/kiflet/backend/internal/model"
+	"github.com/kiflet/backend/internal/modules/shipments"
 )
 
 func TestProgress(t *testing.T) {

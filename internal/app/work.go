@@ -31,7 +31,7 @@ func (w *workListener) listen(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	defer conn.Close(context.Background()) //nolint:errcheck // closing
+	defer conn.Close(context.Background())
 	if _, err := conn.Exec(ctx, "LISTEN "+service.WorkChannel); err != nil {
 		return err
 	}

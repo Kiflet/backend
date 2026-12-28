@@ -75,7 +75,7 @@ func (l *liveRelay) listen(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	defer conn.Close(context.Background()) //nolint:errcheck // closing a connection we are done with
+	defer conn.Close(context.Background()) // closing a connection we are done with
 	if _, err := conn.Exec(ctx, "LISTEN "+liveChannel); err != nil {
 		return err
 	}

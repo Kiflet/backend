@@ -71,7 +71,7 @@ func (r *relay) lead(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	defer conn.Close(context.Background()) //nolint:errcheck // closing
+	defer conn.Close(context.Background())
 	var leader bool
 	if err := conn.QueryRow(ctx, "SELECT pg_try_advisory_lock($1)", int64(relayLock)).Scan(&leader); err != nil {
 		return err

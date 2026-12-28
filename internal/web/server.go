@@ -5,7 +5,6 @@ package web
 import (
 	"context"
 	"embed"
-	"github.com/redis/go-redis/v9"
 	"io/fs"
 	"math"
 	"net/http"
@@ -16,6 +15,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	gorillaws "github.com/gorilla/websocket"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
+	"github.com/redis/go-redis/v9"
 	"github.com/rs/zerolog"
 
 	"github.com/kiflet/backend/internal/platform/config"

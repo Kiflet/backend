@@ -141,7 +141,7 @@ func count(n *int) *int32 {
 	if n == nil || *n < 0 {
 		return nil
 	}
-	v := int32(min(*n, math.MaxInt32)) //nolint:gosec // G115: bounded
+	v := int32(min(*n, math.MaxInt32)) // bounded
 	return &v
 }
 

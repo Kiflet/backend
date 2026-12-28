@@ -207,7 +207,7 @@ func TestPresignedURLs(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	resp, err = http.Get(get) //nolint:gosec,noctx // the test's own URL
+	resp, err = http.Get(get) //nolint:gosec // the test's own URL
 	if err != nil {
 		t.Fatal(err)
 	}

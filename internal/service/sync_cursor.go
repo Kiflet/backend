@@ -24,7 +24,7 @@ func (c syncCursor) String() string {
 	b := make([]byte, 0, 33)
 	b = append(b, syncCursorVersion)
 	b = append(b, c.driver[:]...)
-	b = binary.BigEndian.AppendUint64(b, uint64(c.seq)) //nolint:gosec // a feed number, never negative
+	b = binary.BigEndian.AppendUint64(b, uint64(c.seq)) // a feed number, never negative
 	b = binary.BigEndian.AppendUint64(b, c.profile)
 	return base64.RawURLEncoding.EncodeToString(b)
 }
@@ -38,7 +38,7 @@ func parseSyncCursor(s string) (syncCursor, bool) {
 	}
 	var c syncCursor
 	copy(c.driver[:], b[1:17])
-	c.seq = int64(binary.BigEndian.Uint64(b[17:25])) //nolint:gosec // checked against the head before use
+	c.seq = int64(binary.BigEndian.Uint64(b[17:25])) // checked against the head before use
 	c.profile = binary.BigEndian.Uint64(b[25:33])
 	return c, c.seq >= 0
 }

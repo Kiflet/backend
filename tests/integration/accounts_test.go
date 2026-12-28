@@ -4,7 +4,6 @@ package integration
 
 import (
 	"fmt"
-	"github.com/kiflet/backend/internal/service"
 	"math/rand/v2"
 	"net/http"
 	"net/url"
@@ -14,6 +13,8 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/kiflet/backend/internal/service"
 )
 
 // TestDriverPINReset (FR-002): a driver who forgot their PIN gets a code by
