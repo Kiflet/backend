@@ -28,6 +28,7 @@ import (
 	"go.opentelemetry.io/otel/trace/noop"
 
 	"github.com/kiflet/backend/internal/modules/shipments"
+	"github.com/kiflet/backend/internal/platform/config"
 	"github.com/kiflet/backend/internal/service"
 	"github.com/kiflet/backend/pkg/broker"
 	"github.com/kiflet/backend/pkg/console"
@@ -77,13 +78,13 @@ func rabbitURL(t *testing.T) string {
 // withRabbitMQ runs the app with RabbitMQ, every worker on its queue.
 func withRabbitMQ(url string) func(*setup) {
 	return func(s *setup) {
-		s.cfg.RabbitMQURL = url
-		s.cfg.WorkerTracking = "queue"
-		s.cfg.WorkerLive = "queue"
-		s.cfg.WorkerSMS = "queue"
-		s.cfg.WorkerMail = "queue"
-		s.cfg.WorkerJobs = "queue"
-		s.cfg.WorkerWebhooks = "queue"
+		s.cfg.Queues.RabbitMQURL = url
+		s.cfg.Queues.Tracking = config.Queue
+		s.cfg.Queues.Live = config.Queue
+		s.cfg.Queues.SMS = config.Queue
+		s.cfg.Queues.Mail = config.Queue
+		s.cfg.Queues.Jobs = config.Queue
+		s.cfg.Queues.Webhooks = config.Queue
 	}
 }
 

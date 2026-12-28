@@ -71,7 +71,7 @@ func (s *Server) apiBilling(w http.ResponseWriter, r *http.Request) {
 		Drivers:   api.Allowance{Used: int(u.ActiveDrivers), Allowed: int(u.MaxDrivers)}, Texts: api.Allowance{Used: int(u.SMSThisMonth), Allowed: int(u.SMSIncluded)},
 		ToPay: make([]api.InvoiceSummary, len(o.Open)), Invoices: make([]api.InvoiceSummary, len(o.Invoices)), Plans: make([]api.PlanOffer, len(o.Options)),
 		BilledTo:  api.BilledTo{Name: t.Name, Tin: t.Tin, City: &t.RegionCity, Email: t.ContactEmail},
-		WaysToPay: []api.CodeLabel{}, BankDetails: textOrNil(s.cfg.BankDetails), VatPercent: model.VATPercent, ExtraTextSantim: model.SMSOverageSantim, Actions: []string{},
+		WaysToPay: []api.CodeLabel{}, BankDetails: textOrNil(s.cfg.Payments.BankDetails), VatPercent: model.VATPercent, ExtraTextSantim: model.SMSOverageSantim, Actions: []string{},
 	}
 	if t.Plan != model.PlanTrial {
 		cycle, price := officeCode(text.KindCycle, t.BillingCycle), int(o.Current.Monthly)
@@ -196,7 +196,7 @@ func (s *Server) invoiceJSON(d *service.InvoiceDetail) api.Invoice {
 		Id: sum.Id, Number: sum.Number, Kind: sum.Kind, Status: sum.Status, IssuedAt: sum.IssuedAt, DueAt: sum.DueAt, PaidAt: sum.PaidAt, TotalSantim: sum.TotalSantim, Lapses: sum.Lapses,
 		CancelledAt: utc(inv.VoidedAt), PeriodStart: utc(inv.PeriodStart), PeriodEnd: utc(inv.PeriodEnd), Plan: planCode(inv.Plan), Cycle: officeCode(text.KindCycle, inv.BillingCycle),
 		BilledTo: api.BilledTo{Name: inv.CustomerName, Tin: inv.CustomerTin, City: inv.CustomerCity}, SubtotalSantim: int(inv.SubtotalSantim), VatPercent: model.VATPercent, VatSantim: int(inv.VatSantim),
-		Lines: make([]api.InvoiceLine, len(d.Lines)), Payments: make([]api.InvoicePayment, len(d.Payments)), SupportEmail: s.cfg.SupportEmail,
+		Lines: make([]api.InvoiceLine, len(d.Lines)), Payments: make([]api.InvoicePayment, len(d.Payments)), SupportEmail: s.cfg.Support.Email,
 	}
 	for i, l := range d.Lines {
 		out.Lines[i] = api.InvoiceLine{Description: l.Description, Quantity: int(l.Quantity), UnitSantim: int(l.Unit), AmountSantim: int(l.Amount)}
@@ -221,7 +221,7 @@ func (s *Server) invoiceJSON(d *service.InvoiceDetail) api.Invoice {
 func (s *Server) invoiceWays(r *http.Request, d *service.InvoiceDetail) *api.InvoiceWays {
 	out := &api.InvoiceWays{
 		ConfirmEmail: !principal(r).EmailVerified, Checkouts: []api.CodeLabel{}, ByPhone: []api.PayByPhone{},
-		BankDetails: textOrNil(s.cfg.BankDetails), Simulated: s.paymentsSimulated(),
+		BankDetails: textOrNil(s.cfg.Payments.BankDetails), Simulated: s.paymentsSimulated(),
 	}
 	for _, o := range s.payOptions(r, d) {
 		if o.Checkout {

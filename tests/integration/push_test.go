@@ -203,7 +203,7 @@ func TestPushesThroughExpo(t *testing.T) {
 	x := &expoServer{sent: map[string]int{}, gone: map[string]bool{}, tickets: map[string]string{}}
 	srv := httptest.NewServer(x)
 	defer srv.Close()
-	e := newEnv(t, func(s *setup) { s.cfg.PushProvider, s.cfg.ExpoPushURL = "expo", srv.URL })
+	e := newEnv(t, func(s *setup) { s.cfg.Push.Provider, s.cfg.Push.ExpoURL = "expo", srv.URL })
 	office := e.company("Expo Freight")
 	var ids, tokens []string
 	for _, name := range []string{"Keeps App", "Removed App"} {

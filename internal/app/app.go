@@ -87,26 +87,26 @@ func New(cfg *config.Config, raw *pgxpool.Pool, log *slog.Logger, opts Options) 
 		return nil, fmt.Errorf("payments: %w", err)
 	}
 	store, err := storage.New(&storage.Config{
-		Type: cfg.StorageType, LocalPath: cfg.StoragePath,
-		S3Bucket: cfg.S3Bucket, S3Region: cfg.S3Region, S3Endpoint: cfg.S3Endpoint,
-		S3AccessKey: cfg.S3AccessKey, S3SecretKey: cfg.S3SecretKey, S3UseSSL: cfg.S3UseSSL,
-		S3ForcePathStyle: cfg.S3ForcePathStyle, S3PublicEndpoint: cfg.S3PublicEndpoint,
+		Type: cfg.Storage.Type, LocalPath: cfg.Storage.Path,
+		S3Bucket: cfg.Storage.S3.Bucket, S3Region: cfg.Storage.S3.Region, S3Endpoint: cfg.Storage.S3.Endpoint,
+		S3AccessKey: cfg.Storage.S3.AccessKey, S3SecretKey: cfg.Storage.S3.SecretKey, S3UseSSL: cfg.Storage.S3.UseSSL,
+		S3ForcePathStyle: cfg.Storage.S3.ForcePathStyle, S3PublicEndpoint: cfg.Storage.S3.PublicEndpoint,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("storage: %w", err)
 	}
 	// Opt-outs and pacing live in the service's outbox.
 	provider, err := sms.NewProvider(sms.Config{
-		Provider:           sms.ProviderType(cfg.SMSProvider),
-		EthioTelecomAPIURL: cfg.EthioTelecomAPIURL, EthioTelecomAPIKey: cfg.EthioTelecomAPIKey, EthioTelecomSenderID: cfg.EthioTelecomSenderID,
+		Provider:           sms.ProviderType(cfg.SMS.Provider),
+		EthioTelecomAPIURL: cfg.SMS.EthioTelecom.APIURL, EthioTelecomAPIKey: cfg.SMS.EthioTelecom.APIKey, EthioTelecomSenderID: cfg.SMS.EthioTelecom.SenderID,
 		Console: out,
 	}, log.With(slog.String("component", "sms")))
 	if err != nil {
 		return nil, fmt.Errorf("sms: %w", err)
 	}
 	mailer, err := mail.New(mail.Config{
-		Provider: cfg.MailProvider, Console: out,
-		SMTP: mail.SMTP{Addr: cfg.SMTPAddr, Username: cfg.SMTPUsername, Password: cfg.SMTPPassword, From: cfg.MailFrom},
+		Provider: cfg.Mail.Provider, Console: out,
+		SMTP: mail.SMTP{Addr: cfg.Mail.SMTP.Addr, Username: cfg.Mail.SMTP.Username, Password: cfg.Mail.SMTP.Password, From: cfg.Mail.From},
 	})
 	if err != nil {
 		return nil, fmt.Errorf("email: %w", err)
@@ -118,7 +118,7 @@ func New(cfg *config.Config, raw *pgxpool.Pool, log *slog.Logger, opts Options) 
 	})
 
 	// What needs a session of its own goes past PgBouncer, when it is there.
-	direct, err := database.NewDirect(cfg.DatabaseDirectURL, raw)
+	direct, err := database.NewDirect(cfg.Database.DirectURL, raw)
 	if err != nil {
 		return nil, err
 	}
@@ -142,8 +142,8 @@ func New(cfg *config.Config, raw *pgxpool.Pool, log *slog.Logger, opts Options) 
 	if copied != nil {
 		a.workers = append(a.workers, copied.Watch)
 	}
-	if cfg.RabbitMQURL != "" {
-		a.broker, err = broker.Dial(context.Background(), cfg.RabbitMQURL, log.With(slog.String("component", "broker")))
+	if cfg.Queues.RabbitMQURL != "" {
+		a.broker, err = broker.Dial(context.Background(), cfg.Queues.RabbitMQURL, log.With(slog.String("component", "broker")))
 		if err != nil {
 			return nil, err
 		}
@@ -156,7 +156,7 @@ func New(cfg *config.Config, raw *pgxpool.Pool, log *slog.Logger, opts Options) 
 	// processes, where dashboards connect, listen.
 	liveLog := log.With(slog.String("component", "live"))
 	var live service.Publisher
-	if cfg.WorkerLive == "queue" {
+	if cfg.Queues.Live == config.Queue {
 		bl := &brokerLive{broker: a.broker, hub: hub, log: liveLog}
 		live = bl
 		if roles.Has("web") {
@@ -170,12 +170,12 @@ func New(cfg *config.Config, raw *pgxpool.Pool, log *slog.Logger, opts Options) 
 		}
 	}
 	var positions service.PositionQueue
-	if cfg.WorkerTracking == "queue" {
+	if cfg.Queues.Tracking == config.Queue {
 		positions = brokerPositions{a.broker}
 	}
 	senders := map[string]bool{
-		service.WorkSMS: cfg.WorkerSMS == "queue", service.WorkCodes: cfg.WorkerSMS == "queue", service.WorkMail: cfg.WorkerMail == "queue",
-		service.WorkWebhooks: cfg.WorkerWebhooks == "queue",
+		service.WorkSMS: cfg.Queues.SMS == config.Queue, service.WorkCodes: cfg.Queues.SMS == config.Queue, service.WorkMail: cfg.Queues.Mail == config.Queue,
+		service.WorkWebhooks: cfg.Queues.Webhooks == config.Queue,
 	}
 	var work service.WorkQueue
 	if senders[service.WorkSMS] || senders[service.WorkMail] || senders[service.WorkWebhooks] {
@@ -185,7 +185,7 @@ func New(cfg *config.Config, raw *pgxpool.Pool, log *slog.Logger, opts Options) 
 	// carry it on; without it nothing would read them.
 	bus := events.New(a.broker != nil, nil, log)
 	phones := driversyncapp.New(pool, bus)
-	sessions, users, loads := identityapp.NewSessions(pool, nil, cfg.SupportEmail), identityapp.NewUsers(pool), shipmentsapp.New(bus)
+	sessions, users, loads := identityapp.NewSessions(pool, nil, cfg.Support.Email), identityapp.NewUsers(pool), shipmentsapp.New(bus)
 	pushLog := log.With(slog.String("component", "push"))
 	pushes := notifyapp.NewPushes(notifyapp.Deps{
 		Pool: pool, Sender: pushSender(cfg, out), Sessions: sessions, Users: users, Loads: loads, Location: cfg.Timezone, Log: pushLog,
@@ -198,7 +198,7 @@ func New(cfg *config.Config, raw *pgxpool.Pool, log *slog.Logger, opts Options) 
 				a.broker.Consume(ctx, "notify.push", pushPrefetch, tellDrivers(pushes, pushLog))
 			})
 		}
-	case cfg.PushProvider != "none" && cfg.PushProvider != "":
+	case cfg.Push.Provider != config.None && cfg.Push.Provider != "":
 		local := newLocalPushes(pushes, pushLog)
 		bus.After("shipment.*", local.add)
 		bus.After(notify.BroadcastSent, local.add)
@@ -226,10 +226,10 @@ func New(cfg *config.Config, raw *pgxpool.Pool, log *slog.Logger, opts Options) 
 		Payments: providers,
 		Settings: service.Settings{
 			AppName: cfg.AppName, BaseURL: cfg.PublicURL, Location: cfg.Timezone,
-			Secret: cfg.Secret, SMSNumber: cfg.SMSNumber,
-			SupportEmail: cfg.SupportEmail, BankDetails: cfg.BankDetails,
+			Secret: cfg.Secret, SMSNumber: cfg.SMS.Number,
+			SupportEmail: cfg.Support.Email, BankDetails: cfg.Payments.BankDetails,
 			RetainShipments: time.Duration(cfg.RetainShipmentDays) * 24 * time.Hour,
-			CodesPerDay:     cfg.CodesPerDay,
+			CodesPerDay:     cfg.SMS.CodesPerDay,
 			PrivateWebhooks: cfg.PrivateWebhooks,
 		},
 	})
@@ -270,12 +270,12 @@ func New(cfg *config.Config, raw *pgxpool.Pool, log *slog.Logger, opts Options) 
 			}
 		}
 	}
-	if cfg.WorkerJobs == "queue" && roles.Has("worker") {
+	if cfg.Queues.Jobs == config.Queue && roles.Has("worker") {
 		a.workers = append(a.workers, func(ctx context.Context) {
 			a.broker.Consume(ctx, "jobs.scheduled", jobsPrefetch, runJobs(svc.Jobs))
 		})
 	}
-	if roles.Has("scheduler") && !opts.NoJobs && cfg.WorkerJobs == "queue" {
+	if roles.Has("scheduler") && !opts.NoJobs && cfg.Queues.Jobs == config.Queue {
 		a.workers = append(a.workers, func(ctx context.Context) {
 			svc.Jobs.Schedule(ctx, brokerJobs{a.broker}.Publish)
 		})
@@ -354,12 +354,12 @@ func connectRedis(url string, log *slog.Logger) (redis.UniversalClient, error) {
 // adapter, which only answers calls, called by a page playing CBE Birr.
 func paymentProviders(cfg *config.Config) ([]payments.Provider, error) {
 	cbe := payments.CBEBirrConfig{
-		MerchantID: cfg.CBEBirr.MerchantID, Username: cfg.CBEBirr.CallbackUsername, Password: cfg.CBEBirr.CallbackPassword,
+		MerchantID: cfg.Payments.CBEBirr.MerchantID, Username: cfg.Payments.CBEBirr.CallbackUsername, Password: cfg.Payments.CBEBirr.CallbackPassword,
 	}
-	switch cfg.PaymentProvider {
-	case "none":
+	switch cfg.Payments.Provider {
+	case config.None:
 		return nil, nil
-	case "mock":
+	case config.Mock:
 		checkout := func(reference string) string { return cfg.PublicURL + "/dev/payments/" + reference }
 		cbe.StandIn = true
 		standIn, err := payments.NewCBEBirr(cbe)
@@ -369,12 +369,12 @@ func paymentProviders(cfg *config.Config) ([]payments.Provider, error) {
 		return []payments.Provider{payments.NewMock("telebirr", "telebirr", cfg.Secret, checkout), standIn}, nil
 	}
 	var out []payments.Provider
-	for _, code := range cfg.PaymentProviders() {
+	for _, code := range cfg.Payments.Providers() {
 		var p payments.Provider
 		var err error
 		switch code {
 		case "telebirr":
-			p, err = telebirr(cfg.Telebirr)
+			p, err = telebirr(cfg.Payments.Telebirr)
 		case "cbebirr":
 			p, err = payments.NewCBEBirr(cbe)
 		}
@@ -386,7 +386,7 @@ func paymentProviders(cfg *config.Config) ([]payments.Provider, error) {
 	return out, nil
 }
 
-func telebirr(t config.TelebirrSettings) (*payments.Telebirr, error) {
+func telebirr(t config.Telebirr) (*payments.Telebirr, error) {
 	key, err := os.ReadFile(t.PrivateKeyFile)
 	if err != nil {
 		return nil, fmt.Errorf("TELEBIRR_PRIVATE_KEY_FILE: %w", err)

@@ -200,8 +200,8 @@ func ticketSummary(t db.ListCompanyTicketsRow) api.TicketSummary {
 // apiSupport says how to reach Kiflet, and what the help pages name.
 func (s *Server) apiSupport(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, http.StatusOK, api.Support{
-		Phone: s.cfg.SupportPhone, Telegram: s.cfg.SupportTelegram, Email: s.cfg.SupportEmail, Hours: s.cfg.SupportHours,
-		DriverAppUrl: s.cfg.PublicURL + "/driver", SmsNumber: s.cfg.SMSNumber,
+		Phone: s.cfg.Support.Phone, Telegram: s.cfg.Support.Telegram, Email: s.cfg.Support.Email, Hours: s.cfg.Support.Hours,
+		DriverAppUrl: s.cfg.PublicURL + "/driver", SmsNumber: s.cfg.SMS.Number,
 	})
 }
 

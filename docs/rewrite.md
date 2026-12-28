@@ -366,7 +366,7 @@ shorter, and it is empty at the end.
   value (`COALESCE(…, '0001-01-01 00:00:00+00')`).
 - `database.InTx` and one transaction type (done).
 - Config in groups (`cfg.Database`, `cfg.SMS`, `cfg.Storage`…), each
-  checking itself, with the same environment variables.
+  checking itself, with the same environment variables (done).
 - `cmd/server`, a file for each command; `internal/app`, a function for
   each thing it builds.
 - `internal/http`: the generated server beside today's router.
@@ -450,6 +450,10 @@ would carry over. Each is fixed in a pull request of its own, with a test:
    customers and routes are sorted by a count only, and so are cut off after
    twenty at a different one each time; texts and loads of the same instant
    have no order either. Each needs a last column that settles it.
+7. **A setting that is neither true nor false counts as its default.**
+   `TRUST_PROXY=yes` leaves the proxy untrusted, so every request seems to
+   come from it, and nothing says so (`internal/platform/config/env.go`,
+   `yes`). The app should refuse to start, as it does for a bad number.
 
 The other errors dropped today are each looked at as their module moves.
 

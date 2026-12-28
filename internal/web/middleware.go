@@ -89,7 +89,7 @@ func (s *Server) clientIP(next http.Handler) http.Handler {
 		if err != nil {
 			ip = r.RemoteAddr
 		}
-		if xff := r.Header.Values("X-Forwarded-For"); s.cfg.TrustProxy && len(xff) > 0 {
+		if xff := r.Header.Values("X-Forwarded-For"); s.cfg.HTTP.TrustProxy && len(xff) > 0 {
 			// The proxy appends the address it saw, to the last header;
 			// earlier entries are whatever the client chose to send.
 			parts := strings.Split(xff[len(xff)-1], ",")
@@ -289,7 +289,7 @@ func (s *Server) requireDriver(next http.Handler) http.Handler {
 }
 
 func (s *Server) requireMetricsToken(next http.Handler) http.Handler {
-	want := []byte("Bearer " + s.cfg.MetricsToken)
+	want := []byte("Bearer " + s.cfg.Monitoring.MetricsToken)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if subtle.ConstantTimeCompare([]byte(r.Header.Get("Authorization")), want) != 1 {
 			http.NotFound(w, r)

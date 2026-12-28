@@ -126,7 +126,7 @@ func TestOneSchedulerLeadsBehindPgBouncer(t *testing.T) {
 	if _, err := pool.Exec(context.Background(), `UPDATE job_runs SET started_at = started_at - interval '2 days'`); err != nil {
 		t.Fatal(err)
 	}
-	through := func(s *setup) { s.pool, s.cfg.DatabaseDirectURL = bouncerPool(t), directURL }
+	through := func(s *setup) { s.pool, s.cfg.Database.DirectURL = bouncerPool(t), directURL }
 	var named [2]atomic.Int32
 	var stop [2]context.CancelFunc
 	for i := range named {

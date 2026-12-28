@@ -256,8 +256,8 @@ func TestPresignedURLs(t *testing.T) {
 func TestDeliveriesStoredInS3(t *testing.T) {
 	s := objectStoreFor(t)
 	e := newEnv(t, func(c *setup) {
-		c.cfg.StorageType, c.cfg.S3Endpoint, c.cfg.S3Bucket, c.cfg.S3Region = "s3", s.endpoint, s.bucket, "garage"
-		c.cfg.S3AccessKey, c.cfg.S3SecretKey, c.cfg.S3ForcePathStyle = s.access, s.secret, true
+		c.cfg.Storage.Type, c.cfg.Storage.S3.Endpoint, c.cfg.Storage.S3.Bucket, c.cfg.Storage.S3.Region = "s3", s.endpoint, s.bucket, "garage"
+		c.cfg.Storage.S3.AccessKey, c.cfg.Storage.S3.SecretKey, c.cfg.Storage.S3.ForcePathStyle = s.access, s.secret, true
 	})
 	office := e.company("Object Store Freight")
 	driverID, phone, pin := office.addDriver("Kebede Alemu")
