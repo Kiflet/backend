@@ -190,6 +190,9 @@ only once its flows are tested through the API (T1).
 
 ### Phase 6: removing the old
 
+How, and in what order, is in `docs/rewrite.md`: the plan for rewriting
+the Go code as the modules move, once it is approved.
+
 - [ ] The PWA, once no driver has used it for 30 days.
 - [ ] `/app/live`, `/app/api/*` and what is left of the pages.
 - [ ] `internal/web` becomes `internal/http`; `internal/service`,
