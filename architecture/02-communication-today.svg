@@ -37,16 +37,16 @@
 <text x="624" y="157.0" font-size="18" fill="#ffffff" font-weight="700" text-anchor="start" data-in="610,130,220,220">app  (role: web)</text>
 <text x="624" y="178.0" font-size="14" fill="#ffffff" font-weight="400" text-anchor="start" data-in="610,130,220,220">1 or 2 (APP_REPLICAS)</text>
 <text x="624" y="197.0" font-size="14" fill="#ffffff" font-weight="400" text-anchor="start" data-in="610,130,220,220"></text>
-<text x="624" y="216.0" font-size="14" fill="#ffffff" font-weight="400" text-anchor="start" data-in="610,130,220,220">pages, API, driver sync,</text>
+<text x="624" y="216.0" font-size="14" fill="#ffffff" font-weight="400" text-anchor="start" data-in="610,130,220,220">API, driver sync and PWA,</text>
 <text x="624" y="235.0" font-size="14" fill="#ffffff" font-weight="400" text-anchor="start" data-in="610,130,220,220">callbacks, WebSocket hub</text>
 <text x="624" y="254.0" font-size="14" fill="#ffffff" font-weight="400" text-anchor="start" data-in="610,130,220,220"></text>
 <text x="624" y="273.0" font-size="14" fill="#ffffff" font-weight="400" text-anchor="start" data-in="610,130,220,220">DB_MAX_CONNS database</text>
 <text x="624" y="292.0" font-size="14" fill="#ffffff" font-weight="400" text-anchor="start" data-in="610,130,220,220">connections each (20)</text>
 <rect x="476" y="130" width="104" height="82" rx="8" fill="#ffffff" stroke="#7b897f" stroke-width="1.5"/>
 <text x="487" y="153" font-size="15" fill="#121a15" font-weight="700" text-anchor="start" data-in="476,130,104,82">web</text>
-<text x="487" y="171" font-size="12" fill="#526058" font-weight="400" text-anchor="start" data-in="476,130,104,82">pages, when</text>
-<text x="487" y="186" font-size="12" fill="#526058" font-weight="400" text-anchor="start" data-in="476,130,104,82">WEB_PAGES</text>
-<text x="487" y="201" font-size="12" fill="#526058" font-weight="400" text-anchor="start" data-in="476,130,104,82">is on</text>
+<text x="487" y="171" font-size="12" fill="#526058" font-weight="400" text-anchor="start" data-in="476,130,104,82">Kiflet/web,</text>
+<text x="487" y="186" font-size="12" fill="#526058" font-weight="400" text-anchor="start" data-in="476,130,104,82">every page</text>
+<text x="487" y="201" font-size="12" fill="#526058" font-weight="400" text-anchor="start" data-in="476,130,104,82">people see</text>
 <path d="M446 171 L474 171" fill="none" stroke="#121a15" stroke-width="1.8" marker-end="url(#e-sync)"/>
 <path d="M582 171 L608 171" fill="none" stroke="#121a15" stroke-width="1.8" marker-end="url(#e-sync)"/>
 <path d="M446 240 L608 240" fill="none" stroke="#121a15" stroke-width="1.8" marker-end="url(#e-sync)"/>

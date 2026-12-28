@@ -4,6 +4,19 @@ What changed in each release, newest first.
 
 ## Unreleased
 
+### Removed
+
+- **The Go pages** (`docs/rewrite.md`, step 4): the dashboard, the operator's
+  pages, tracking, confirming, signing in and up and the front page, with
+  their templates, styles and scripts. [Kiflet/web](https://github.com/Kiflet/web)
+  has them all, on the same addresses and the same session. **A deployment
+  now needs it**: `web` in `COMPOSE_PROFILES` and `WEB_TAG` (`docs/deploy.md`,
+  "The web app"). `WEB_PAGES` is gone, and so are `/app/live` (`/ws` replaces
+  it), `/app/api/*`, `MAP_SATELLITE_URL` and `MAP_SATELLITE_ATTRIBUTION`: the
+  satellite view went with the pages, and whether it returns is a decision in
+  Kiflet/web's plan. The API, the driver app and the callbacks are as they
+  were, which `make parity` checks.
+
 ### Moved
 
 - **The platform packages** (`docs/migration.md`, phase 1, step 1):

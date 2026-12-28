@@ -37,16 +37,16 @@ func mediaNumber(r *http.Request) int {
 
 func (s *Server) serveMedia(w http.ResponseWriter, r *http.Request, key string) {
 	if key == "" {
-		s.notFound(w, r)
+		notFound(w, r)
 		return
 	}
 	rc, ct, err := s.svc.Media.Open(r.Context(), key)
 	if err != nil {
 		if service.IsNotFound(err) {
-			s.notFound(w, r)
+			notFound(w, r)
 			return
 		}
-		s.fail(w, r, err)
+		s.apiError(w, r, err)
 		return
 	}
 	defer rc.Close()

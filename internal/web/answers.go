@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"strings"
 
 	chimw "github.com/go-chi/chi/v5/middleware"
 
@@ -27,6 +28,15 @@ type apiFailure struct {
 	Message   string            `json:"message"`
 	Fields    map[string]string `json:"fields,omitempty"`
 	RequestID string            `json:"request_id,omitempty"`
+}
+
+// notFound answers for an address nothing here has.
+func notFound(w http.ResponseWriter, r *http.Request) {
+	if strings.HasPrefix(r.URL.Path, "/api/") {
+		writeJSONError(w, r, http.StatusNotFound, "not_found", "Not found.")
+		return
+	}
+	http.NotFound(w, r)
 }
 
 func writeJSONError(w http.ResponseWriter, r *http.Request, status int, code, msg string) {

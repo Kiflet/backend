@@ -6,7 +6,7 @@
 <text x="40" y="50" font-size="26" fill="#121a15" font-weight="700" text-anchor="start">The modules, and who owns which tables</text>
 <text x="40" y="76" font-size="15" fill="#526058" font-weight="400" text-anchor="start">One Go application. A module reaches another only through its interface, or by hearing its events. Under each name, what it owns.</text>
 <rect x="40" y="100" width="1200" height="56" rx="8" fill="#e3e9e4" stroke="#7b897f" stroke-width="1.5"/>
-<text x="54" y="124.8" font-size="15" fill="#121a15" font-weight="700" text-anchor="start" data-in="40,100,1200,56">HTTP: pages, API, callbacks, WebSocket</text>
+<text x="54" y="124.8" font-size="15" fill="#121a15" font-weight="700" text-anchor="start" data-in="40,100,1200,56">HTTP: API, callbacks, WebSocket, PWA</text>
 <text x="54" y="144.8" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="40,100,1200,56">internal/web: checks who is asking, then calls a module or a service</text>
 <text x="40" y="186" font-size="13" fill="#00482a" font-weight="700" text-anchor="start">MOVED: own package, own tables, own queries, boundaries checked by a test</text>
 <rect x="40" y="198" width="288" height="104" rx="8" fill="#00663a" stroke="#00482a" stroke-width="1.5"/>

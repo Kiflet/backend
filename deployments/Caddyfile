@@ -93,27 +93,6 @@
 		respond 404
 	}
 
-	# The pages Kiflet/web has, once WEB_PAGES is on (docs/deploy.md, "The web
-	# app"). A page is named by its own paths: the API, the live sockets, the
-	# driver app, its files and the providers' callbacks stay the app's.
-	# Kiflet/web's lib/here.ts has the same list.
-	@web {
-		expression `"{$WEB_PAGES:off}" == "on"`
-		path / /_next/* /icon.svg
-		path /login /logout /signup /signup/* /forgot /reset/* /verify-email/*
-		path /track /track/* /c/*
-		path /app /app/account /app/account/* /app/help /app/help/* /app/reports /app/reports/*
-		path /app/audit /app/team /app/team/* /app/drivers /app/drivers/* /app/vehicles /app/vehicles/*
-		path /app/shipments /app/shipments/* /app/alerts /app/alerts/*
-		path /app/settings /app/settings/* /app/billing /app/billing/*
-		path /platform /platform/* /app/platform /app/platform/*
-	}
-	handle @web {
-		reverse_proxy {
-			import {$WEB_UPSTREAMS:web_here}
-		}
-	}
-
 	# The map's pieces, a day old at most in a browser, and nothing else the
 	# tile server has (docs/deploy.md, "The map").
 	@piece {
@@ -134,10 +113,25 @@
 		respond 404
 	}
 
-	# Everything else is the app's.
-	handle {
+	# The app's: the API, the live socket, the driver app and its files, the
+	# pages that play a payment provider where payments are simulated, and
+	# its health. The web app's own /dev, its pages with sample data, is
+	# nobody's here.
+	@app {
+		path /api/* /ws /driver /driver/* /static/* /dev /dev/*
+		path /healthz /readyz /robots.txt /favicon.ico
+	}
+	handle @app {
 		reverse_proxy {
 			import {$APP_UPSTREAMS:app_here}
+		}
+	}
+
+	# Every page is the web app's (docs/deploy.md, "The web app"), and so is
+	# saying that there is none.
+	handle {
+		reverse_proxy {
+			import {$WEB_UPSTREAMS:web_here}
 		}
 	}
 }

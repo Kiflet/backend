@@ -90,7 +90,8 @@ func known(in map[string]string, s string) string {
 
 // madeUp finds the parts of a text that each app makes up: times, IDs,
 // tracking numbers, payment references, API keys and their first letters,
-// webhooks' secrets, and tokens.
+// webhooks' secrets, tokens, and the ETag of the driver app's settings,
+// which has the release in it.
 var madeUp = regexp.MustCompile(strings.Join([]string{
 	`(\d{4}-\d\d-\d\d[T ]\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d(?::\d\d)?))`,
 	`[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}`,
@@ -99,6 +100,7 @@ var madeUp = regexp.MustCompile(strings.Join([]string{
 	`kf_[a-z0-9]{6,}`,
 	`whsec_[A-Za-z0-9+/=]+`,
 	`[A-Za-z0-9_-]{20,}`,
+	`"[0-9a-f]{16}"`,
 }, "|"))
 
 // text says whether two texts are the same but for what each app makes up.
@@ -257,8 +259,9 @@ func (p *pairs) tree(at string, older, newer any) (diffs []string) {
 	}
 }
 
-// measured are the fields that say how the server is at that moment.
-var measured = []string{".database.reply_ms", ".database.size_bytes", ".database.connections_used"}
+// measured are the fields that say how the server is at that moment, and
+// which release it runs.
+var measured = []string{".version", ".database.reply_ms", ".database.size_bytes", ".database.connections_used"}
 
 // lasted finds the fields that say how long something took, in hours.
 var lasted = regexp.MustCompile(`_hours$`)

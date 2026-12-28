@@ -8,7 +8,6 @@ import (
 	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/hex"
-	"errors"
 	"io/fs"
 	"net"
 	"net/http"
@@ -26,7 +25,6 @@ import (
 	"github.com/kiflet/backend/internal/platform/text"
 	"github.com/kiflet/backend/internal/service"
 	"github.com/kiflet/backend/pkg/metrics"
-	"github.com/kiflet/backend/pkg/payments"
 	"github.com/kiflet/backend/pkg/tracing"
 )
 
@@ -202,14 +200,6 @@ func observeRequest(r *http.Request, status int, took time.Duration) {
 }
 
 func (s *Server) securityHeaders(next http.Handler) http.Handler {
-	// Pay redirects the form to the provider's checkout, which form-action
-	// governs too.
-	formAction := []string{"form-action 'self'"}
-	for _, p := range s.svc.Billing.Providers() {
-		if c, ok := p.(payments.Starter); ok && c.CheckoutOrigin() != "" {
-			formAction = append(formAction, c.CheckoutOrigin())
-		}
-	}
 	csp := strings.Join([]string{
 		"default-src 'self'",
 		"script-src 'self'",
@@ -221,7 +211,7 @@ func (s *Server) securityHeaders(next http.Handler) http.Handler {
 		"manifest-src 'self'",
 		"frame-ancestors 'none'",
 		"base-uri 'self'",
-		strings.Join(formAction, " "),
+		"form-action 'self'",
 		"object-src 'none'",
 	}, "; ")
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -277,107 +267,6 @@ func (s *Server) decompressBody(next http.Handler) http.Handler {
 	})
 }
 
-// optionalStaff attaches the signed-in staff member, if any, so public pages
-// can offer a way back to the dashboard.
-func (s *Server) optionalStaff(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if c, err := r.Cookie(sessionCookie); err == nil {
-			if p, err := s.svc.Auth.Authenticate(r.Context(), c.Value, service.SessionWeb); err == nil {
-				// Only who is reading: a public page shows any company's load.
-				r = r.WithContext(context.WithValue(r.Context(), ctxPrincipal, p))
-			}
-		}
-		next.ServeHTTP(w, r)
-	})
-}
-
-func (s *Server) requireStaff(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		c, err := r.Cookie(sessionCookie)
-		var p *service.Principal
-		if err == nil {
-			p, err = s.svc.Auth.Authenticate(r.Context(), c.Value, service.SessionWeb)
-		}
-		// A database that doesn't answer says nothing of the session: the
-		// cookie stays, for the next request.
-		if _, ended := service.AsError(err); err != nil && c != nil && !ended {
-			s.fail(w, r, err)
-			return
-		}
-		if err != nil {
-			s.clearSessionCookie(w)
-			// Someone whose session just ended is told why; someone who was
-			// never signed in simply lands on the login page.
-			if c != nil {
-				msg := "Please sign in again."
-				if de, ok := service.AsError(err); ok && !errors.Is(err, service.ErrSessionRevoked) {
-					msg = de.Message
-				}
-				s.setFlash(w, "info", msg)
-			}
-			if r.Method == http.MethodGet && !strings.HasPrefix(r.URL.Path, "/app/api/") && r.URL.Path != "/app/live" {
-				http.Redirect(w, r, "/login?next="+url.QueryEscape(r.URL.RequestURI()), http.StatusSeeOther)
-				return
-			}
-			http.Error(w, "Sign in required", http.StatusUnauthorized)
-			return
-		}
-		next.ServeHTTP(w, withPrincipal(r, p))
-	})
-}
-
-// requireCredentialChanged holds someone signed in with an issued password
-// on the change-password page until they pick their own.
-func (s *Server) requireCredentialChanged(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if principal(r).MustChangeCredential {
-			http.Redirect(w, r, "/app/account/password", http.StatusSeeOther)
-			return
-		}
-		next.ServeHTTP(w, r)
-	})
-}
-
-func (s *Server) requireRole(allowed func(*service.Principal) bool) func(http.Handler) http.Handler {
-	return func(next http.Handler) http.Handler {
-		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if !allowed(principal(r)) {
-				s.renderError(w, r, http.StatusForbidden, "You don't have access to this page", "Ask your company admin if you need it.")
-				return
-			}
-			next.ServeHTTP(w, r)
-		})
-	}
-}
-
-func (s *Server) requireFleetManager(next http.Handler) http.Handler {
-	return s.requireRole((*service.Principal).CanManageFleet)(next)
-}
-
-func (s *Server) requireAdmin(next http.Handler) http.Handler {
-	return s.requireRole((*service.Principal).CanManageCompany)(next)
-}
-
-func (s *Server) requirePlatformAdmin(next http.Handler) http.Handler {
-	return s.requireRole((*service.Principal).IsPlatformAdmin)(next)
-}
-
-// requireCompanyStaff keeps the platform admin out of a company's pages:
-// they would show the platform's own empty company, not a customer's.
-func (s *Server) requireCompanyStaff(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if principal(r).IsPlatformAdmin() {
-			if r.Method == http.MethodGet && !strings.HasPrefix(r.URL.Path, "/app/api/") && r.URL.Path != "/app/live" {
-				http.Redirect(w, r, "/app/platform", http.StatusSeeOther)
-				return
-			}
-			s.renderError(w, r, http.StatusForbidden, "This is a company page", "The platform admin manages companies from the Companies page.")
-			return
-		}
-		next.ServeHTTP(w, r)
-	})
-}
-
 // requireDriver authenticates the driver app's bearer token.
 func (s *Server) requireDriver(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -419,13 +308,12 @@ func (s *Server) tooManyRequests(w http.ResponseWriter, r *http.Request) {
 		writeJSONError(w, r, http.StatusTooManyRequests, "rate_limited", msg)
 		return
 	}
-	lang := s.errorLang(r)
-	s.renderError(w, r, http.StatusTooManyRequests, text.T(lang, "error.slow_down"), text.T(lang, "error.slow_down_detail"))
+	http.Error(w, "Too many requests. Wait a minute and try again.", http.StatusTooManyRequests)
 }
 
-// staticFiles serves embedded assets. Versioned URLs (?v=) are cached
-// forever; anything else is revalidated. Fonts are named with their version
-// (app.css asks for them without ?v=), so they are cached forever too.
+// staticFiles serves what the driver app and the API's documentation load
+// from /static, revalidated each time. The driver app's own files are
+// driver.go's.
 func (s *Server) staticFiles() http.Handler {
 	files := http.FileServerFS(s.assets)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -433,17 +321,13 @@ func (s *Server) staticFiles() http.Handler {
 			http.NotFound(w, r)
 			return
 		}
-		font := strings.HasPrefix(r.URL.Path, "fonts/") && strings.HasSuffix(r.URL.Path, ".woff2")
-		if (font || r.URL.Query().Get("v") == s.version) && !s.cfg.DevReload {
-			w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
-		} else {
-			w.Header().Set("Cache-Control", "no-cache")
-		}
+		w.Header().Set("Cache-Control", "no-cache")
 		files.ServeHTTP(w, r)
 	})
 }
 
-// assetVersion fingerprints the static files so their URLs change on deploy.
+// assetVersion fingerprints the static files: the version a release says it
+// is.
 func assetVersion(fsys fs.FS) string {
 	h := sha256.New()
 	_ = fs.WalkDir(fsys, ".", func(p string, d fs.DirEntry, err error) error {

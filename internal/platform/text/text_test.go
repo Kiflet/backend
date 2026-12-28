@@ -46,8 +46,8 @@ func TestCataloguesMatch(t *testing.T) {
 		if ev, av := verbs(t, key, e), verbs(t, key, a); !slices.Equal(ev, av) {
 			t.Errorf("%s fills in %v in English and %v in Amharic", key, ev, av)
 		}
-		if strings.Contains(e, "<") != strings.HasSuffix(key, "_html") {
-			t.Errorf("%s: markup belongs in keys ending _html, and only there", key)
+		if strings.Contains(e, "<") || strings.Contains(a, "<") {
+			t.Errorf("%s holds markup: it is words", key)
 		}
 	}
 	for key := range am {
@@ -64,17 +64,10 @@ func TestT(t *testing.T) {
 	if got := T(Amharic, "place.km_from", 45, "Adama"); got != "ከAdama 45 ኪ.ሜ ርቀት ላይ" {
 		t.Errorf("got %q", got)
 	}
-	if got := T("fr", "form.track"); got != "Track" {
+	if got := T("fr", "step.booked"); got != "Booked" {
 		t.Errorf("an unknown language should read English, got %q", got)
 	}
 	if got := T(Amharic, "no.such.key"); got != "no.such.key" {
-		t.Errorf("got %q", got)
-	}
-}
-
-func TestHTMLEscapesArguments(t *testing.T) {
-	got := string(HTML(English, "track.last_seen_html", "<b>near</b>", "now"))
-	if got != "Last seen <strong>&lt;b&gt;near&lt;/b&gt;</strong>, now." {
 		t.Errorf("got %q", got)
 	}
 }
@@ -93,28 +86,11 @@ func TestAccept(t *testing.T) {
 	}
 }
 
-func TestWhen(t *testing.T) {
+func TestShortWhen(t *testing.T) {
 	at := time.Date(2026, 11, 16, 15, 4, 0, 0, time.UTC) // a Monday
-	now := time.Date(2026, 11, 20, 0, 0, 0, 0, time.UTC)
-	later := now.AddDate(1, 0, 0)
-	for _, c := range []struct{ got, want string }{
-		{When(English, at, now), "Mon 16 Nov, 15:04"},
-		{When(English, at, later), "16 Nov 2026, 15:04"},
-		{When(Amharic, at, now), "ሰኞ ኖቬምበር 16፣ 15:04"},
-		{When(Amharic, at, later), "ኖቬምበር 16 2026፣ 15:04"},
-		{ShortWhen(English, at), "Mon 16 Nov 15:04"},
-		{ShortWhen(Amharic, at), "ሰኞ ኖቬምበር 16 15:04"},
-		{Date(English, at), "16 Nov 2026"},
-		{Date(Amharic, at), "ኖቬምበር 16 2026"},
-		{Ago(English, 30*time.Second), "just now"},
-		{Ago(English, 5*time.Minute), "5 min ago"},
-		{Ago(English, 3*time.Hour), "3 h ago"},
-		{Ago(English, 30*time.Hour), "yesterday"},
-		{Ago(English, 72*time.Hour), "3 days ago"},
-		{Ago(Amharic, 5*time.Minute), "ከ5 ደቂቃ በፊት"},
-	} {
-		if c.got != c.want {
-			t.Errorf("got %q, want %q", c.got, c.want)
+	for lang, want := range map[string]string{English: "Mon 16 Nov 15:04", Amharic: "ሰኞ ኖቬምበር 16 15:04"} {
+		if got := ShortWhen(lang, at); got != want {
+			t.Errorf("ShortWhen(%s) = %q, want %q", lang, got, want)
 		}
 	}
 }

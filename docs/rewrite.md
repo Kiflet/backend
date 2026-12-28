@@ -371,11 +371,14 @@ shorter, and it is empty at the end.
   each thing it builds.
 - `internal/http`: the generated server beside today's router.
 
-### Step 4: the pages go (2)
+### Step 4: the pages go (2, done before step 3)
 
 - What the API borrows from the page files moves out of them.
 - The dashboard's and public pages, their templates and assets are deleted.
 - The PWA and the stand-in payment pages used in development stay.
+
+It came first because the tests had moved to the API: what they covered of
+the pages fell below the coverage floor, and the floor isn't lowered.
 
 ### Step 5: the modules (18)
 

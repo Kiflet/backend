@@ -27,7 +27,7 @@ provider adapters against the provider sandbox instead.
 ```bash
 make vet
 make lint                          # golangci-lint, the JavaScript parsed, a secret scan
-make test                          # unit tests; also parses every template
+make test                          # unit tests
 make test-integration              # over HTTP, against PostGIS
 make parity                        # beside the app as it was before the rewrite
 make staging-up && make test-e2e   # production's images and compose file, over HTTPS
@@ -159,34 +159,23 @@ list when it is rewritten, and none is added.
   company, retention) runs inside `purgeTx` in `internal/service/data.go`,
   which sets `kiflet.purge` for its transaction only.
 
-### Pages and the driver app
+### The driver app and what people read
 
-- **Frozen since 2026-11-19.** The pages and the driver PWA get fixes, and
-  only what the pilot needs, until Kiflet/web and Kiflet/mobile replace
-  them (`docs/migration.md`). A new feature is an operation of the API,
-  with its tests, not a page. A page and its tests are deleted only once
-  the flows those tests cover are tested through the modules and the API
-  (`docs/migration.md`, section 8).
+- **The PWA is frozen since 2026-11-19.** It gets fixes, and only what the
+  pilot needs, until Kiflet/mobile replaces it (`docs/migration.md`). A new
+  feature is an operation of the API, with its tests. The pages are
+  Kiflet/web's: this repository has none. The two that play a payment
+  provider while payments are simulated (`internal/web/dev_payments.go`)
+  are for trying a payment out, never for customers.
 - The Content Security Policy is `script-src 'self'`, so there are no
-  inline scripts. Pass data to JavaScript in a
-  `<script type="application/json">` block or in `data-` attributes.
-- A part of a page that must stay current gets `data-live-region` and an
-  `id`. `static/app.js` fetches it again and swaps it in when a WebSocket
-  message says something changed. Don't render it in JavaScript.
-- What a customer reads comes from `internal/platform/text`, in English and
-  Amharic: their texts, and the tracking and confirmation pages. Add the
-  words to `en.go` and `am.go` under one key and write `{{.T "key"}}` in
-  the template, or `{{.TH "key_html"}}` when the sentence carries markup.
-  Tests check that the two files hold the same keys filling in the same
-  values, and that templates name only keys that exist. The dashboard is
-  English only for now.
-- A page's own stylesheets (the `head` block) load before `app.css`, so
-  `app.css` can restyle vendor widgets such as the map.
-- Templates are reloaded from disk with `DEV_RELOAD=true`, which
-  `make run` sets, but a template error only shows when the page is
-  rendered. `go test ./internal/web/` parses every page.
-- Every static file a page, script or stylesheet names must be in
-  `internal/web/static`. A test checks.
+  inline scripts.
+- What a customer reads of ours comes from `internal/platform/text`, in
+  English and Amharic: their texts, a load's steps, and what went wrong.
+  Add the words to `en.go` and `am.go` under one key. A test checks that
+  the two files hold the same keys filling in the same values. The words of
+  the pages themselves are in Kiflet/web.
+- Every static file the PWA names must be in `internal/web/static`. A test
+  checks.
 - The driver app is ES modules, run as written. `app.js` starts it, and
   each screen is a module in `screens/`. A value that more than one module
   changes goes in `S` (`state.js`): a module can't assign to another's

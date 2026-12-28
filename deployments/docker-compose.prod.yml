@@ -92,8 +92,9 @@ services:
     deploy:
       replicas: ${WORKER_REPLICAS:-1}
 
-  # The web app, Kiflet/web's image (docs/deploy.md, "The web app"). Caddy
-  # sends people to it once WEB_PAGES is on.
+  # The web app, Kiflet/web's image, which has every page people see
+  # (docs/deploy.md, "The web app"), with COMPOSE_PROFILES=web: without it
+  # there is only the API and the driver app.
   web:
     image: ghcr.io/kiflet/web:${WEB_TAG:-set-WEB_TAG}
     profiles: [web]
@@ -375,7 +376,6 @@ services:
       - "443:443/udp" # HTTP/3
     environment:
       DOMAIN: ${DOMAIN}
-      WEB_PAGES: ${WEB_PAGES:-off}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy-data:/data

@@ -48,7 +48,6 @@ type Telebirr struct {
 	key      *rsa.PrivateKey // ours: signs requests
 	pub      *rsa.PublicKey  // telebirr's: checks notifications
 	checkout string
-	origin   string
 	client   *http.Client
 
 	mu         sync.Mutex
@@ -104,7 +103,7 @@ func NewTelebirr(c TelebirrConfig) (*Telebirr, error) {
 	if err != nil || u.Host == "" {
 		return nil, fmt.Errorf("telebirr checkout URL %q is not a URL", c.CheckoutURL)
 	}
-	t := &Telebirr{cfg: c, key: key, pub: pub, client: c.Client, origin: u.Scheme + "://" + u.Host}
+	t := &Telebirr{cfg: c, key: key, pub: pub, client: c.Client}
 	t.cfg.APIURL = strings.TrimRight(c.APIURL, "/")
 	switch {
 	case !strings.Contains(c.CheckoutURL, "?"):
@@ -120,11 +119,10 @@ func NewTelebirr(c TelebirrConfig) (*Telebirr, error) {
 	return t, nil
 }
 
-func (t *Telebirr) Code() string           { return "telebirr" }
-func (t *Telebirr) Label() string          { return "telebirr" }
-func (*Telebirr) Mock() bool               { return false }
-func (*Telebirr) Flow() Flow               { return FlowCheckout }
-func (t *Telebirr) CheckoutOrigin() string { return t.origin }
+func (t *Telebirr) Code() string  { return "telebirr" }
+func (t *Telebirr) Label() string { return "telebirr" }
+func (*Telebirr) Mock() bool      { return false }
+func (*Telebirr) Flow() Flow      { return FlowCheckout }
 
 // Start creates the order (preOrder) and returns the checkout page for it.
 func (t *Telebirr) Start(ctx context.Context, c Charge) (Checkout, error) {

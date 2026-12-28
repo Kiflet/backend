@@ -22,6 +22,11 @@ type paperView struct {
 	Date  pgtype.Date
 }
 
+// urgent is whether papers want attention.
+func (p paperView) urgent() bool {
+	return p.State == service.PaperDue || p.State == service.PaperLapsed
+}
+
 func (s *Server) paper(d pgtype.Date) paperView {
 	st := service.PaperState(d, time.Now().In(s.cfg.Timezone))
 	switch st {

@@ -17,11 +17,9 @@ import (
 
 // The operations of the pages customers see, for Kiflet/web: tracking a
 // load, finding a phone's loads, and confirming a delivery. The customer
-// module (internal/modules/customer) has the rules; the Go pages in
-// public.go call it too.
+// module (internal/modules/customer) has the rules.
 
-// mountCustomerAPI adds them to /api/v1. They share the pages' limits, so
-// a visitor has one allowance whichever serves them.
+// mountCustomerAPI adds them to /api/v1.
 func (s *Server) mountCustomerAPI(r chi.Router, lookup, strict func(http.Handler) http.Handler) {
 	r.Group(func(r chi.Router) {
 		r.Use(appOnly)

@@ -2,11 +2,13 @@ package web
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"html/template"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -15,19 +17,66 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/kiflet/backend/internal/db"
+	"github.com/kiflet/backend/internal/service"
 	"github.com/kiflet/backend/pkg/payments"
 )
+
+// devPages are the pages that stand in for a payment provider's own while
+// payments are simulated.
+var devPages = template.Must(template.New("").Funcs(template.FuncMap{
+	"birr": func(santim int64) string { return "ETB\u00a0" + payments.FormatETB(santim) },
+}).ParseFS(embedded, "templates/*.html"))
+
+// checkoutPage is what the stand-in for a provider's checkout shows.
+type checkoutPage struct {
+	App, Label string
+	Pay        db.GetPaymentByReferenceRow
+}
+
+// cbeBirrPage is what the stand-in for CBE Birr's app shows: what was typed,
+// and how CBE Birr's last step went.
+type cbeBirrPage struct {
+	App, Label           string
+	Merchant, Ref, Phone string
+	Bill                 *payments.CBEBirrBill
+	Amount               int64
+	Result               *payments.CBEBirrResult
+	Error                string
+}
+
+// devPage shows one of them.
+func (s *Server) devPage(w http.ResponseWriter, name string, data any) {
+	var page bytes.Buffer
+	if err := devPages.ExecuteTemplate(&page, name, data); err != nil {
+		s.log.Error().Err(err).Str("page", name).Msg("render")
+		http.Error(w, "The page could not be shown.", http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	_, _ = w.Write(page.Bytes())
+}
+
+// devFailed says why a stand-in could not go on.
+func (s *Server) devFailed(w http.ResponseWriter, r *http.Request, err error) {
+	if e, ok := service.AsError(err); ok {
+		http.Error(w, e.Message, e.Kind.HTTPStatus())
+		return
+	}
+	s.log.Error().Err(err).Str("path", logPath(r)).Msg("simulated payment")
+	http.Error(w, err.Error(), http.StatusInternalServerError)
+}
 
 // devPaymentPage stands in for a checkout provider's payment page while
 // payments are simulated. Pay sends Kiflet its signed notification.
 func (s *Server) devPaymentPage(w http.ResponseWriter, r *http.Request) {
 	pay, prov, err := s.svc.Billing.PaymentPrompt(r.Context(), chi.URLParam(r, "reference"))
 	if err != nil {
-		s.fail(w, r, err)
+		s.devFailed(w, r, err)
 		return
 	}
-	v := s.view(w, r, prov.Label()+" payment", "", map[string]any{"Pay": pay, "Label": prov.Label()})
-	s.render(w, r, http.StatusOK, "public/pay_prompt", v)
+	s.devPage(w, "checkout.html", checkoutPage{App: s.cfg.AppName, Label: prov.Label(), Pay: pay})
 }
 
 // devPaymentAnswer pays or cancels a simulated payment the way the provider
@@ -37,12 +86,12 @@ func (s *Server) devPaymentAnswer(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	pay, prov, err := s.svc.Billing.PaymentPrompt(ctx, chi.URLParam(r, "reference"))
 	if err != nil {
-		s.fail(w, r, err)
+		s.devFailed(w, r, err)
 		return
 	}
 	mock, ok := prov.(*payments.Mock)
 	if !ok {
-		s.notFound(w, r)
+		http.NotFound(w, r)
 		return
 	}
 	n := payments.Notification{Reference: pay.Reference, ProviderRef: deref(pay.ProviderRef), Status: payments.StatusFailed, Amount: pay.AmountSantim}
@@ -59,7 +108,7 @@ func (s *Server) devPaymentAnswer(w http.ResponseWriter, r *http.Request) {
 		err = fmt.Errorf("the notification was answered %d: %s", res.code, res.body.String())
 	}
 	if err != nil {
-		s.fail(w, r, err)
+		s.devFailed(w, r, err)
 		return
 	}
 	http.Redirect(w, r, "/app/billing/payments/"+pay.ID.String(), http.StatusSeeOther)
@@ -72,48 +121,38 @@ func (s *Server) devCBEBirr(w http.ResponseWriter, r *http.Request) {
 	prov, ok := s.svc.Billing.Provider("cbebirr")
 	cbe, isCBE := prov.(*payments.CBEBirr)
 	if !ok || !isCBE || !prov.Mock() {
-		s.notFound(w, r)
+		http.NotFound(w, r)
 		return
 	}
-	in := url.Values{"merchant": {r.FormValue("merchant")}, "ref": {r.FormValue("ref")}, "phone": {r.FormValue("phone")}}
-	if in.Get("merchant") == "" {
-		in.Set("merchant", cbe.MerchantID())
+	page := cbeBirrPage{
+		App: s.cfg.AppName, Label: prov.Label(),
+		Merchant: cmp.Or(r.FormValue("merchant"), cbe.MerchantID()), Ref: r.FormValue("ref"),
+		Phone: cmp.Or(r.FormValue("phone"), "0911000000"),
 	}
-	if in.Get("phone") == "" {
-		in.Set("phone", "0911000000")
-		if me := principal(r); me != nil && me.Phone != "" {
-			in.Set("phone", me.Phone)
-		}
-	}
-	data := map[string]any{"Label": prov.Label()}
 	if r.Method == http.MethodPost {
-		step, bill, result, problem := s.cbeStep(r.Context(), cbe, r.PostFormValue("step"), in)
-		data["Step"], data["Result"], data["Error"] = step, result, problem
-		if bill != nil {
-			data["Bill"] = bill
-			data["Amount"], _ = payments.ParseDecimal(bill.Amount)
-		}
+		s.cbeStep(r.Context(), cbe, r.PostFormValue("step"), &page)
 	}
-	v := s.view(w, r, prov.Label()+" payment", "", data)
-	v.Form = in
-	s.render(w, r, http.StatusOK, "public/cbebirr_dev", v)
+	s.devPage(w, "cbebirr.html", page)
 }
 
 // cbeStep makes the calls of one step on the CBE Birr page: look the
 // reference up, or pay it (validation, then confirmation).
-func (s *Server) cbeStep(ctx context.Context, cbe *payments.CBEBirr, step string, in url.Values) (string, *payments.CBEBirrBill, *payments.CBEBirrResult, string) {
+func (s *Server) cbeStep(ctx context.Context, cbe *payments.CBEBirr, step string, page *cbeBirrPage) {
 	h := cbe.Handler(s.svc.Billing, s.paymentFail)
-	msisdn := in.Get("phone")
+	msisdn := page.Phone
 	if len(msisdn) == 10 && msisdn[0] == '0' {
 		msisdn = "251" + msisdn[1:]
 	}
 	var bill payments.CBEBirrBill
-	q := payments.CBEBirrQuery{BillRefNumber: strings.TrimSpace(in.Get("ref")), BusinessShortCode: strings.TrimSpace(in.Get("merchant")), MSISDN: msisdn}
+	q := payments.CBEBirrQuery{BillRefNumber: strings.TrimSpace(page.Ref), BusinessShortCode: strings.TrimSpace(page.Merchant), MSISDN: msisdn}
 	if err := s.cbeCall(ctx, h, "/query", q, &bill); err != nil {
-		return "query", nil, nil, err.Error()
+		page.Error = err.Error()
+		return
 	}
+	page.Bill = &bill
+	page.Amount, _ = payments.ParseDecimal(bill.Amount)
 	if bill.ResultCode != payments.CBEBirrOK || step != "pay" {
-		return "query", &bill, nil, ""
+		return
 	}
 	id := make([]byte, 5)
 	_, _ = rand.Read(id)
@@ -124,15 +163,17 @@ func (s *Server) cbeStep(ctx context.Context, cbe *payments.CBEBirr, step string
 	}
 	var res payments.CBEBirrResult
 	if err := s.cbeCall(ctx, h, "/validation", tx, &res); err != nil {
-		return "pay", &bill, nil, err.Error()
+		page.Error = err.Error()
+		return
 	}
 	if res.ResultCode == payments.CBEBirrOK {
 		if err := s.cbeCall(ctx, h, "/confirmation", tx, &res); err != nil {
-			return "pay", &bill, nil, err.Error()
+			page.Error = err.Error()
+			return
 		}
 		res.ThirdPartyTransID = tx.TransID
 	}
-	return "pay", &bill, &res, ""
+	page.Result = &res
 }
 
 // cbeCall makes one of CBE Birr's calls to its handler, in-process.
@@ -178,4 +219,19 @@ type recorder struct {
 	header http.Header
 	code   int
 	body   bytes.Buffer
+}
+
+func (r *recorder) Header() http.Header { return r.header }
+
+func (r *recorder) Write(b []byte) (int, error) {
+	if r.code == 0 {
+		r.code = http.StatusOK
+	}
+	return r.body.Write(b)
+}
+
+func (r *recorder) WriteHeader(code int) {
+	if r.code == 0 {
+		r.code = code
+	}
 }

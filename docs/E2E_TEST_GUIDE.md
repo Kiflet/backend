@@ -10,7 +10,14 @@ automated version of the core flows is `make test-integration`, and
 make db && make seed && make run
 ```
 
-Open http://localhost:8080. SMS, email and payments are stand-ins: what they
+and, in a clone of [Kiflet/web](https://github.com/Kiflet/web), the pages:
+
+```bash
+API_INTERNAL_URL=http://localhost:8080 pnpm dev
+```
+
+Open http://localhost:3000, and http://localhost:8080/driver/ for the driver
+app. SMS, email and payments are stand-ins: what they
 would send is printed in the terminal running `make run`, in a framed block
 (`┌─ SMS to 0912345601`). Codes, passwords and links are only readable there;
 Settings → Text messages lists every SMS but hides codes. Links in seeded
@@ -289,8 +296,7 @@ or isn't a phone number at all.
   problem), each destination, and a dashed line from origin to destination
   for every active load. Filter it by status, driver or region: the count
   beside the filters says how many loads match. Click a driver to see their
-  loads and highlight their routes. The layers button switches to satellite
-  imagery.
+  loads and highlight their routes.
 - **Needs attention** lists open alerts. **Recent activity** shows the last
   20 events.
 
@@ -638,7 +644,7 @@ company is emailed. (Two checkouts paid for one invoice end the same way.)
 - `/metrics` returns 404 unless `METRICS_TOKEN` is set and sent as a bearer
   token. With it, `curl -H "Authorization: Bearer $METRICS_TOKEN"
   localhost:8080/metrics` lists the `kiflet_*` metrics, with requests labelled
-  by route pattern (`route="/app/shipments/{id}"`) and no IDs.
+  by route pattern (`route="/api/v1/shipments/{ref}"`) and no IDs.
 - The audit log and shipment histories can't be changed or deleted, even in
   the database:
 

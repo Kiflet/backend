@@ -8,13 +8,11 @@ import (
 	"testing"
 )
 
-// Every static file a page, a script or a stylesheet names is embedded in
+// Every static file the driver app, a script or a stylesheet names is embedded in
 // the binary. The map library once wasn't: an ignore rule kept it out of
 // git, so every build from a clone served a 404 for it and no test asked.
 func TestStaticFilesExist(t *testing.T) {
 	var (
-		// {{asset "app.css"}} in a template.
-		assetRe = regexp.MustCompile(`\{\{\s*asset\s+"([^"]+)"\s*\}\}`)
 		// "/static/vendor/leaflet/leaflet.js" in a script or a page.
 		staticRe = regexp.MustCompile(`/static/([A-Za-z0-9_/-]+(?:\.[A-Za-z0-9_/-]+)+)`)
 		// url(images/layers.png) in a stylesheet; not data: or #fragments.
@@ -40,9 +38,6 @@ func TestStaticFilesExist(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		for _, m := range assetRe.FindAllSubmatch(b, -1) {
-			note("static/"+string(m[1]), p)
-		}
 		for _, m := range staticRe.FindAllSubmatch(b, -1) {
 			note("static/"+string(m[1]), p)
 		}
@@ -66,7 +61,6 @@ func TestStaticFilesExist(t *testing.T) {
 
 	// Enough were found that the patterns still match how files are named.
 	for _, file := range []string{
-		"static/app.css",
 		"static/vendor/leaflet/leaflet.js",
 		"static/vendor/leaflet/images/marker-icon.png",
 	} {

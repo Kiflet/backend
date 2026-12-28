@@ -24,12 +24,6 @@ type ReportFilter struct {
 	Destination string
 }
 
-// Filtered reports whether the report covers less than every shipment in
-// its date range.
-func (f ReportFilter) Filtered() bool {
-	return f.DriverID.Valid || f.Origin != "" || f.Destination != ""
-}
-
 // Report covers one date range.
 type Report struct {
 	From, To  time.Time // To is exclusive

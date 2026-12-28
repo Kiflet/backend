@@ -16,12 +16,9 @@ import (
 )
 
 // The operations of signing in, signing up and choosing a new password,
-// and what the dashboard's frame shows (GET /me), for Kiflet/web. The
-// session is the Go pages' own cookie, so someone signed in to one is
-// signed in to the other.
+// and what the dashboard's frame shows (GET /me), for Kiflet/web.
 
-// mountSessionAPI adds them to /api/v1. They share the pages' limits, so
-// trying passwords or codes here and there is counted once.
+// mountSessionAPI adds them to /api/v1.
 func (s *Server) mountSessionAPI(r chi.Router, signIn, lookup, strict func(http.Handler) http.Handler) {
 	r.Group(func(r chi.Router) {
 		r.Use(appOnly)

@@ -82,14 +82,6 @@ func PlanName(code string) string {
 	return code
 }
 
-// CycleName is the display name of a billing cycle.
-func CycleName(cycle string) string {
-	if cycle == CycleAnnual {
-		return "Annual"
-	}
-	return "Monthly"
-}
-
 // ValidCycle reports whether c is a billing cycle.
 func ValidCycle(c string) bool { return c == CycleMonthly || c == CycleAnnual }
 

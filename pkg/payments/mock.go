@@ -29,11 +29,10 @@ func NewMock(code, label string, secret []byte, promptURL func(string) string) *
 	return &Mock{code: code, label: label, secret: m.Sum(nil), promptURL: promptURL}
 }
 
-func (m *Mock) Code() string         { return m.code }
-func (m *Mock) Label() string        { return m.label }
-func (*Mock) Mock() bool             { return true }
-func (*Mock) Flow() Flow             { return FlowCheckout }
-func (*Mock) CheckoutOrigin() string { return "" }
+func (m *Mock) Code() string  { return m.code }
+func (m *Mock) Label() string { return m.label }
+func (*Mock) Mock() bool      { return true }
+func (*Mock) Flow() Flow      { return FlowCheckout }
 
 func (m *Mock) Start(_ context.Context, c Charge) (Checkout, error) {
 	b := make([]byte, 6)

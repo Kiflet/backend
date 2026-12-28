@@ -92,12 +92,10 @@ None.
 | TestMonitoring | end to end |
 | TestNoCopyToRead | integration |
 | TestOneSchedulerLeadsBehindPgBouncer | integration |
-| TestPagesOpen | integration |
 | TestParity | unit |
 | TestParkedMessages | integration |
 | TestPointInTimeRestore | end to end |
 | TestProvidersWithOtherSettings | integration |
-| TestPublicPagesWork | integration |
 | TestPushTokens | integration |
 | TestPushesThroughExpo | integration |
 | TestRabbitMQ | integration |

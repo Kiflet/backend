@@ -1,0 +1,40 @@
+{{/* Plays CBE Birr while it is a stand-in: the payer's app, and CBE Birr's
+   servers calling Kiflet's real handler to look up the reference, validate
+   the payment and confirm it. */}}
+{{template "top" .}}{{$d := .}}
+{{with .Result}}
+{{if eq .ResultCode "0"}}
+<h1>Paid</h1>
+<p>{{birr $d.Amount}} went to {{$d.App}} for {{$d.Bill.Description}}. {{$d.Label}} transaction {{.ThirdPartyTransID}}.</p>
+<p><a href="/app/billing">Back to billing</a></p>
+{{else}}
+<h1>Payment refused</h1>
+<p>{{.ResultDesc}} Nothing was taken.</p>
+{{end}}
+{{else}}{{if and .Bill (eq .Bill.ResultCode "0")}}
+<h1>Pay {{birr .Amount}}?</h1>
+<dl>
+  <dt>To</dt><dd>{{.App}}, merchant {{.Merchant}}</dd>
+  <dt>For</dt><dd>{{.Bill.Description}}, {{.Bill.CustomerName}}</dd>
+  <dt>From</dt><dd>{{.Phone}}</dd>
+</dl>
+<form method="post">
+  <input type="hidden" name="merchant" value="{{.Merchant}}">
+  <input type="hidden" name="ref" value="{{.Ref}}">
+  <input type="hidden" name="phone" value="{{.Phone}}">
+  <button name="step" value="pay">Pay</button>
+  <a href="/dev/cbebirr">Cancel</a>
+</form>
+{{else}}
+<h1>Pay a merchant</h1>
+{{with .Bill}}<p class="bad">{{.ResultDesc}}</p>{{end}}
+<form method="post">
+  <label>Merchant ID <input name="merchant" value="{{.Merchant}}" inputmode="numeric" required></label>
+  <label>Reference <input name="ref" value="{{.Ref}}" inputmode="numeric" required></label>
+  <label>Your phone <input name="phone" type="tel" value="{{.Phone}}" required></label>
+  <button name="step" value="query">Next</button>
+</form>
+{{end}}{{end}}
+{{with .Error}}<p class="bad">The call to {{$d.App}} failed: {{.}}</p>{{end}}
+<p class="hint">Payments are simulated on this server, so this page plays {{.Label}}: its app, and its servers' calls to {{.App}}, logged in as {{.Label}} would be. No money moves.</p>
+{{template "bottom"}}

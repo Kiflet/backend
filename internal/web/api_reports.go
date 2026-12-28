@@ -17,7 +17,7 @@ import (
 )
 
 // The operations of the reports page, for Kiflet/web (docs/migration.md,
-// phase 4, wave 3). The figures are the Go page's; the web draws the chart.
+// phase 4, wave 3). The web draws the chart.
 
 func (s *Server) mountReportsAPI(r chi.Router) {
 	r.Group(func(r chi.Router) {

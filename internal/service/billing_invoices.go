@@ -103,15 +103,6 @@ func InvoiceLines(raw []byte) []InvoiceLine {
 	return out
 }
 
-// MonthName is the month the texts were sent in, such as "October 2026".
-func (u SMSUsage) MonthName() string {
-	m, err := time.Parse("2006-01", u.Month)
-	if err != nil {
-		return u.Month
-	}
-	return m.Format("January 2006")
-}
-
 // InvoiceUsage reads what an overage invoice charged for, if it is one.
 func InvoiceUsage(raw []byte) *SMSUsage {
 	if len(raw) == 0 {

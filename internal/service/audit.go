@@ -26,11 +26,6 @@ func (c *core) audit(ctx context.Context, q *db.Queries, a Actor, action, entity
 	})
 }
 
-// List returns a page of a tenant's audit log, newest first.
-func (s *AuditService) List(ctx context.Context, tenantID pgtype.UUID, page, perPage int) ([]audit.Record, error) {
-	return s.auditLog.List(ctx, tenantID, page, perPage)
-}
-
 // Feed is up to limit actions of the caller's company from after a place in
 // its log, newest first, with the people they name.
 func (s *AuditService) Feed(ctx context.Context, p *Principal, after audit.Place, limit int) ([]audit.Record, map[pgtype.UUID]identity.Person, error) {

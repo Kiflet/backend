@@ -96,7 +96,7 @@ func TestRequestsAreTraced(t *testing.T) {
 	h := chi.NewRouter()
 	h.Use(s.recoverer, s.logRequests) // as routes() has them
 	ok := func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("ok")) }
-	for _, path := range []string{"/track/{number}", "/healthz", "/readyz", "/metrics", "/static/app.css", "/ws"} {
+	for _, path := range []string{"/track/{number}", "/healthz", "/readyz", "/metrics", "/static/openapi.json", "/ws"} {
 		h.Get(path, ok)
 	}
 	h.Get("/c/{token}/media/{n}", func(http.ResponseWriter, *http.Request) { panic("no such file") })
@@ -107,7 +107,7 @@ func TestRequestsAreTraced(t *testing.T) {
 		"/healthz":                      "",
 		"/readyz":                       "",
 		"/metrics":                      "",
-		"/static/app.css":               "",
+		"/static/openapi.json":          "",
 		"/ws":                           "",
 	} {
 		log.Reset()
@@ -149,7 +149,7 @@ func TestCrossOrigin(t *testing.T) {
 		name, path, site, auth string
 		want                   int
 	}{
-		{"a dashboard form from another site", "/app/shipments", "cross-site", "", http.StatusForbidden},
+		{"a form from another site", "/dev/cbebirr", "cross-site", "", http.StatusForbidden},
 		{"the API from another site, with no key", "/api/v1/driver/login", "cross-site", "", http.StatusForbidden},
 		{"the API from another site, with a key", "/api/v1/shipments", "cross-site", "Bearer kf_test", http.StatusNoContent},
 		{"a provider's call", "/api/callbacks/sms/inbound", "cross-site", "", http.StatusNoContent},
