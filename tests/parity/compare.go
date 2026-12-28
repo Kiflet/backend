@@ -265,8 +265,11 @@ func (p *pairs) tree(at string, older, newer any) (diffs []string) {
 }
 
 // measured are the fields that say how the server is at that moment, and
-// which release it runs.
-var measured = []string{".version", ".database.reply_ms", ".database.size_bytes", ".database.connections_used"}
+// which release and which migrations it runs.
+var measured = []string{
+	".version", ".database.schema_needed", ".database.schema_version",
+	".database.reply_ms", ".database.size_bytes", ".database.connections_used",
+}
 
 // tie is a list whose order says nothing about items with the same count:
 // Postgres gives those in the order it met them, which differs between two
