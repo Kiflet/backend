@@ -743,6 +743,9 @@ What changed in each release, newest first.
 
 ### Changed
 
+- **When a row was made and last changed is never missing**: the columns of
+  users, vehicles, companies, sessions, sync and the audit log that say so
+  are `NOT NULL` now. Nothing wrote NULL to them; a migration says it.
 - **The logs are written by the standard library** (`docs/rewrite.md`,
   step 3): `pkg/logger`, on `log/slog`, replaces zerolog. The fields keep
   their names. New: every line of a request has its `request_id` and
