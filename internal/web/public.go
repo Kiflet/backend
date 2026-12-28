@@ -2,17 +2,14 @@ package web
 
 import (
 	"fmt"
-	"io"
 	"net/http"
 	"net/url"
-	"strconv"
 	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
 
 	"github.com/kiflet/backend/internal/model"
-	"github.com/kiflet/backend/internal/modules/customer"
 	"github.com/kiflet/backend/internal/platform/geo"
 	"github.com/kiflet/backend/internal/platform/text"
 	"github.com/kiflet/backend/internal/service"
@@ -112,31 +109,6 @@ func (s *Server) signupPage(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	s.render(w, r, http.StatusOK, "public/signup", v)
-}
-
-// signupCookie holds the sign-up waiting for its SMS code, so only the
-// browser that filled in the form can finish it.
-const signupCookie = "signup"
-
-func (s *Server) signupToken(r *http.Request) string {
-	if c, err := r.Cookie(signupCookie); err == nil {
-		return c.Value
-	}
-	return ""
-}
-
-func (s *Server) setSignupCookie(w http.ResponseWriter, token string) {
-	http.SetCookie(w, &http.Cookie{
-		Name: signupCookie, Value: token, Path: "/signup", MaxAge: 3600,
-		HttpOnly: true, Secure: s.cfg.SecureCookies(), SameSite: http.SameSiteLaxMode,
-	})
-}
-
-func (s *Server) clearSignupCookie(w http.ResponseWriter) {
-	http.SetCookie(w, &http.Cookie{
-		Name: signupCookie, Path: "/signup", MaxAge: -1,
-		HttpOnly: true, Secure: s.cfg.SecureCookies(), SameSite: http.SameSiteLaxMode,
-	})
 }
 
 func (s *Server) signup(w http.ResponseWriter, r *http.Request) {
@@ -437,26 +409,6 @@ func (s *Server) trackPage(w http.ResponseWriter, r *http.Request) {
 	s.render(w, r, http.StatusOK, "public/track", v)
 }
 
-// lookupCookie proves that the visitor holds a phone, on the tracking pages
-// only: this app's and, as they move, Kiflet/web's.
-const lookupCookie = "lookup"
-
-func (s *Server) setLookupCookie(w http.ResponseWriter, token string) {
-	http.SetCookie(w, &http.Cookie{
-		Name: lookupCookie, Value: token, Path: "/track", MaxAge: int(customer.LookupTTL / time.Second),
-		HttpOnly: true, Secure: s.cfg.SecureCookies(), SameSite: http.SameSiteLaxMode,
-	})
-}
-
-// lookupPhone is the phone the visitor has proved they hold, if any.
-func (s *Server) lookupPhone(r *http.Request) (string, bool) {
-	c, err := r.Cookie(lookupCookie)
-	if err != nil {
-		return "", false
-	}
-	return s.svc.Customers.Phone(c.Value)
-}
-
 func (s *Server) trackPhonePage(w http.ResponseWriter, r *http.Request) {
 	s.render(w, r, http.StatusOK, "public/track_phone", s.lookupView(w, r, map[string]any{"Step": "phone"}))
 }
@@ -557,37 +509,4 @@ func (s *Server) confirmMedia(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.serveMedia(w, r, key)
-}
-
-// mediaNumber is a proof's file in the path, {n}: 0 for the signature, then
-// the photos; -1 when it isn't a number.
-func mediaNumber(r *http.Request) int {
-	n, err := strconv.Atoi(chi.URLParam(r, "n"))
-	if err != nil {
-		return -1
-	}
-	return n
-}
-
-func (s *Server) serveMedia(w http.ResponseWriter, r *http.Request, key string) {
-	if key == "" {
-		s.notFound(w, r)
-		return
-	}
-	rc, ct, err := s.svc.Media.Open(r.Context(), key)
-	if err != nil {
-		if service.IsNotFound(err) {
-			s.notFound(w, r)
-			return
-		}
-		s.fail(w, r, err)
-		return
-	}
-	defer rc.Close()
-	w.Header().Set("Content-Type", ct)
-	w.Header().Set("Cache-Control", "private, max-age=86400")
-	// SVG signatures are refused now, but ones stored before that are
-	// still here: drawn, never executed.
-	w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; sandbox")
-	_, _ = io.Copy(w, rc)
 }

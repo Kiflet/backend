@@ -178,28 +178,6 @@ func (s *Server) teamList(w http.ResponseWriter, r *http.Request) {
 	s.render(w, r, http.StatusOK, "app/team", v)
 }
 
-// groupStaff puts the staff a search finds in the team page's three groups.
-func groupStaff(staff []db.User, search string) (members, waiting, former []db.User) {
-	search = strings.ToLower(strings.TrimSpace(search))
-	for _, u := range staff {
-		if u.Role == model.RoleDriver {
-			continue
-		}
-		if search != "" && !strings.Contains(strings.ToLower(u.FullName+" "+deref(u.Email)+" "+deref(u.Phone)), search) {
-			continue
-		}
-		switch {
-		case !u.IsActive || u.AnonymisedAt.Valid:
-			former = append(former, u)
-		case u.PasswordResetRequired && !u.LastLoginAt.Valid:
-			waiting = append(waiting, u)
-		default:
-			members = append(members, u)
-		}
-	}
-	return members, waiting, former
-}
-
 func (s *Server) teamNew(w http.ResponseWriter, r *http.Request) {
 	v := s.view(w, r, "Invite a team member", "team", map[string]any{"Roles": model.StaffRoles})
 	v.Form.Set("role", model.RoleDispatcher)
@@ -236,14 +214,6 @@ func personFormValues(u db.User) url.Values {
 
 		"licence_expires_on": {formDay(u.LicenceExpiresOn)},
 	}
-}
-
-// formDay is a date as a date input holds it.
-func formDay(d pgtype.Date) string {
-	if !d.Valid {
-		return ""
-	}
-	return d.Time.Format("2006-01-02")
 }
 
 func uuidOrEmpty(u pgtype.UUID) string {

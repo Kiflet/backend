@@ -1,15 +1,12 @@
 package web
 
 import (
-	"encoding/csv"
 	"fmt"
 	"math"
 	"net/http"
 	"net/url"
-	"strconv"
 	"time"
 
-	"github.com/kiflet/backend/internal/model"
 	"github.com/kiflet/backend/internal/platform/geo"
 	"github.com/kiflet/backend/internal/service"
 )
@@ -47,57 +44,6 @@ type chartTick struct {
 }
 
 const chartW, chartH = 720.0, 200.0
-
-// What one column of the deliveries chart covers (AC-034.1).
-const (
-	groupDay   = "day"
-	groupWeek  = "week"
-	groupMonth = "month"
-)
-
-// maxDayBars is the most days drawn one column each; beyond, columns get
-// too thin to read and the chart shows weeks.
-const maxDayBars = 92
-
-// chartGroup is the grouping asked for, or the readable one for the range.
-func chartGroup(asked string, days int) string {
-	switch {
-	case asked == groupWeek, asked == groupMonth:
-		return asked
-	case days <= maxDayBars:
-		return groupDay
-	default:
-		return groupWeek
-	}
-}
-
-// group folds days into calendar weeks, from Monday, or calendar months. A
-// group starts at its first day in the range, so the first and the last
-// can be partial.
-func group(days []service.DailyDeliveries, by string) []service.DailyDeliveries {
-	if by == groupDay {
-		return days
-	}
-	key := func(t time.Time) int {
-		if by == groupMonth {
-			return t.Year()*100 + int(t.Month())
-		}
-		y, w := t.ISOWeek()
-		return y*100 + w
-	}
-	var out []service.DailyDeliveries
-	last := -1
-	for _, d := range days {
-		if k := key(d.Day); k != last {
-			out = append(out, service.DailyDeliveries{Day: d.Day})
-			last = k
-		}
-		g := &out[len(out)-1]
-		g.Delivered += d.Delivered
-		g.OnTime += d.OnTime
-	}
-	return out
-}
 
 // groupLabel names the period a column covers, for the tooltip and table.
 func groupLabel(day time.Time, by string) string {
@@ -198,12 +144,6 @@ func niceCeil(n int64) int64 {
 	return 10 * p
 }
 
-// reportFilter is what a request asks a report to cover, but for a driver.
-func (s *Server) reportFilter(q url.Values) service.ReportFilter {
-	from, to := s.svc.Reports.Range(q.Get("from"), q.Get("to"))
-	return service.ReportFilter{From: from, To: to, Origin: service.Town(q.Get("origin")), Destination: service.Town(q.Get("destination"))}
-}
-
 func (s *Server) reports(w http.ResponseWriter, r *http.Request) {
 	p := principal(r)
 	q := r.URL.Query()
@@ -285,85 +225,4 @@ func ratio(a, b int64) float64 {
 		return -1
 	}
 	return float64(a) / float64(b)
-}
-
-type preset struct{ Label, From, To, Href string }
-
-func reportPresets(loc *time.Location) []preset {
-	now := time.Now().In(loc)
-	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, loc)
-	f := func(t time.Time) string { return t.Format("2006-01-02") }
-	monthStart := time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, loc)
-	prevStart := monthStart.AddDate(0, -1, 0)
-	return []preset{
-		{"Last 7 days", f(today.AddDate(0, 0, -6)), f(today), ""},
-		{"Last 30 days", f(today.AddDate(0, 0, -29)), f(today), ""},
-		{"This month", f(monthStart), f(today), ""},
-		{"Last month", f(prevStart), f(monthStart.AddDate(0, 0, -1)), ""},
-		{"Last 90 days", f(today.AddDate(0, 0, -89)), f(today), ""},
-		{"Last 12 months", f(today.AddDate(-1, 0, 1)), f(today), ""},
-	}
-}
-
-func (s *Server) reportCSV(w http.ResponseWriter, rep *service.Report, section, by string) {
-	name := map[string]string{"routes": "routes", "customers": "customers", "daily": "daily", "cancellations": "cancellations"}[section]
-	if name == "" {
-		name = "drivers"
-	}
-	file := name
-	if name == "daily" {
-		file = "deliveries-per-" + by
-	}
-	w.Header().Set("Content-Type", "text/csv; charset=utf-8")
-	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="report-%s-%s-to-%s.csv"`,
-		file, rep.From.Format("2006-01-02"), rep.To.AddDate(0, 0, -1).Format("2006-01-02")))
-	_, _ = w.Write([]byte("\xEF\xBB\xBF"))
-	cw := csv.NewWriter(w)
-	rate := func(a, b int64) string {
-		if b == 0 {
-			return ""
-		}
-		return strconv.FormatFloat(float64(a)/float64(b)*100, 'f', 1, 64)
-	}
-	hrs := func(h float64) string {
-		if h <= 0 {
-			return ""
-		}
-		return strconv.FormatFloat(h, 'f', 1, 64)
-	}
-	switch name {
-	case "routes":
-		_ = cw.Write([]string{"Origin", "Destination", "Delivered", "On time %", "Average transit (h)"})
-		for _, x := range rep.Routes {
-			_ = cw.Write([]string{x.OriginCity, x.DestinationCity, strconv.FormatInt(x.Delivered, 10), rate(x.OnTime, x.WithEta), hrs(x.AvgTransitHours)})
-		}
-	case "customers":
-		_ = cw.Write([]string{"Customer", "Phone", "Shipments", "Delivered", "Last shipment"})
-		for _, x := range rep.Customers {
-			_ = cw.Write([]string{csvSafe(x.CustomerName), x.CustomerPhone, strconv.FormatInt(x.Shipments, 10), strconv.FormatInt(x.Delivered, 10),
-				x.LastShipmentAt.Time.In(s.cfg.Timezone).Format("2006-01-02")})
-		}
-	case "cancellations":
-		_ = cw.Write([]string{"Reason", "Cancelled", "After departure"})
-		for _, x := range rep.Cancellations {
-			_ = cw.Write([]string{csvSafe(model.ReasonLabel(x.Reason)), strconv.FormatInt(x.Total, 10), strconv.FormatInt(x.OnRoad, 10)})
-		}
-	case "daily":
-		// The deliveries as the chart groups them: by day, week or month.
-		head := map[string]string{groupDay: "Day", groupWeek: "Week starting", groupMonth: "Month"}[by]
-		_ = cw.Write([]string{head, "Delivered", "On time"})
-		for _, x := range group(rep.Daily, by) {
-			period := x.Day.Format("2006-01-02")
-			if by == groupMonth {
-				period = x.Day.Format("2006-01")
-			}
-			_ = cw.Write([]string{period, strconv.FormatInt(x.Delivered, 10), strconv.FormatInt(x.OnTime, 10)})
-		}
-	default:
-		_ = cw.Write([]string{"Driver", "Delivered", "On time %", "Average transit (h)", "Issues"})
-		for _, x := range rep.Drivers {
-			_ = cw.Write([]string{csvSafe(x.DriverName), strconv.FormatInt(x.Delivered, 10), rate(x.OnTime, x.WithEta), hrs(x.AvgTransitHours), strconv.FormatInt(x.Issues, 10)})
-		}
-	}
-	cw.Flush()
 }

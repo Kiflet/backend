@@ -1,6 +1,7 @@
 package web
 
 import (
+	"context"
 	"net/http"
 	"slices"
 	"time"
@@ -253,6 +254,51 @@ func mapPlace(town string, lat, lng *float64) api.MapPlace {
 	out := api.MapPlace{Lat: lat, Lng: lng}
 	if town != "" {
 		out.Town = &town
+	}
+	return out
+}
+
+// mapMeta frames the fleet map: where it opens when there is nothing on it
+// (AC-028.8), and the regions its filter offers (AC-028.5).
+type mapMeta struct {
+	Center  mapCenter   `json:"center"`
+	Regions []mapRegion `json:"regions"`
+}
+
+type mapCenter struct {
+	Lat  float64 `json:"lat"`
+	Lng  float64 `json:"lng"`
+	Zoom int     `json:"zoom"`
+}
+
+type mapRegion struct {
+	Name string `json:"name"`
+	// Bounds are the south-west and north-east corners.
+	Bounds [2][2]float64 `json:"bounds"`
+}
+
+// fleetMapMeta centres the map on the company's home town, or on the whole
+// country when the town is unknown.
+func fleetMapMeta(homeTown string) mapMeta {
+	m := mapMeta{Center: mapCenter{Lat: 9.0, Lng: 39.5, Zoom: 6}}
+	if p, ok := geo.Lookup(homeTown); ok {
+		m.Center = mapCenter{Lat: p.Lat, Lng: p.Lng, Zoom: 8}
+	}
+	for _, r := range geo.Regions() {
+		m.Regions = append(m.Regions, mapRegion{Name: r.Name, Bounds: [2][2]float64{{r.South, r.West}, {r.North, r.East}}})
+	}
+	return m
+}
+
+// driverNames maps driver IDs to names, for rendering history.
+func (s *Server) driverNames(ctx context.Context, tenantID pgtype.UUID) map[pgtype.UUID]string {
+	out := map[pgtype.UUID]string{}
+	drivers, err := s.svc.Users.Drivers(ctx, tenantID, false, "")
+	if err != nil {
+		return out
+	}
+	for _, d := range drivers {
+		out[d.ID] = d.FullName
 	}
 	return out
 }

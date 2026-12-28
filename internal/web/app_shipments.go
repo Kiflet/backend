@@ -1,13 +1,10 @@
 package web
 
 import (
-	"encoding/csv"
 	"fmt"
 	"net/http"
 	"net/url"
-	"strconv"
 	"strings"
-	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
 
@@ -17,7 +14,6 @@ import (
 	"github.com/kiflet/backend/internal/platform/geo"
 	"github.com/kiflet/backend/internal/platform/phone"
 	"github.com/kiflet/backend/internal/platform/text"
-	"github.com/kiflet/backend/internal/service"
 )
 
 // shipmentTab is a tab above the shipment list; the first, for all of
@@ -35,71 +31,6 @@ var shipmentTabs = func() []shipmentTab {
 	out[0].Key = ""
 	return out
 }()
-
-// tabCounts are how many shipments each tab holds, from those in each
-// status.
-func tabCounts(statuses map[string]int64) map[string]int {
-	out := map[string]int{}
-	for _, n := range statuses {
-		out["all"] += int(n)
-	}
-	for _, code := range domain.Tabs {
-		for _, st := range domain.TabStatuses(code) {
-			out[code] += int(statuses[st])
-		}
-	}
-	return out
-}
-
-func (s *Server) parseDate(v string, endOfDay bool) *time.Time {
-	t, err := time.ParseInLocation("2006-01-02", v, s.cfg.Timezone)
-	if err != nil {
-		return nil
-	}
-	if endOfDay {
-		t = t.AddDate(0, 0, 1)
-	}
-	return &t
-}
-
-func (s *Server) shipmentFilter(q url.Values) service.ShipmentFilter {
-	f := service.ShipmentFilter{
-		Statuses:    q["status"],
-		DriverID:    q.Get("driver"),
-		VehicleID:   q.Get("vehicle"),
-		Priority:    q.Get("priority"),
-		From:        s.parseDate(q.Get("from"), false),
-		To:          s.parseDate(q.Get("to"), true),
-		Origin:      q.Get("origin"),
-		Destination: q.Get("destination"),
-		Query:       q.Get("q"),
-		Sort:        q.Get("sort"),
-	}
-	f.Page, _ = strconv.Atoi(q.Get("page"))
-	f.PerPage = 25
-	if len(f.Statuses) == 0 {
-		f.Statuses = domain.TabStatuses(q.Get("tab"))
-	}
-	return f
-}
-
-// listParams are the query parameters that make up a view of the shipment
-// list: what a saved view keeps.
-var listParams = []string{"tab", "q", "status", "driver", "vehicle", "priority", "origin", "destination", "from", "to", "sort"}
-
-// viewQuery reduces a query string to the list's own parameters, without
-// empty ones, the page or the export format.
-func viewQuery(q url.Values) string {
-	out := url.Values{}
-	for _, k := range listParams {
-		for _, v := range q[k] {
-			if v = strings.TrimSpace(v); v != "" {
-				out.Add(k, v)
-			}
-		}
-	}
-	return out.Encode()
-}
 
 // sortColumn is a sortable header of the shipment list (FR-029 AC-029.2).
 type sortColumn struct {
@@ -314,72 +245,4 @@ func (s *Server) shipmentViewDelete(w http.ResponseWriter, r *http.Request) {
 	}
 	err = s.svc.Shipments.DeleteFilter(r.Context(), principal(r), id)
 	s.actionResult(w, r, "/app/shipments", err, "View removed.")
-}
-
-// shipmentCSV exports every shipment matching the filter (FR-031 AC-031.5).
-func (s *Server) shipmentCSV(w http.ResponseWriter, r *http.Request, f service.ShipmentFilter) {
-	p := principal(r)
-	w.Header().Set("Content-Type", "text/csv; charset=utf-8")
-	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="shipments-%s.csv"`, time.Now().In(s.cfg.Timezone).Format("2006-01-02")))
-	_, _ = w.Write([]byte("\xEF\xBB\xBF")) // so Excel reads UTF-8
-	cw := csv.NewWriter(w)
-	_ = cw.Write([]string{"Tracking number", "Status", "Priority", "Created", "Customer", "Customer phone", "Receiver", "Receiver phone",
-		"Origin", "Origin address", "Destination", "Destination address", "Driver", "Vehicle",
-		"Cargo", "Pieces", "Weight (kg)", "Value (ETB)", "ETA", "Picked up", "Delivered", "On time"})
-	loc := s.cfg.Timezone
-	ts := func(v any) string {
-		t, ok := toTime(v)
-		if !ok {
-			return ""
-		}
-		return t.In(loc).Format("2006-01-02 15:04")
-	}
-	f.PerPage = 200
-	for f.Page = 1; f.Page <= 50; f.Page++ {
-		rows, err := s.svc.Shipments.Exported(r.Context(), p.TenantID, f)
-		if err != nil {
-			// The download has started: cut off, it fails in the browser
-			// rather than passing for every shipment.
-			s.log.Error().Err(err).Msg("csv export")
-			panic(http.ErrAbortHandler)
-		}
-		for _, row := range rows {
-			sh := row.Shipment
-			onTime := ""
-			if sh.ActualDelivery.Valid && sh.EstimatedDelivery.Valid {
-				onTime = "no"
-				if !sh.ActualDelivery.Time.After(sh.EstimatedDelivery.Time) {
-					onTime = "yes"
-				}
-			}
-			_ = cw.Write([]string{
-				sh.TrackingNumber, model.StatusLabel(sh.Status), sh.Priority, ts(sh.CreatedAt),
-				csvSafe(sh.CustomerName), sh.CustomerPhone, csvSafe(deref(sh.ConsigneeName)), deref(sh.ConsigneePhone),
-				deref(sh.OriginCity), csvSafe(sh.OriginAddress), deref(sh.DestinationCity), csvSafe(sh.DestinationAddress),
-				csvSafe(deref(row.DriverName)), deref(row.VehiclePlate),
-				csvSafe(deref(sh.CargoDescription)), csvSafe(service.FormatPieces(sh.CargoPieces, sh.CargoUnit)), numStr(toFloat(sh.CargoWeight)), numStr(toFloat(sh.CargoValue)),
-				ts(sh.EstimatedDelivery), ts(sh.PickedUpAt), ts(sh.ActualDelivery), onTime,
-			})
-		}
-		if len(rows) < f.PerPage {
-			break
-		}
-	}
-	cw.Flush()
-}
-
-// csvSafe defuses spreadsheet formula injection: a customer name beginning
-// with "=" must not run as a formula when the export is opened.
-func csvSafe(s string) string {
-	if s != "" && strings.ContainsRune("=+-@\t\r", rune(s[0])) {
-		return "'" + s
-	}
-	return s
-}
-
-func numStr(f float64) string {
-	if f == 0 {
-		return ""
-	}
-	return strconv.FormatFloat(f, 'f', -1, 64)
 }

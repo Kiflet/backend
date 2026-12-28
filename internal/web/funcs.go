@@ -1,18 +1,14 @@
 package web
 
 import (
-	"errors"
 	"fmt"
 	"html/template"
 	"math"
-	"net/http"
 	"net/url"
 	"strconv"
 	"strings"
 	"time"
 
-	"github.com/go-chi/chi/v5"
-	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/kiflet/backend/internal/db"
@@ -49,49 +45,6 @@ func mark(term, s string) template.HTML {
 		i++
 	}
 	return template.HTML(b.String())
-}
-
-// truncateText shortens s to at most n characters, ending with an ellipsis
-// when it cuts.
-func truncateText(s string, n int) string {
-	r := []rune(s)
-	if len(r) <= n {
-		return s
-	}
-	return string(r[:n-1]) + "…"
-}
-
-var errBadID = errors.New("malformed id")
-
-// pathID parses a UUID route parameter.
-func pathID(r *http.Request, name string) (pgtype.UUID, error) {
-	return parseID(chi.URLParam(r, name))
-}
-
-func parseID(s string) (pgtype.UUID, error) {
-	id, err := uuid.Parse(s)
-	if err != nil {
-		return pgtype.UUID{}, errBadID
-	}
-	return pgtype.UUID{Bytes: id, Valid: true}, nil
-}
-
-// toTime unwraps the time representations templates receive.
-func toTime(v any) (time.Time, bool) {
-	switch t := v.(type) {
-	case time.Time:
-		return t, !t.IsZero()
-	case *time.Time:
-		if t == nil {
-			return time.Time{}, false
-		}
-		return *t, !t.IsZero()
-	case pgtype.Timestamptz:
-		return t.Time, t.Valid
-	case pgtype.Date:
-		return t.Time, t.Valid
-	}
-	return time.Time{}, false
 }
 
 func (s *Server) funcs() template.FuncMap {
@@ -480,116 +433,6 @@ func (s *Server) funcs() template.FuncMap {
 		"truncate": func(n int, s string) string { return truncateText(s, n) },
 		"mark":     mark,
 	}
-}
-
-// device names a browser the way people know it, "Chrome on Android", from
-// its user agent, or shortens the user agent when it is not recognised.
-func device(s string) string {
-	var browser, system string
-	switch {
-	case strings.Contains(s, "Edg/"), strings.Contains(s, "EdgA/"), strings.Contains(s, "EdgiOS/"):
-		browser = "Edge"
-	case strings.Contains(s, "OPR/"), strings.Contains(s, "Opera"):
-		browser = "Opera"
-	case strings.Contains(s, "SamsungBrowser/"):
-		browser = "Samsung Internet"
-	case strings.Contains(s, "Firefox/"), strings.Contains(s, "FxiOS/"):
-		browser = "Firefox"
-	case strings.Contains(s, "Chrome/"), strings.Contains(s, "CriOS/"):
-		browser = "Chrome"
-	case strings.Contains(s, "Safari/"):
-		browser = "Safari"
-	}
-	switch {
-	case strings.Contains(s, "Android"):
-		system = "Android"
-	case strings.Contains(s, "iPhone"):
-		system = "iPhone"
-	case strings.Contains(s, "iPad"):
-		system = "iPad"
-	case strings.Contains(s, "Windows"):
-		system = "Windows"
-	case strings.Contains(s, "CrOS"):
-		system = "ChromeOS"
-	case strings.Contains(s, "Macintosh"):
-		system = "Mac"
-	case strings.Contains(s, "Linux"):
-		system = "Linux"
-	}
-	switch {
-	case browser != "" && system != "":
-		return browser + " on " + system
-	case browser != "":
-		return browser
-	case system != "":
-		return system
-	}
-	return truncateText(s, 60)
-}
-
-func relative(d time.Duration) string {
-	switch {
-	case d < time.Minute:
-		return "just now"
-	case d >= 24*time.Hour && d < 48*time.Hour:
-		return "yesterday"
-	}
-	return span(d) + " ago"
-}
-
-// span is a rough length of time: "5 min", "3 h", "2 days".
-func span(d time.Duration) string {
-	switch {
-	case d < time.Hour:
-		return fmt.Sprintf("%d min", max(1, int(d.Minutes())))
-	case d < 24*time.Hour:
-		return fmt.Sprintf("%d h", int(d.Hours()))
-	case d < 48*time.Hour:
-		return "1 day"
-	case d < 60*24*time.Hour:
-		return fmt.Sprintf("%d days", int(d.Hours()/24))
-	default:
-		return fmt.Sprintf("%d months", int(d.Hours()/24/30))
-	}
-}
-
-func toFloat(v any) float64 {
-	switch n := v.(type) {
-	case float64:
-		return n
-	case float32:
-		return float64(n)
-	case int:
-		return float64(n)
-	case int32:
-		return float64(n)
-	case int64:
-		return float64(n)
-	case uint64:
-		return float64(n)
-	case *int32:
-		if n == nil {
-			return 0
-		}
-		return float64(*n)
-	case *float64:
-		if n == nil {
-			return 0
-		}
-		return *n
-	case *float32: // a position's, kept to two places
-		if n == nil {
-			return 0
-		}
-		return math.Round(float64(*n)*100) / 100
-	case pgtype.Numeric:
-		f, err := n.Float64Value()
-		if err != nil || !f.Valid {
-			return 0
-		}
-		return f.Float64
-	}
-	return 0
 }
 
 // humanBytes is a size for people: "820 MB", "12.4 GB".

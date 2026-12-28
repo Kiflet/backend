@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/kiflet/backend/internal/platform/text"
-	"github.com/kiflet/backend/internal/service"
 )
 
 // The pages customers see (tracking, and confirming a delivery) are in
@@ -75,15 +74,6 @@ func (s *Server) customerView(w http.ResponseWriter, r *http.Request, lang, titl
 	v.Lang = lang
 	v.Switch = true
 	return v
-}
-
-// message is a domain error's message in lang, for the errors that have
-// one there.
-func message(lang string, e *service.Error) string {
-	if e.Key != "" && lang != text.English {
-		return text.T(lang, e.Key)
-	}
-	return e.Message
 }
 
 // T is the catalogue's text for key in the page's language.

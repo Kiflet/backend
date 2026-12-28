@@ -2,9 +2,11 @@ package web
 
 import (
 	"cmp"
+	"io/fs"
 	"math"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -17,6 +19,7 @@ import (
 	"github.com/kiflet/backend/internal/platform/api"
 	"github.com/kiflet/backend/internal/platform/text"
 	"github.com/kiflet/backend/internal/service"
+	"github.com/kiflet/backend/migrations"
 )
 
 // The operations of the pages of Kiflet's operator (FR-049), for
@@ -579,4 +582,17 @@ func (s *Server) healthStorage() api.HealthStorage {
 func (s *Server) diskRoom() (free, total uint64, low, ok bool) {
 	free, total, err := diskSpace(s.cfg.StoragePath)
 	return free, total, free < total/10 || free < 1<<30, err == nil
+}
+
+// latestMigration is the newest schema migration this build carries.
+func latestMigration() int64 {
+	entries, _ := fs.ReadDir(migrations.FS, ".")
+	var latest int64
+	for _, e := range entries {
+		v, err := strconv.ParseInt(strings.SplitN(e.Name(), "_", 2)[0], 10, 64)
+		if err == nil && v > latest {
+			latest = v
+		}
+	}
+	return latest
 }

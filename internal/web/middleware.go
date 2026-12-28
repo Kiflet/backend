@@ -423,24 +423,6 @@ func (s *Server) tooManyRequests(w http.ResponseWriter, r *http.Request) {
 	s.renderError(w, r, http.StatusTooManyRequests, text.T(lang, "error.slow_down"), text.T(lang, "error.slow_down_detail"))
 }
 
-func (s *Server) setSessionCookie(w http.ResponseWriter, token string, persistent time.Time) {
-	c := &http.Cookie{
-		Name: sessionCookie, Value: token, Path: "/",
-		HttpOnly: true, Secure: s.cfg.SecureCookies(), SameSite: http.SameSiteLaxMode,
-	}
-	if !persistent.IsZero() {
-		c.Expires = persistent
-	}
-	http.SetCookie(w, c)
-}
-
-func (s *Server) clearSessionCookie(w http.ResponseWriter) {
-	http.SetCookie(w, &http.Cookie{
-		Name: sessionCookie, Value: "", Path: "/", MaxAge: -1,
-		HttpOnly: true, Secure: s.cfg.SecureCookies(), SameSite: http.SameSiteLaxMode,
-	})
-}
-
 // staticFiles serves embedded assets. Versioned URLs (?v=) are cached
 // forever; anything else is revalidated. Fonts are named with their version
 // (app.css asks for them without ?v=), so they are cached forever too.

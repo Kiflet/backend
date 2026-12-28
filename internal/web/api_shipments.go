@@ -469,3 +469,9 @@ func (s *Server) apiDeleteView(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 }
+
+func (s *Server) shipmentImportTemplate(w http.ResponseWriter, _ *http.Request) {
+	w.Header().Set("Content-Type", "text/csv; charset=utf-8")
+	w.Header().Set("Content-Disposition", `attachment; filename="shipments-import.csv"`)
+	_, _ = w.Write(service.ImportTemplate())
+}

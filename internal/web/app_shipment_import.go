@@ -25,12 +25,6 @@ func (s *Server) importView(w http.ResponseWriter, r *http.Request, im *service.
 	})
 }
 
-func (s *Server) shipmentImportTemplate(w http.ResponseWriter, _ *http.Request) {
-	w.Header().Set("Content-Type", "text/csv; charset=utf-8")
-	w.Header().Set("Content-Disposition", `attachment; filename="shipments-import.csv"`)
-	_, _ = w.Write(service.ImportTemplate())
-}
-
 // shipmentImport checks an uploaded file and shows what it would book.
 // The page it renders carries the file back, so that confirming books
 // exactly what was shown.

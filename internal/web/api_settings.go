@@ -617,3 +617,25 @@ func (s *Server) apiSimulateSMS(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, out)
 }
+
+// alertRecipient is one member of staff as "who gets them" shows them.
+type alertRecipient struct {
+	User  db.User
+	Email string // a service.Channel*
+	SMS   string
+}
+
+func (s *Server) alertRecipientList(r *http.Request) ([]alertRecipient, error) {
+	staff, err := s.svc.Users.Staff(r.Context(), principal(r).TenantID)
+	if err != nil {
+		return nil, err
+	}
+	var out []alertRecipient
+	for _, u := range staff {
+		if u.Role == model.RoleDriver || !u.IsActive || u.AnonymisedAt.Valid {
+			continue
+		}
+		out = append(out, alertRecipient{User: u, Email: service.ChannelOf(u.AlertEmails), SMS: service.ChannelOf(u.AlertSms)})
+	}
+	return out, nil
+}

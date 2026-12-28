@@ -2,13 +2,10 @@ package web
 
 import (
 	"io"
-	"mime"
 	"net/http"
-	"strconv"
 
 	"github.com/jackc/pgx/v5/pgtype"
 
-	"github.com/kiflet/backend/internal/modules/shipments"
 	"github.com/kiflet/backend/internal/service"
 )
 
@@ -63,19 +60,6 @@ func (s *Server) shipmentDocument(w http.ResponseWriter, r *http.Request) {
 		disposition = "inline"
 	}
 	serveDocument(w, doc, rc, disposition)
-}
-
-// serveDocument sends a document's file: disposition is inline, to be
-// shown, or attachment, to be saved.
-func serveDocument(w http.ResponseWriter, doc shipments.Document, rc io.Reader, disposition string) {
-	w.Header().Set("Content-Type", doc.ContentType)
-	w.Header().Set("Content-Length", strconv.Itoa(int(doc.SizeBytes)))
-	w.Header().Set("Content-Disposition", mime.FormatMediaType(disposition, map[string]string{"filename": doc.Name}))
-	w.Header().Set("Cache-Control", "private, max-age=3600")
-	w.Header().Set("X-Content-Type-Options", "nosniff")
-	// A PDF shown in the browser runs no script of its own.
-	w.Header().Set("Content-Security-Policy", "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; object-src 'self'; sandbox")
-	_, _ = io.Copy(w, rc)
 }
 
 func (s *Server) shipmentDocumentDelete(w http.ResponseWriter, r *http.Request) {
