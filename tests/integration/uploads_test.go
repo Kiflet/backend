@@ -164,8 +164,8 @@ func TestUploadsThroughTheAPI(t *testing.T) {
 func TestPresignedUploads(t *testing.T) {
 	s := objectStoreFor(t)
 	e := newEnv(t, func(c *setup) {
-		c.cfg.StorageType, c.cfg.S3Bucket, c.cfg.S3Region, c.cfg.S3Endpoint = "s3", s.bucket, "garage", s.endpoint
-		c.cfg.S3AccessKey, c.cfg.S3SecretKey, c.cfg.S3ForcePathStyle = s.access, s.secret, true
+		c.cfg.Storage.Type, c.cfg.Storage.S3.Bucket, c.cfg.Storage.S3.Region, c.cfg.Storage.S3.Endpoint = "s3", s.bucket, "garage", s.endpoint
+		c.cfg.Storage.S3.AccessKey, c.cfg.Storage.S3.SecretKey, c.cfg.Storage.S3.ForcePathStyle = s.access, s.secret, true
 	})
 	office := e.company("Presigning Freight")
 	_, phone, pin := office.addDriver("Kebede Alemu")
@@ -361,8 +361,8 @@ func TestDeliveryByUploadedFiles(t *testing.T) {
 func TestDeliveryByPresignedFiles(t *testing.T) {
 	s := objectStoreFor(t)
 	e := newEnv(t, func(c *setup) {
-		c.cfg.StorageType, c.cfg.S3Bucket, c.cfg.S3Region, c.cfg.S3Endpoint = "s3", s.bucket, "garage", s.endpoint
-		c.cfg.S3AccessKey, c.cfg.S3SecretKey, c.cfg.S3ForcePathStyle = s.access, s.secret, true
+		c.cfg.Storage.Type, c.cfg.Storage.S3.Bucket, c.cfg.Storage.S3.Region, c.cfg.Storage.S3.Endpoint = "s3", s.bucket, "garage", s.endpoint
+		c.cfg.Storage.S3.AccessKey, c.cfg.Storage.S3.SecretKey, c.cfg.Storage.S3.ForcePathStyle = s.access, s.secret, true
 	})
 	office := e.company("Presigned Deliveries")
 	driverID, phone, pin := office.addDriver("Hana Girma")

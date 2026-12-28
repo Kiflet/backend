@@ -18,10 +18,10 @@ import (
 // pushSender is who carries notifications to drivers' phones; nil when no
 // one does.
 func pushSender(cfg *config.Config, out *console.Console) push.Sender {
-	switch cfg.PushProvider {
+	switch cfg.Push.Provider {
 	case "expo":
-		return push.NewExpo(cfg.ExpoPushURL, cfg.ExpoAccessToken)
-	case "mock":
+		return push.NewExpo(cfg.Push.ExpoURL, cfg.Push.ExpoAccessToken)
+	case config.Mock:
 		return push.NewMock(out)
 	}
 	return nil

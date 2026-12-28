@@ -190,16 +190,23 @@ func newEnv(t *testing.T, options ...func(*setup)) *env {
 	base := "http://" + ts.Listener.Addr().String()
 	tz, _ := time.LoadLocation("Africa/Addis_Ababa")
 	cfg := &config.Config{
-		Port: "0", PublicURL: base, AppName: "Kiflet", Timezone: tz, Environment: "test",
-		Secret: []byte("integration-test-secret-0123456789abcdef"), SMSProvider: "mock", SMSNumber: "6060", MailProvider: "mock",
-		StorageType: "local", StoragePath: t.TempDir(), MetricsToken: metricsToken, PaymentProvider: "mock", PushProvider: "mock",
-		CBEBirr:      config.CBEBirrSettings{MerchantID: cbeMerchant, CallbackUsername: cbeUser, CallbackPassword: cbePassword},
-		SupportEmail: "support@kiflet.test", BankDetails: "Test Bank, account 123",
-		SupportPhone: "+251 11 000 0000", SupportTelegram: "kiflet_support",
+		PublicURL: base, AppName: "Kiflet", Timezone: tz, Environment: "test",
+		Secret:     []byte("integration-test-secret-0123456789abcdef"),
+		HTTP:       config.HTTP{Port: "0"},
+		Monitoring: config.Monitoring{MetricsToken: metricsToken},
+		Storage:    config.Storage{Type: "local", Path: t.TempDir()},
+		SMS:        config.SMS{Provider: config.Mock, Number: "6060"},
+		Mail:       config.Mail{Provider: config.Mock},
+		Push:       config.Push{Provider: config.Mock},
+		Payments: config.Payments{
+			Provider: config.Mock, BankDetails: "Test Bank, account 123",
+			CBEBirr: config.CBEBirr{MerchantID: cbeMerchant, CallbackUsername: cbeUser, CallbackPassword: cbePassword},
+		},
+		Support: config.Support{Email: "support@kiflet.test", Phone: "+251 11 000 0000", Telegram: "kiflet_support"},
 	}
 	s := &setup{base: base, cfg: cfg, pool: pool}
 	if throughPgBouncer() {
-		cfg.DatabaseDirectURL = directURL
+		cfg.Database.DirectURL = directURL
 	}
 	// TEST_RABBITMQ=1 runs every test with its work on RabbitMQ, as
 	// production runs.
@@ -218,7 +225,7 @@ func newEnv(t *testing.T, options ...func(*setup)) *env {
 	if err != nil {
 		t.Fatal(err)
 	}
-	e := &env{t: t, srv: ts, app: a, svc: a.Services, inbox: inbox, texts: s.texts, seen: map[string]time.Time{}, files: cfg.StoragePath}
+	e := &env{t: t, srv: ts, app: a, svc: a.Services, inbox: inbox, texts: s.texts, seen: map[string]time.Time{}, files: cfg.Storage.Path}
 	if os.Getenv("TEST_RABBITMQ") != "" && e.texts == nil {
 		// Any running app's worker may take a text from the shared queue,
 		// as with one real provider: every running app's outbox is read.

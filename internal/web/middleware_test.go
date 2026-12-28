@@ -39,7 +39,7 @@ func TestClientIPBelievesOnlyTheProxy(t *testing.T) {
 		{"not an address", true, [][2]string{{"X-Forwarded-For", "198.51.100.7, unknown"}}, "192.0.2.1"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			s := &Server{cfg: &config.Config{TrustProxy: c.proxy}}
+			s := &Server{cfg: &config.Config{HTTP: config.HTTP{TrustProxy: c.proxy}}}
 			req := httptest.NewRequest(http.MethodGet, "/", nil)
 			req.RemoteAddr = "192.0.2.1:51234"
 			for _, h := range c.headers {

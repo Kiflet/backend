@@ -574,7 +574,7 @@ func (s *Server) apiSMS(w http.ResponseWriter, r *http.Request) {
 		Messages: make([]api.SmsMessage, len(rows)), Page: page, PerPage: perPage, Total: int(total),
 		ReportCodes: officeCodes(text.KindSMSCode, service.SMSCodes), CanSimulate: s.mockSMS,
 	}
-	if n := s.cfg.SMSNumber; n != "" {
+	if n := s.cfg.SMS.Number; n != "" {
 		out.Number = &n
 	}
 	for i, m := range rows {

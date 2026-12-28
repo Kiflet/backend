@@ -120,20 +120,20 @@ func main() {
 
 func newLogger(cfg *config.Config) *slog.Logger {
 	return logger.New(logger.Options{
-		Level: logger.Level(cfg.LogLevel), Text: !cfg.IsProduction(), Output: os.Stdout, TraceID: tracing.ID,
+		Level: logger.Level(cfg.Monitoring.LogLevel), Text: !cfg.IsProduction(), Output: os.Stdout, TraceID: tracing.ID,
 	})
 }
 
 // connect opens the database pool, waiting for the database to come up so
 // the app and database can start together.
 func connect(ctx context.Context, cfg *config.Config, log *slog.Logger) (*pgxpool.Pool, error) {
-	pc, err := database.PoolConfig(cfg.DatabaseURL)
+	pc, err := database.PoolConfig(cfg.Database.URL)
 	if err != nil {
 		return nil, err
 	}
-	pc.MaxConns = int32(cfg.DatabaseConns) // 5 to 1000 (config)
+	pc.MaxConns = int32(cfg.Database.MaxConns) // 5 to 1000 (config)
 	pc.MaxConnIdleTime = 5 * time.Minute
-	if cfg.TracesTo != "" {
+	if cfg.Monitoring.TracesTo != "" {
 		pc.ConnConfig.Tracer = tracing.Postgres{}
 	}
 	deadline := time.Now().Add(60 * time.Second)
@@ -174,7 +174,7 @@ const migrateLockKey = 7_311_043
 // migrate applies what is pending, past PgBouncer: the lock is a session's,
 // and so may be what a migration sets.
 func migrate(ctx context.Context, cfg *config.Config, pool *pgxpool.Pool, log *slog.Logger) error {
-	direct, err := database.NewDirect(cfg.DatabaseDirectURL, pool)
+	direct, err := database.NewDirect(cfg.Database.DirectURL, pool)
 	if err != nil {
 		return err
 	}
@@ -210,7 +210,7 @@ func migrate(ctx context.Context, cfg *config.Config, pool *pgxpool.Pool, log *s
 const shutdownGrace = 30 * time.Second
 
 func serve(ctx context.Context, cfg *config.Config, log *slog.Logger) error {
-	traced, err := tracing.Setup(ctx, cfg.TracesTo, "kiflet", cfg.Roles.String(), func(err error) {
+	traced, err := tracing.Setup(ctx, cfg.Monitoring.TracesTo, "kiflet", cfg.Roles.String(), func(err error) {
 		log.WarnContext(ctx, "traces lost: the collector isn't taking them", logger.Err(err))
 	})
 	if err != nil {
@@ -226,7 +226,7 @@ func serve(ctx context.Context, cfg *config.Config, log *slog.Logger) error {
 		return err
 	}
 	defer pool.Close()
-	if cfg.AutoMigrate {
+	if cfg.Database.AutoMigrate {
 		if err := migrate(ctx, cfg, pool, log); err != nil {
 			return err
 		}
@@ -248,7 +248,7 @@ func serve(ctx context.Context, cfg *config.Config, log *slog.Logger) error {
 
 	leaving := &drain{next: a.Handler()}
 	httpSrv := &http.Server{
-		Addr:              ":" + cfg.Port,
+		Addr:              ":" + cfg.HTTP.Port,
 		Handler:           leaving,
 		ReadHeaderTimeout: 10 * time.Second,
 		// A sync with photos on a slow link: longer than the driver app's own
@@ -267,7 +267,7 @@ func serve(ctx context.Context, cfg *config.Config, log *slog.Logger) error {
 		log.InfoContext(ctx, "the server is running",
 			slog.String("app", cfg.AppName), slog.String("addr", httpSrv.Addr), slog.String("url", cfg.PublicURL),
 			slog.String("sms", svc.SMS.ProviderName()), slog.String("email", svc.Mail.ProviderName()),
-			slog.String("payments", cfg.PaymentProvider))
+			slog.String("payments", cfg.Payments.Provider))
 		var printed []string
 		if svc.SMS.ProviderName() == "mock" {
 			printed = append(printed, "SMS")
@@ -278,7 +278,7 @@ func serve(ctx context.Context, cfg *config.Config, log *slog.Logger) error {
 		if len(printed) > 0 {
 			log.InfoContext(ctx, "stand-ins: what they would send is printed here", slog.String("for", strings.Join(printed, " and ")))
 		}
-		if cfg.PaymentProvider == "mock" {
+		if cfg.Payments.Provider == config.Mock {
 			log.InfoContext(ctx, "Payments are simulated: the providers' pages are pages of this server, and no money moves")
 		}
 		if cfg.SandboxURL != "" {
@@ -300,7 +300,7 @@ func serve(ctx context.Context, cfg *config.Config, log *slog.Logger) error {
 	// outbox. Then the workers finish the message in hand and hand back the
 	// rest, which the next start sends.
 	log.InfoContext(ctx, "shutting down")
-	if cfg.TrustProxy && cfg.Roles.Has("web") {
+	if cfg.HTTP.TrustProxy && cfg.Roles.Has("web") {
 		leaving.start(listener)
 	}
 	done, cancel := context.WithTimeout(context.Background(), shutdownGrace)

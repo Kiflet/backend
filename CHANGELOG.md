@@ -743,6 +743,10 @@ What changed in each release, newest first.
 
 ### Changed
 
+- **The settings come in groups** (`docs/rewrite.md`, step 3):
+  `cfg.Database`, `cfg.SMS`, `cfg.Storage` and the rest, a file for each,
+  which loads and checks it. The environment variables, their defaults and
+  what a wrong one is told are as they were.
 - **One transaction type** (`docs/rewrite.md`, step 3): `Pool.InTx` runs a
   function with a `*database.Tx`, which is the connection to write on and
   keeps what runs just before the commit and after it. It replaces

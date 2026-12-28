@@ -182,7 +182,7 @@ func TestInboundSMSOnceAndRepliesLimited(t *testing.T) {
 // of codes, more are refused, for every number alike.
 func TestCodeBudget(t *testing.T) {
 	sent := scalar[int64](t, `SELECT COUNT(*) FROM sms_messages WHERE purpose = 'otp' AND created_at >= NOW() - INTERVAL '1 day'`)
-	e := newEnv(t, func(s *setup) { s.cfg.CodesPerDay = int(sent) + 1 })
+	e := newEnv(t, func(s *setup) { s.cfg.SMS.CodesPerDay = int(sent) + 1 })
 	office := e.company("Last Code") // uses the last code of the budget
 	customer := phoneNumber()
 	office.bookFor("Addis Ababa", "Adama", "", customer)

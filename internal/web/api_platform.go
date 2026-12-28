@@ -17,6 +17,7 @@ import (
 	"github.com/kiflet/backend/internal/model"
 	"github.com/kiflet/backend/internal/modules/audit"
 	"github.com/kiflet/backend/internal/platform/api"
+	"github.com/kiflet/backend/internal/platform/config"
 	"github.com/kiflet/backend/internal/platform/database"
 	"github.com/kiflet/backend/internal/platform/text"
 	"github.com/kiflet/backend/internal/service"
@@ -550,9 +551,9 @@ func (s *Server) healthServices() []api.HealthService {
 		code, provider string
 		mock, sandbox  bool
 	}{
-		{"sms", s.cfg.SMSProvider, s.mockSMS, sandbox},
-		{"email", s.cfg.MailProvider, s.mockMail, false},
-		{"payments", s.cfg.PaymentProvider, s.mockPay, sandbox && s.cfg.PaymentProvider != "none"},
+		{"sms", s.cfg.SMS.Provider, s.mockSMS, sandbox},
+		{"email", s.cfg.Mail.Provider, s.mockMail, false},
+		{"payments", s.cfg.Payments.Provider, s.mockPay, sandbox && s.cfg.Payments.Provider != config.None},
 	} {
 		state := service.ServiceLive
 		switch {
@@ -567,8 +568,8 @@ func (s *Server) healthServices() []api.HealthService {
 }
 
 func (s *Server) healthStorage() api.HealthStorage {
-	if s.cfg.StorageType != "local" {
-		return api.HealthStorage{Place: "s3", Bucket: textOrNil(s.cfg.S3Bucket)}
+	if s.cfg.Storage.Type != "local" {
+		return api.HealthStorage{Place: "s3", Bucket: textOrNil(s.cfg.Storage.S3.Bucket)}
 	}
 	out := api.HealthStorage{Place: "local"}
 	if free, total, low, ok := s.diskRoom(); ok {
@@ -581,7 +582,7 @@ func (s *Server) healthStorage() api.HealthStorage {
 // diskRoom is what is left where this server keeps files, and whether that
 // is little.
 func (s *Server) diskRoom() (free, total uint64, low, ok bool) {
-	free, total, err := diskSpace(s.cfg.StoragePath)
+	free, total, err := diskSpace(s.cfg.Storage.Path)
 	return free, total, free < total/10 || free < 1<<30, err == nil
 }
 

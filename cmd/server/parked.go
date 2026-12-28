@@ -19,10 +19,10 @@ func parked(ctx context.Context, cfg *config.Config, log *slog.Logger, args []st
 	if len(args) != 0 && (len(args) != 2 || args[0] != "retry") {
 		return errors.New("usage: parked, or parked retry <queue>")
 	}
-	if cfg.RabbitMQURL == "" {
+	if cfg.Queues.RabbitMQURL == "" {
 		return errors.New("parked: RABBITMQ_URL isn't set, so nothing goes through RabbitMQ")
 	}
-	b, err := broker.Dial(ctx, cfg.RabbitMQURL, log)
+	b, err := broker.Dial(ctx, cfg.Queues.RabbitMQURL, log)
 	if err != nil {
 		return err
 	}

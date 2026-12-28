@@ -151,7 +151,7 @@ func (s *Server) apiSignupOptions(w http.ResponseWriter, r *http.Request) {
 
 // apiPlans is what the landing page says of the plans.
 func (s *Server) apiPlans(w http.ResponseWriter, _ *http.Request) {
-	out := api.Plans{TrialDays: model.TrialDays, VatPercent: model.VATPercent, ExtraTextSantim: model.SMSOverageSantim, SupportEmail: s.cfg.SupportEmail, Plans: []api.PublicPlan{}}
+	out := api.Plans{TrialDays: model.TrialDays, VatPercent: model.VATPercent, ExtraTextSantim: model.SMSOverageSantim, SupportEmail: s.cfg.Support.Email, Plans: []api.PublicPlan{}}
 	for _, p := range model.Plans {
 		if p.Code == model.PlanTrial {
 			continue

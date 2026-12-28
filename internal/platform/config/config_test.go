@@ -88,8 +88,8 @@ func TestDatabaseConns(t *testing.T) {
 			t.Errorf("DB_MAX_CONNS=%q: error %v, want it refused", value, err)
 		case want != 0 && err != nil:
 			t.Errorf("DB_MAX_CONNS=%q: %v", value, err)
-		case want != 0 && c.DatabaseConns != want:
-			t.Errorf("DB_MAX_CONNS=%q: %d connections, want %d", value, c.DatabaseConns, want)
+		case want != 0 && c.Database.MaxConns != want:
+			t.Errorf("DB_MAX_CONNS=%q: %d connections, want %d", value, c.Database.MaxConns, want)
 		}
 	}
 }
@@ -130,8 +130,8 @@ func TestProductionStorageIsReachable(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if c.S3PublicEndpoint != tc.want {
-				t.Errorf("S3PublicEndpoint = %q, want %q", c.S3PublicEndpoint, tc.want)
+			if c.Storage.S3.PublicEndpoint != tc.want {
+				t.Errorf("S3PublicEndpoint = %q, want %q", c.Storage.S3.PublicEndpoint, tc.want)
 			}
 		})
 	}
@@ -142,8 +142,8 @@ func TestDriverAppVersions(t *testing.T) {
 	t.Setenv("DRIVER_APP_MINIMUM", "1.2.0")
 	t.Setenv("DRIVER_APP_RECOMMENDED", "android=1.4.0")
 	c, err := Load()
-	if err != nil || c.DriverAppMinimum["ios"] != "1.2.0" || c.DriverAppRecommended["android"] != "1.4.0" {
-		t.Fatalf("minimum %v, recommended %v, %v", c.DriverAppMinimum, c.DriverAppRecommended, err)
+	if err != nil || c.DriverApp.Minimum["ios"] != "1.2.0" || c.DriverApp.Recommended["android"] != "1.4.0" {
+		t.Fatalf("minimum %v, recommended %v, %v", c.DriverApp.Minimum, c.DriverApp.Recommended, err)
 	}
 	t.Setenv("DRIVER_APP_RECOMMENDED", "1.1.0")
 	if _, err := Load(); err == nil {
@@ -173,8 +173,8 @@ func TestProvidersDefaultToMocksInDevelopment(t *testing.T) {
 	if got := c.MockedProviders(); len(got) != 4 {
 		t.Errorf("MockedProviders = %v, want SMS, email, payments and push notifications", got)
 	}
-	if c.MailFrom != "Kiflet <no-reply@localhost>" {
-		t.Errorf("MailFrom = %q", c.MailFrom)
+	if c.Mail.From != "Kiflet <no-reply@localhost>" {
+		t.Errorf("MailFrom = %q", c.Mail.From)
 	}
 }
 
@@ -190,11 +190,11 @@ func TestProductionHasNoPaymentStandIn(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c.PaymentProvider != "none" {
-		t.Errorf("PaymentProvider = %q, want none", c.PaymentProvider)
+	if c.Payments.Provider != "none" {
+		t.Errorf("PaymentProvider = %q, want none", c.Payments.Provider)
 	}
-	if c.MailFrom != "Kiflet <no-reply@kiflet.example.et>" {
-		t.Errorf("MailFrom = %q", c.MailFrom)
+	if c.Mail.From != "Kiflet <no-reply@kiflet.example.et>" {
+		t.Errorf("MailFrom = %q", c.Mail.From)
 	}
 	t.Setenv("PAYMENT_PROVIDER", "paypal")
 	if _, err := Load(); err == nil {
@@ -207,8 +207,8 @@ func TestSupportTelegram(t *testing.T) {
 	for in, want := range map[string]string{"@kiflet_support": "kiflet_support", "https://t.me/KifletHelp": "KifletHelp", "": ""} {
 		t.Setenv("SUPPORT_TELEGRAM", in)
 		c, err := Load()
-		if err != nil || c.SupportTelegram != want {
-			t.Errorf("%q: %q, %v; want %q", in, c.SupportTelegram, err, want)
+		if err != nil || c.Support.Telegram != want {
+			t.Errorf("%q: %q, %v; want %q", in, c.Support.Telegram, err, want)
 		}
 	}
 	t.Setenv("SUPPORT_TELEGRAM", "no spaces allowed")

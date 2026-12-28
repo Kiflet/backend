@@ -185,7 +185,7 @@ func (s *Server) cbeCall(ctx context.Context, h http.Handler, path string, body,
 		return err
 	}
 	login := func(req *http.Request) {
-		req.SetBasicAuth(s.cfg.CBEBirr.CallbackUsername, s.cfg.CBEBirr.CallbackPassword)
+		req.SetBasicAuth(s.cfg.Payments.CBEBirr.CallbackUsername, s.cfg.Payments.CBEBirr.CallbackPassword)
 	}
 	res, err := call(ctx, h, path, "application/json", b, login)
 	if err != nil {
