@@ -123,7 +123,7 @@ func (s *BillingService) ProviderLabel(code string) string {
 
 // emailBilling sends a billing email to the company's admins: those who
 // have confirmed their address or, while none has, every admin with one.
-func (c *core) emailBilling(ctx context.Context, q *db.Queries, after *afterCommit, tenantID uuid.UUID, purpose, subject string, paragraphs ...string) error {
+func (c *core) emailBilling(ctx context.Context, q *db.Queries, tx *database.Tx, tenantID uuid.UUID, purpose, subject string, paragraphs ...string) error {
 	contacts, err := q.ListBillingContacts(ctx, tenantID)
 	if err != nil {
 		return err
@@ -138,7 +138,7 @@ func (c *core) emailBilling(ctx context.Context, q *db.Queries, after *afterComm
 		contacts = verified
 	}
 	for _, ct := range contacts {
-		c.enqueueEmail(ctx, q, after, outboundEmail{
+		c.enqueueEmail(ctx, q, tx, outboundEmail{
 			TenantID: tenantID, To: ct.Email, Purpose: purpose, Subject: subject, Body: c.emailBody(ct.FullName, paragraphs...),
 		})
 	}

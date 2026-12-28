@@ -56,7 +56,7 @@ func (s *BillingService) Renew(ctx context.Context) error {
 }
 
 func (s *BillingService) renew(ctx context.Context, id uuid.UUID) error {
-	return s.tx(ctx, func(q *db.Queries, after *afterCommit) error {
+	return s.tx(ctx, func(q *db.Queries, tx *database.Tx) error {
 		t, err := q.GetTenantForUpdate(ctx, id)
 		if err != nil {
 			return err
@@ -119,7 +119,7 @@ func (s *BillingService) renew(ctx context.Context, id uuid.UUID) error {
 		t.PeriodStart, t.PeriodEnd, t.PendingPlan, t.PendingCycle = sub.PeriodStart, sub.PeriodEnd, nil, nil
 		amount := model.PeriodPrice(tm.monthly, cycle)
 		intro := strings.Join(append(notes, fmt.Sprintf("Your %s plan renews for %s to %s.", tm.plan.Name, s.date(start), s.date(end))), " ")
-		inv, err := s.issueInvoice(ctx, q, after, t, invoiceDraft{
+		inv, err := s.issueInvoice(ctx, q, tx, t, invoiceDraft{
 			Kind: invoiceRenewal, Plan: plan, Cycle: cycle, PeriodStart: start, PeriodEnd: end,
 			Due:   now.AddDate(0, 0, model.InvoiceDueDays),
 			Lines: []InvoiceLine{line(fmt.Sprintf("%s plan, billed %s: %s to %s", tm.plan.Name, cycleAdverb(cycle), s.date(start), s.date(end)), 1, amount)},
@@ -153,7 +153,7 @@ func (s *BillingService) BillUsage(ctx context.Context) error {
 }
 
 func (s *BillingService) billUsage(ctx context.Context, id uuid.UUID, current time.Time) error {
-	return s.tx(ctx, func(q *db.Queries, after *afterCommit) error {
+	return s.tx(ctx, func(q *db.Queries, tx *database.Tx) error {
 		t, err := q.GetTenantForUpdate(ctx, id)
 		if err != nil {
 			return err
@@ -175,7 +175,7 @@ func (s *BillingService) billUsage(ctx context.Context, id uuid.UUID, current ti
 					}
 					if extra := sent - int64(quota); extra > 0 {
 						month := m.Format("January 2006")
-						if _, err := s.issueInvoice(ctx, q, after, t, invoiceDraft{
+						if _, err := s.issueInvoice(ctx, q, tx, t, invoiceDraft{
 							Kind: invoiceUsage, Plan: t.Plan, Cycle: t.BillingCycle, PeriodStart: since, PeriodEnd: until,
 							Due:   s.now().AddDate(0, 0, model.InvoiceDueDays),
 							Usage: &SMSUsage{Month: m.Format("2006-01"), Sent: sent, Included: quota, Extra: extra},
@@ -242,12 +242,12 @@ func (s *BillingService) trialNotice(ctx context.Context, t db.Tenant, now time.
 			subject = "Your free trial ends today"
 		}
 	}
-	return s.tx(ctx, func(q *db.Queries, after *afterCommit) error {
+	return s.tx(ctx, func(q *db.Queries, tx *database.Tx) error {
 		n, err := q.AddBillingNotice(ctx, db.AddBillingNoticeParams{TenantID: t.ID, Kind: kind, Episode: strconv.FormatInt(end.Unix(), 10)})
 		if err != nil || n == 0 {
 			return err
 		}
-		return s.emailBilling(ctx, q, after, t.ID, EmailBilling, subject, paragraphs...)
+		return s.emailBilling(ctx, q, tx, t.ID, EmailBilling, subject, paragraphs...)
 	})
 }
 
@@ -267,12 +267,12 @@ func (s *BillingService) debtNotice(ctx context.Context, inv db.Invoice, now tim
 			"Pay it here: " + s.invoiceURL(inv),
 		}
 	}
-	return s.tx(ctx, func(q *db.Queries, after *afterCommit) error {
+	return s.tx(ctx, func(q *db.Queries, tx *database.Tx) error {
 		n, err := q.AddBillingNotice(ctx, db.AddBillingNoticeParams{TenantID: database.OrZero(inv.TenantID), Kind: kind, Episode: inv.Number})
 		if err != nil || n == 0 {
 			return err
 		}
-		return s.emailBilling(ctx, q, after, database.OrZero(inv.TenantID), EmailBilling, subject, paragraphs...)
+		return s.emailBilling(ctx, q, tx, database.OrZero(inv.TenantID), EmailBilling, subject, paragraphs...)
 	})
 }
 
@@ -284,7 +284,7 @@ func (s *BillingService) CheckUsage(ctx context.Context) error {
 	if err != nil || len(near) == 0 {
 		return err
 	}
-	return s.tx(ctx, func(q *db.Queries, after *afterCommit) error {
+	return s.tx(ctx, func(q *db.Queries, tx *database.Tx) error {
 		for _, t := range near {
 			plan := model.PlanName(t.Plan)
 			if t.MaxDrivers > 0 && t.ActiveDrivers*5 >= int64(t.MaxDrivers)*4 {
@@ -292,7 +292,7 @@ func (s *BillingService) CheckUsage(ctx context.Context) error {
 				if t.PeriodStart != nil {
 					period = strconv.FormatInt(t.PeriodStart.Unix(), 10)
 				}
-				s.raise(ctx, q, after, newAlert{
+				s.raise(ctx, q, tx, newAlert{
 					TenantID: t.ID, Type: AlertDriverLimitNear, Severity: SeverityInfo,
 					Message: fmt.Sprintf("%d of the %d driver places on your %s plan are in use. An administrator can move to a bigger plan on the Billing page.",
 						t.ActiveDrivers, t.MaxDrivers, plan),
@@ -304,7 +304,7 @@ func (s *BillingService) CheckUsage(ctx context.Context) error {
 				if t.Plan != model.PlanTrial {
 					msg += fmt.Sprintf(" Texts keep going out beyond that, at %s each on next month's invoice.", money(model.SMSOverageSantim))
 				}
-				s.raise(ctx, q, after, newAlert{
+				s.raise(ctx, q, tx, newAlert{
 					TenantID: t.ID, Type: AlertSMSQuotaNear, Severity: SeverityInfo, Message: msg,
 					Episode: fmt.Sprintf("%s/%d", month.Format("2006-01"), t.SmsMonthQuota),
 				})

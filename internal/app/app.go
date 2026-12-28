@@ -148,7 +148,7 @@ func New(cfg *config.Config, raw *pgxpool.Pool, log *slog.Logger, opts Options) 
 			return nil, err
 		}
 		if roles.Has("relay") {
-			a.workers = append(a.workers, (&relay{pool: raw, direct: direct, broker: a.broker, log: log.With(slog.String("component", "relay"))}).Run)
+			a.workers = append(a.workers, (&relay{pool: pool, direct: direct, broker: a.broker, log: log.With(slog.String("component", "relay"))}).Run)
 		}
 	}
 	// Updates reach the hub through RabbitMQ or Postgres, so that every

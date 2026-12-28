@@ -364,7 +364,7 @@ shorter, and it is empty at the end.
 - Plain types from sqlc, set once for every module (done). sqlc can't tell
   that an expression may be NULL, so a query says "none" there with the zero
   value (`COALESCE(…, '0001-01-01 00:00:00+00')`).
-- `database.InTx` and one transaction type.
+- `database.InTx` and one transaction type (done).
 - Config in groups (`cfg.Database`, `cfg.SMS`, `cfg.Storage`…), each
   checking itself, with the same environment variables.
 - `cmd/server`, a file for each command; `internal/app`, a function for

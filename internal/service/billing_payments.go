@@ -41,7 +41,7 @@ func (s *BillingService) Pay(ctx context.Context, p *Principal, invoiceID uuid.U
 	}
 	var pay db.Payment
 	var inv db.Invoice
-	err := s.tx(ctx, func(q *db.Queries, after *afterCommit) error {
+	err := s.tx(ctx, func(q *db.Queries, tx *database.Tx) error {
 		var err error
 		inv, err = q.LockInvoice(ctx, db.LockInvoiceParams{ID: invoiceID, TenantID: database.OrNull(p.TenantID)})
 		if isNoRows(err) {
@@ -141,7 +141,7 @@ func (s *BillingService) PaymentPrompt(ctx context.Context, reference string) (d
 // counts. Money for an invoice already paid, or cancelled meanwhile, is
 // recorded and flagged for a refund.
 func (s *BillingService) Settle(ctx context.Context, providerCode string, n payments.Notification) error {
-	return s.tx(ctx, func(q *db.Queries, after *afterCommit) error {
+	return s.tx(ctx, func(q *db.Queries, tx *database.Tx) error {
 		pay, err := q.LockPaymentByReference(ctx, n.Reference)
 		if isNoRows(err) {
 			return notFound("Unknown payment reference.")
@@ -165,7 +165,7 @@ func (s *BillingService) Settle(ctx context.Context, providerCode string, n paym
 				return err
 			}
 			pay.Status = paymentFailed
-			after.do(published)
+			tx.AfterCommit(published)
 			return nil
 		}
 		if n.Amount != pay.AmountSantim {
@@ -179,8 +179,8 @@ func (s *BillingService) Settle(ctx context.Context, providerCode string, n paym
 		}
 		pay.Status = paymentPaid
 		pay.ProviderRef = toText(n.ProviderRef)
-		after.do(published)
-		return s.applyPayment(ctx, q, after, pay, s.now(), SystemActor(database.OrZero(pay.TenantID)))
+		tx.AfterCommit(published)
+		return s.applyPayment(ctx, q, tx, pay, s.now(), SystemActor(database.OrZero(pay.TenantID)))
 	})
 }
 
@@ -233,7 +233,7 @@ func (s *BillingService) BillPaid(ctx context.Context, providerCode string, bp p
 	if local, err := phone.Normalize(bp.Payer); err == nil {
 		payer = &local
 	}
-	err := s.tx(ctx, func(q *db.Queries, after *afterCommit) error {
+	err := s.tx(ctx, func(q *db.Queries, tx *database.Tx) error {
 		found, err := q.GetInvoiceByNumber(ctx, number)
 		if isNoRows(err) {
 			return payments.ErrUnknownBill
@@ -265,7 +265,7 @@ func (s *BillingService) BillPaid(ctx context.Context, providerCode string, bp p
 		if err != nil {
 			return err
 		}
-		after.do(func() {
+		tx.AfterCommit(func() {
 			s.publishTo(database.OrZero(pay.TenantID), model.CompanyRoles, "payment", map[string]any{"id": pay.ID.String(), "status": pay.Status})
 		})
 		actor := SystemActor(database.OrZero(pay.TenantID))
@@ -280,7 +280,7 @@ func (s *BillingService) BillPaid(ctx context.Context, providerCode string, bp p
 				map[string]any{"invoice": inv.Number, "reference": pay.Reference, "amount": payments.FormatETB(pay.AmountSantim)})
 			return nil
 		}
-		return s.applyPayment(ctx, q, after, pay, paidAt, actor)
+		return s.applyPayment(ctx, q, tx, pay, paidAt, actor)
 	})
 	if name, dup := isUniqueViolation(err); dup && name == "payments_reference_key" {
 		// A confirmation of the same transaction recorded it meanwhile.
@@ -367,7 +367,7 @@ func (s *BillingService) check(ctx context.Context, id uuid.UUID, interval time.
 }
 
 // applyPayment settles the invoice a payment that arrived was for.
-func (s *BillingService) applyPayment(ctx context.Context, q *db.Queries, after *afterCommit, pay db.Payment, paidAt time.Time, a Actor) error {
+func (s *BillingService) applyPayment(ctx context.Context, q *db.Queries, tx *database.Tx, pay db.Payment, paidAt time.Time, a Actor) error {
 	if pay.TenantID == nil {
 		// The company was deleted while the money was on its way.
 		note := "The company was deleted before this payment arrived, so it will be refunded."
@@ -392,7 +392,7 @@ func (s *BillingService) applyPayment(ctx context.Context, q *db.Queries, after 
 		return err
 	}
 	if inv.Status == "open" {
-		return s.settle(ctx, q, after, t, inv, pay, paidAt, a)
+		return s.settle(ctx, q, tx, t, inv, pay, paidAt, a)
 	}
 	note := "Invoice " + inv.Number + " was already paid, so this payment will be refunded."
 	if inv.Status == "void" {
@@ -411,7 +411,7 @@ func (s *BillingService) applyPayment(ctx context.Context, q *db.Queries, after 
 // settle records an invoice as paid and applies what it paid for: a first
 // period, an upgrade, or a renewal paid only after read-only mode began,
 // whose period then restarts from the payment.
-func (s *BillingService) settle(ctx context.Context, q *db.Queries, after *afterCommit, t db.Tenant, inv db.Invoice, pay db.Payment, paidAt time.Time, a Actor) error {
+func (s *BillingService) settle(ctx context.Context, q *db.Queries, tx *database.Tx, t db.Tenant, inv db.Invoice, pay db.Payment, paidAt time.Time, a Actor) error {
 	var start, end time.Time
 	sub := subscriptionOf(t)
 	switch inv.Kind {
@@ -450,7 +450,7 @@ func (s *BillingService) settle(ctx context.Context, q *db.Queries, after *after
 	s.audit(ctx, q, a, "invoice_paid", "invoice", inv.ID, nil, map[string]any{
 		"invoice": inv.Number, "amount": payments.FormatETB(inv.TotalSantim), "provider": pay.Provider, "reference": pay.Reference,
 	})
-	after.do(func() {
+	tx.AfterCommit(func() {
 		s.publishTo(t.ID, model.CompanyRoles, "invoice", map[string]any{"id": inv.ID.String(), "status": "paid"})
 	})
 	if inv.TotalSantim == 0 {
@@ -473,7 +473,7 @@ func (s *BillingService) settle(ctx context.Context, q *db.Queries, after *after
 		paragraphs = append(paragraphs, fmt.Sprintf("You're now on the %s plan, with up to %d drivers.", model.PlanName(sub.Plan), sub.MaxDrivers))
 	}
 	paragraphs = append(paragraphs, "The invoice, marked paid, is here: "+s.invoiceURL(inv))
-	return s.emailBilling(ctx, q, after, t.ID, EmailReceipt, "Receipt for invoice "+inv.Number, paragraphs...)
+	return s.emailBilling(ctx, q, tx, t.ID, EmailReceipt, "Receipt for invoice "+inv.Number, paragraphs...)
 }
 
 // termsOrDefault is planTerms for a plan already paid for. Should the

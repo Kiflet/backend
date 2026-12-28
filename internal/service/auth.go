@@ -12,6 +12,7 @@ import (
 	"github.com/kiflet/backend/internal/db"
 	"github.com/kiflet/backend/internal/model"
 	"github.com/kiflet/backend/internal/modules/identity"
+	"github.com/kiflet/backend/internal/platform/database"
 	"github.com/kiflet/backend/internal/platform/phone"
 	"github.com/kiflet/backend/pkg/hash"
 )
@@ -384,7 +385,7 @@ func (s *AuthService) ResetCredential(ctx context.Context, p *Principal, userID 
 	}
 
 	var body string
-	err = s.tx(ctx, func(q *db.Queries, after *afterCommit) error {
+	err = s.tx(ctx, func(q *db.Queries, tx *database.Tx) error {
 		if u.Role == model.RoleDriver {
 			temp = randomDigits(6)
 			for checkPIN(temp) != nil {
@@ -413,7 +414,7 @@ func (s *AuthService) ResetCredential(ctx context.Context, p *Principal, userID 
 			return err
 		}
 		if u.Phone != nil {
-			s.enqueueSMS(ctx, q, after, outboundSMS{TenantID: p.TenantID, Phone: *u.Phone, Body: body, Purpose: PurposeCredential, Sensitive: true})
+			s.enqueueSMS(ctx, q, tx, outboundSMS{TenantID: p.TenantID, Phone: *u.Phone, Body: body, Purpose: PurposeCredential, Sensitive: true})
 			texted = true
 		}
 		s.audit(ctx, q, p.Actor(SourceDashboard, ci.IP, ci.UserAgent), "credential_reset", "user", u.ID, nil, nil)

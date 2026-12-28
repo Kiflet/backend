@@ -39,80 +39,13 @@ type Event struct {
 	Payload any
 }
 
-// Tx is the transaction an event is published in.
-type Tx struct {
-	Conn database.Conn
-	// After runs f once the transaction has committed. Nil runs f at once,
-	// for a publisher without a transaction.
-	After func(f func())
-	// Scope is what the transaction's subscribers keep until it ends. Nil
-	// for a publisher without a transaction: a subscriber writes at once.
-	Scope *Scope
-}
-
-// Scope is what one transaction's subscribers share: values they gather
-// as its events are published, and work to do with them just before it
-// commits. A subscriber that must write once per transaction, or take its
-// locks last (the driver feed, which locks each driver's head), gathers
-// in a value and writes in BeforeCommit.
-type Scope struct {
-	mu     sync.Mutex
-	values map[any]any
-	before []func(context.Context) error
-}
-
-// Value is what is kept under key, made by init the first time. init may
-// call BeforeCommit.
-func (s *Scope) Value(key any, init func() any) any {
-	s.mu.Lock()
-	v, ok := s.values[key]
-	s.mu.Unlock()
-	if ok {
-		return v
-	}
-	v = init()
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.values == nil {
-		s.values = map[any]any{}
-	}
-	s.values[key] = v
-	return v
-}
-
-// BeforeCommit adds f to run at the end of the transaction, just before it
-// commits, after those added before it.
-func (s *Scope) BeforeCommit(f func(context.Context) error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.before = append(s.before, f)
-}
-
-// Finish runs what BeforeCommit added; whoever owns the transaction calls
-// it just before committing, and rolls back on an error. Work added while
-// it runs runs too.
-func (s *Scope) Finish(ctx context.Context) error {
-	for i := 0; ; i++ {
-		s.mu.Lock()
-		if i >= len(s.before) {
-			s.mu.Unlock()
-			return nil
-		}
-		f := s.before[i]
-		s.mu.Unlock()
-		if err := f(ctx); err != nil {
-			return err
-		}
-	}
-}
-
 // Handler reacts to an event within the publisher's transaction.
-type Handler func(ctx context.Context, tx Tx, e Event) error
+type Handler func(ctx context.Context, tx *database.Tx, e Event) error
 
 // Bus publishes events and runs their subscribers.
 type Bus interface {
 	// Publish records an event in tx and runs its Within subscribers.
-	Publish(ctx context.Context, tx Tx, e Event) error
+	Publish(ctx context.Context, tx *database.Tx, e Event) error
 	// Within subscribes h to events of a type ("shipment.assigned") or a
 	// family ("shipment.*"), in the publisher's transaction.
 	Within(pattern string, h Handler)
@@ -159,10 +92,10 @@ func (b *InProcess) After(pattern string, h func(context.Context, Event)) {
 	b.after = append(b.after, sub[func(context.Context, Event)]{pattern, h})
 }
 
-func (b *InProcess) Publish(ctx context.Context, tx Tx, e Event) error {
+func (b *InProcess) Publish(ctx context.Context, tx *database.Tx, e Event) error {
 	var errs []error
 	if b.outbox {
-		if err := b.write(ctx, tx.Conn, e); err != nil {
+		if err := b.write(ctx, tx, e); err != nil {
 			// The transaction is spoilt, so the change fails with it: no
 			// change goes in without its event.
 			errs = append(errs, err)
@@ -178,17 +111,12 @@ func (b *InProcess) Publish(ctx context.Context, tx Tx, e Event) error {
 		}
 	}
 	if len(after) > 0 {
-		run := func() {
+		tx.AfterCommit(func() {
 			ctx := context.WithoutCancel(ctx)
 			for _, s := range after {
 				s.h(ctx, e)
 			}
-		}
-		if tx.After != nil {
-			tx.After(run)
-		} else {
-			run()
-		}
+		})
 	}
 	return errors.Join(errs...)
 }

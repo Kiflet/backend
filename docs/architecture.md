@@ -1013,8 +1013,7 @@ row stays locked until the transaction commits, so a driver's entries
 become visible in the order of their numbers, and a reader that sees
 entry *n* sees every entry before it. Entries are written at the end of
 the transaction, the heads locked in order of driver ID, so they add no
-deadlock (`events.Scope`'s `BeforeCommit`, which runs as the transaction
-ends). The profile writes no entries: the cursor carries a digest of the
+deadlock (`BeforeCommit` of `database.Tx`, which runs as the transaction ends). The profile writes no entries: the cursor carries a digest of the
 one last sent, and a sync sends the profile when it differs, so an edit
 made anywhere (the company's name, the truck's plate, a PIN reset)
 reaches the phone.

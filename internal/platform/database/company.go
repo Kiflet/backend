@@ -222,7 +222,7 @@ func (p *Pool) BeginTx(ctx context.Context, opts pgx.TxOptions) (pgx.Tx, error) 
 	if err != nil {
 		return nil, err
 	}
-	return &tx{Tx: t, home: s, scope: s}, nil
+	return &confinedTx{Tx: t, home: s, scope: s}, nil
 }
 
 // begin is the statement pgx makes of the options.
@@ -240,16 +240,17 @@ func begin(o pgx.TxOptions) string {
 	return q
 }
 
-// tx is a transaction. A statement whose context names another scope than the
-// one it is in runs in that one: a company's work that must look past it, as
-// for whether a phone number is anyone's yet, says so for that query alone.
-type tx struct {
+// confinedTx is a transaction confined to a scope. A statement whose context
+// names another scope than the one it is in runs in that one: a company's
+// work that must look past it, as for whether a phone number is anyone's yet,
+// says so for that query alone.
+type confinedTx struct {
 	pgx.Tx
 	// home is the scope it began in, which a context that names none has.
 	home, scope scope
 }
 
-func (t *tx) enter(ctx context.Context) error {
+func (t *confinedTx) enter(ctx context.Context) error {
 	s := scopeOf(ctx)
 	if !s.said() {
 		s = t.home
@@ -264,21 +265,21 @@ func (t *tx) enter(ctx context.Context) error {
 	return nil
 }
 
-func (t *tx) Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error) {
+func (t *confinedTx) Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error) {
 	if err := t.enter(ctx); err != nil {
 		return pgconn.CommandTag{}, err
 	}
 	return t.Tx.Exec(ctx, sql, args...)
 }
 
-func (t *tx) Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error) {
+func (t *confinedTx) Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error) {
 	if err := t.enter(ctx); err != nil {
 		return nil, err
 	}
 	return t.Tx.Query(ctx, sql, args...)
 }
 
-func (t *tx) QueryRow(ctx context.Context, sql string, args ...any) pgx.Row {
+func (t *confinedTx) QueryRow(ctx context.Context, sql string, args ...any) pgx.Row {
 	if err := t.enter(ctx); err != nil {
 		return sentRow{err: err}
 	}
@@ -287,14 +288,14 @@ func (t *tx) QueryRow(ctx context.Context, sql string, args ...any) pgx.Row {
 
 // CopyFrom is for work for every company: Postgres refuses COPY to a role that
 // row-level security holds back.
-func (t *tx) CopyFrom(ctx context.Context, table pgx.Identifier, columns []string, rows pgx.CopyFromSource) (int64, error) {
+func (t *confinedTx) CopyFrom(ctx context.Context, table pgx.Identifier, columns []string, rows pgx.CopyFromSource) (int64, error) {
 	if err := t.enter(ctx); err != nil {
 		return 0, err
 	}
 	return t.Tx.CopyFrom(ctx, table, columns, rows)
 }
 
-func (t *tx) SendBatch(ctx context.Context, b *pgx.Batch) pgx.BatchResults {
+func (t *confinedTx) SendBatch(ctx context.Context, b *pgx.Batch) pgx.BatchResults {
 	// A failure here has ended the transaction, and the batch says so.
 	_ = t.enter(ctx)
 	return t.Tx.SendBatch(ctx, b)
@@ -302,7 +303,7 @@ func (t *tx) SendBatch(ctx context.Context, b *pgx.Batch) pgx.BatchResults {
 
 // Begin is refused: a savepoint takes the role and the company back with it,
 // or leaves its own behind, and this one wouldn't know.
-func (t *tx) Begin(context.Context) (pgx.Tx, error) {
+func (t *confinedTx) Begin(context.Context) (pgx.Tx, error) {
 	return nil, errors.New("a transaction within a company's transaction")
 }
 

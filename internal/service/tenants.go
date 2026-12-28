@@ -165,7 +165,7 @@ type SignupResult struct {
 func (s *TenantService) CompleteSignup(ctx context.Context, token, code string, ci ClientInfo) (*SignupResult, error) {
 	var admin db.User
 	var plan, cycle string
-	err := s.tx(ctx, func(q *db.Queries, after *afterCommit) error {
+	err := s.tx(ctx, func(q *db.Queries, tx *database.Tx) error {
 		// Locked, so a second submission of the same code waits for this
 		// one and then finds the sign-up finished.
 		ps, err := s.signups.Find(ctx, q.Conn(), token)
@@ -192,7 +192,7 @@ func (s *TenantService) CompleteSignup(ctx context.Context, token, code string, 
 		if err != nil {
 			return err
 		}
-		if err := s.sendEmailVerification(ctx, q, after, admin,
+		if err := s.sendEmailVerification(ctx, q, tx, admin,
 			fmt.Sprintf("Welcome to %s. %s is set up, with a free trial for the next %d days.", s.cfg.AppName, ps.Company, model.TrialDays)); err != nil {
 			return err
 		}
@@ -229,7 +229,7 @@ func (s *TenantService) CreateCompany(ctx context.Context, in SignupInput, ci Cl
 		return nil, err
 	}
 	var admin db.User
-	err = s.tx(ctx, func(q *db.Queries, after *afterCommit) error {
+	err = s.tx(ctx, func(q *db.Queries, tx *database.Tx) error {
 		if admin, err = s.createCompany(ctx, q, c, ci); err != nil {
 			return err
 		}
@@ -298,7 +298,7 @@ func (s *TenantService) UpdateSettings(ctx context.Context, p *Principal, change
 		return db.Tenant{}, ErrUnauthorized
 	}
 	var out db.Tenant
-	err := s.tx(ctx, func(q *db.Queries, _ *afterCommit) error {
+	err := s.tx(ctx, func(q *db.Queries, _ *database.Tx) error {
 		held, err := s.tenancy.ForUpdate(ctx, q.Conn(), p.TenantID)
 		if err != nil {
 			return err

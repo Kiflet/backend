@@ -336,15 +336,15 @@ func (s *ShipmentService) Create(ctx context.Context, a Actor, in ShipmentInput)
 	}
 
 	var out shipments.Shipment
-	err = s.tx(ctx, func(q *db.Queries, after *afterCommit) error {
-		tenant, err := s.tenantIn(ctx, q, after, a.TenantID)
+	err = s.tx(ctx, func(q *db.Queries, tx *database.Tx) error {
+		tenant, err := s.tenantIn(ctx, q, tx, a.TenantID)
 		if err != nil {
 			return err
 		}
 		if err := s.requireWritable(ctx, q, tenant); err != nil {
 			return err
 		}
-		out, err = s.book(ctx, q, after, a, tenant, in, v, now)
+		out, err = s.book(ctx, q, tx, a, tenant, in, v, now)
 		return err
 	})
 	return out, err
@@ -352,7 +352,7 @@ func (s *ShipmentService) Create(ctx context.Context, a Actor, in ShipmentInput)
 
 // book books a shipment that has been checked (validateShipment), within
 // the caller's transaction.
-func (s *ShipmentService) book(ctx context.Context, q *db.Queries, after *afterCommit, a Actor, tenant db.Tenant, in ShipmentInput, v validShipment, now time.Time) (out shipments.Shipment, err error) {
+func (s *ShipmentService) book(ctx context.Context, q *db.Queries, tx *database.Tx, a Actor, tenant db.Tenant, in ShipmentInput, v validShipment, now time.Time) (out shipments.Shipment, err error) {
 	var driver *db.User
 	var vehicleID uuid.UUID
 	status := model.StatusPending
@@ -413,9 +413,9 @@ func (s *ShipmentService) book(ctx context.Context, q *db.Queries, after *afterC
 		return out, err
 	}
 
-	s.event(ctx, q, after, a, out, shipments.Change{Type: "created", To: model.StatusPending, Public: true})
+	s.event(ctx, q, tx, a, out, shipments.Change{Type: "created", To: model.StatusPending, Public: true})
 	if driver != nil {
-		s.event(ctx, q, after, a, out, shipments.Change{Type: "assigned", To: model.StatusAssigned, DriverID: driver.ID, Public: true, NewDriver: true})
+		s.event(ctx, q, tx, a, out, shipments.Change{Type: "assigned", To: model.StatusAssigned, DriverID: driver.ID, Public: true, NewDriver: true})
 	}
 	return out, nil
 }
@@ -426,7 +426,7 @@ func (s *ShipmentService) book(ctx context.Context, q *db.Queries, after *afterC
 func (s *ShipmentService) Update(ctx context.Context, a Actor, id uuid.UUID, change func(*ShipmentInput)) (shipments.Shipment, error) {
 	now := s.now()
 	var out shipments.Shipment
-	err := s.tx(ctx, func(q *db.Queries, after *afterCommit) error {
+	err := s.tx(ctx, func(q *db.Queries, tx *database.Tx) error {
 		cur, err := s.lock(ctx, q, a.TenantID, id)
 		if err != nil {
 			return err
@@ -506,7 +506,7 @@ func (s *ShipmentService) Update(ctx context.Context, a Actor, id uuid.UUID, cha
 			ev.VisibleToDriver = true
 			ev.Note = "Shipment details updated: " + strings.Join(changed, ", ")
 		}
-		s.event(ctx, q, after, a, out, ev)
+		s.event(ctx, q, tx, a, out, ev)
 		return nil
 	})
 	return out, err
@@ -555,7 +555,7 @@ func driverRelevant(fields []string) bool {
 // vehicle defaults to the driver's usual truck.
 func (s *ShipmentService) Assign(ctx context.Context, a Actor, id uuid.UUID, driverID, vehicleID string) (shipments.Shipment, error) {
 	var out shipments.Shipment
-	err := s.tx(ctx, func(q *db.Queries, after *afterCommit) error {
+	err := s.tx(ctx, func(q *db.Queries, tx *database.Tx) error {
 		cur, err := s.lock(ctx, q, a.TenantID, id)
 		if err != nil {
 			return err
@@ -563,7 +563,7 @@ func (s *ShipmentService) Assign(ctx context.Context, a Actor, id uuid.UUID, dri
 		if !model.CanAssign(cur.Status) {
 			return conflict(fmt.Sprintf("A %s shipment can't be reassigned.", strings.ToLower(model.StatusLabel(cur.Status))))
 		}
-		tenant, err := s.tenantIn(ctx, q, after, a.TenantID)
+		tenant, err := s.tenantIn(ctx, q, tx, a.TenantID)
 		if err != nil {
 			return err
 		}
@@ -609,7 +609,7 @@ func (s *ShipmentService) Assign(ctx context.Context, a Actor, id uuid.UUID, dri
 		if v, err := s.vehicle(ctx, q, a.TenantID, vid); err == nil {
 			ev.Details = map[string]any{"vehicle": v.PlateNumber}
 		}
-		s.event(ctx, q, after, a, out, ev)
+		s.event(ctx, q, tx, a, out, ev)
 		return nil
 	})
 	return out, err
@@ -618,7 +618,7 @@ func (s *ShipmentService) Assign(ctx context.Context, a Actor, id uuid.UUID, dri
 // Unassign takes the driver off a shipment that has not left yet.
 func (s *ShipmentService) Unassign(ctx context.Context, a Actor, id uuid.UUID) (shipments.Shipment, error) {
 	var out shipments.Shipment
-	err := s.tx(ctx, func(q *db.Queries, after *afterCommit) error {
+	err := s.tx(ctx, func(q *db.Queries, tx *database.Tx) error {
 		cur, err := s.lock(ctx, q, a.TenantID, id)
 		if err != nil {
 			return err
@@ -636,7 +636,7 @@ func (s *ShipmentService) Unassign(ctx context.Context, a Actor, id uuid.UUID) (
 		if err != nil {
 			return err
 		}
-		s.event(ctx, q, after, a, out, shipments.Change{
+		s.event(ctx, q, tx, a, out, shipments.Change{
 			Type: "unassigned", From: cur.Status, To: model.StatusPending, PreviousDriverID: database.OrZero(cur.DriverID),
 		})
 		return nil
@@ -1060,18 +1060,18 @@ func (s *ShipmentService) DeliveredSince(ctx context.Context, tenantID uuid.UUID
 // event records a change in a shipment's history and publishes it, in
 // the transaction of the change; false when the device sent it before. sh
 // is the shipment as it is after the change.
-func (s *ShipmentService) event(ctx context.Context, q *db.Queries, after *afterCommit, a Actor, sh shipments.Shipment, e shipments.Change) bool {
+func (s *ShipmentService) event(ctx context.Context, q *db.Queries, tx *database.Tx, a Actor, sh shipments.Shipment, e shipments.Change) bool {
 	if e.OccurredAt.IsZero() {
 		e.OccurredAt = s.now()
 	}
 	// The company rides on the event, read once in the transaction
 	// (audit D9).
 	if e.Company.ID == uuid.Nil {
-		if t, err := s.tenantIn(ctx, q, after, sh.TenantID); err == nil {
+		if t, err := s.tenantIn(ctx, q, tx, sh.TenantID); err == nil {
 			e.Company = tenancy.Tenant(t)
 		}
 	}
-	recorded, err := s.shipmentData.Record(ctx, eventTx(q, after), a, sh, e)
+	recorded, err := s.shipmentData.Record(ctx, tx, a, sh, e)
 	if err != nil {
 		// A failed write spoils the transaction, so the change fails with
 		// it: no change goes in without its event.

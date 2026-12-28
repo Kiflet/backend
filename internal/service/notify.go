@@ -124,12 +124,12 @@ func receiver(sh shipments.Shipment) (name, phone string) {
 // notifyCustomer texts the people a shipment is for: toReceiver goes to
 // whoever takes delivery, and toCustomer to the customer who booked, when
 // that is someone else. An empty text is not sent.
-func (s *ShipmentService) notifyCustomer(ctx context.Context, q *db.Queries, after *afterCommit, t db.Tenant, sh shipments.Shipment, toReceiver, toCustomer string) {
+func (s *ShipmentService) notifyCustomer(ctx context.Context, q *db.Queries, tx *database.Tx, t db.Tenant, sh shipments.Shipment, toReceiver, toCustomer string) {
 	send := func(phone, body string) {
 		if body == "" {
 			return
 		}
-		s.enqueueSMS(ctx, q, after, outboundSMS{
+		s.enqueueSMS(ctx, q, tx, outboundSMS{
 			TenantID: t.ID, ShipmentID: sh.ID, Phone: phone, Body: body, Purpose: PurposeCustomerUpdate,
 		})
 	}
@@ -144,7 +144,7 @@ func (s *ShipmentService) notifyCustomer(ctx context.Context, q *db.Queries, aft
 // shipment's history means for them, in the transaction of the change
 // (FR-011, FR-016): it subscribes to shipment.* on the bus. Which texts a
 // company sends is in its settings.
-func (s *ShipmentService) notifyFor(ctx context.Context, tx events.Tx, ev events.Event) error {
+func (s *ShipmentService) notifyFor(ctx context.Context, tx *database.Tx, ev events.Event) error {
 	m, ok := ev.Payload.(shipments.Changed)
 	if !ok {
 		return fmt.Errorf("%s carries %T, not a shipments.Changed", ev.Type, ev.Payload)
@@ -157,7 +157,7 @@ func (s *ShipmentService) notifyFor(ctx context.Context, tx events.Tx, ev events
 	default:
 		return nil
 	}
-	q, after := db.New(tx.Conn), afterOf(tx)
+	q := db.New(tx)
 	// The company comes with the change (audit D9).
 	t := db.Tenant(e.Company)
 	if t.ID == uuid.Nil {
@@ -168,7 +168,7 @@ func (s *ShipmentService) notifyFor(ctx context.Context, tx events.Tx, ev events
 	}
 	driverText := func(id uuid.UUID, body, purpose string) {
 		if d, err := s.user(ctx, q, sh.TenantID, id); err == nil && d.Phone != nil {
-			s.enqueueSMS(ctx, q, after, outboundSMS{
+			s.enqueueSMS(ctx, q, tx, outboundSMS{
 				TenantID: sh.TenantID, ShipmentID: sh.ID, Phone: *d.Phone, Purpose: purpose, Body: body,
 			})
 		}
@@ -178,7 +178,7 @@ func (s *ShipmentService) notifyFor(ctx context.Context, tx events.Tx, ev events
 	case "created":
 		if t.SmsOnCreated {
 			body := s.customerCreatedText(t, sh)
-			s.notifyCustomer(ctx, q, after, t, sh, body, body)
+			s.notifyCustomer(ctx, q, tx, t, sh, body, body)
 		}
 
 	case "assigned":
@@ -204,12 +204,12 @@ func (s *ShipmentService) notifyFor(ctx context.Context, tx events.Tx, ev events
 	case "status_changed":
 		if e.To != model.StatusCancelled {
 			toReceiver, toCustomer := s.customerStatusText(t, sh, e.To, e.FirstDeparture, e.Reason, e.Recipient)
-			s.notifyCustomer(ctx, q, after, t, sh, toReceiver, toCustomer)
+			s.notifyCustomer(ctx, q, tx, t, sh, toReceiver, toCustomer)
 			return nil
 		}
 		if t.SmsOnCancelled {
 			body := s.customerCancelledText(t, sh)
-			s.notifyCustomer(ctx, q, after, t, sh, body, body)
+			s.notifyCustomer(ctx, q, tx, t, sh, body, body)
 		}
 		if e.DriverID != uuid.Nil && model.IsActiveStatus(e.From) {
 			driverText(e.DriverID, fmt.Sprintf("%s: shipment %s (%s) is CANCELLED: %s. Do not deliver it; call the office.",

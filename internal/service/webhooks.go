@@ -252,7 +252,7 @@ func (s *WebhookService) CreateEndpoint(ctx context.Context, p *Principal, rawUR
 		return db.WebhookEndpoint{}, err
 	}
 	var out db.WebhookEndpoint
-	err = s.tx(ctx, func(q *db.Queries, _ *afterCommit) error {
+	err = s.tx(ctx, func(q *db.Queries, _ *database.Tx) error {
 		if _, err := q.GetTenantForUpdate(ctx, p.TenantID); err != nil {
 			return err
 		}
@@ -282,7 +282,7 @@ func (s *WebhookService) UpdateEndpoint(ctx context.Context, p *Principal, id uu
 		return db.WebhookEndpoint{}, ErrUnauthorized
 	}
 	var out db.WebhookEndpoint
-	err := s.tx(ctx, func(q *db.Queries, _ *afterCommit) error {
+	err := s.tx(ctx, func(q *db.Queries, _ *database.Tx) error {
 		cur, err := q.GetWebhookEndpointForUpdate(ctx, db.GetWebhookEndpointForUpdateParams{ID: id, TenantID: p.TenantID})
 		if isNoRows(err) {
 			return notFound("That webhook doesn't exist.")
@@ -388,7 +388,7 @@ func (s *WebhookService) SendTest(ctx context.Context, p *Principal, id uuid.UUI
 	if err != nil {
 		return err
 	}
-	s.handOff(ctx, nil, WorkWebhooks, []uuid.UUID{row.ID}, s.kick)
+	s.handOff(ctx, WorkWebhooks, []uuid.UUID{row.ID}, s.kick)
 	return nil
 }
 
@@ -405,7 +405,7 @@ func (s *WebhookService) Resend(ctx context.Context, p *Principal, endpointID, d
 	if err != nil {
 		return err
 	}
-	s.handOff(ctx, nil, WorkWebhooks, []uuid.UUID{row.ID}, s.kick)
+	s.handOff(ctx, WorkWebhooks, []uuid.UUID{row.ID}, s.kick)
 	return nil
 }
 
@@ -441,21 +441,21 @@ func webhookTypes(e shipments.Change) []string {
 	return nil
 }
 
-// enqueueWebhooks writes a message for each endpoint that asked for what
-// happened, within the caller's transaction, and wakes the sender after
-// commit. A failure is logged: the change must not fail because of it.
 // webhooksFor writes the webhooks a shipment's event calls for, in the
 // transaction of the change: it subscribes to shipment.* on the bus.
-func (c *core) webhooksFor(ctx context.Context, tx events.Tx, ev events.Event) error {
+func (c *core) webhooksFor(ctx context.Context, tx *database.Tx, ev events.Event) error {
 	m, ok := ev.Payload.(shipments.Changed)
 	if !ok {
 		return fmt.Errorf("%s carries %T, not a shipments.Changed", ev.Type, ev.Payload)
 	}
-	c.enqueueWebhooks(ctx, db.New(tx.Conn), tx.After, m.Actor, m.Shipment, m.Change, m.OccurredAt)
+	c.enqueueWebhooks(ctx, db.New(tx), tx, m.Actor, m.Shipment, m.Change, m.OccurredAt)
 	return nil
 }
 
-func (c *core) enqueueWebhooks(ctx context.Context, q *db.Queries, after func(func()), a Actor, sh shipments.Shipment, e shipments.Change, at time.Time) {
+// enqueueWebhooks writes a message for each endpoint that asked for what
+// happened, in tx, and wakes the sender after the commit. A failure is
+// logged: the change must not fail because of it.
+func (c *core) enqueueWebhooks(ctx context.Context, q *db.Queries, tx *database.Tx, a Actor, sh shipments.Shipment, e shipments.Change, at time.Time) {
 	types := webhookTypes(e)
 	if len(types) == 0 || c.webhooks == nil {
 		return
@@ -475,8 +475,8 @@ func (c *core) enqueueWebhooks(ctx context.Context, q *db.Queries, after func(fu
 		}
 		sent = append(sent, ids...)
 	}
-	if len(sent) > 0 && after != nil {
-		c.handOff(ctx, after, WorkWebhooks, sent, c.webhooks.kick)
+	if len(sent) > 0 {
+		tx.AfterCommit(func() { c.handOff(ctx, WorkWebhooks, sent, c.webhooks.kick) })
 	}
 }
 

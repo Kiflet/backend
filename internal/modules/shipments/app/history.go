@@ -18,7 +18,7 @@ import (
 
 var _ shipments.History = Service{}
 
-func (s Service) Record(ctx context.Context, tx events.Tx, a identity.Actor, sh shipments.Shipment, c shipments.Change) (bool, error) {
+func (s Service) Record(ctx context.Context, tx *database.Tx, a identity.Actor, sh shipments.Shipment, c shipments.Change) (bool, error) {
 	if c.OccurredAt.IsZero() {
 		c.OccurredAt = time.Now()
 	}
@@ -29,7 +29,7 @@ func (s Service) Record(ctx context.Context, tx events.Tx, a identity.Actor, sh 
 			return false, fmt.Errorf("%s details: %w", c.Type, err)
 		}
 	}
-	ev, err := s.AddEvent(ctx, tx.Conn, shipments.NewEvent{
+	ev, err := s.AddEvent(ctx, tx, shipments.NewEvent{
 		TenantID:         sh.TenantID,
 		ShipmentID:       sh.ID,
 		EventType:        c.Type,

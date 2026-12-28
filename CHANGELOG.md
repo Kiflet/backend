@@ -743,6 +743,11 @@ What changed in each release, newest first.
 
 ### Changed
 
+- **One transaction type** (`docs/rewrite.md`, step 3): `Pool.InTx` runs a
+  function with a `*database.Tx`, which is the connection to write on and
+  keeps what runs just before the commit and after it. It replaces
+  `afterCommit`, `events.Tx` and `events.Scope`. An event is always
+  published in a transaction now, as every one already was.
 - **Plain types from the database** (`docs/rewrite.md`, step 3): sqlc gives
   IDs as `uuid.UUID`, times as `time.Time` and what may be missing as a
   pointer, set once for every module in `sqlc/sqlc.yaml`. The conversions to

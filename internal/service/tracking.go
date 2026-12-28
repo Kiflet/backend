@@ -355,7 +355,7 @@ func (s *TrackingService) store(ctx context.Context, syncs []PositionBatch) erro
 		}
 	}
 	var moved []uuid.UUID
-	err := s.tx(ctx, func(q *db.Queries, _ *afterCommit) error {
+	err := s.tx(ctx, func(q *db.Queries, _ *database.Tx) error {
 		if err := insertFixes(ctx, q, syncs); err != nil {
 			return err
 		}

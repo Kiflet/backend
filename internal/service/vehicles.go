@@ -104,7 +104,7 @@ func (s *VehicleService) Update(ctx context.Context, p *Principal, id uuid.UUID,
 		return db.Vehicle{}, ErrUnauthorized
 	}
 	var out db.Vehicle
-	err := s.tx(ctx, func(q *db.Queries, after *afterCommit) error {
+	err := s.tx(ctx, func(q *db.Queries, tx *database.Tx) error {
 		held, err := s.fleet.VehicleForUpdate(ctx, q.Conn(), p.TenantID, id)
 		if err != nil {
 			return err

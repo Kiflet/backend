@@ -27,7 +27,7 @@ func (s *BillingService) MarkPaid(ctx context.Context, p *Principal, invoiceID u
 	if len(reference) > 60 {
 		return invalid("reference", "That reference is too long.")
 	}
-	return s.tx(ctx, func(q *db.Queries, after *afterCommit) error {
+	return s.tx(ctx, func(q *db.Queries, tx *database.Tx) error {
 		row, err := q.GetInvoiceByID(ctx, invoiceID)
 		if isNoRows(err) {
 			return notFound("Invoice not found.")
@@ -65,7 +65,7 @@ func (s *BillingService) MarkPaid(ctx context.Context, p *Principal, invoiceID u
 		s.audit(ctx, q, operator, "invoice_marked_paid", "invoice", inv.ID, nil,
 			map[string]any{"invoice": inv.Number, "company": t.Name, "reference": pay.Reference})
 		operator.TenantID = t.ID
-		return s.settle(ctx, q, after, t, inv, pay, now, operator)
+		return s.settle(ctx, q, tx, t, inv, pay, now, operator)
 	})
 }
 
@@ -82,7 +82,7 @@ func (s *BillingService) MarkRefunded(ctx context.Context, p *Principal, payment
 	if len(reference) > 60 {
 		return invalid("reference", "That reference is too long.")
 	}
-	return s.tx(ctx, func(q *db.Queries, after *afterCommit) error {
+	return s.tx(ctx, func(q *db.Queries, tx *database.Tx) error {
 		pay, err := q.LockPayment(ctx, paymentID)
 		if isNoRows(err) {
 			return notFound("Payment not found.")
@@ -107,7 +107,7 @@ func (s *BillingService) MarkRefunded(ctx context.Context, p *Principal, payment
 		if pay.AmountSantim != pay.InvoiceTotal {
 			why = fmt.Sprintf("it wasn't the %s invoice %s asks for", money(pay.InvoiceTotal), pay.InvoiceNumber)
 		}
-		return s.emailBilling(ctx, q, after, database.OrZero(pay.TenantID), EmailBilling, "Refund of "+money(pay.AmountSantim),
+		return s.emailBilling(ctx, q, tx, database.OrZero(pay.TenantID), EmailBilling, "Refund of "+money(pay.AmountSantim),
 			fmt.Sprintf("We've sent back the %s paid on %s (reference %s): %s. The refund's reference is %s.",
 				money(pay.AmountSantim), s.date(database.OrZero(pay.CompletedAt)), pay.Reference, why, reference))
 	})
@@ -120,7 +120,7 @@ func (s *BillingService) VoidInvoice(ctx context.Context, p *Principal, invoiceI
 		return ErrUnauthorized
 	}
 	reason = strings.TrimSpace(reason)
-	return s.tx(ctx, func(q *db.Queries, after *afterCommit) error {
+	return s.tx(ctx, func(q *db.Queries, tx *database.Tx) error {
 		row, err := q.GetInvoiceByID(ctx, invoiceID)
 		if isNoRows(err) {
 			return notFound("Invoice not found.")
@@ -144,7 +144,7 @@ func (s *BillingService) VoidInvoice(ctx context.Context, p *Principal, invoiceI
 		if reason != "" {
 			paragraphs = append(paragraphs, "Reason: "+reason)
 		}
-		return s.emailBilling(ctx, q, after, database.OrZero(row.TenantID), EmailBilling, "Invoice "+row.Number+" cancelled", paragraphs...)
+		return s.emailBilling(ctx, q, tx, database.OrZero(row.TenantID), EmailBilling, "Invoice "+row.Number+" cancelled", paragraphs...)
 	})
 }
 
@@ -156,7 +156,7 @@ func (s *BillingService) ExtendTrial(ctx context.Context, p *Principal, tenantID
 	if days < 1 || days > 90 {
 		return invalid("days", "Extend by 1 to 90 days.")
 	}
-	return s.tx(ctx, func(q *db.Queries, after *afterCommit) error {
+	return s.tx(ctx, func(q *db.Queries, tx *database.Tx) error {
 		t, err := q.GetTenantForUpdate(ctx, tenantID)
 		if isNoRows(err) {
 			return notFound("Company not found.")
@@ -177,7 +177,7 @@ func (s *BillingService) ExtendTrial(ctx context.Context, p *Principal, tenantID
 		}
 		s.audit(ctx, q, p.Actor(SourceDashboard, ci.IP, ci.UserAgent), "trial_extended", "tenant", t.ID,
 			map[string]any{"trial_ends": t.TrialEndsAt}, map[string]any{"trial_ends": end, "company": t.Name})
-		return s.emailBilling(ctx, q, after, t.ID, EmailBilling, "Your free trial is extended",
+		return s.emailBilling(ctx, q, tx, t.ID, EmailBilling, "Your free trial is extended",
 			fmt.Sprintf("Your free trial of %s now ends on %s. Everything works as before until then.", s.cfg.AppName, s.when(end)),
 			"Plans and prices are on the Billing page: "+s.cfg.BaseURL+"/app/billing")
 	})
@@ -206,7 +206,7 @@ func (s *BillingService) SetEnterpriseOffer(ctx context.Context, p *Principal, t
 			return invalid("sms_quota", "Include between 0 and 1,000,000 texts a month.")
 		}
 	}
-	return s.tx(ctx, func(q *db.Queries, after *afterCommit) error {
+	return s.tx(ctx, func(q *db.Queries, tx *database.Tx) error {
 		t, err := q.GetTenantForUpdate(ctx, tenantID)
 		if isNoRows(err) {
 			return notFound("Company not found.")
@@ -250,7 +250,7 @@ func (s *BillingService) SetEnterpriseOffer(ctx context.Context, p *Principal, t
 		if t.Plan == model.PlanEnterprise {
 			next = "The new limits apply now, and the new price from your next billing period."
 		}
-		return s.emailBilling(ctx, q, after, t.ID, EmailBilling, "Your Enterprise terms", intro, next)
+		return s.emailBilling(ctx, q, tx, t.ID, EmailBilling, "Your Enterprise terms", intro, next)
 	})
 }
 

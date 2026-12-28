@@ -277,88 +277,16 @@ func (s *Services) Wake(kind string) {
 	}
 }
 
-// tx runs fn in a transaction, committing if it returns nil. Work that must
-// happen only once the data is durable — live updates, waking the SMS and
-// email senders — is queued with after and runs after commit.
-func (c *core) tx(ctx context.Context, fn func(q *db.Queries, after *afterCommit) error) error {
-	tx, err := c.pool.BeginTx(ctx, pgx.TxOptions{})
-	if err != nil {
-		return fmt.Errorf("begin: %w", err)
-	}
-	defer tx.Rollback(ctx) //nolint:errcheck // no-op after commit
-
-	after := &afterCommit{scope: &events.Scope{}}
-	if err := fn(c.q.WithTx(tx), after); err != nil {
-		return err
-	}
-	if err := after.scope.Finish(ctx); err != nil {
-		return err
-	}
-	if err := tx.Commit(ctx); err != nil {
-		return fmt.Errorf("commit: %w", err)
-	}
-	for _, f := range after.fns {
-		f()
-	}
-	return nil
+// tx runs fn in a transaction, committing if it returns nil. q runs its
+// queries in tx.
+func (c *core) tx(ctx context.Context, fn func(q *db.Queries, tx *database.Tx) error) error {
+	return c.pool.InTx(ctx, func(_ context.Context, tx *database.Tx) error { return fn(db.New(tx), tx) })
 }
 
 // snapshot runs fn in a read-only transaction that sees the database as
 // it was at its first query, for reads that must agree with each other.
 func (c *core) snapshot(ctx context.Context, fn func(q *db.Queries) error) error {
-	tx, err := c.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
-	if err != nil {
-		return fmt.Errorf("begin: %w", err)
-	}
-	defer tx.Rollback(ctx) //nolint:errcheck // no-op after commit
-	if err := fn(c.q.WithTx(tx)); err != nil {
-		return err
-	}
-	return tx.Commit(ctx)
-}
-
-type afterCommit struct {
-	fns []func()
-	// to, when set, is the After of the events.Tx a subscriber runs in:
-	// what it defers goes to the publisher's transaction.
-	to func(func())
-	// scope is what the transaction's subscribers keep until it commits.
-	scope *events.Scope
-}
-
-func (a *afterCommit) do(f func()) {
-	if a.to != nil {
-		a.to(f)
-		return
-	}
-	a.fns = append(a.fns, f)
-}
-
-// afterOf is the afterCommit of a bus transaction, for a subscriber
-// calling code that takes one; nil when there is no transaction.
-func afterOf(tx events.Tx) *afterCommit {
-	if tx.After == nil {
-		return nil
-	}
-	return &afterCommit{to: tx.After, scope: tx.Scope}
-}
-
-// eventTx is the events.Tx of a transaction run by tx, or of none when
-// after is nil.
-func eventTx(q *db.Queries, after *afterCommit) events.Tx {
-	if after == nil {
-		return events.Tx{Conn: q.Conn()}
-	}
-	return events.Tx{Conn: q.Conn(), After: after.do, Scope: after.scope}
-}
-
-// fn is do as a function, or nil for no transaction: what an events.Tx
-// and handOff take.
-func (a *afterCommit) fn() func(func()) {
-	if a == nil {
-		return nil
-	}
-	return a.do
+	return c.pool.Snapshot(ctx, func(_ context.Context, conn database.Conn) error { return fn(db.New(conn)) })
 }
 
 // publish sends a live update to every dashboard of a tenant.
@@ -454,25 +382,21 @@ func (c *core) tenant(ctx context.Context, q *db.Queries, id uuid.UUID) (db.Tena
 	return db.Tenant(t), err
 }
 
-// tenantKey keeps a company in a transaction's scope.
+// tenantKey keeps a company for the rest of a transaction.
 type tenantKey uuid.UUID
 
 // tenantIn is the company, read once in a transaction: what a change reads
 // is what its events carry to their subscribers (audit D9). Only for
-// transactions that don't change the company. Without a transaction it
-// reads the company each time.
-func (c *core) tenantIn(ctx context.Context, q *db.Queries, after *afterCommit, id uuid.UUID) (db.Tenant, error) {
-	if after == nil || after.scope == nil {
-		return c.tenant(ctx, q, id)
-	}
+// transactions that don't change the company.
+func (c *core) tenantIn(ctx context.Context, q *db.Queries, tx *database.Tx, id uuid.UUID) (db.Tenant, error) {
 	type read struct {
 		t   db.Tenant
 		err error
 	}
-	r := after.scope.Value(tenantKey(id), func() any {
+	r := database.Once(tx, tenantKey(id), func() read {
 		t, err := c.tenant(ctx, q, id)
 		return read{t, err}
-	}).(read)
+	})
 	return r.t, r.err
 }
 

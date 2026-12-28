@@ -187,7 +187,7 @@ func (s *UserService) CreateDriver(ctx context.Context, p *Principal, in PersonI
 		return nil, err
 	}
 	out := &NewAccount{}
-	err = s.tx(ctx, func(q *db.Queries, after *afterCommit) error {
+	err = s.tx(ctx, func(q *db.Queries, tx *database.Tx) error {
 		// Locked, so two drivers added at once can't both take the last place.
 		tenant, err := q.GetTenantForUpdate(ctx, p.TenantID)
 		if err != nil {
@@ -225,7 +225,7 @@ func (s *UserService) CreateDriver(ctx context.Context, p *Principal, in PersonI
 			u.LicenceExpiresOn = licence
 		}
 		out.User, out.Credential = u, pin
-		s.enqueueSMS(ctx, q, after, outboundSMS{
+		s.enqueueSMS(ctx, q, tx, outboundSMS{
 			TenantID: p.TenantID, Phone: *v.phone, Purpose: PurposeCredential, Sensitive: true,
 			Body: fmt.Sprintf("%s added you as a driver. On your phone open %s/driver and sign in with %s and PIN %s.",
 				tenant.Name, s.cfg.BaseURL, *v.phone, pin),
@@ -265,7 +265,7 @@ func (s *UserService) UpdateDriver(ctx context.Context, p *Principal, id uuid.UU
 		return db.User{}, ErrUnauthorized
 	}
 	var out db.User
-	err := s.tx(ctx, func(q *db.Queries, after *afterCommit) error {
+	err := s.tx(ctx, func(q *db.Queries, tx *database.Tx) error {
 		cur, err := s.personForEdit(ctx, q, p.TenantID, id, true)
 		if err != nil {
 			return err
@@ -285,7 +285,7 @@ func (s *UserService) UpdateDriver(ctx context.Context, p *Principal, id uuid.UU
 			return s.duplicateUser(ctx, p.TenantID, v, err)
 		}
 		if emailChanged(cur, out) {
-			if err := s.sendEmailVerification(ctx, q, after, out, "Your "+s.cfg.AppName+" account at "+p.TenantName+" now uses this email address."); err != nil {
+			if err := s.sendEmailVerification(ctx, q, tx, out, "Your "+s.cfg.AppName+" account at "+p.TenantName+" now uses this email address."); err != nil {
 				return err
 			}
 		}
@@ -347,7 +347,7 @@ func (s *UserService) CreateStaff(ctx context.Context, p *Principal, in PersonIn
 		return nil, err
 	}
 	out := &NewAccount{}
-	err = s.tx(ctx, func(q *db.Queries, after *afterCommit) error {
+	err = s.tx(ctx, func(q *db.Queries, tx *database.Tx) error {
 		tenant, err := s.tenant(ctx, q, p.TenantID)
 		if err != nil {
 			return err
@@ -373,7 +373,7 @@ func (s *UserService) CreateStaff(ctx context.Context, p *Principal, in PersonIn
 			if v.email != nil {
 				login = *v.email
 			}
-			s.enqueueSMS(ctx, q, after, outboundSMS{
+			s.enqueueSMS(ctx, q, tx, outboundSMS{
 				TenantID: p.TenantID, Phone: *v.phone, Purpose: PurposeCredential, Sensitive: true,
 				Body: fmt.Sprintf("%s: your dashboard account is ready. Sign in at %s/login as %s with temporary password %s.",
 					p.TenantName, s.cfg.BaseURL, login, pw),
@@ -387,7 +387,7 @@ func (s *UserService) CreateStaff(ctx context.Context, p *Principal, in PersonIn
 		}
 		intro := fmt.Sprintf("%s added you to %s on %s. Sign in at %s/login with this email address. %s",
 			p.Name, p.TenantName, s.cfg.AppName, s.cfg.BaseURL, password)
-		if err := s.sendEmailVerification(ctx, q, after, u, intro); err != nil {
+		if err := s.sendEmailVerification(ctx, q, tx, u, intro); err != nil {
 			return err
 		}
 		s.audit(ctx, q, p.Actor(SourceDashboard, ci.IP, ci.UserAgent), "staff_created", "user", u.ID, nil,
@@ -405,7 +405,7 @@ func (s *UserService) UpdateStaff(ctx context.Context, p *Principal, id uuid.UUI
 		return db.User{}, ErrUnauthorized
 	}
 	var out db.User
-	err := s.tx(ctx, func(q *db.Queries, after *afterCommit) error {
+	err := s.tx(ctx, func(q *db.Queries, tx *database.Tx) error {
 		cur, err := s.personForEdit(ctx, q, p.TenantID, id, false)
 		if err != nil {
 			return err
@@ -424,7 +424,7 @@ func (s *UserService) UpdateStaff(ctx context.Context, p *Principal, id uuid.UUI
 			return s.duplicateUser(ctx, p.TenantID, v, err)
 		}
 		if emailChanged(cur, out) {
-			if err := s.sendEmailVerification(ctx, q, after, out, "Your "+s.cfg.AppName+" account at "+p.TenantName+" now uses this email address."); err != nil {
+			if err := s.sendEmailVerification(ctx, q, tx, out, "Your "+s.cfg.AppName+" account at "+p.TenantName+" now uses this email address."); err != nil {
 				return err
 			}
 		}
@@ -468,7 +468,7 @@ func (s *UserService) SetActive(ctx context.Context, p *Principal, id uuid.UUID,
 	if id == p.UserID {
 		return invalid("", "You can't deactivate your own account.")
 	}
-	return s.tx(ctx, func(q *db.Queries, after *afterCommit) error {
+	return s.tx(ctx, func(q *db.Queries, tx *database.Tx) error {
 		u, err := s.Get(ctx, p.TenantID, id)
 		if err != nil {
 			return err

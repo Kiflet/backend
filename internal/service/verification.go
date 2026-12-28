@@ -15,6 +15,7 @@ import (
 
 	"github.com/kiflet/backend/internal/db"
 	"github.com/kiflet/backend/internal/modules/identity"
+	"github.com/kiflet/backend/internal/platform/database"
 	"github.com/kiflet/backend/pkg/metrics"
 )
 
@@ -50,7 +51,7 @@ func randomDigits(n int) string {
 // counts towards the hourly limit like any other and the answer to the
 // request is the same whoever holds the number.
 func (c *core) issueCode(ctx context.Context, tenantID uuid.UUID, phone, purpose string, text func(code string) string) error {
-	return c.tx(ctx, func(q *db.Queries, after *afterCommit) error {
+	return c.tx(ctx, func(q *db.Queries, tx *database.Tx) error {
 		// The daily budget is checked for codes recorded but not sent too,
 		// so that the answer stays the same for every number.
 		code, err := c.codes.Issue(ctx, q.Conn(), phone, purpose, func(ctx context.Context) error {
@@ -60,7 +61,7 @@ func (c *core) issueCode(ctx context.Context, tenantID uuid.UUID, phone, purpose
 			return err
 		}
 		if text != nil {
-			c.enqueueSMS(ctx, q, after, outboundSMS{
+			c.enqueueSMS(ctx, q, tx, outboundSMS{
 				TenantID: tenantID, Phone: phone, Body: text(code), Purpose: PurposeOTP, Sensitive: true,
 			})
 		}

@@ -195,9 +195,9 @@ func (j *Jobs) CheckDrivers(ctx context.Context) error {
 	if len(stale) == 0 {
 		return nil
 	}
-	return j.tx(ctx, func(q *db.Queries, after *afterCommit) error {
+	return j.tx(ctx, func(q *db.Queries, tx *database.Tx) error {
 		for _, d := range stale {
-			j.raise(ctx, q, after, newAlert{
+			j.raise(ctx, q, tx, newAlert{
 				TenantID: d.TenantID, DriverID: database.OrZero(d.DriverID), Type: AlertDriverOffline, Severity: SeverityWarning,
 				Message: fmt.Sprintf("%s has not been in touch for %s while carrying %s.",
 					d.DriverName, humanDuration(now.Sub(d.LastContact)), d.TrackingNumber),
@@ -222,9 +222,9 @@ func (j *Jobs) CheckETAs(ctx context.Context) error {
 	if len(late) == 0 {
 		return nil
 	}
-	return j.tx(ctx, func(q *db.Queries, after *afterCommit) error {
+	return j.tx(ctx, func(q *db.Queries, tx *database.Tx) error {
 		for _, s := range late {
-			j.raise(ctx, q, after, newAlert{
+			j.raise(ctx, q, tx, newAlert{
 				TenantID: s.TenantID, ShipmentID: s.ID, DriverID: database.OrZero(s.DriverID), Type: AlertETAExceeded, Severity: SeverityWarning,
 				Message: fmt.Sprintf("%s is past its estimated delivery of %s.", s.TrackingNumber, j.formatWhen(database.OrZero(s.EstimatedDelivery))),
 				Episode: s.Episode,
@@ -247,13 +247,13 @@ func (j *Jobs) CheckPickups(ctx context.Context) error {
 	if len(waiting) == 0 {
 		return nil
 	}
-	return j.tx(ctx, func(q *db.Queries, after *afterCommit) error {
+	return j.tx(ctx, func(q *db.Queries, tx *database.Tx) error {
 		for _, s := range waiting {
 			why := "no driver is assigned"
 			if s.Status == model.StatusAssigned {
 				why = "the driver has not set off"
 			}
-			j.raise(ctx, q, after, newAlert{
+			j.raise(ctx, q, tx, newAlert{
 				TenantID: s.TenantID, ShipmentID: s.ID, DriverID: database.OrZero(s.DriverID), Type: AlertPickupOverdue, Severity: SeverityWarning,
 				Message: fmt.Sprintf("%s was due for pickup at %s and %s.", s.TrackingNumber, j.formatWhen(database.OrZero(s.PlannedPickupAt)), why),
 				Episode: s.Episode,
