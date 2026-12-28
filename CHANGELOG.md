@@ -98,6 +98,10 @@ What changed in each release, newest first.
   load and adding a driver, a vehicle or a colleague, which have always sent
   it. The integration tests now fail on a `Location` or `ETag` an operation
   sends without saying so.
+- **A text's delivery report is no longer lost when it arrives while the
+  text is being saved.** The report looked for its text, found none, and was
+  then not kept because the text had just been saved, so the text stayed
+  without a report for good.
 - The API's specification says that adding a vehicle, inviting a colleague
   and bringing one back can be refused with a 402, which is what they answer
   while the company is read-only (its trial over, or an invoice long unpaid).
