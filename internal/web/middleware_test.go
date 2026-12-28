@@ -16,9 +16,8 @@ import (
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 	"go.opentelemetry.io/otel/trace/noop"
 
-	"github.com/kiflet/backend/internal/service"
-
 	"github.com/kiflet/backend/internal/platform/config"
+	"github.com/kiflet/backend/internal/service"
 )
 
 // A client may send any forwarding header it likes. Behind a proxy, only

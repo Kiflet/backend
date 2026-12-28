@@ -46,7 +46,7 @@ func (s *Service) List(ctx context.Context, tenantID pgtype.UUID, page, perPage 
 
 func (s *Service) After(ctx context.Context, tenantID pgtype.UUID, p audit.Place, limit int) ([]audit.Record, error) {
 	rows, err := s.q.ListAuditLogsAfter(ctx, store.ListAuditLogsAfterParams{
-		TenantID: tenantID, At: pgtype.Timestamptz{Time: p.At, Valid: !p.At.IsZero()}, ID: p.ID, MaxRows: int32(limit), //nolint:gosec // a page's size
+		TenantID: tenantID, At: pgtype.Timestamptz{Time: p.At, Valid: !p.At.IsZero()}, ID: p.ID, MaxRows: int32(limit), // a page's size
 	})
 	return records(rows), err
 }

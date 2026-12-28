@@ -6,7 +6,6 @@ import (
 	"errors"
 	"flag"
 	"fmt"
-	identityapp "github.com/kiflet/backend/internal/modules/identity/app"
 	"io"
 	"net/url"
 	"os"
@@ -18,6 +17,7 @@ import (
 
 	"github.com/kiflet/backend/internal/app"
 	"github.com/kiflet/backend/internal/model"
+	identityapp "github.com/kiflet/backend/internal/modules/identity/app"
 	"github.com/kiflet/backend/internal/platform/config"
 	"github.com/kiflet/backend/internal/service"
 	"github.com/kiflet/backend/pkg/hash"

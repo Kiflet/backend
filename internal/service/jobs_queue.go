@@ -107,7 +107,7 @@ func (j *Jobs) lead(ctx context.Context, publish func(ctx context.Context, name 
 	if err != nil {
 		return err
 	}
-	defer conn.Close(context.Background()) //nolint:errcheck // closing
+	defer conn.Close(context.Background())
 	var leader bool
 	if err := conn.QueryRow(ctx, "SELECT pg_try_advisory_lock($1)", int64(schedulerLockKey)).Scan(&leader); err != nil {
 		return err

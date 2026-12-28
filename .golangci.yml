@@ -12,10 +12,71 @@ linters:
     - errcheck
     - gosec
     - ineffassign
+    - nolintlint
     - staticcheck
     - unused
+    # How Go is written here (CONTRIBUTING.md, "How the Go is written").
+    # Folders not rewritten yet are excused below, by name.
+    - contextcheck
+    - errorlint
+    - exhaustive
+    - forbidigo
+    - funlen
+    - gochecknoinits
+    - gocyclo
+    - interfacebloat
+    - lll
+    - nilerr
+    - noctx
+    - revive
+    - sloglint
+    - unparam
   settings:
+    exhaustive:
+      # A default case says the other values were thought of.
+      default-signifies-exhaustive: true
+    forbidigo:
+      forbid:
+        - pattern: ^context\.Background$
+          msg: take the caller's ctx, or context.WithoutCancel(ctx) for work that outlives it
+        - pattern: ^time\.Now$
+          msg: take the clock as a func() time.Time
+    funlen:
+      lines: 80
+      statements: 50
+    gocyclo:
+      min-complexity: 15
+    interfacebloat:
+      max: 10
+    lll:
+      line-length: 120
+      tab-width: 4
+    nolintlint:
+      require-explanation: true
+      require-specific: true
+    revive:
+      rules:
+        - name: argument-limit
+          arguments: [6]
+        - name: context-as-argument
+        - name: error-naming
+        - name: error-strings
+        - name: exported
+        - name: indent-error-flow
+        - name: package-comments
+        - name: receiver-naming
+        - name: unexported-return
+        - name: var-naming
+    sloglint:
+      attr-only: true
+      context: scope
+      key-naming-case: snake
+      no-global: all
+      static-msg: true
     errcheck:
+      # An error put in _ is dropped as surely as one not taken: say why in
+      # a nolint comment.
+      check-blank: true
       # Letting go of something that was only read, or of a connection: if
       # that fails there is nothing to do and no one to tell. A file or a
       # stream that was written is still checked, since closing it can be
@@ -54,6 +115,23 @@ linters:
         - G115
   exclusions:
     rules:
+      # Not rewritten yet (docs/rewrite.md): a folder leaves both lists, which
+      # are the same, in the pull request that rewrites it. Nothing is added.
+      - path: &old "^(cmd/(sandbox|server)|internal/(app|db|model|sandbox|service|web)|internal/modules/(audit|customer|driversync|fleet|identity|notify|proof|shipments|tenancy)|internal/platform/(api|apperror|config|database|events|geo|phone|text)|pkg/(broker|console|filebackup|hash|mail|metrics|payments|push|retry|sms|storage|tracing|websocket))/"
+        linters: [contextcheck, errorlint, exhaustive, forbidigo, funlen, gochecknoinits, gocyclo, interfacebloat, lll, nilerr, noctx, revive, unparam]
+      - path: *old
+        linters: [errcheck]
+        source: '(^|[\t ,])_( *:?=|,.* :?=)'
+      # The program is put together here: this is where contexts and clocks
+      # come from.
+      - path: ^(cmd|internal/app|internal/tools)/
+        linters: [forbidigo]
+      # A test is as long as its story, and starts its own contexts and clocks.
+      - path: (_test\.go$|^tests/)
+        linters: [contextcheck, forbidigo, funlen, gocyclo, lll, noctx, revive, unparam]
+      - path: (_test\.go$|^tests/)
+        linters: [errcheck]
+        source: '(^|[\t ,])_( *:?=|,.* :?=)'
       # Tests run commands, read the files they are given and draw random
       # data on purpose.
       - path: (_test\.go$|^tests/)
@@ -67,6 +145,13 @@ linters:
       - path: ^internal/web/
         linters: [gosec]
         text: "G(124|602|703|710)"
+
+formatters:
+  enable: [gci, gofmt]
+  settings:
+    gci:
+      # Imports in three groups: the standard library, others, ours.
+      sections: [standard, default, prefix(github.com/kiflet/backend)]
 
 issues:
   # Everything, every time: there is no backlog of excused findings.

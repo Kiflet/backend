@@ -82,14 +82,48 @@ the Go release, in CI and the Dockerfile, move by hand.
 
 ### Where code goes
 
-- `internal/service` holds every business rule. Handlers in `internal/web`
-  read the request, call a service and render.
+- A module under `internal/modules` holds the rules of its part of the
+  business, laid out as `docs/architecture.md` (section 4) says. What has
+  not moved yet is in `internal/service`, with its handlers in
+  `internal/web`; `docs/rewrite.md` has the order. New code goes into a
+  module.
 - `internal/app` builds the app from its settings. `cmd/server` and the
   integration tests both use it, so new wiring goes there, not in `main.go`.
 - `internal/modules/shipments/domain` holds the statuses and the table of
   allowed transitions.
   The driver app gets its rules from `/api/v1/driver/config`, which is
   derived from that table. Change the rules there, not in JavaScript.
+
+### How the Go is written
+
+`make lint` checks the rules marked ●. Folders that `docs/rewrite.md` has
+not reached yet are excused by name in `.golangci.yml`; a folder leaves that
+list when it is rewritten, and none is added.
+
+- A function does one thing: at most 80 lines and a complexity of 15 ●. It
+  takes at most 6 parameters ●, then a struct, with `context.Context`
+  first ●. A line has at most 120 characters ●.
+- One file for each use case (`app/assign.go`), not one for each topic.
+- No type that holds everything: a use case has the few things it needs.
+  Whoever uses something declares a small interface for it; a constructor
+  returns the concrete type.
+- IDs are `uuid.UUID` and times `time.Time`; what may be missing is a
+  pointer. Statuses, roles and kinds are types of their own, and a `switch`
+  over one covers every value ●. Where the shape is known, use a struct, not
+  a `map[string]any`.
+- Every error is handled, returned or logged once. Dropping one takes a
+  `//nolint:errcheck // why` ●. An error that crosses a package gains
+  context: `fmt.Errorf("assign shipment: %w", err)`. What a person can act
+  on is an `apperror`.
+- Logging goes through a `*slog.Logger` that is passed in, never the global
+  one ●, with constant messages and typed attributes ●.
+- The clock and the context are passed in: `time.Now` and
+  `context.Background` belong where the program is put together ●. No
+  `init` ●, no package-level state that changes, no `panic` outside
+  start-up.
+- Every package and exported name has a comment that starts with its
+  name ●. Imports come in three groups: the standard library, others,
+  ours ●.
 
 ### The database
 

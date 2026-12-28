@@ -71,7 +71,7 @@ func TestChannelDoesNotWait(t *testing.T) {
 		}
 	}
 	b.Close()
-	if _, err := b.channel(); err != errClosed { //nolint:errorlint // returned as it is
+	if _, err := b.channel(); err != errClosed { // returned as it is
 		t.Errorf("closed: %v", err)
 	}
 }

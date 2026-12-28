@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
-
 	"github.com/rs/zerolog"
 
 	"github.com/kiflet/backend/internal/service"

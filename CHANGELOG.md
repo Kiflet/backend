@@ -228,7 +228,9 @@ What changed in each release, newest first.
 - **A plan for rewriting the Go code** (`docs/rewrite.md`), module by module,
   with the same architecture, folders and API: what is wrong today, the rules
   the new code follows, a logger on the standard library, how nothing gets
-  lost, and the steps. Nothing is rewritten until it is approved.
+  lost, and the steps. Its first step is in: the rules
+  (`CONTRIBUTING.md`, "How the Go is written") and the linters that check
+  them, with the folders not rewritten yet excused by name.
 - **Traces** (`docs/deploy.md`, "Traces"): with the `traces` profile, Grafana
   shows where the time of a request went, through its queries and RabbitMQ to
   the worker that sent the text it caused. Every trace that failed or took over

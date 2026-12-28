@@ -7,13 +7,13 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
-	"github.com/kiflet/backend/internal/modules/identity"
 	"math/big"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/kiflet/backend/internal/db"
+	"github.com/kiflet/backend/internal/modules/identity"
 	"github.com/kiflet/backend/pkg/metrics"
 )
 

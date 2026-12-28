@@ -4,9 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"github.com/kiflet/backend/internal/modules/driversync"
-	"github.com/kiflet/backend/internal/modules/identity"
-	"github.com/kiflet/backend/internal/modules/shipments"
 	"net/mail"
 	"strings"
 	"time"
@@ -17,6 +14,9 @@ import (
 
 	"github.com/kiflet/backend/internal/db"
 	"github.com/kiflet/backend/internal/model"
+	"github.com/kiflet/backend/internal/modules/driversync"
+	"github.com/kiflet/backend/internal/modules/identity"
+	"github.com/kiflet/backend/internal/modules/shipments"
 	"github.com/kiflet/backend/internal/platform/apperror"
 	"github.com/kiflet/backend/internal/platform/phone"
 	"github.com/kiflet/backend/pkg/hash"
@@ -380,7 +380,7 @@ func (s *UserService) CreateStaff(ctx context.Context, p *Principal, in PersonIn
 			out.Texted = true
 		}
 		// G101 below: sentences about a password, not passwords.
-		password := p.Name + " will give you a temporary password for your first sign-in." //nolint:gosec // G101
+		password := p.Name + " will give you a temporary password for your first sign-in."
 		if out.Texted {
 			password = "We've texted a temporary password for your first sign-in to your phone." //nolint:gosec // G101
 		}

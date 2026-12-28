@@ -36,8 +36,10 @@ the dashboard, the public pages and the driver PWA. The Go module is
   the web's with Kiflet/web (phase 4). Until a phase is done, the
   Architecture section below describes what is running.
 - `docs/rewrite.md`: the plan for rewriting the Go code module by module,
-  with the same architecture, folders and API. A proposal until it is
-  approved
+  with the same architecture, folders and API (approved 2026-12-28). New
+  and rewritten code follows `CONTRIBUTING.md`, "How the Go is written";
+  a pull request of the rewrite never changes the specification, and either
+  moves code or changes behaviour, never both
 - `architecture/`: the audit of 25 December 2026 (whether it scales, measured,
   and the order to continue in), with diagrams of how every part
   communicates. A change to what talks to what changes its diagram

@@ -160,8 +160,9 @@ driversync, proof, tracking, messaging, notify and the rest of identity.
 - [x] Wave 8: the operator's pages.
 - [x] Wave 9: landing and plans.
 
-A Go page goes a week after Kiflet/web serves it, and its tests with it
-only once its flows are tested through the API (T1).
+The Go pages go before the modules are rewritten (`docs/rewrite.md`, step 4;
+decided 2026-12-28), and their tests only once their flows are tested
+through the API (T1).
 
 ### Phase 5: production readiness
 
@@ -191,7 +192,7 @@ only once its flows are tested through the API (T1).
 ### Phase 6: removing the old
 
 How, and in what order, is in `docs/rewrite.md`: the plan for rewriting
-the Go code as the modules move, once it is approved.
+the Go code as the modules move (approved 2026-12-28).
 
 - [ ] The PWA, once no driver has used it for 30 days.
 - [ ] `/app/live`, `/app/api/*` and what is left of the pages.
