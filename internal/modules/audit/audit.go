@@ -23,8 +23,6 @@ type Log interface {
 	// failure is logged rather than returned: losing an audit row must not
 	// undo the action.
 	Write(ctx context.Context, conn database.Conn, e Entry)
-	// List is a page of a company's log, newest first.
-	List(ctx context.Context, tenantID pgtype.UUID, page, perPage int) ([]Record, error)
 	// After is up to limit actions of a company's log from after a place in
 	// it, newest first; the zero Place is the newest.
 	After(ctx context.Context, tenantID pgtype.UUID, p Place, limit int) ([]Record, error)

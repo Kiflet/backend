@@ -38,12 +38,6 @@ func (s *Service) Write(ctx context.Context, conn database.Conn, e audit.Entry) 
 	}
 }
 
-func (s *Service) List(ctx context.Context, tenantID pgtype.UUID, page, perPage int) ([]audit.Record, error) {
-	limit, offset := database.Page(page, perPage)
-	rows, err := s.q.ListAuditLogsByTenant(ctx, store.ListAuditLogsByTenantParams{TenantID: tenantID, Limit: limit, Offset: offset})
-	return records(rows), err
-}
-
 func (s *Service) After(ctx context.Context, tenantID pgtype.UUID, p audit.Place, limit int) ([]audit.Record, error) {
 	rows, err := s.q.ListAuditLogsAfter(ctx, store.ListAuditLogsAfterParams{
 		TenantID: tenantID, At: pgtype.Timestamptz{Time: p.At, Valid: !p.At.IsZero()}, ID: p.ID, MaxRows: int32(limit), // a page's size
