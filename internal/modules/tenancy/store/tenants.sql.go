@@ -7,8 +7,9 @@ package store
 
 import (
 	"context"
+	"time"
 
-	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/google/uuid"
 )
 
 const createTenant = `-- name: CreateTenant :one
@@ -19,14 +20,14 @@ RETURNING id, name, slug, plan, max_drivers, is_active, created_at, updated_at, 
 `
 
 type CreateTenantParams struct {
-	Name         string             `db:"name" json:"name"`
-	Slug         string             `db:"slug" json:"slug"`
-	Plan         string             `db:"plan" json:"plan"`
-	MaxDrivers   int32              `db:"max_drivers" json:"max_drivers"`
-	ContactPhone *string            `db:"contact_phone" json:"contact_phone"`
-	ContactEmail *string            `db:"contact_email" json:"contact_email"`
-	RegionCity   string             `db:"region_city" json:"region_city"`
-	TrialEndsAt  pgtype.Timestamptz `db:"trial_ends_at" json:"trial_ends_at"`
+	Name         string     `db:"name" json:"name"`
+	Slug         string     `db:"slug" json:"slug"`
+	Plan         string     `db:"plan" json:"plan"`
+	MaxDrivers   int32      `db:"max_drivers" json:"max_drivers"`
+	ContactPhone *string    `db:"contact_phone" json:"contact_phone"`
+	ContactEmail *string    `db:"contact_email" json:"contact_email"`
+	RegionCity   string     `db:"region_city" json:"region_city"`
+	TrialEndsAt  *time.Time `db:"trial_ends_at" json:"trial_ends_at"`
 }
 
 // tenant: none, a new company, which has no ID before this.
@@ -96,7 +97,7 @@ SELECT id, name, slug, plan, max_drivers, is_active, created_at, updated_at, con
 // and standing columns are still written by internal/service until the
 // billing module moves (docs/migration.md, phase 4).
 // tenant: none, the company itself, by its ID; the caller holds it from the principal or the payment.
-func (q *Queries) GetTenantByID(ctx context.Context, id pgtype.UUID) (Tenant, error) {
+func (q *Queries) GetTenantByID(ctx context.Context, id uuid.UUID) (Tenant, error) {
 	row := q.db.QueryRow(ctx, getTenantByID, id)
 	var i Tenant
 	err := row.Scan(
@@ -147,7 +148,7 @@ SELECT id, name, slug, plan, max_drivers, is_active, created_at, updated_at, con
 `
 
 // tenant: none, the company itself, by its ID; the caller holds it from the principal or the payment.
-func (q *Queries) GetTenantForUpdate(ctx context.Context, id pgtype.UUID) (Tenant, error) {
+func (q *Queries) GetTenantForUpdate(ctx context.Context, id uuid.UUID) (Tenant, error) {
 	row := q.db.QueryRow(ctx, getTenantForUpdate, id)
 	var i Tenant
 	err := row.Scan(
@@ -198,8 +199,8 @@ UPDATE tenants SET is_active = $2 WHERE id = $1
 `
 
 type SetTenantActiveParams struct {
-	ID       pgtype.UUID `db:"id" json:"id"`
-	IsActive bool        `db:"is_active" json:"is_active"`
+	ID       uuid.UUID `db:"id" json:"id"`
+	IsActive bool      `db:"is_active" json:"is_active"`
 }
 
 // tenant: none, the company itself, by its ID; the caller holds it from the principal or the payment.
@@ -231,22 +232,22 @@ RETURNING id, name, slug, plan, max_drivers, is_active, created_at, updated_at, 
 `
 
 type UpdateTenantSettingsParams struct {
-	ID                 pgtype.UUID `db:"id" json:"id"`
-	Name               string      `db:"name" json:"name"`
-	ContactPhone       *string     `db:"contact_phone" json:"contact_phone"`
-	ContactEmail       *string     `db:"contact_email" json:"contact_email"`
-	RegionCity         string      `db:"region_city" json:"region_city"`
-	MaxActivePerDriver int32       `db:"max_active_per_driver" json:"max_active_per_driver"`
-	SmsOnCreated       bool        `db:"sms_on_created" json:"sms_on_created"`
-	SmsOnDispatched    bool        `db:"sms_on_dispatched" json:"sms_on_dispatched"`
-	SmsOnArrived       bool        `db:"sms_on_arrived" json:"sms_on_arrived"`
-	SmsOnDelivered     bool        `db:"sms_on_delivered" json:"sms_on_delivered"`
-	SmsOnCancelled     bool        `db:"sms_on_cancelled" json:"sms_on_cancelled"`
-	SmsOnDelayed       bool        `db:"sms_on_delayed" json:"sms_on_delayed"`
-	SmsDriverOnAssign  bool        `db:"sms_driver_on_assign" json:"sms_driver_on_assign"`
-	Tin                *string     `db:"tin" json:"tin"`
-	AlertOnDelivery    bool        `db:"alert_on_delivery" json:"alert_on_delivery"`
-	CustomerLanguage   string      `db:"customer_language" json:"customer_language"`
+	ID                 uuid.UUID `db:"id" json:"id"`
+	Name               string    `db:"name" json:"name"`
+	ContactPhone       *string   `db:"contact_phone" json:"contact_phone"`
+	ContactEmail       *string   `db:"contact_email" json:"contact_email"`
+	RegionCity         string    `db:"region_city" json:"region_city"`
+	MaxActivePerDriver int32     `db:"max_active_per_driver" json:"max_active_per_driver"`
+	SmsOnCreated       bool      `db:"sms_on_created" json:"sms_on_created"`
+	SmsOnDispatched    bool      `db:"sms_on_dispatched" json:"sms_on_dispatched"`
+	SmsOnArrived       bool      `db:"sms_on_arrived" json:"sms_on_arrived"`
+	SmsOnDelivered     bool      `db:"sms_on_delivered" json:"sms_on_delivered"`
+	SmsOnCancelled     bool      `db:"sms_on_cancelled" json:"sms_on_cancelled"`
+	SmsOnDelayed       bool      `db:"sms_on_delayed" json:"sms_on_delayed"`
+	SmsDriverOnAssign  bool      `db:"sms_driver_on_assign" json:"sms_driver_on_assign"`
+	Tin                *string   `db:"tin" json:"tin"`
+	AlertOnDelivery    bool      `db:"alert_on_delivery" json:"alert_on_delivery"`
+	CustomerLanguage   string    `db:"customer_language" json:"customer_language"`
 }
 
 // tenant: none, the company itself, by its ID; the caller holds it from the principal or the payment.

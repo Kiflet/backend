@@ -5,7 +5,7 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/google/uuid"
 
 	"github.com/kiflet/backend/internal/platform/database"
 	"github.com/kiflet/backend/pkg/websocket"
@@ -32,7 +32,7 @@ const liveSessionCheck = 30 * time.Second
 // watchSession closes a live feed whose session has ended: signed out,
 // expired, the person deactivated or their company suspended. Otherwise the
 // feed would carry on for as long as the browser kept it open.
-func (s *Server) watchSession(c *websocket.Client, session pgtype.UUID) {
+func (s *Server) watchSession(c *websocket.Client, session uuid.UUID) {
 	t := time.NewTicker(liveSessionCheck)
 	defer t.Stop()
 	for {

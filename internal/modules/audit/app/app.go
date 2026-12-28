@@ -6,7 +6,7 @@ import (
 	"encoding/json"
 	"log/slog"
 
-	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/google/uuid"
 
 	"github.com/kiflet/backend/internal/modules/audit"
 	"github.com/kiflet/backend/internal/modules/audit/store"
@@ -29,8 +29,8 @@ func New(conn database.Conn, log *slog.Logger) *Service {
 
 func (s *Service) Write(ctx context.Context, conn database.Conn, e audit.Entry) {
 	err := store.New(conn).CreateAuditLog(ctx, store.CreateAuditLogParams{
-		TenantID: e.TenantID, UserID: e.UserID, Action: e.Action,
-		EntityType: e.EntityType, EntityID: e.EntityID,
+		TenantID: database.OrNull(e.TenantID), UserID: database.OrNull(e.UserID), Action: e.Action,
+		EntityType: e.EntityType, EntityID: database.OrNull(e.EntityID),
 		OldValue: marshal(e.OldValue), NewValue: marshal(e.NewValue),
 		IpAddress: text(e.IP), UserAgent: text(e.UserAgent),
 	})
@@ -39,40 +39,40 @@ func (s *Service) Write(ctx context.Context, conn database.Conn, e audit.Entry) 
 	}
 }
 
-func (s *Service) After(ctx context.Context, tenantID pgtype.UUID, p audit.Place, limit int) ([]audit.Record, error) {
+func (s *Service) After(ctx context.Context, tenantID uuid.UUID, p audit.Place, limit int) ([]audit.Record, error) {
 	rows, err := s.q.ListAuditLogsAfter(ctx, store.ListAuditLogsAfterParams{
-		TenantID: tenantID, At: pgtype.Timestamptz{Time: p.At, Valid: !p.At.IsZero()}, ID: p.ID, MaxRows: int32(limit), // a page's size
+		TenantID: database.OrNull(tenantID), At: database.OrNull(p.At), ID: database.OrNull(p.ID), MaxRows: int32(limit), // a page's size
 	})
 	return records(rows), err
 }
 
 func (s *Service) Search(ctx context.Context, f audit.Filter, page, perPage int) ([]audit.Record, error) {
 	limit, offset := database.Page(page, perPage)
-	arg := store.SearchAuditLogsParams{TenantID: f.TenantID, Action: text(f.Action), Ip: text(f.IP), MaxRows: limit, Skip: offset}
+	arg := store.SearchAuditLogsParams{TenantID: database.OrNull(f.TenantID), Action: text(f.Action), Ip: text(f.IP), MaxRows: limit, Skip: offset}
 	if !f.Since.IsZero() {
-		arg.Since = pgtype.Timestamptz{Time: f.Since, Valid: true}
+		arg.Since = new(f.Since)
 	}
 	if !f.Until.IsZero() {
-		arg.Until = pgtype.Timestamptz{Time: f.Until, Valid: true}
+		arg.Until = new(f.Until)
 	}
 	if !f.After.At.IsZero() {
-		arg.AfterAt, arg.AfterID = pgtype.Timestamptz{Time: f.After.At, Valid: true}, f.After.ID
+		arg.AfterAt, arg.AfterID = new(f.After.At), database.OrNull(f.After.ID)
 	}
 	rows, err := s.q.SearchAuditLogs(ctx, arg)
 	return records(rows), err
 }
 
-func (s *Service) DeleteTenant(ctx context.Context, conn database.Conn, tenantID pgtype.UUID) error {
-	return store.New(conn).DeleteTenantAuditLogs(ctx, tenantID)
+func (s *Service) DeleteTenant(ctx context.Context, conn database.Conn, tenantID uuid.UUID) error {
+	return store.New(conn).DeleteTenantAuditLogs(ctx, database.OrNull(tenantID))
 }
 
 func records(rows []store.AuditLog) []audit.Record {
 	out := make([]audit.Record, len(rows))
 	for i, r := range rows {
 		out[i] = audit.Record{
-			ID: r.ID, TenantID: r.TenantID, UserID: r.UserID, Action: r.Action,
-			EntityType: r.EntityType, EntityID: r.EntityID, OldValue: r.OldValue, NewValue: r.NewValue,
-			IP: deref(r.IpAddress), UserAgent: deref(r.UserAgent), At: r.CreatedAt.Time,
+			ID: r.ID, TenantID: database.OrZero(r.TenantID), UserID: database.OrZero(r.UserID), Action: r.Action,
+			EntityType: r.EntityType, EntityID: database.OrZero(r.EntityID), OldValue: r.OldValue, NewValue: r.NewValue,
+			IP: deref(r.IpAddress), UserAgent: deref(r.UserAgent), At: r.CreatedAt,
 		}
 	}
 	return out

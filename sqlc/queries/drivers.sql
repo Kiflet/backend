@@ -27,7 +27,8 @@ SELECT u.id, u.full_name, u.phone, u.is_active, u.vehicle_id, u.created_at, u.li
        -- The load they carry now: one on the road before one waiting.
        COALESCE(cur.tracking_number, '')::text AS current_tracking,
        COALESCE(cur.status, '')::text AS current_status,
-       cur.id AS current_shipment_id,
+       -- Without a load, the ID of nothing (uuid.Nil).
+       COALESCE(cur.id, '00000000-0000-0000-0000-000000000000')::uuid AS current_shipment_id,
        COALESCE(ST_Y(dp.coordinates), 0)::float8 AS position_lat,
        COALESCE(ST_X(dp.coordinates), 0)::float8 AS position_lng,
        dp.recorded_at AS position_at

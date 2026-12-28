@@ -5,14 +5,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/google/uuid"
 
 	"github.com/kiflet/backend/internal/db"
 	"github.com/kiflet/backend/internal/modules/identity"
 	"github.com/kiflet/backend/internal/modules/shipments"
 	"github.com/kiflet/backend/internal/modules/tenancy"
 	"github.com/kiflet/backend/internal/platform/database"
-	"github.com/kiflet/backend/internal/platform/events"
 	"github.com/kiflet/backend/pkg/logger"
 )
 
@@ -23,7 +22,7 @@ type countingCompanies struct {
 	reads int
 }
 
-func (c *countingCompanies) Get(_ context.Context, _ database.Conn, id pgtype.UUID) (tenancy.Tenant, error) {
+func (c *countingCompanies) Get(_ context.Context, _ database.Conn, id uuid.UUID) (tenancy.Tenant, error) {
 	c.reads++
 	return tenancy.Tenant{ID: id, Name: "Abay Freight", SmsOnCreated: true}, nil
 }
@@ -34,7 +33,7 @@ type recordingHistory struct {
 	changes []shipments.Change
 }
 
-func (h *recordingHistory) Record(_ context.Context, _ events.Tx, _ identity.Actor, _ shipments.Shipment, c shipments.Change) (bool, error) {
+func (h *recordingHistory) Record(_ context.Context, _ *database.Tx, _ identity.Actor, _ shipments.Shipment, c shipments.Change) (bool, error) {
 	h.changes = append(h.changes, c)
 	return true, nil
 }
@@ -47,15 +46,15 @@ func TestCompanyReadOncePerTransaction(t *testing.T) {
 	companies, history := &countingCompanies{}, &recordingHistory{}
 	s := &ShipmentService{core: &core{tenancy: companies, shipmentData: history, log: logger.Discard(), now: time.Now}}
 	q := db.New(nil)
-	id := pgtype.UUID{Bytes: [16]byte{1}, Valid: true}
-	after := &afterCommit{scope: &events.Scope{}}
+	id := uuid.UUID{1}
+	tx := &database.Tx{}
 
-	if _, err := s.tenantIn(ctx, q, after, id); err != nil { // as Create and Assign do
+	if _, err := s.tenantIn(ctx, q, tx, id); err != nil { // as Create and Assign do
 		t.Fatal(err)
 	}
-	sh := shipments.Shipment{ID: pgtype.UUID{Bytes: [16]byte{2}, Valid: true}, TenantID: id}
-	s.event(ctx, q, after, Actor{}, sh, shipments.Change{Type: "created"})
-	s.event(ctx, q, after, Actor{}, sh, shipments.Change{Type: "assigned"})
+	sh := shipments.Shipment{ID: uuid.UUID{2}, TenantID: id}
+	s.event(ctx, q, tx, Actor{}, sh, shipments.Change{Type: "created"})
+	s.event(ctx, q, tx, Actor{}, sh, shipments.Change{Type: "assigned"})
 	if companies.reads != 1 {
 		t.Errorf("the company was read %d times in one transaction, want 1", companies.reads)
 	}
@@ -66,7 +65,7 @@ func TestCompanyReadOncePerTransaction(t *testing.T) {
 	}
 
 	// Another transaction reads it afresh.
-	if _, err := s.tenantIn(ctx, q, &afterCommit{scope: &events.Scope{}}, id); err != nil {
+	if _, err := s.tenantIn(ctx, q, &database.Tx{}, id); err != nil {
 		t.Fatal(err)
 	}
 	if companies.reads != 2 {

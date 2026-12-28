@@ -7,8 +7,9 @@ package store
 
 import (
 	"context"
+	"time"
 
-	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/google/uuid"
 )
 
 const createAuditLog = `-- name: CreateAuditLog :exec
@@ -19,15 +20,15 @@ INSERT INTO audit_logs (
 `
 
 type CreateAuditLogParams struct {
-	TenantID   pgtype.UUID `db:"tenant_id" json:"tenant_id"`
-	UserID     pgtype.UUID `db:"user_id" json:"user_id"`
-	Action     string      `db:"action" json:"action"`
-	EntityType string      `db:"entity_type" json:"entity_type"`
-	EntityID   pgtype.UUID `db:"entity_id" json:"entity_id"`
-	OldValue   []byte      `db:"old_value" json:"old_value"`
-	NewValue   []byte      `db:"new_value" json:"new_value"`
-	IpAddress  *string     `db:"ip_address" json:"ip_address"`
-	UserAgent  *string     `db:"user_agent" json:"user_agent"`
+	TenantID   *uuid.UUID `db:"tenant_id" json:"tenant_id"`
+	UserID     *uuid.UUID `db:"user_id" json:"user_id"`
+	Action     string     `db:"action" json:"action"`
+	EntityType string     `db:"entity_type" json:"entity_type"`
+	EntityID   *uuid.UUID `db:"entity_id" json:"entity_id"`
+	OldValue   []byte     `db:"old_value" json:"old_value"`
+	NewValue   []byte     `db:"new_value" json:"new_value"`
+	IpAddress  *string    `db:"ip_address" json:"ip_address"`
+	UserAgent  *string    `db:"user_agent" json:"user_agent"`
 }
 
 // The audit module's own table, audit_logs: append-only, except for a
@@ -53,7 +54,7 @@ DELETE FROM audit_logs WHERE tenant_id = $1
 
 // A deleted company's rows; only within purgeTx, which lets the
 // append-only trigger allow it.
-func (q *Queries) DeleteTenantAuditLogs(ctx context.Context, tenantID pgtype.UUID) error {
+func (q *Queries) DeleteTenantAuditLogs(ctx context.Context, tenantID *uuid.UUID) error {
 	_, err := q.db.Exec(ctx, deleteTenantAuditLogs, tenantID)
 	return err
 }
@@ -67,10 +68,10 @@ LIMIT $4
 `
 
 type ListAuditLogsAfterParams struct {
-	TenantID pgtype.UUID        `db:"tenant_id" json:"tenant_id"`
-	At       pgtype.Timestamptz `db:"at" json:"at"`
-	ID       pgtype.UUID        `db:"id" json:"id"`
-	MaxRows  int32              `db:"max_rows" json:"max_rows"`
+	TenantID *uuid.UUID `db:"tenant_id" json:"tenant_id"`
+	At       *time.Time `db:"at" json:"at"`
+	ID       *uuid.UUID `db:"id" json:"id"`
+	MaxRows  int32      `db:"max_rows" json:"max_rows"`
 }
 
 // From after a place in the log, so that rows written meanwhile don't move
@@ -125,15 +126,15 @@ LIMIT $9 OFFSET $8
 `
 
 type SearchAuditLogsParams struct {
-	TenantID pgtype.UUID        `db:"tenant_id" json:"tenant_id"`
-	Action   *string            `db:"action" json:"action"`
-	Ip       *string            `db:"ip" json:"ip"`
-	Since    pgtype.Timestamptz `db:"since" json:"since"`
-	Until    pgtype.Timestamptz `db:"until" json:"until"`
-	AfterAt  pgtype.Timestamptz `db:"after_at" json:"after_at"`
-	AfterID  pgtype.UUID        `db:"after_id" json:"after_id"`
-	Skip     int32              `db:"skip" json:"skip"`
-	MaxRows  int32              `db:"max_rows" json:"max_rows"`
+	TenantID *uuid.UUID `db:"tenant_id" json:"tenant_id"`
+	Action   *string    `db:"action" json:"action"`
+	Ip       *string    `db:"ip" json:"ip"`
+	Since    *time.Time `db:"since" json:"since"`
+	Until    *time.Time `db:"until" json:"until"`
+	AfterAt  *time.Time `db:"after_at" json:"after_at"`
+	AfterID  *uuid.UUID `db:"after_id" json:"after_id"`
+	Skip     int32      `db:"skip" json:"skip"`
+	MaxRows  int32      `db:"max_rows" json:"max_rows"`
 }
 
 // Every company's log, for the platform admin (AC-042.7): a company's own

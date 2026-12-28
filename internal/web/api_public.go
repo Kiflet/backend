@@ -2,7 +2,6 @@ package web
 
 import (
 	"bytes"
-	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -12,9 +11,10 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
-	"github.com/jackc/pgx/v5/pgtype"
 
+	apihttp "github.com/kiflet/backend/internal/http"
 	"github.com/kiflet/backend/internal/model"
+	"github.com/kiflet/backend/internal/modules/identity"
 	"github.com/kiflet/backend/internal/modules/shipments"
 	"github.com/kiflet/backend/internal/platform/database"
 	"github.com/kiflet/backend/internal/platform/text"
@@ -42,7 +42,7 @@ type apiRoute struct {
 // publicAPI is every route of the public API, under /api/v1.
 var publicAPI = []apiRoute{
 	{http.MethodGet, "/shipments", func(s *Server) http.HandlerFunc { return s.apiShipmentList }},
-	{http.MethodPost, "/shipments", func(s *Server) http.HandlerFunc { return s.idempotent(s.apiShipmentCreate) }},
+	{http.MethodPost, "/shipments", func(s *Server) http.HandlerFunc { return s.replays.Once(s.apiShipmentCreate) }},
 	{http.MethodGet, "/shipments/{ref}", func(s *Server) http.HandlerFunc { return s.apiShipmentGet }},
 	{http.MethodPatch, "/shipments/{ref}", func(s *Server) http.HandlerFunc { return s.apiShipmentUpdate }},
 	{http.MethodPost, "/shipments/{ref}/assign", func(s *Server) http.HandlerFunc { return s.apiShipmentAssign }},
@@ -77,8 +77,6 @@ func (s *Server) apiSpec(w http.ResponseWriter, _ *http.Request) {
 	_, _ = w.Write(b)
 }
 
-type apiActorKey struct{}
-
 // requireAPIKey authenticates a request by its API key.
 func (s *Server) requireAPIKey(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -89,13 +87,12 @@ func (s *Server) requireAPIKey(next http.Handler) http.Handler {
 			s.apiError(w, r, err)
 			return
 		}
-		next.ServeHTTP(w, r.WithContext(database.ForCompany(context.WithValue(r.Context(), apiActorKey{}, a), a.TenantID)))
+		next.ServeHTTP(w, r.WithContext(database.ForCompany(identity.WithActor(r.Context(), a), a.TenantID)))
 	})
 }
 
 func apiActor(r *http.Request) service.Actor {
-	a, _ := r.Context().Value(apiActorKey{}).(service.Actor)
-	return a
+	return identity.ActorFrom(r.Context())
 }
 
 // ---------------------------------------------------------------------------
@@ -121,14 +118,6 @@ func apiLang(r *http.Request) string {
 		return l
 	}
 	return text.English
-}
-
-func timeOf(t pgtype.Timestamptz) *time.Time {
-	if !t.Valid {
-		return nil
-	}
-	u := t.Time.UTC()
-	return &u
 }
 
 // optional is a JSON field that tells "absent" from "null" from a value,
@@ -206,7 +195,7 @@ func decodeAPI(r *http.Request, v any) error {
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(v); err != nil {
 		msg := "The request body is not valid JSON."
-		if tooLarge(err) {
+		if apihttp.TooLarge(err) {
 			return &service.Error{Kind: service.KindTooLarge, Message: "The request body is larger than the API takes (64 KB)."}
 		}
 		if f, ok := strings.CutPrefix(err.Error(), "json: unknown field "); ok {
@@ -396,7 +385,7 @@ func (s *Server) apiShipmentEvents(w http.ResponseWriter, r *http.Request) {
 	events := make([]apiEvent, 0, len(d.Events))
 	for _, e := range d.Events {
 		ev := service.NewEventJSON(apiLang(r), e.EventType, deref(e.FromStatus), deref(e.ToStatus), deref(e.Reason))
-		ev.Note, ev.Source, ev.Actor, ev.Lat, ev.Lng, ev.At = deref(e.Note), e.Source, e.ActorName, e.Latitude, e.Longitude, e.OccurredAt.Time.UTC()
+		ev.Note, ev.Source, ev.Actor, ev.Lat, ev.Lng, ev.At = deref(e.Note), e.Source, e.ActorName, e.Latitude, e.Longitude, e.OccurredAt.UTC()
 		events = append(events, ev)
 	}
 	// Detail lists the newest first; an integration reads a history forwards.
@@ -408,7 +397,7 @@ func (s *Server) apiShipmentEvents(w http.ResponseWriter, r *http.Request) {
 	var last *apiPosition
 	if n := len(d.Route); n > 0 {
 		p := d.Route[n-1]
-		last = &apiPosition{Lat: p.Latitude, Lng: p.Longitude, RecordedAt: p.RecordedAt.Time.UTC()}
+		last = &apiPosition{Lat: p.Latitude, Lng: p.Longitude, RecordedAt: p.RecordedAt.UTC()}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"data": events, "last_position": last})
 }
@@ -437,7 +426,7 @@ func (s *Server) apiDriverList(w http.ResponseWriter, r *http.Request) {
 	for _, d := range rows {
 		data = append(data, apiDriver{
 			ID: d.ID.String(), Name: d.FullName, Phone: deref(d.Phone), Active: d.IsActive, VehiclePlate: deref(d.VehiclePlate),
-			ActiveShipments: d.ActiveShipments, LastSyncAt: timeOf(d.LastSyncAt),
+			ActiveShipments: d.ActiveShipments, LastSyncAt: utc(d.LastSyncAt),
 		})
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"data": data})

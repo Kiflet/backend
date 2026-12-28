@@ -13,9 +13,9 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
-	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/kiflet/backend/internal/db"
 	"github.com/kiflet/backend/internal/modules/audit"
@@ -29,6 +29,7 @@ import (
 	"github.com/kiflet/backend/internal/modules/tenancy"
 	"github.com/kiflet/backend/internal/platform/database"
 	"github.com/kiflet/backend/internal/platform/events"
+	"github.com/kiflet/backend/internal/platform/idempotency"
 	"github.com/kiflet/backend/pkg/logger"
 	"github.com/kiflet/backend/pkg/payments"
 	"github.com/kiflet/backend/pkg/storage"
@@ -152,8 +153,8 @@ type Services struct {
 	Health    *HealthService
 	API       *APIService
 	Webhooks  *WebhookService
-	// Idempotency remembers the first response to a keyed create.
-	Idempotency *IdempotencyService
+	// Idempotency remembers the first answer to a keyed create.
+	Idempotency *idempotency.Keys
 	// Uploads are the proof module's, which the driver API calls.
 	Uploads proof.Uploads
 }
@@ -177,7 +178,7 @@ func New(d Deps) *Services {
 
 	s := &Services{Uploads: d.Uploads}
 	s.Audit = &AuditService{core: c}
-	s.Idempotency = &IdempotencyService{core: c}
+	s.Idempotency = idempotency.New(d.Pool, d.Now)
 	s.SMS = newSMSService(c, d.SMS)
 	c.sms = s.SMS
 	s.Mail = newMailService(c, d.Mail)
@@ -206,7 +207,7 @@ func New(d Deps) *Services {
 	s.Support = &SupportService{core: c}
 	s.Health = &HealthService{core: c}
 	s.API = &APIService{core: c}
-	s.Jobs = &Jobs{core: c, billing: s.Billing, data: s.Data}
+	s.Jobs = &Jobs{core: c, billing: s.Billing, data: s.Data, keys: s.Idempotency}
 	return s
 }
 
@@ -277,98 +278,26 @@ func (s *Services) Wake(kind string) {
 	}
 }
 
-// tx runs fn in a transaction, committing if it returns nil. Work that must
-// happen only once the data is durable — live updates, waking the SMS and
-// email senders — is queued with after and runs after commit.
-func (c *core) tx(ctx context.Context, fn func(q *db.Queries, after *afterCommit) error) error {
-	tx, err := c.pool.BeginTx(ctx, pgx.TxOptions{})
-	if err != nil {
-		return fmt.Errorf("begin: %w", err)
-	}
-	defer tx.Rollback(ctx) //nolint:errcheck // no-op after commit
-
-	after := &afterCommit{scope: &events.Scope{}}
-	if err := fn(c.q.WithTx(tx), after); err != nil {
-		return err
-	}
-	if err := after.scope.Finish(ctx); err != nil {
-		return err
-	}
-	if err := tx.Commit(ctx); err != nil {
-		return fmt.Errorf("commit: %w", err)
-	}
-	for _, f := range after.fns {
-		f()
-	}
-	return nil
+// tx runs fn in a transaction, committing if it returns nil. q runs its
+// queries in tx.
+func (c *core) tx(ctx context.Context, fn func(q *db.Queries, tx *database.Tx) error) error {
+	return c.pool.InTx(ctx, func(_ context.Context, tx *database.Tx) error { return fn(db.New(tx), tx) })
 }
 
 // snapshot runs fn in a read-only transaction that sees the database as
 // it was at its first query, for reads that must agree with each other.
 func (c *core) snapshot(ctx context.Context, fn func(q *db.Queries) error) error {
-	tx, err := c.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
-	if err != nil {
-		return fmt.Errorf("begin: %w", err)
-	}
-	defer tx.Rollback(ctx) //nolint:errcheck // no-op after commit
-	if err := fn(c.q.WithTx(tx)); err != nil {
-		return err
-	}
-	return tx.Commit(ctx)
-}
-
-type afterCommit struct {
-	fns []func()
-	// to, when set, is the After of the events.Tx a subscriber runs in:
-	// what it defers goes to the publisher's transaction.
-	to func(func())
-	// scope is what the transaction's subscribers keep until it commits.
-	scope *events.Scope
-}
-
-func (a *afterCommit) do(f func()) {
-	if a.to != nil {
-		a.to(f)
-		return
-	}
-	a.fns = append(a.fns, f)
-}
-
-// afterOf is the afterCommit of a bus transaction, for a subscriber
-// calling code that takes one; nil when there is no transaction.
-func afterOf(tx events.Tx) *afterCommit {
-	if tx.After == nil {
-		return nil
-	}
-	return &afterCommit{to: tx.After, scope: tx.Scope}
-}
-
-// eventTx is the events.Tx of a transaction run by tx, or of none when
-// after is nil.
-func eventTx(q *db.Queries, after *afterCommit) events.Tx {
-	if after == nil {
-		return events.Tx{Conn: q.Conn()}
-	}
-	return events.Tx{Conn: q.Conn(), After: after.do, Scope: after.scope}
-}
-
-// fn is do as a function, or nil for no transaction: what an events.Tx
-// and handOff take.
-func (a *afterCommit) fn() func(func()) {
-	if a == nil {
-		return nil
-	}
-	return a.do
+	return c.pool.Snapshot(ctx, func(_ context.Context, conn database.Conn) error { return fn(db.New(conn)) })
 }
 
 // publish sends a live update to every dashboard of a tenant.
-func (c *core) publish(tenantID pgtype.UUID, kind string, data any) {
+func (c *core) publish(tenantID uuid.UUID, kind string, data any) {
 	c.publishTo(tenantID, nil, kind, data)
 }
 
 // publishTo sends a live update to the company's dashboards of the given
 // roles only (audit P1); nil is every role.
-func (c *core) publishTo(tenantID pgtype.UUID, roles []string, kind string, data any) {
+func (c *core) publishTo(tenantID uuid.UUID, roles []string, kind string, data any) {
 	envelope := map[string]any{"type": kind, "data": data}
 	if roles != nil {
 		envelope["roles"] = roles
@@ -449,30 +378,26 @@ func mustJSON(v any) []byte {
 // tenant loads a company through the tenancy module, on q's connection
 // (its transaction, if it has one), as the rest of internal/service knows
 // it until it moves into modules.
-func (c *core) tenant(ctx context.Context, q *db.Queries, id pgtype.UUID) (db.Tenant, error) {
+func (c *core) tenant(ctx context.Context, q *db.Queries, id uuid.UUID) (db.Tenant, error) {
 	t, err := c.tenancy.Get(ctx, q.Conn(), id)
 	return db.Tenant(t), err
 }
 
-// tenantKey keeps a company in a transaction's scope.
-type tenantKey pgtype.UUID
+// tenantKey keeps a company for the rest of a transaction.
+type tenantKey uuid.UUID
 
 // tenantIn is the company, read once in a transaction: what a change reads
 // is what its events carry to their subscribers (audit D9). Only for
-// transactions that don't change the company. Without a transaction it
-// reads the company each time.
-func (c *core) tenantIn(ctx context.Context, q *db.Queries, after *afterCommit, id pgtype.UUID) (db.Tenant, error) {
-	if after == nil || after.scope == nil {
-		return c.tenant(ctx, q, id)
-	}
+// transactions that don't change the company.
+func (c *core) tenantIn(ctx context.Context, q *db.Queries, tx *database.Tx, id uuid.UUID) (db.Tenant, error) {
 	type read struct {
 		t   db.Tenant
 		err error
 	}
-	r := after.scope.Value(tenantKey(id), func() any {
+	r := database.Once(tx, tenantKey(id), func() read {
 		t, err := c.tenant(ctx, q, id)
 		return read{t, err}
-	}).(read)
+	})
 	return r.t, r.err
 }
 
@@ -480,7 +405,7 @@ func (c *core) tenantIn(ctx context.Context, q *db.Queries, after *afterCommit, 
 // the identity module's people on q's connection (its transaction, if it
 // has one), as the rest of internal/service knows them until it moves into
 // modules.
-func (c *core) user(ctx context.Context, q *db.Queries, tenantID, id pgtype.UUID) (db.User, error) {
+func (c *core) user(ctx context.Context, q *db.Queries, tenantID, id uuid.UUID) (db.User, error) {
 	u, err := c.users.Get(ctx, q.Conn(), tenantID, id)
 	return db.User(u), err
 }
@@ -498,7 +423,7 @@ func (c *core) userByEmail(ctx context.Context, q *db.Queries, email string) (db
 	return db.User(u), err
 }
 
-func (c *core) staff(ctx context.Context, q *db.Queries, tenantID pgtype.UUID) ([]db.User, error) {
+func (c *core) staff(ctx context.Context, q *db.Queries, tenantID uuid.UUID) ([]db.User, error) {
 	us, err := c.users.Staff(ctx, q.Conn(), tenantID)
 	out := make([]db.User, len(us))
 	for i, u := range us {
@@ -519,12 +444,12 @@ func (c *core) updateProfile(ctx context.Context, q *db.Queries, p identity.Prof
 
 // vehicle and activeVehicles reach the fleet module's vehicles on q's
 // connection, as the rest of internal/service knows them until it moves.
-func (c *core) vehicle(ctx context.Context, q *db.Queries, tenantID, id pgtype.UUID) (db.Vehicle, error) {
+func (c *core) vehicle(ctx context.Context, q *db.Queries, tenantID, id uuid.UUID) (db.Vehicle, error) {
 	v, err := c.fleet.Vehicle(ctx, q.Conn(), tenantID, id)
 	return db.Vehicle(v), err
 }
 
-func (c *core) activeVehicles(ctx context.Context, q *db.Queries, tenantID pgtype.UUID) ([]db.Vehicle, error) {
+func (c *core) activeVehicles(ctx context.Context, q *db.Queries, tenantID uuid.UUID) ([]db.Vehicle, error) {
 	vs, err := c.fleet.ActiveVehicles(ctx, q.Conn(), tenantID)
 	out := make([]db.Vehicle, len(vs))
 	for i, v := range vs {

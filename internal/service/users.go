@@ -9,8 +9,8 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/kiflet/backend/internal/db"
 	"github.com/kiflet/backend/internal/model"
@@ -18,6 +18,7 @@ import (
 	"github.com/kiflet/backend/internal/modules/identity"
 	"github.com/kiflet/backend/internal/modules/shipments"
 	"github.com/kiflet/backend/internal/platform/apperror"
+	"github.com/kiflet/backend/internal/platform/database"
 	"github.com/kiflet/backend/internal/platform/phone"
 	"github.com/kiflet/backend/pkg/hash"
 )
@@ -27,7 +28,7 @@ type UserService struct{ *core }
 
 // Diagnostics is a report one of the company's drivers sent from their app,
 // as the app wrote it.
-func (s *UserService) Diagnostics(ctx context.Context, tenantID, driverID, id pgtype.UUID) (json.RawMessage, error) {
+func (s *UserService) Diagnostics(ctx context.Context, tenantID, driverID, id uuid.UUID) (json.RawMessage, error) {
 	return s.devices.Diagnostics(ctx, tenantID, driverID, id)
 }
 
@@ -53,7 +54,7 @@ type validPerson struct {
 // change to some of them.
 func InputOfPerson(u db.User) PersonInput {
 	in := PersonInput{FullName: u.FullName, Phone: deref(u.Phone), Email: deref(u.Email), Role: u.Role}
-	if u.VehicleID.Valid {
+	if u.VehicleID != nil {
 		in.VehicleID = u.VehicleID.String()
 	}
 	in.LicenceExpires = formDay(u.LicenceExpiresOn)
@@ -61,7 +62,7 @@ func InputOfPerson(u db.User) PersonInput {
 }
 
 // validateDriver is validatePerson with the driver's licence.
-func validateDriver(in PersonInput) (validPerson, pgtype.Date, error) {
+func validateDriver(in PersonInput) (validPerson, *time.Time, error) {
 	var bad apperror.Problems
 	v, err := validatePerson(in, true)
 	bad.AddErr(err)
@@ -122,7 +123,7 @@ func validatePerson(in PersonInput, phoneRequired bool) (validPerson, error) {
 // (without naming it): searching this company's own list would never find
 // it. The lookup runs outside the caller's transaction, which the failure
 // has aborted.
-func (c *core) duplicateUser(ctx context.Context, tenantID pgtype.UUID, v validPerson, err error) error {
+func (c *core) duplicateUser(ctx context.Context, tenantID uuid.UUID, v validPerson, err error) error {
 	con, ok := isUniqueViolation(err)
 	if !ok {
 		return err
@@ -146,7 +147,7 @@ func (c *core) duplicateUser(ctx context.Context, tenantID pgtype.UUID, v validP
 }
 
 // Get loads a user of a tenant.
-func (s *UserService) Get(ctx context.Context, tenantID, id pgtype.UUID) (db.User, error) {
+func (s *UserService) Get(ctx context.Context, tenantID, id uuid.UUID) (db.User, error) {
 	u, err := s.user(ctx, s.q, tenantID, id)
 	if isNoRows(err) {
 		return u, notFound("Person not found.")
@@ -155,12 +156,12 @@ func (s *UserService) Get(ctx context.Context, tenantID, id pgtype.UUID) (db.Use
 }
 
 // Staff lists the office accounts of a tenant.
-func (s *UserService) Staff(ctx context.Context, tenantID pgtype.UUID) ([]db.User, error) {
+func (s *UserService) Staff(ctx context.Context, tenantID uuid.UUID) ([]db.User, error) {
 	return s.staff(ctx, s.q, tenantID)
 }
 
 // Drivers lists a tenant's drivers with their load and device status.
-func (s *UserService) Drivers(ctx context.Context, tenantID pgtype.UUID, activeOnly bool, query string) ([]db.ListDriversWithStatusRow, error) {
+func (s *UserService) Drivers(ctx context.Context, tenantID uuid.UUID, activeOnly bool, query string) ([]db.ListDriversWithStatusRow, error) {
 	return s.q.ListDriversWithStatus(ctx, db.ListDriversWithStatusParams{
 		TenantID: tenantID, ActiveOnly: activeOnly, Query: toText(escapeLike(strings.TrimSpace(query))),
 	})
@@ -186,7 +187,7 @@ func (s *UserService) CreateDriver(ctx context.Context, p *Principal, in PersonI
 		return nil, err
 	}
 	out := &NewAccount{}
-	err = s.tx(ctx, func(q *db.Queries, after *afterCommit) error {
+	err = s.tx(ctx, func(q *db.Queries, tx *database.Tx) error {
 		// Locked, so two drivers added at once can't both take the last place.
 		tenant, err := q.GetTenantForUpdate(ctx, p.TenantID)
 		if err != nil {
@@ -212,19 +213,19 @@ func (s *UserService) CreateDriver(ctx context.Context, p *Principal, in PersonI
 		}
 		u, err := s.createUser(ctx, q, identity.NewUser{
 			TenantID: p.TenantID, Role: model.RoleDriver, FullName: v.name, Phone: v.phone, Email: v.email,
-			PinHash: &h, PasswordResetRequired: true, VehicleID: vehicle,
+			PinHash: &h, PasswordResetRequired: true, VehicleID: database.OrNull(vehicle),
 		})
 		if err != nil {
 			return s.duplicateUser(ctx, p.TenantID, v, err)
 		}
-		if licence.Valid {
+		if licence != nil {
 			if err := s.fleet.SetDriverLicence(ctx, q.Conn(), p.TenantID, u.ID, licence); err != nil {
 				return err
 			}
 			u.LicenceExpiresOn = licence
 		}
 		out.User, out.Credential = u, pin
-		s.enqueueSMS(ctx, q, after, outboundSMS{
+		s.enqueueSMS(ctx, q, tx, outboundSMS{
 			TenantID: p.TenantID, Phone: *v.phone, Purpose: PurposeCredential, Sensitive: true,
 			Body: fmt.Sprintf("%s added you as a driver. On your phone open %s/driver and sign in with %s and PIN %s.",
 				tenant.Name, s.cfg.BaseURL, *v.phone, pin),
@@ -240,7 +241,7 @@ func (s *UserService) CreateDriver(ctx context.Context, p *Principal, in PersonI
 // personForEdit is someone about to be edited, locked until q's
 // transaction ends and at a version ctx expects. Someone of the other kind,
 // staff for a driver, isn't found.
-func (s *UserService) personForEdit(ctx context.Context, q *db.Queries, tenantID, id pgtype.UUID, driver bool) (db.User, error) {
+func (s *UserService) personForEdit(ctx context.Context, q *db.Queries, tenantID, id uuid.UUID, driver bool) (db.User, error) {
 	u, err := s.users.GetForUpdate(ctx, q.Conn(), tenantID, id)
 	switch {
 	case isNoRows(err) || err == nil && (u.Role == model.RoleDriver) != driver:
@@ -250,7 +251,7 @@ func (s *UserService) personForEdit(ctx context.Context, q *db.Queries, tenantID
 		return db.User{}, notFound("Staff member not found.")
 	case err != nil:
 		return db.User{}, err
-	case u.AnonymisedAt.Valid:
+	case u.AnonymisedAt != nil:
 		return db.User{}, errAnonymised
 	}
 	return db.User(u), CheckVersion(ctx, u.Version)
@@ -259,12 +260,12 @@ func (s *UserService) personForEdit(ctx context.Context, q *db.Queries, tenantID
 // UpdateDriver edits a driver's profile, usual vehicle and licence: change
 // is given the details as they are, held so that nobody else changes them
 // meanwhile, and says what they become.
-func (s *UserService) UpdateDriver(ctx context.Context, p *Principal, id pgtype.UUID, change func(*PersonInput), ci ClientInfo) (db.User, error) {
+func (s *UserService) UpdateDriver(ctx context.Context, p *Principal, id uuid.UUID, change func(*PersonInput), ci ClientInfo) (db.User, error) {
 	if !p.CanManageFleet() {
 		return db.User{}, ErrUnauthorized
 	}
 	var out db.User
-	err := s.tx(ctx, func(q *db.Queries, after *afterCommit) error {
+	err := s.tx(ctx, func(q *db.Queries, tx *database.Tx) error {
 		cur, err := s.personForEdit(ctx, q, p.TenantID, id, true)
 		if err != nil {
 			return err
@@ -284,19 +285,19 @@ func (s *UserService) UpdateDriver(ctx context.Context, p *Principal, id pgtype.
 			return s.duplicateUser(ctx, p.TenantID, v, err)
 		}
 		if emailChanged(cur, out) {
-			if err := s.sendEmailVerification(ctx, q, after, out, "Your "+s.cfg.AppName+" account at "+p.TenantName+" now uses this email address."); err != nil {
+			if err := s.sendEmailVerification(ctx, q, tx, out, "Your "+s.cfg.AppName+" account at "+p.TenantName+" now uses this email address."); err != nil {
 				return err
 			}
 		}
 		if err := s.fleet.SetDriverVehicle(ctx, q.Conn(), p.TenantID, id, vehicle); err != nil {
 			return err
 		}
-		out.VehicleID = vehicle
+		out.VehicleID = database.OrNull(vehicle)
 		if !sameDay(cur.LicenceExpiresOn, licence) {
 			if err := s.fleet.SetDriverLicence(ctx, q.Conn(), p.TenantID, id, licence); err != nil {
 				return err
 			}
-			if err := s.papersRenewed(ctx, q, p.TenantID, AlertLicenceDue, id, pgtype.UUID{}); err != nil {
+			if err := s.papersRenewed(ctx, q, p.TenantID, AlertLicenceDue, id, uuid.Nil); err != nil {
 				return err
 			}
 		}
@@ -309,17 +310,17 @@ func (s *UserService) UpdateDriver(ctx context.Context, p *Principal, id pgtype.
 	return out, err
 }
 
-func (s *UserService) ownVehicle(ctx context.Context, q *db.Queries, tenantID pgtype.UUID, vehicleID string) (pgtype.UUID, error) {
+func (s *UserService) ownVehicle(ctx context.Context, q *db.Queries, tenantID uuid.UUID, vehicleID string) (uuid.UUID, error) {
 	if strings.TrimSpace(vehicleID) == "" {
-		return pgtype.UUID{}, nil
+		return uuid.Nil, nil
 	}
 	id, err := parseUUID(vehicleID)
 	if err != nil {
-		return pgtype.UUID{}, invalid("vehicle_id", "Choose a vehicle.")
+		return uuid.Nil, invalid("vehicle_id", "Choose a vehicle.")
 	}
 	v, err := s.vehicle(ctx, q, tenantID, id)
 	if err != nil {
-		return pgtype.UUID{}, invalid("vehicle_id", "Choose a vehicle.")
+		return uuid.Nil, invalid("vehicle_id", "Choose a vehicle.")
 	}
 	return v.ID, nil
 }
@@ -346,7 +347,7 @@ func (s *UserService) CreateStaff(ctx context.Context, p *Principal, in PersonIn
 		return nil, err
 	}
 	out := &NewAccount{}
-	err = s.tx(ctx, func(q *db.Queries, after *afterCommit) error {
+	err = s.tx(ctx, func(q *db.Queries, tx *database.Tx) error {
 		tenant, err := s.tenant(ctx, q, p.TenantID)
 		if err != nil {
 			return err
@@ -372,7 +373,7 @@ func (s *UserService) CreateStaff(ctx context.Context, p *Principal, in PersonIn
 			if v.email != nil {
 				login = *v.email
 			}
-			s.enqueueSMS(ctx, q, after, outboundSMS{
+			s.enqueueSMS(ctx, q, tx, outboundSMS{
 				TenantID: p.TenantID, Phone: *v.phone, Purpose: PurposeCredential, Sensitive: true,
 				Body: fmt.Sprintf("%s: your dashboard account is ready. Sign in at %s/login as %s with temporary password %s.",
 					p.TenantName, s.cfg.BaseURL, login, pw),
@@ -386,7 +387,7 @@ func (s *UserService) CreateStaff(ctx context.Context, p *Principal, in PersonIn
 		}
 		intro := fmt.Sprintf("%s added you to %s on %s. Sign in at %s/login with this email address. %s",
 			p.Name, p.TenantName, s.cfg.AppName, s.cfg.BaseURL, password)
-		if err := s.sendEmailVerification(ctx, q, after, u, intro); err != nil {
+		if err := s.sendEmailVerification(ctx, q, tx, u, intro); err != nil {
 			return err
 		}
 		s.audit(ctx, q, p.Actor(SourceDashboard, ci.IP, ci.UserAgent), "staff_created", "user", u.ID, nil,
@@ -399,12 +400,12 @@ func (s *UserService) CreateStaff(ctx context.Context, p *Principal, in PersonIn
 // UpdateStaff edits an office account, including its role: change is given
 // the details as they are, as UpdateDriver's is. A role someone may not
 // change stays as it is.
-func (s *UserService) UpdateStaff(ctx context.Context, p *Principal, id pgtype.UUID, change func(*PersonInput), ci ClientInfo) (db.User, error) {
+func (s *UserService) UpdateStaff(ctx context.Context, p *Principal, id uuid.UUID, change func(*PersonInput), ci ClientInfo) (db.User, error) {
 	if !p.CanManageCompany() && id != p.UserID {
 		return db.User{}, ErrUnauthorized
 	}
 	var out db.User
-	err := s.tx(ctx, func(q *db.Queries, after *afterCommit) error {
+	err := s.tx(ctx, func(q *db.Queries, tx *database.Tx) error {
 		cur, err := s.personForEdit(ctx, q, p.TenantID, id, false)
 		if err != nil {
 			return err
@@ -423,7 +424,7 @@ func (s *UserService) UpdateStaff(ctx context.Context, p *Principal, id pgtype.U
 			return s.duplicateUser(ctx, p.TenantID, v, err)
 		}
 		if emailChanged(cur, out) {
-			if err := s.sendEmailVerification(ctx, q, after, out, "Your "+s.cfg.AppName+" account at "+p.TenantName+" now uses this email address."); err != nil {
+			if err := s.sendEmailVerification(ctx, q, tx, out, "Your "+s.cfg.AppName+" account at "+p.TenantName+" now uses this email address."); err != nil {
 				return err
 			}
 		}
@@ -448,7 +449,7 @@ func (s *UserService) UpdateStaff(ctx context.Context, p *Principal, id pgtype.U
 	return out, err
 }
 
-func (s *UserService) ensureAnotherAdmin(ctx context.Context, q *db.Queries, tenantID, except pgtype.UUID) error {
+func (s *UserService) ensureAnotherAdmin(ctx context.Context, q *db.Queries, tenantID, except uuid.UUID) error {
 	staff, err := s.staff(ctx, q, tenantID)
 	if err != nil {
 		return err
@@ -463,11 +464,11 @@ func (s *UserService) ensureAnotherAdmin(ctx context.Context, q *db.Queries, ten
 
 // SetActive deactivates or reactivates an account. A deactivated person is
 // signed out everywhere at once.
-func (s *UserService) SetActive(ctx context.Context, p *Principal, id pgtype.UUID, active bool, ci ClientInfo) error {
+func (s *UserService) SetActive(ctx context.Context, p *Principal, id uuid.UUID, active bool, ci ClientInfo) error {
 	if id == p.UserID {
 		return invalid("", "You can't deactivate your own account.")
 	}
-	return s.tx(ctx, func(q *db.Queries, after *afterCommit) error {
+	return s.tx(ctx, func(q *db.Queries, tx *database.Tx) error {
 		u, err := s.Get(ctx, p.TenantID, id)
 		if err != nil {
 			return err
@@ -478,12 +479,12 @@ func (s *UserService) SetActive(ctx context.Context, p *Principal, id pgtype.UUI
 		if u.IsActive == active {
 			return nil
 		}
-		if active && u.AnonymisedAt.Valid {
+		if active && u.AnonymisedAt != nil {
 			return errAnonymised
 		}
 		if !active {
 			if u.Role == model.RoleDriver {
-				n, err := s.shipmentData.CountActiveForDriver(ctx, q.Conn(), shipments.DriverCount{DriverID: id, TenantID: p.TenantID})
+				n, err := s.shipmentData.CountActiveForDriver(ctx, q.Conn(), shipments.DriverCount{DriverID: database.OrNull(id), TenantID: p.TenantID})
 				if err != nil {
 					return err
 				}
@@ -518,7 +519,7 @@ func (s *UserService) SetActive(ctx context.Context, p *Principal, id pgtype.UUI
 				return err
 			}
 			// Someone who has left needs no reminder about their licence.
-			if err := s.papersRenewed(ctx, q, p.TenantID, AlertLicenceDue, id, pgtype.UUID{}); err != nil {
+			if err := s.papersRenewed(ctx, q, p.TenantID, AlertLicenceDue, id, uuid.Nil); err != nil {
 				return err
 			}
 		}
@@ -551,7 +552,7 @@ type DriverDetail struct {
 
 // Driver assembles the driver page: workload, record over 30 days, recent
 // shipments, last position and device state.
-func (s *UserService) Driver(ctx context.Context, tenantID, id pgtype.UUID) (*DriverDetail, error) {
+func (s *UserService) Driver(ctx context.Context, tenantID, id uuid.UUID) (*DriverDetail, error) {
 	u, err := s.Get(ctx, tenantID, id)
 	if err != nil {
 		return nil, err
@@ -560,20 +561,20 @@ func (s *UserService) Driver(ctx context.Context, tenantID, id pgtype.UUID) (*Dr
 		return nil, notFound("Driver not found.")
 	}
 	d := &DriverDetail{Driver: u}
-	if u.VehicleID.Valid {
-		if v, err := s.vehicle(ctx, s.q, tenantID, u.VehicleID); err == nil {
+	if u.VehicleID != nil {
+		if v, err := s.vehicle(ctx, s.q, tenantID, *u.VehicleID); err == nil {
 			d.Vehicle = &v
 		}
 	}
-	if d.Counts, err = s.q.GetDriverDeliveryCounts(ctx, db.GetDriverDeliveryCountsParams{DriverID: id, TenantID: tenantID}); err != nil {
+	if d.Counts, err = s.q.GetDriverDeliveryCounts(ctx, db.GetDriverDeliveryCountsParams{DriverID: database.OrNull(id), TenantID: tenantID}); err != nil {
 		return nil, err
 	}
 	if d.Performance, err = s.q.GetDriverPerformance(ctx, db.GetDriverPerformanceParams{
-		DriverID: id, TenantID: tenantID, Since: toTimestamp(s.now().Add(-30 * 24 * time.Hour)),
+		DriverID: database.OrNull(id), TenantID: tenantID, Since: s.now().Add(-30 * 24 * time.Hour),
 	}); err != nil {
 		return nil, err
 	}
-	if d.Recent, err = s.shipmentData.RecentForDriver(ctx, s.q.Conn(), shipments.DriverRecent{DriverID: id, TenantID: tenantID, Limit: 20}); err != nil {
+	if d.Recent, err = s.shipmentData.RecentForDriver(ctx, s.q.Conn(), shipments.DriverRecent{DriverID: database.OrNull(id), TenantID: tenantID, Limit: 20}); err != nil {
 		return nil, err
 	}
 	if loc, err := s.q.GetLatestDriverLocation(ctx, db.GetLatestDriverLocationParams{TenantID: tenantID, DriverID: id}); err == nil {
@@ -588,7 +589,7 @@ func (s *UserService) Driver(ctx context.Context, tenantID, id pgtype.UUID) (*Dr
 	if d.Reports, err = s.devices.ListDiagnostics(ctx, tenantID, id); err != nil {
 		return nil, err
 	}
-	rows, err := s.q.ListDriversWithStatus(ctx, db.ListDriversWithStatusParams{TenantID: tenantID, DriverID: id})
+	rows, err := s.q.ListDriversWithStatus(ctx, db.ListDriversWithStatusParams{TenantID: tenantID, DriverID: database.OrNull(id)})
 	if err != nil {
 		return nil, err
 	}
@@ -601,7 +602,7 @@ func (s *UserService) Driver(ctx context.Context, tenantID, id pgtype.UUID) (*Dr
 // Names are the names of users in any company, by ID, for the platform
 // admin's view of every company's audit log. A user deleted since is
 // missing.
-func (s *UserService) Names(ctx context.Context, p *Principal, ids []pgtype.UUID) (map[pgtype.UUID]string, error) {
+func (s *UserService) Names(ctx context.Context, p *Principal, ids []uuid.UUID) (map[uuid.UUID]string, error) {
 	if !p.IsPlatformAdmin() {
 		return nil, ErrUnauthorized
 	}

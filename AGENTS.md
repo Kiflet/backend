@@ -71,6 +71,10 @@ the plan, not from those.
 - `internal/web`: routes (`server.go`), middleware, the API's handlers
   (`api_*.go`) and what they share, the PWA's files, and the pages that play
   a payment provider while payments are simulated (`dev_payments.go`)
+- `internal/http`: what every operation of the API shares: the generated
+  server's settings, the shape of answers and errors, `Idempotency-Key`,
+  `ETag` and `If-Match`. A module's operations implement the generated
+  interface in its own `http` package; `internal/web` mounts them
 - `internal/modules/<name>`: the modules of `docs/architecture.md`
   (section 4), moving out of `internal/service` one at a time, each as its
   part of the API is built (`docs/migration.md`, section 5). A module owns its tables: `<name>.go`
@@ -148,6 +152,11 @@ make lint                          # golangci-lint, node --check, gitleaks over 
   (tenant_id, id)`, and a `SET NULL` names its column.
   `TestReferencesCarryTheTenant` checks every reference; the few an
   operator makes across companies are listed there with the reason.
+- A column that may be NULL is a pointer in Go, and `database.OrNull` and
+  `OrZero` turn "no ID" or "no time" into one and back. sqlc can't tell that
+  an expression may be NULL and types it as if it never were, so reading a
+  NULL there fails: the query gives the zero value for none
+  (`COALESCE(…, '0001-01-01 00:00:00+00')::timestamptz`).
 - What reads a lot and may miss the last seconds' changes (a report, an
   export) does it inside `Pool.FromCopy`, which asks the copy of the
   database when there is one. It may run twice, so it only reads.

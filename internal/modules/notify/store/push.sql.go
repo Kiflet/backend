@@ -7,8 +7,9 @@ package store
 
 import (
 	"context"
+	"time"
 
-	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/google/uuid"
 )
 
 const clearTickets = `-- name: ClearTickets :exec
@@ -37,8 +38,8 @@ DELETE FROM push_tokens WHERE driver_id = $1 AND tenant_id = $2
 `
 
 type ForgetTokensParams struct {
-	DriverID pgtype.UUID `db:"driver_id" json:"driver_id"`
-	TenantID pgtype.UUID `db:"tenant_id" json:"tenant_id"`
+	DriverID uuid.UUID `db:"driver_id" json:"driver_id"`
+	TenantID uuid.UUID `db:"tenant_id" json:"tenant_id"`
 }
 
 func (q *Queries) ForgetTokens(ctx context.Context, arg ForgetTokensParams) error {
@@ -78,12 +79,12 @@ ON CONFLICT (token) DO UPDATE SET
 `
 
 type RegisterTokenParams struct {
-	Token     string      `db:"token" json:"token"`
-	TenantID  pgtype.UUID `db:"tenant_id" json:"tenant_id"`
-	DriverID  pgtype.UUID `db:"driver_id" json:"driver_id"`
-	SessionID pgtype.UUID `db:"session_id" json:"session_id"`
-	DeviceID  string      `db:"device_id" json:"device_id"`
-	Platform  string      `db:"platform" json:"platform"`
+	Token     string    `db:"token" json:"token"`
+	TenantID  uuid.UUID `db:"tenant_id" json:"tenant_id"`
+	DriverID  uuid.UUID `db:"driver_id" json:"driver_id"`
+	SessionID uuid.UUID `db:"session_id" json:"session_id"`
+	DeviceID  string    `db:"device_id" json:"device_id"`
+	Platform  string    `db:"platform" json:"platform"`
 }
 
 // tenant: none, a phone's token moves to whoever signs in on it, in any company.
@@ -108,8 +109,8 @@ LIMIT $2
 `
 
 type TicketsBeforeParams struct {
-	Before     pgtype.Timestamptz `db:"before" json:"before"`
-	MaxTickets int32              `db:"max_tickets" json:"max_tickets"`
+	Before     *time.Time `db:"before" json:"before"`
+	MaxTickets int32      `db:"max_tickets" json:"max_tickets"`
 }
 
 type TicketsBeforeRow struct {
@@ -144,15 +145,15 @@ WHERE driver_id = ANY($1::uuid[])
 `
 
 type TokensOfRow struct {
-	Token     string      `db:"token" json:"token"`
-	TenantID  pgtype.UUID `db:"tenant_id" json:"tenant_id"`
-	DriverID  pgtype.UUID `db:"driver_id" json:"driver_id"`
-	SessionID pgtype.UUID `db:"session_id" json:"session_id"`
+	Token     string    `db:"token" json:"token"`
+	TenantID  uuid.UUID `db:"tenant_id" json:"tenant_id"`
+	DriverID  uuid.UUID `db:"driver_id" json:"driver_id"`
+	SessionID uuid.UUID `db:"session_id" json:"session_id"`
 }
 
 // tenant: none, many companies' events are handled together; the caller
 // matches each token's company with its event's.
-func (q *Queries) TokensOf(ctx context.Context, driverIds []pgtype.UUID) ([]TokensOfRow, error) {
+func (q *Queries) TokensOf(ctx context.Context, driverIds []uuid.UUID) ([]TokensOfRow, error) {
 	rows, err := q.db.Query(ctx, tokensOf, driverIds)
 	if err != nil {
 		return nil, err

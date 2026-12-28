@@ -6,10 +6,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/google/uuid"
 
 	"github.com/kiflet/backend/internal/model"
 	"github.com/kiflet/backend/internal/modules/shipments"
+	"github.com/kiflet/backend/internal/platform/database"
 	"github.com/kiflet/backend/internal/platform/text"
 	"github.com/kiflet/backend/internal/service"
 )
@@ -38,12 +39,12 @@ type timelineItem struct {
 	Lat, Lng       *float64
 }
 
-func timelineFrom(e shipments.Event, names map[pgtype.UUID]string) timelineItem {
+func timelineFrom(e shipments.Event, names map[uuid.UUID]string) timelineItem {
 	it := timelineItem{
-		Kind: e.EventType, Actor: e.ActorName, Source: text.Label(text.English, text.Office, text.KindSource, e.Source), At: e.OccurredAt.Time,
+		Kind: e.EventType, Actor: e.ActorName, Source: text.Label(text.English, text.Office, text.KindSource, e.Source), At: e.OccurredAt,
 		Note: deref(e.Note), Lat: e.Latitude, Lng: e.Longitude,
 	}
-	name := func(id pgtype.UUID) string {
+	name := func(id uuid.UUID) string {
 		if n, ok := names[id]; ok {
 			return n
 		}
@@ -70,16 +71,16 @@ func timelineFrom(e shipments.Event, names map[pgtype.UUID]string) timelineItem 
 			it.Detail += " · driver notified"
 		}
 	case "assigned":
-		if e.PreviousDriverID.Valid {
-			it.Title = fmt.Sprintf("Reassigned from %s to %s", name(e.PreviousDriverID), name(e.DriverID))
+		if e.PreviousDriverID != nil {
+			it.Title = fmt.Sprintf("Reassigned from %s to %s", name(database.OrZero(e.PreviousDriverID)), name(database.OrZero(e.DriverID)))
 		} else {
-			it.Title = "Assigned to " + name(e.DriverID)
+			it.Title = "Assigned to " + name(database.OrZero(e.DriverID))
 		}
 		if v, ok := details["vehicle"].(string); ok {
 			it.Detail = "Vehicle " + v
 		}
 	case "unassigned":
-		it.Title = name(e.PreviousDriverID) + " taken off the shipment"
+		it.Title = name(database.OrZero(e.PreviousDriverID)) + " taken off the shipment"
 	case "status_changed":
 		to := deref(e.ToStatus)
 		it.Status = to

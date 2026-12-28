@@ -7,8 +7,9 @@ package db
 
 import (
 	"context"
+	"time"
 
-	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/google/uuid"
 )
 
 const listDriversWithStatus = `-- name: ListDriversWithStatus :many
@@ -34,7 +35,8 @@ SELECT u.id, u.full_name, u.phone, u.is_active, u.vehicle_id, u.created_at, u.li
        -- The load they carry now: one on the road before one waiting.
        COALESCE(cur.tracking_number, '')::text AS current_tracking,
        COALESCE(cur.status, '')::text AS current_status,
-       cur.id AS current_shipment_id,
+       -- Without a load, the ID of nothing (uuid.Nil).
+       COALESCE(cur.id, '00000000-0000-0000-0000-000000000000')::uuid AS current_shipment_id,
        COALESCE(ST_Y(dp.coordinates), 0)::float8 AS position_lat,
        COALESCE(ST_X(dp.coordinates), 0)::float8 AS position_lng,
        dp.recorded_at AS position_at
@@ -60,36 +62,36 @@ ORDER BY u.is_active DESC, u.full_name
 `
 
 type ListDriversWithStatusParams struct {
-	TenantID   pgtype.UUID `db:"tenant_id" json:"tenant_id"`
-	ActiveOnly bool        `db:"active_only" json:"active_only"`
-	DriverID   pgtype.UUID `db:"driver_id" json:"driver_id"`
-	Query      *string     `db:"query" json:"query"`
+	TenantID   uuid.UUID  `db:"tenant_id" json:"tenant_id"`
+	ActiveOnly bool       `db:"active_only" json:"active_only"`
+	DriverID   *uuid.UUID `db:"driver_id" json:"driver_id"`
+	Query      *string    `db:"query" json:"query"`
 }
 
 type ListDriversWithStatusRow struct {
-	ID                 pgtype.UUID        `db:"id" json:"id"`
-	FullName           string             `db:"full_name" json:"full_name"`
-	Phone              *string            `db:"phone" json:"phone"`
-	IsActive           bool               `db:"is_active" json:"is_active"`
-	VehicleID          pgtype.UUID        `db:"vehicle_id" json:"vehicle_id"`
-	CreatedAt          pgtype.Timestamptz `db:"created_at" json:"created_at"`
-	LicenceExpiresOn   pgtype.Date        `db:"licence_expires_on" json:"licence_expires_on"`
-	VehiclePlate       *string            `db:"vehicle_plate" json:"vehicle_plate"`
-	LastSyncAt         pgtype.Timestamptz `db:"last_sync_at" json:"last_sync_at"`
-	BatteryLevel       *int32             `db:"battery_level" json:"battery_level"`
-	TrackingPaused     *bool              `db:"tracking_paused" json:"tracking_paused"`
-	AppVersion         *string            `db:"app_version" json:"app_version"`
-	StorageUsedKb      *int32             `db:"storage_used_kb" json:"storage_used_kb"`
-	PowerSaving        bool               `db:"power_saving" json:"power_saving"`
-	OnDuty             bool               `db:"on_duty" json:"on_duty"`
-	ActiveShipments    int64              `db:"active_shipments" json:"active_shipments"`
-	DeliveredThisMonth int64              `db:"delivered_this_month" json:"delivered_this_month"`
-	CurrentTracking    string             `db:"current_tracking" json:"current_tracking"`
-	CurrentStatus      string             `db:"current_status" json:"current_status"`
-	CurrentShipmentID  pgtype.UUID        `db:"current_shipment_id" json:"current_shipment_id"`
-	PositionLat        float64            `db:"position_lat" json:"position_lat"`
-	PositionLng        float64            `db:"position_lng" json:"position_lng"`
-	PositionAt         pgtype.Timestamptz `db:"position_at" json:"position_at"`
+	ID                 uuid.UUID  `db:"id" json:"id"`
+	FullName           string     `db:"full_name" json:"full_name"`
+	Phone              *string    `db:"phone" json:"phone"`
+	IsActive           bool       `db:"is_active" json:"is_active"`
+	VehicleID          *uuid.UUID `db:"vehicle_id" json:"vehicle_id"`
+	CreatedAt          time.Time  `db:"created_at" json:"created_at"`
+	LicenceExpiresOn   *time.Time `db:"licence_expires_on" json:"licence_expires_on"`
+	VehiclePlate       *string    `db:"vehicle_plate" json:"vehicle_plate"`
+	LastSyncAt         *time.Time `db:"last_sync_at" json:"last_sync_at"`
+	BatteryLevel       *int32     `db:"battery_level" json:"battery_level"`
+	TrackingPaused     *bool      `db:"tracking_paused" json:"tracking_paused"`
+	AppVersion         *string    `db:"app_version" json:"app_version"`
+	StorageUsedKb      *int32     `db:"storage_used_kb" json:"storage_used_kb"`
+	PowerSaving        bool       `db:"power_saving" json:"power_saving"`
+	OnDuty             bool       `db:"on_duty" json:"on_duty"`
+	ActiveShipments    int64      `db:"active_shipments" json:"active_shipments"`
+	DeliveredThisMonth int64      `db:"delivered_this_month" json:"delivered_this_month"`
+	CurrentTracking    string     `db:"current_tracking" json:"current_tracking"`
+	CurrentStatus      string     `db:"current_status" json:"current_status"`
+	CurrentShipmentID  uuid.UUID  `db:"current_shipment_id" json:"current_shipment_id"`
+	PositionLat        float64    `db:"position_lat" json:"position_lat"`
+	PositionLng        float64    `db:"position_lng" json:"position_lng"`
+	PositionAt         *time.Time `db:"position_at" json:"position_at"`
 }
 
 // The drivers page and the assignment picker: each driver with their

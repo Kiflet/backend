@@ -7,11 +7,12 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/google/uuid"
 
 	"github.com/kiflet/backend/internal/db"
 	"github.com/kiflet/backend/internal/model"
 	"github.com/kiflet/backend/internal/modules/shipments"
+	"github.com/kiflet/backend/internal/platform/database"
 	"github.com/kiflet/backend/internal/platform/events"
 	"github.com/kiflet/backend/internal/platform/text"
 )
@@ -63,8 +64,8 @@ func (s *core) customerStatusText(t db.Tenant, sh shipments.Shipment, status str
 			return "", ""
 		}
 		eta := ""
-		if sh.EstimatedDelivery.Valid {
-			eta = text.T(lang, "sms.eta", text.ShortWhen(lang, sh.EstimatedDelivery.Time.In(s.cfg.Location)))
+		if sh.EstimatedDelivery != nil {
+			eta = text.T(lang, "sms.eta", text.ShortWhen(lang, sh.EstimatedDelivery.In(s.cfg.Location)))
 		}
 		body := text.T(lang, "sms.on_way", t.Name, sh.TrackingNumber, dest, eta, s.trackURL(sh))
 		return body, body
@@ -89,8 +90,8 @@ func (s *core) customerStatusText(t db.Tenant, sh shipments.Shipment, status str
 			who = text.T(lang, "sms.delivered_to", recipient)
 		}
 		at := s.now()
-		if sh.ActualDelivery.Valid {
-			at = sh.ActualDelivery.Time
+		if sh.ActualDelivery != nil {
+			at = *sh.ActualDelivery
 		}
 		link := s.trackURL(sh)
 		if sh.ConfirmToken != nil {
@@ -123,12 +124,12 @@ func receiver(sh shipments.Shipment) (name, phone string) {
 // notifyCustomer texts the people a shipment is for: toReceiver goes to
 // whoever takes delivery, and toCustomer to the customer who booked, when
 // that is someone else. An empty text is not sent.
-func (s *ShipmentService) notifyCustomer(ctx context.Context, q *db.Queries, after *afterCommit, t db.Tenant, sh shipments.Shipment, toReceiver, toCustomer string) {
+func (s *ShipmentService) notifyCustomer(ctx context.Context, q *db.Queries, tx *database.Tx, t db.Tenant, sh shipments.Shipment, toReceiver, toCustomer string) {
 	send := func(phone, body string) {
 		if body == "" {
 			return
 		}
-		s.enqueueSMS(ctx, q, after, outboundSMS{
+		s.enqueueSMS(ctx, q, tx, outboundSMS{
 			TenantID: t.ID, ShipmentID: sh.ID, Phone: phone, Body: body, Purpose: PurposeCustomerUpdate,
 		})
 	}
@@ -143,7 +144,7 @@ func (s *ShipmentService) notifyCustomer(ctx context.Context, q *db.Queries, aft
 // shipment's history means for them, in the transaction of the change
 // (FR-011, FR-016): it subscribes to shipment.* on the bus. Which texts a
 // company sends is in its settings.
-func (s *ShipmentService) notifyFor(ctx context.Context, tx events.Tx, ev events.Event) error {
+func (s *ShipmentService) notifyFor(ctx context.Context, tx *database.Tx, ev events.Event) error {
 	m, ok := ev.Payload.(shipments.Changed)
 	if !ok {
 		return fmt.Errorf("%s carries %T, not a shipments.Changed", ev.Type, ev.Payload)
@@ -152,22 +153,22 @@ func (s *ShipmentService) notifyFor(ctx context.Context, tx events.Tx, ev events
 	switch {
 	case e.Type == "created", e.Type == "status_changed":
 	case e.Type == "assigned" && e.NewDriver:
-	case e.Type == "edited" && e.DriverID.Valid && editedFields(e).has("destination"):
+	case e.Type == "edited" && e.DriverID != uuid.Nil && editedFields(e).has("destination"):
 	default:
 		return nil
 	}
-	q, after := db.New(tx.Conn), afterOf(tx)
+	q := db.New(tx)
 	// The company comes with the change (audit D9).
 	t := db.Tenant(e.Company)
-	if !t.ID.Valid {
+	if t.ID == uuid.Nil {
 		var err error
 		if t, err = s.tenant(ctx, q, sh.TenantID); err != nil {
 			return err
 		}
 	}
-	driverText := func(id pgtype.UUID, body, purpose string) {
+	driverText := func(id uuid.UUID, body, purpose string) {
 		if d, err := s.user(ctx, q, sh.TenantID, id); err == nil && d.Phone != nil {
-			s.enqueueSMS(ctx, q, after, outboundSMS{
+			s.enqueueSMS(ctx, q, tx, outboundSMS{
 				TenantID: sh.TenantID, ShipmentID: sh.ID, Phone: *d.Phone, Purpose: purpose, Body: body,
 			})
 		}
@@ -177,7 +178,7 @@ func (s *ShipmentService) notifyFor(ctx context.Context, tx events.Tx, ev events
 	case "created":
 		if t.SmsOnCreated {
 			body := s.customerCreatedText(t, sh)
-			s.notifyCustomer(ctx, q, after, t, sh, body, body)
+			s.notifyCustomer(ctx, q, tx, t, sh, body, body)
 		}
 
 	case "assigned":
@@ -185,7 +186,7 @@ func (s *ShipmentService) notifyFor(ctx context.Context, tx events.Tx, ev events
 			driverText(e.DriverID, s.driverAssignedText(t, sh), PurposeDriverAssigned)
 		}
 		// A load handed over on the road: the driver who had it stops.
-		if e.PreviousDriverID.Valid && model.IsOnRoad(e.From) {
+		if e.PreviousDriverID != uuid.Nil && model.IsOnRoad(e.From) {
 			to, err := s.user(ctx, q, sh.TenantID, e.DriverID)
 			if err != nil {
 				return err
@@ -203,14 +204,14 @@ func (s *ShipmentService) notifyFor(ctx context.Context, tx events.Tx, ev events
 	case "status_changed":
 		if e.To != model.StatusCancelled {
 			toReceiver, toCustomer := s.customerStatusText(t, sh, e.To, e.FirstDeparture, e.Reason, e.Recipient)
-			s.notifyCustomer(ctx, q, after, t, sh, toReceiver, toCustomer)
+			s.notifyCustomer(ctx, q, tx, t, sh, toReceiver, toCustomer)
 			return nil
 		}
 		if t.SmsOnCancelled {
 			body := s.customerCancelledText(t, sh)
-			s.notifyCustomer(ctx, q, after, t, sh, body, body)
+			s.notifyCustomer(ctx, q, tx, t, sh, body, body)
 		}
-		if e.DriverID.Valid && model.IsActiveStatus(e.From) {
+		if e.DriverID != uuid.Nil && model.IsActiveStatus(e.From) {
 			driverText(e.DriverID, fmt.Sprintf("%s: shipment %s (%s) is CANCELLED: %s. Do not deliver it; call the office.",
 				t.Name, ShortRef(sh.TrackingNumber), deref(sh.DestinationCity), model.ReasonLabel(e.Reason)), PurposeDriverMessage)
 		}
@@ -250,8 +251,8 @@ func (s *ShipmentService) driverAssignedText(t db.Tenant, sh shipments.Shipment)
 		priority = strings.ToUpper(sh.Priority) + " "
 	}
 	pickup := ""
-	if sh.PlannedPickupAt.Valid {
-		pickup = " Pickup " + s.formatWhen(sh.PlannedPickupAt.Time) + "."
+	if sh.PlannedPickupAt != nil {
+		pickup = " Pickup " + s.formatWhen(*sh.PlannedPickupAt) + "."
 	}
 	// Without an inbound number there is nothing to text, only the app.
 	report := " Open the driver app when you leave."
@@ -298,7 +299,7 @@ func (s *TenantService) SMSPreviews(t db.Tenant) []SMSPreview {
 	link := strings.Repeat("7kq2mz", 4) // as long as a real load's
 	sh := shipments.Shipment{
 		TrackingNumber: "ET-" + now.Format("20060102") + "-7KQ2MZ4RXA", OriginCity: &from, DestinationCity: &to,
-		EstimatedDelivery: toTimestamp(at(1, 14)), ActualDelivery: toTimestamp(at(1, 13)), ConfirmToken: &link,
+		EstimatedDelivery: database.OrNull(at(1, 14)), ActualDelivery: database.OrNull(at(1, 13)), ConfirmToken: &link,
 	}
 	t.SmsOnDispatched, t.SmsOnDelayed, t.SmsOnArrived, t.SmsOnDelivered = true, true, true, true
 	var out []SMSPreview

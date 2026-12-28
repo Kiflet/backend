@@ -20,8 +20,8 @@ import (
 // version, and an app on a platform with no minimum are taken.
 func TestAppVersions(t *testing.T) {
 	e := newEnv(t, func(s *setup) {
-		s.cfg.DriverAppMinimum = appversion.ByPlatform{"android": "1.2.0"}
-		s.cfg.DriverAppRecommended = appversion.ByPlatform{"android": "1.4.0"}
+		s.cfg.DriverApp.Minimum = appversion.ByPlatform{"android": "1.2.0"}
+		s.cfg.DriverApp.Recommended = appversion.ByPlatform{"android": "1.4.0"}
 	})
 	office := e.company("Versioned Freight")
 	_, phone, pin := office.addDriver("Abebe Kebede")
@@ -162,7 +162,7 @@ func TestDriverConfig(t *testing.T) {
 // TestDriverMapStyles (operations): the driver app's map is drawn in the
 // styles the deployment names, the dark one the light unless set.
 func TestDriverMapStyles(t *testing.T) {
-	e := newEnv(t, func(s *setup) { s.cfg.MapStyleURL = "https://tiles.example/desk.json" })
+	e := newEnv(t, func(s *setup) { s.cfg.DriverApp.Map.StyleURL = "https://tiles.example/desk.json" })
 	var config struct {
 		MapStyles map[string]string `json:"map_styles"`
 	}

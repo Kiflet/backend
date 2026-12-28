@@ -1,7 +1,6 @@
 package web
 
 import (
-	"context"
 	"encoding/base64"
 	"net/http"
 	"slices"
@@ -11,11 +10,11 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/kiflet/backend/internal/db"
 	"github.com/kiflet/backend/internal/model"
 	"github.com/kiflet/backend/internal/modules/audit"
+	"github.com/kiflet/backend/internal/modules/identity"
 	"github.com/kiflet/backend/internal/platform/api"
 	"github.com/kiflet/backend/internal/platform/text"
 	"github.com/kiflet/backend/internal/service"
@@ -43,7 +42,7 @@ func (s *Server) mountAccountAPI(r chi.Router, signIn func(http.Handler) http.Ha
 			// Kiflet's operator answers any company's question; the rest is
 			// for the company's own people.
 			r.Get("/tickets/{id}", s.apiTicket)
-			r.Post("/tickets/{id}/reply", asStaff(s.idempotent(s.apiTicketReply)))
+			r.Post("/tickets/{id}/reply", asStaff(s.replays.Once(s.apiTicketReply)))
 			r.Post("/tickets/{id}/close", s.apiTicketClose)
 
 			r.Group(func(r chi.Router) {
@@ -52,7 +51,7 @@ func (s *Server) mountAccountAPI(r chi.Router, signIn func(http.Handler) http.Ha
 				r.Put("/me/alert-emails", s.apiSetAlertEmails)
 				r.Get("/support", s.apiSupport)
 				r.Get("/tickets", s.apiTickets)
-				r.Post("/tickets", asStaff(s.idempotent(s.apiOpenTicket)))
+				r.Post("/tickets", asStaff(s.replays.Once(s.apiOpenTicket)))
 				r.Get("/audit", s.apiAudit)
 			})
 		})
@@ -63,7 +62,7 @@ func (s *Server) mountAccountAPI(r chi.Router, signIn func(http.Handler) http.Ha
 // (idempotent), which go by who is acting.
 func asStaff(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		next(w, r.WithContext(context.WithValue(r.Context(), apiActorKey{}, actor(r))))
+		next(w, r.WithContext(identity.WithActor(r.Context(), actor(r))))
 	}
 }
 
@@ -86,7 +85,7 @@ func (s *Server) apiUpdateMe(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	now := *p
-	now.Name, now.Phone, now.Email, now.EmailVerified = u.FullName, deref(u.Phone), deref(u.Email), u.EmailVerifiedAt.Valid
+	now.Name, now.Phone, now.Email, now.EmailVerified = u.FullName, deref(u.Phone), deref(u.Email), u.EmailVerifiedAt != nil
 	s.apiMe(w, withPrincipal(r, &now))
 }
 
@@ -153,7 +152,7 @@ func (s *Server) apiSessions(w http.ResponseWriter, r *http.Request) {
 	out := api.Sessions{Sessions: make([]api.BrowserSession, len(list))}
 	for i, l := range list {
 		out.Sessions[i] = api.BrowserSession{
-			Id: l.ID.Bytes, Current: l.ID == p.SessionID, Device: device(l.UserAgent), Ip: l.IP,
+			Id: l.ID, Current: l.ID == p.SessionID, Device: device(l.UserAgent), Ip: l.IP,
 			StartedAt: l.CreatedAt.UTC(), LastActiveAt: utcSet(l.LastSeen),
 		}
 	}
@@ -193,16 +192,16 @@ func ticketStatus(status string) api.CodeLabel {
 
 func ticketSummary(t db.ListCompanyTicketsRow) api.TicketSummary {
 	return api.TicketSummary{
-		Id: t.ID.Bytes, Number: t.Number, Subject: t.Subject, Status: ticketStatus(t.Status), OpenedBy: t.OpenedByName,
-		Messages: int(t.Messages), CreatedAt: t.CreatedAt.Time.UTC(), UpdatedAt: t.UpdatedAt.Time.UTC(),
+		Id: t.ID, Number: t.Number, Subject: t.Subject, Status: ticketStatus(t.Status), OpenedBy: t.OpenedByName,
+		Messages: int(t.Messages), CreatedAt: t.CreatedAt.UTC(), UpdatedAt: t.UpdatedAt.UTC(),
 	}
 }
 
 // apiSupport says how to reach Kiflet, and what the help pages name.
 func (s *Server) apiSupport(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, http.StatusOK, api.Support{
-		Phone: s.cfg.SupportPhone, Telegram: s.cfg.SupportTelegram, Email: s.cfg.SupportEmail, Hours: s.cfg.SupportHours,
-		DriverAppUrl: s.cfg.PublicURL + "/driver", SmsNumber: s.cfg.SMSNumber,
+		Phone: s.cfg.Support.Phone, Telegram: s.cfg.Support.Telegram, Email: s.cfg.Support.Email, Hours: s.cfg.Support.Hours,
+		DriverAppUrl: s.cfg.PublicURL + "/driver", SmsNumber: s.cfg.SMS.Number,
 	})
 }
 
@@ -219,22 +218,22 @@ func (s *Server) apiTickets(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, out)
 }
 
-func (s *Server) writeTicket(w http.ResponseWriter, r *http.Request, status int, id pgtype.UUID) {
+func (s *Server) writeTicket(w http.ResponseWriter, r *http.Request, status int, id uuid.UUID) {
 	t, err := s.svc.Support.Get(r.Context(), principal(r), id)
 	if err != nil {
 		s.apiError(w, r, err)
 		return
 	}
 	out := api.Ticket{
-		Id: t.ID.Bytes, Number: t.Number, Subject: t.Subject, Status: ticketStatus(t.Status), Company: t.Company,
-		OpenedBy: t.OpenedBy, CreatedAt: t.CreatedAt.Time.UTC(), Messages: make([]api.TicketMessage, len(t.Messages)),
+		Id: t.ID, Number: t.Number, Subject: t.Subject, Status: ticketStatus(t.Status), Company: t.Company,
+		OpenedBy: t.OpenedBy, CreatedAt: t.CreatedAt.UTC(), Messages: make([]api.TicketMessage, len(t.Messages)),
 		Actions: []string{"reply"},
 	}
 	if t.Status != service.TicketClosed {
 		out.Actions = append(out.Actions, "close")
 	}
 	for i, m := range t.Messages {
-		out.Messages[i] = api.TicketMessage{Author: m.AuthorName, FromKiflet: m.FromPlatform, Body: m.Body, At: m.CreatedAt.Time.UTC()}
+		out.Messages[i] = api.TicketMessage{Author: m.AuthorName, FromKiflet: m.FromPlatform, Body: m.Body, At: m.CreatedAt.UTC()}
 	}
 	writeJSON(w, status, out)
 }
@@ -324,8 +323,8 @@ func (s *Server) apiAudit(w http.ResponseWriter, r *http.Request) {
 		if who, ok := people[l.UserID]; ok {
 			e.Who = &who.Name
 		}
-		if l.EntityID.Valid {
-			e.Subject = &api.AuditSubject{Type: l.EntityType, Id: l.EntityID.Bytes}
+		if l.EntityID != uuid.Nil {
+			e.Subject = &api.AuditSubject{Type: l.EntityType, Id: l.EntityID}
 			if l.EntityType == "user" {
 				e.Subject.Type = "staff"
 				if who, ok := people[l.EntityID]; ok {
@@ -345,7 +344,7 @@ func (s *Server) apiAudit(w http.ResponseWriter, r *http.Request) {
 // it was done to.
 func auditEntry(l audit.Record) api.AuditEntry {
 	e := api.AuditEntry{
-		Id: l.ID.Bytes, At: l.At.UTC(), Action: api.CodeLabel{Code: l.Action, Label: auditLabel(l.Action)}, Ip: l.IP,
+		Id: l.ID, At: l.At.UTC(), Action: api.CodeLabel{Code: l.Action, Label: auditLabel(l.Action)}, Ip: l.IP,
 		Changes: []api.AuditChange{},
 	}
 	for _, c := range auditDiff(l.OldValue, l.NewValue) {
@@ -382,5 +381,5 @@ func parseAuditCursor(c string) (audit.Place, bool) {
 	if err != nil {
 		return audit.Place{}, false
 	}
-	return audit.Place{At: time.UnixMicro(micros), ID: pgtype.UUID{Bytes: u, Valid: true}}, true
+	return audit.Place{At: time.UnixMicro(micros), ID: u}, true
 }

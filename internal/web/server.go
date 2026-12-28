@@ -18,6 +18,7 @@ import (
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 	"github.com/redis/go-redis/v9"
 
+	apihttp "github.com/kiflet/backend/internal/http"
 	"github.com/kiflet/backend/internal/platform/config"
 	"github.com/kiflet/backend/internal/platform/database"
 	"github.com/kiflet/backend/internal/service"
@@ -56,13 +57,15 @@ type Server struct {
 	// redis, when set, keeps the request limits' counts, shared by every
 	// instance.
 	redis redis.UniversalClient
+	// replays has a create run once for each Idempotency-Key.
+	replays apihttp.Replays
 }
 
 // New builds the server.
 // rdb, when not nil, shares the request limits between instances.
 func New(cfg *config.Config, svc *service.Services, pool *database.Pool, hub *websocket.Hub, rdb redis.UniversalClient, log *slog.Logger) (*Server, error) {
 	var root fs.FS = embedded
-	if cfg.DevReload {
+	if cfg.HTTP.DevReload {
 		root = os.DirFS("internal/web")
 	}
 	assets, err := fs.Sub(root, "static")
@@ -71,14 +74,15 @@ func New(cfg *config.Config, svc *service.Services, pool *database.Pool, hub *we
 	}
 	s := &Server{
 		cfg: cfg, svc: svc, log: log, hub: hub, pool: pool, assets: assets, started: time.Now(), redis: rdb,
+		replays: apihttp.NewReplays(svc.Idempotency, log),
 		mockSMS: svc.SMS.ProviderName() == "mock", mockMail: svc.Mail.ProviderName() == "mock",
 	}
 	s.driverConfig = sync.OnceValues(s.buildDriverConfig)
 	for _, p := range svc.Billing.Providers() {
 		s.mockPay = s.mockPay || p.Mock()
 	}
-	if cfg.StorageType == "local" {
-		dir := cfg.StoragePath
+	if cfg.Storage.Type == "local" {
+		dir := cfg.Storage.Path
 		metrics.WatchDisk(func() float64 {
 			free, total, err := diskSpace(dir)
 			if err != nil || total == 0 {
@@ -88,7 +92,7 @@ func New(cfg *config.Config, svc *service.Services, pool *database.Pool, hub *we
 		})
 	}
 	s.version = assetVersion(assets)
-	if !cfg.DevReload {
+	if !cfg.HTTP.DevReload {
 		if s.driverBuild, err = driverBuild(assets); err != nil {
 			return nil, err
 		}
@@ -109,7 +113,7 @@ func (s *Server) OpsHandler() http.Handler {
 	r.Use(s.recoverer)
 	r.Get("/healthz", s.healthz)
 	r.Get("/readyz", s.readyz)
-	if s.cfg.MetricsToken != "" {
+	if s.cfg.Monitoring.MetricsToken != "" {
 		r.With(s.requireMetricsToken).Handle("/metrics", promhttp.Handler())
 	}
 	return r
@@ -129,7 +133,7 @@ func (s *Server) Handler() http.Handler {
 
 	r.Get("/healthz", s.healthz)
 	r.Get("/readyz", s.readyz)
-	if s.cfg.MetricsToken != "" {
+	if s.cfg.Monitoring.MetricsToken != "" {
 		r.With(s.requireMetricsToken).Handle("/metrics", promhttp.Handler())
 	}
 
@@ -150,7 +154,7 @@ func (s *Server) Handler() http.Handler {
 	// The address's own allowance only bounds tokens that aren't good.
 	perDriver := s.limit("driver", driverRequestsPerMinute, tokenKey)
 	driverAddress := func(next http.Handler) http.Handler { return next }
-	if n := s.cfg.DriverAPIPerAddress; n > 0 {
+	if n := s.cfg.HTTP.DriverAPIPerAddress; n > 0 {
 		driverAddress = s.limit("driver_address", n, ipKey)
 	}
 
@@ -189,7 +193,7 @@ func (s *Server) Handler() http.Handler {
 				r.With(s.requireAppVersion).Post("/driver/sync", s.apiSync)
 				r.With(s.requireAppVersion).Post("/driver/uploads", s.apiPrepareUploads)
 				r.Post("/driver/push-token", s.apiPushToken)
-				r.Post("/driver/diagnostics", asActor(s.idempotent(s.apiDriverDiagnostics)))
+				r.Post("/driver/diagnostics", asActor(s.replays.Once(s.apiDriverDiagnostics)))
 			})
 		})
 		// Everything else: signing in, and the public API.

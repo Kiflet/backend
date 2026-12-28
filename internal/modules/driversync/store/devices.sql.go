@@ -7,8 +7,9 @@ package store
 
 import (
 	"context"
+	"time"
 
-	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/google/uuid"
 )
 
 const addDiagnostics = `-- name: AddDiagnostics :one
@@ -25,17 +26,17 @@ RETURNING id
 `
 
 type AddDiagnosticsParams struct {
-	TenantID   pgtype.UUID `db:"tenant_id" json:"tenant_id"`
-	DriverID   pgtype.UUID `db:"driver_id" json:"driver_id"`
-	DeviceID   string      `db:"device_id" json:"device_id"`
-	Platform   string      `db:"platform" json:"platform"`
-	AppVersion *string     `db:"app_version" json:"app_version"`
-	AppBuild   *string     `db:"app_build" json:"app_build"`
-	Report     []byte      `db:"report" json:"report"`
+	TenantID   uuid.UUID `db:"tenant_id" json:"tenant_id"`
+	DriverID   uuid.UUID `db:"driver_id" json:"driver_id"`
+	DeviceID   string    `db:"device_id" json:"device_id"`
+	Platform   string    `db:"platform" json:"platform"`
+	AppVersion *string   `db:"app_version" json:"app_version"`
+	AppBuild   *string   `db:"app_build" json:"app_build"`
+	Report     []byte    `db:"report" json:"report"`
 }
 
 // A driver's report, of which the newest twenty are kept.
-func (q *Queries) AddDiagnostics(ctx context.Context, arg AddDiagnosticsParams) (pgtype.UUID, error) {
+func (q *Queries) AddDiagnostics(ctx context.Context, arg AddDiagnosticsParams) (uuid.UUID, error) {
 	row := q.db.QueryRow(ctx, addDiagnostics,
 		arg.TenantID,
 		arg.DriverID,
@@ -45,7 +46,7 @@ func (q *Queries) AddDiagnostics(ctx context.Context, arg AddDiagnosticsParams) 
 		arg.AppBuild,
 		arg.Report,
 	)
-	var id pgtype.UUID
+	var id uuid.UUID
 	err := row.Scan(&id)
 	return id, err
 }
@@ -60,8 +61,8 @@ DELETE FROM sync_metadata m WHERE m.driver_id = $1
 `
 
 type ForgetDevicesParams struct {
-	DriverID pgtype.UUID `db:"driver_id" json:"driver_id"`
-	TenantID pgtype.UUID `db:"tenant_id" json:"tenant_id"`
+	DriverID uuid.UUID `db:"driver_id" json:"driver_id"`
+	TenantID uuid.UUID `db:"tenant_id" json:"tenant_id"`
 }
 
 // tenant: none for sync_metadata, which has no tenant_id: the caller found the driver in their company.
@@ -76,9 +77,9 @@ WHERE id = $1 AND driver_id = $2 AND tenant_id = $3
 `
 
 type GetDiagnosticsParams struct {
-	ID       pgtype.UUID `db:"id" json:"id"`
-	DriverID pgtype.UUID `db:"driver_id" json:"driver_id"`
-	TenantID pgtype.UUID `db:"tenant_id" json:"tenant_id"`
+	ID       uuid.UUID `db:"id" json:"id"`
+	DriverID uuid.UUID `db:"driver_id" json:"driver_id"`
+	TenantID uuid.UUID `db:"tenant_id" json:"tenant_id"`
 }
 
 func (q *Queries) GetDiagnostics(ctx context.Context, arg GetDiagnosticsParams) ([]byte, error) {
@@ -96,8 +97,8 @@ LIMIT 10
 `
 
 type ListDevicesParams struct {
-	DriverID pgtype.UUID `db:"driver_id" json:"driver_id"`
-	TenantID pgtype.UUID `db:"tenant_id" json:"tenant_id"`
+	DriverID uuid.UUID `db:"driver_id" json:"driver_id"`
+	TenantID uuid.UUID `db:"tenant_id" json:"tenant_id"`
 }
 
 // The phones a driver has used, the latest first.
@@ -155,17 +156,17 @@ ORDER BY created_at DESC
 `
 
 type ListDiagnosticsParams struct {
-	DriverID pgtype.UUID `db:"driver_id" json:"driver_id"`
-	TenantID pgtype.UUID `db:"tenant_id" json:"tenant_id"`
+	DriverID uuid.UUID `db:"driver_id" json:"driver_id"`
+	TenantID uuid.UUID `db:"tenant_id" json:"tenant_id"`
 }
 
 type ListDiagnosticsRow struct {
-	ID         pgtype.UUID        `db:"id" json:"id"`
-	DeviceID   string             `db:"device_id" json:"device_id"`
-	Platform   string             `db:"platform" json:"platform"`
-	AppVersion *string            `db:"app_version" json:"app_version"`
-	AppBuild   *string            `db:"app_build" json:"app_build"`
-	CreatedAt  pgtype.Timestamptz `db:"created_at" json:"created_at"`
+	ID         uuid.UUID `db:"id" json:"id"`
+	DeviceID   string    `db:"device_id" json:"device_id"`
+	Platform   string    `db:"platform" json:"platform"`
+	AppVersion *string   `db:"app_version" json:"app_version"`
+	AppBuild   *string   `db:"app_build" json:"app_build"`
+	CreatedAt  time.Time `db:"created_at" json:"created_at"`
 }
 
 func (q *Queries) ListDiagnostics(ctx context.Context, arg ListDiagnosticsParams) ([]ListDiagnosticsRow, error) {
@@ -203,8 +204,8 @@ DELETE FROM driver_devices WHERE last_sync_at < $1
 `
 
 type PruneDevicesParams struct {
-	DevicesBefore pgtype.Timestamptz `db:"devices_before" json:"devices_before"`
-	ReportsBefore pgtype.Timestamptz `db:"reports_before" json:"reports_before"`
+	DevicesBefore time.Time `db:"devices_before" json:"devices_before"`
+	ReportsBefore time.Time `db:"reports_before" json:"reports_before"`
 }
 
 // tenant: none, retention across every company: old reports, and phones not used for a long time.
@@ -264,29 +265,29 @@ ON CONFLICT (driver_id) DO UPDATE SET
 `
 
 type ReportDeviceParams struct {
-	DriverID           pgtype.UUID        `db:"driver_id" json:"driver_id"`
-	DeviceID           string             `db:"device_id" json:"device_id"`
-	AppVersion         *string            `db:"app_version" json:"app_version"`
-	BatteryLevel       *int32             `db:"battery_level" json:"battery_level"`
-	Pending            *int32             `db:"pending" json:"pending"`
-	StorageKb          *int32             `db:"storage_kb" json:"storage_kb"`
-	ClockOffsetSeconds *int32             `db:"clock_offset_seconds" json:"clock_offset_seconds"`
-	TrackingPaused     bool               `db:"tracking_paused" json:"tracking_paused"`
-	PowerSaving        bool               `db:"power_saving" json:"power_saving"`
-	TenantID           pgtype.UUID        `db:"tenant_id" json:"tenant_id"`
-	Platform           string             `db:"platform" json:"platform"`
-	AppBuild           *string            `db:"app_build" json:"app_build"`
-	Model              *string            `db:"model" json:"model"`
-	OsVersion          *string            `db:"os_version" json:"os_version"`
-	OldestPendingAt    pgtype.Timestamptz `db:"oldest_pending_at" json:"oldest_pending_at"`
-	PositionsWaiting   *int32             `db:"positions_waiting" json:"positions_waiting"`
-	DataTodayKb        *int32             `db:"data_today_kb" json:"data_today_kb"`
-	LocationPermission *string            `db:"location_permission" json:"location_permission"`
-	LocationPrecise    *bool              `db:"location_precise" json:"location_precise"`
-	Notifications      *bool              `db:"notifications" json:"notifications"`
-	BatteryExempt      *bool              `db:"battery_exempt" json:"battery_exempt"`
-	Recording          *bool              `db:"recording" json:"recording"`
-	LastFixAt          pgtype.Timestamptz `db:"last_fix_at" json:"last_fix_at"`
+	DriverID           uuid.UUID  `db:"driver_id" json:"driver_id"`
+	DeviceID           string     `db:"device_id" json:"device_id"`
+	AppVersion         *string    `db:"app_version" json:"app_version"`
+	BatteryLevel       *int32     `db:"battery_level" json:"battery_level"`
+	Pending            *int32     `db:"pending" json:"pending"`
+	StorageKb          *int32     `db:"storage_kb" json:"storage_kb"`
+	ClockOffsetSeconds *int32     `db:"clock_offset_seconds" json:"clock_offset_seconds"`
+	TrackingPaused     bool       `db:"tracking_paused" json:"tracking_paused"`
+	PowerSaving        bool       `db:"power_saving" json:"power_saving"`
+	TenantID           uuid.UUID  `db:"tenant_id" json:"tenant_id"`
+	Platform           string     `db:"platform" json:"platform"`
+	AppBuild           *string    `db:"app_build" json:"app_build"`
+	Model              *string    `db:"model" json:"model"`
+	OsVersion          *string    `db:"os_version" json:"os_version"`
+	OldestPendingAt    *time.Time `db:"oldest_pending_at" json:"oldest_pending_at"`
+	PositionsWaiting   *int32     `db:"positions_waiting" json:"positions_waiting"`
+	DataTodayKb        *int32     `db:"data_today_kb" json:"data_today_kb"`
+	LocationPermission *string    `db:"location_permission" json:"location_permission"`
+	LocationPrecise    *bool      `db:"location_precise" json:"location_precise"`
+	Notifications      *bool      `db:"notifications" json:"notifications"`
+	BatteryExempt      *bool      `db:"battery_exempt" json:"battery_exempt"`
+	Recording          *bool      `db:"recording" json:"recording"`
+	LastFixAt          *time.Time `db:"last_fix_at" json:"last_fix_at"`
 }
 
 // What a phone says of itself with a sync, in one round trip: its own row,

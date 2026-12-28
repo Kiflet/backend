@@ -7,10 +7,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/google/uuid"
 
 	"github.com/kiflet/backend/internal/db"
 	"github.com/kiflet/backend/internal/model"
+	"github.com/kiflet/backend/internal/platform/database"
 )
 
 // InvoiceLine is one charge on an invoice. Amounts are in santim.
@@ -41,14 +42,14 @@ type invoiceDraft struct {
 	Lines                  []InvoiceLine
 	Usage                  *SMSUsage
 	Due                    time.Time
-	By                     pgtype.UUID
+	By                     uuid.UUID
 	// Intro opens the email that sends the invoice.
 	Intro string
 }
 
 // issueInvoice numbers and stores an invoice and emails it to the company.
 // One for nothing is paid at once.
-func (s *BillingService) issueInvoice(ctx context.Context, q *db.Queries, after *afterCommit, t db.Tenant, d invoiceDraft) (db.Invoice, error) {
+func (s *BillingService) issueInvoice(ctx context.Context, q *db.Queries, tx *database.Tx, t db.Tenant, d invoiceDraft) (db.Invoice, error) {
 	now := s.now()
 	var subtotal int64
 	for _, l := range d.Lines {
@@ -65,18 +66,18 @@ func (s *BillingService) issueInvoice(ctx context.Context, q *db.Queries, after 
 		usage = mustJSON(d.Usage)
 	}
 	inv, err := q.CreateInvoice(ctx, db.CreateInvoiceParams{
-		TenantID: t.ID, Number: fmt.Sprintf("INV-%d-%05d", year, n), Kind: d.Kind, Plan: d.Plan, BillingCycle: d.Cycle,
-		PeriodStart: toTimestamp(d.PeriodStart), PeriodEnd: toTimestamp(d.PeriodEnd),
+		TenantID: database.OrNull(t.ID), Number: fmt.Sprintf("INV-%d-%05d", year, n), Kind: d.Kind, Plan: d.Plan, BillingCycle: d.Cycle,
+		PeriodStart: database.OrNull(d.PeriodStart), PeriodEnd: database.OrNull(d.PeriodEnd),
 		Lines: mustJSON(d.Lines), Usage: usage,
 		SubtotalSantim: subtotal, VatSantim: vat, TotalSantim: subtotal + vat,
-		IssuedAt: toTimestamp(now), DueAt: toTimestamp(d.Due),
-		CustomerName: t.Name, CustomerTin: t.Tin, CustomerCity: &t.RegionCity, CreatedBy: d.By,
+		IssuedAt: now, DueAt: d.Due,
+		CustomerName: t.Name, CustomerTin: t.Tin, CustomerCity: &t.RegionCity, CreatedBy: database.OrNull(d.By),
 	})
 	if err != nil {
 		return inv, err
 	}
 	if inv.TotalSantim == 0 {
-		return inv, s.settle(ctx, q, after, t, inv, db.Payment{}, now, SystemActor(t.ID))
+		return inv, s.settle(ctx, q, tx, t, inv, db.Payment{}, now, SystemActor(t.ID))
 	}
 	paragraphs := []string{}
 	if d.Intro != "" {
@@ -84,12 +85,12 @@ func (s *BillingService) issueInvoice(ctx context.Context, q *db.Queries, after 
 	}
 	paragraphs = append(paragraphs,
 		fmt.Sprintf("Invoice %s is for %s including VAT, due on %s. Pay it by telebirr or CBE Birr, or see the bank transfer details, here:",
-			inv.Number, money(inv.TotalSantim), s.date(inv.DueAt.Time)),
+			inv.Number, money(inv.TotalSantim), s.date(inv.DueAt)),
 		s.invoiceURL(inv))
 	if s.cfg.BankDetails != "" {
 		paragraphs = append(paragraphs, "To pay by bank transfer: "+s.cfg.BankDetails+". Quote "+inv.Number+" as the reference.")
 	}
-	return inv, s.emailBilling(ctx, q, after, t.ID, EmailInvoice, fmt.Sprintf("Invoice %s from %s", inv.Number, s.cfg.AppName), paragraphs...)
+	return inv, s.emailBilling(ctx, q, tx, t.ID, EmailInvoice, fmt.Sprintf("Invoice %s from %s", inv.Number, s.cfg.AppName), paragraphs...)
 }
 
 func (c *core) invoiceURL(inv db.Invoice) string {
@@ -171,11 +172,11 @@ func invoiceNumberOf(ref string) string {
 }
 
 // Invoice loads one of the caller's company's invoices.
-func (s *BillingService) Invoice(ctx context.Context, p *Principal, id pgtype.UUID) (*InvoiceDetail, error) {
+func (s *BillingService) Invoice(ctx context.Context, p *Principal, id uuid.UUID) (*InvoiceDetail, error) {
 	if !p.CanManageCompany() {
 		return nil, ErrUnauthorized
 	}
-	inv, err := s.q.GetInvoice(ctx, db.GetInvoiceParams{ID: id, TenantID: p.TenantID})
+	inv, err := s.q.GetInvoice(ctx, db.GetInvoiceParams{ID: id, TenantID: database.OrNull(p.TenantID)})
 	if isNoRows(err) {
 		return nil, notFound("Invoice not found.")
 	}
@@ -186,7 +187,7 @@ func (s *BillingService) Invoice(ctx context.Context, p *Principal, id pgtype.UU
 }
 
 // PlatformInvoice loads any company's invoice, for the platform operator.
-func (s *BillingService) PlatformInvoice(ctx context.Context, p *Principal, id pgtype.UUID) (*InvoiceDetail, error) {
+func (s *BillingService) PlatformInvoice(ctx context.Context, p *Principal, id uuid.UUID) (*InvoiceDetail, error) {
 	if !p.IsPlatformAdmin() {
 		return nil, ErrUnauthorized
 	}
@@ -207,11 +208,11 @@ func (s *BillingService) PlatformInvoice(ctx context.Context, p *Principal, id p
 }
 
 // CompanyInvoices is one company's latest invoices, for the platform admin.
-func (s *BillingService) CompanyInvoices(ctx context.Context, p *Principal, tenantID pgtype.UUID) ([]db.Invoice, error) {
+func (s *BillingService) CompanyInvoices(ctx context.Context, p *Principal, tenantID uuid.UUID) ([]db.Invoice, error) {
 	if !p.IsPlatformAdmin() {
 		return nil, ErrUnauthorized
 	}
-	return s.q.ListInvoices(ctx, db.ListInvoicesParams{TenantID: tenantID, Limit: 24})
+	return s.q.ListInvoices(ctx, db.ListInvoicesParams{TenantID: database.OrNull(tenantID), Limit: 24})
 }
 
 func (s *BillingService) invoiceDetail(ctx context.Context, inv db.Invoice, tenantName string) (*InvoiceDetail, error) {

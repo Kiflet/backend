@@ -13,11 +13,11 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgconn"
-	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/kiflet/backend/internal/db"
 	"github.com/kiflet/backend/internal/model"
 	"github.com/kiflet/backend/internal/modules/shipments"
+	"github.com/kiflet/backend/internal/platform/database"
 	"github.com/kiflet/backend/internal/platform/geo"
 	"github.com/kiflet/backend/pkg/logger"
 	"github.com/kiflet/backend/pkg/metrics"
@@ -104,7 +104,7 @@ func ConnectionState(last time.Time, now time.Time) string {
 
 // Drivers are the company's active drivers where they were last seen,
 // within a week.
-func (s *TrackingService) Drivers(ctx context.Context, tenantID pgtype.UUID) ([]DriverPin, error) {
+func (s *TrackingService) Drivers(ctx context.Context, tenantID uuid.UUID) ([]DriverPin, error) {
 	locs, err := s.q.GetLatestDriverLocations(ctx, tenantID)
 	if err != nil {
 		return nil, err
@@ -112,14 +112,14 @@ func (s *TrackingService) Drivers(ctx context.Context, tenantID pgtype.UUID) ([]
 	now := s.now()
 	pins := make([]DriverPin, 0, len(locs))
 	for _, l := range locs {
-		last := l.RecordedAt.Time
-		if l.LastSyncAt.Valid && l.LastSyncAt.Time.After(last) {
-			last = l.LastSyncAt.Time
+		last := l.RecordedAt
+		if l.LastSyncAt != nil && l.LastSyncAt.After(last) {
+			last = *l.LastSyncAt
 		}
 		pins = append(pins, DriverPin{
 			ID: l.DriverID.String(), Name: l.DriverName, Phone: deref(l.DriverPhone),
 			Lat: l.Latitude, Lng: l.Longitude, SpeedKPH: numericOr(l.SpeedKph), Battery: l.BatteryLevel,
-			At: l.RecordedAt.Time, LastSync: timePtr(l.LastSyncAt), Paused: deref(l.TrackingPaused), PowerSaving: l.PowerSaving,
+			At: l.RecordedAt, LastSync: l.LastSyncAt, Paused: deref(l.TrackingPaused), PowerSaving: l.PowerSaving,
 			State: ConnectionState(last, now), Region: regionAt(l.Latitude, l.Longitude),
 		})
 	}
@@ -136,7 +136,7 @@ func PinsByDriver(pins []DriverPin) map[string]*DriverPin {
 }
 
 // Map returns driver positions from the last week and active shipments.
-func (s *TrackingService) Map(ctx context.Context, tenantID pgtype.UUID) (*MapData, error) {
+func (s *TrackingService) Map(ctx context.Context, tenantID uuid.UUID) (*MapData, error) {
 	drivers, err := s.Drivers(ctx, tenantID)
 	if err != nil {
 		return nil, err
@@ -153,7 +153,7 @@ func (s *TrackingService) Map(ctx context.Context, tenantID pgtype.UUID) (*MapDa
 			Priority: sh.Priority, Customer: sh.CustomerName,
 			Origin: deref(sh.OriginCity), OriginLat: sh.OriginLat, OriginLng: sh.OriginLng,
 			Destination: deref(sh.DestinationCity), Lat: sh.DestinationLat, Lng: sh.DestinationLng,
-			ETA: timePtr(sh.EstimatedDelivery), DriverID: uuidString(sh.DriverID), DriverName: deref(sh.DriverName),
+			ETA: sh.EstimatedDelivery, DriverID: uuidString(database.OrZero(sh.DriverID)), DriverName: deref(sh.DriverName),
 			Regions: []string{},
 		}
 		pin.Progress = Progress(shipments.Shipment{
@@ -185,25 +185,25 @@ func regionAt(lat, lng float64) string {
 
 // Ping is one GPS fix from a driver's device.
 type Ping struct {
-	ClientID   string      `json:"client_id"`
-	ShipmentID pgtype.UUID `json:"shipment_id"`
-	Lat        float64     `json:"lat"`
-	Lng        float64     `json:"lng"`
-	Accuracy   *float64    `json:"accuracy,omitempty"`
-	Speed      *float64    `json:"speed,omitempty"`
-	Heading    *float64    `json:"heading,omitempty"`
-	Battery    *int        `json:"battery,omitempty"`
-	RecordedAt time.Time   `json:"recorded_at"`
+	ClientID   string    `json:"client_id"`
+	ShipmentID uuid.UUID `json:"shipment_id"`
+	Lat        float64   `json:"lat"`
+	Lng        float64   `json:"lng"`
+	Accuracy   *float64  `json:"accuracy,omitempty"`
+	Speed      *float64  `json:"speed,omitempty"`
+	Heading    *float64  `json:"heading,omitempty"`
+	Battery    *int      `json:"battery,omitempty"`
+	RecordedAt time.Time `json:"recorded_at"`
 }
 
 // PositionBatch is a driver's checked GPS fixes from one sync, as the
 // tracking workers take them from RabbitMQ (tracking.positions).
 type PositionBatch struct {
-	TenantID   pgtype.UUID `json:"tenant_id"`
-	DriverID   pgtype.UUID `json:"driver_id"`
-	DriverName string      `json:"driver_name"`
-	DeviceID   string      `json:"device_id"`
-	Pings      []Ping      `json:"pings"`
+	TenantID   uuid.UUID `json:"tenant_id"`
+	DriverID   uuid.UUID `json:"driver_id"`
+	DriverName string    `json:"driver_name"`
+	DeviceID   string    `json:"device_id"`
+	Pings      []Ping    `json:"pings"`
 }
 
 // trackingBatch is how many fixes go to the database in one statement, and
@@ -215,7 +215,7 @@ const trackingBatch = 5000
 // counted as stored once RabbitMQ holds them; without it, or when it can't
 // take them, they are stored at once. allowed is the set of shipments the
 // driver may attribute positions to.
-func (s *TrackingService) record(ctx context.Context, a Actor, deviceID string, pings []Ping, allowed map[pgtype.UUID]bool) (stored int, rejected []string) {
+func (s *TrackingService) record(ctx context.Context, a Actor, deviceID string, pings []Ping, allowed map[uuid.UUID]bool) (stored int, rejected []string) {
 	now := s.now()
 	valid := make([]Ping, 0, len(pings))
 	for _, p := range pings {
@@ -312,7 +312,7 @@ var pingIDs = uuid.MustParse("5b0c8f6e-3f5a-4c39-9a57-6c1d0e2f7a41")
 
 // id is the ID the phone gave the fix, a UUID from both apps. Any other
 // makes one, always the same; so does the place, for a fix with none.
-func (p *Ping) id() pgtype.UUID {
+func (p *Ping) id() uuid.UUID {
 	id, err := uuid.Parse(p.ClientID)
 	if err != nil {
 		name := p.ClientID
@@ -321,7 +321,7 @@ func (p *Ping) id() pgtype.UUID {
 		}
 		id = uuid.NewSHA1(pingIDs, []byte(name))
 	}
-	return pgtype.UUID{Bytes: id, Valid: true}
+	return id
 }
 
 // orNone is a number for the batch inserts, which read -1 as "none".
@@ -342,7 +342,7 @@ func batteryOrNone(v *int) int32 {
 // store writes syncs' fixes in one transaction, keeps the newest of each
 // driver as their position, and has the dashboards told of those that moved.
 func (s *TrackingService) store(ctx context.Context, syncs []PositionBatch) error {
-	trucks := map[pgtype.UUID]*truck{}
+	trucks := map[uuid.UUID]*truck{}
 	for i := range syncs {
 		b := &syncs[i]
 		t := trucks[b.DriverID]
@@ -354,8 +354,8 @@ func (s *TrackingService) store(ctx context.Context, syncs []PositionBatch) erro
 			t.fixes = append(t.fixes, &b.Pings[j])
 		}
 	}
-	var moved []pgtype.UUID
-	err := s.tx(ctx, func(q *db.Queries, _ *afterCommit) error {
+	var moved []uuid.UUID
+	err := s.tx(ctx, func(q *db.Queries, _ *database.Tx) error {
 		if err := insertFixes(ctx, q, syncs); err != nil {
 			return err
 		}
@@ -364,7 +364,7 @@ func (s *TrackingService) store(ctx context.Context, syncs []PositionBatch) erro
 			return err
 		}
 		for _, k := range known {
-			trucks[k.DriverID].stands(k.StandingLat, k.StandingLng, k.StandingSince.Time, k.RecordedAt.Time)
+			trucks[k.DriverID].stands(k.StandingLat, k.StandingLng, k.StandingSince, k.RecordedAt)
 		}
 		var pos db.SetDriverPositionsParams
 		for driver, t := range trucks {
@@ -378,10 +378,10 @@ func (s *TrackingService) store(ctx context.Context, syncs []PositionBatch) erro
 			pos.Latitudes = append(pos.Latitudes, newest.Lat)
 			pos.Speeds = append(pos.Speeds, orNone(newest.Speed))
 			pos.Batteries = append(pos.Batteries, batteryOrNone(newest.Battery))
-			pos.Recorded = append(pos.Recorded, toTimestamp(newest.RecordedAt))
+			pos.Recorded = append(pos.Recorded, newest.RecordedAt)
 			pos.StandingLngs = append(pos.StandingLngs, t.lng)
 			pos.StandingLats = append(pos.StandingLats, t.lat)
-			pos.StandingSince = append(pos.StandingSince, toTimestamp(t.since))
+			pos.StandingSince = append(pos.StandingSince, t.since)
 		}
 		if len(pos.DriverIds) == 0 {
 			return nil
@@ -425,7 +425,7 @@ func insertFixes(ctx context.Context, q *db.Queries, syncs []PositionBatch) erro
 			rows.Speeds = append(rows.Speeds, float32(orNone(p.Speed)))
 			rows.Headings = append(rows.Headings, float32(orNone(p.Heading)))
 			rows.Batteries = append(rows.Batteries, int16(batteryOrNone(p.Battery)))
-			rows.Recorded = append(rows.Recorded, toTimestamp(p.RecordedAt))
+			rows.Recorded = append(rows.Recorded, p.RecordedAt)
 			rows.ClientIds = append(rows.ClientIds, p.id())
 			if len(rows.ClientIds) == trackingBatch {
 				if err := flush(); err != nil {
@@ -444,7 +444,7 @@ const stopRadius = 300
 // truck follows a driver's fixes to where they are now and since when they
 // have been standing there, which is what the check for long stops reads.
 type truck struct {
-	tenantID pgtype.UUID
+	tenantID uuid.UUID
 	name     string
 	fixes    []*Ping // in order of time, once followed
 

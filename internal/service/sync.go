@@ -9,7 +9,7 @@ import (
 	"sort"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/google/uuid"
 
 	"github.com/kiflet/backend/internal/db"
 	"github.com/kiflet/backend/internal/model"
@@ -17,6 +17,7 @@ import (
 	"github.com/kiflet/backend/internal/modules/fleet"
 	"github.com/kiflet/backend/internal/modules/proof"
 	"github.com/kiflet/backend/internal/modules/shipments"
+	"github.com/kiflet/backend/internal/platform/database"
 	"github.com/kiflet/backend/internal/platform/geo"
 	"github.com/kiflet/backend/pkg/logger"
 	"github.com/kiflet/backend/pkg/metrics"
@@ -360,9 +361,9 @@ func (s *SyncService) Sync(ctx context.Context, p *Principal, req SyncRequest, c
 		// Positions may only be attributed to the driver's own shipments.
 		// Those recorded offline for one handed to another driver meanwhile
 		// are still this driver's trip: kept, if it was theirs.
-		named := map[pgtype.UUID]bool{}
+		named := map[uuid.UUID]bool{}
 		for _, l := range locs {
-			if id := toUUID(l.ShipmentID); id.Valid {
+			if id := toUUID(l.ShipmentID); id != uuid.Nil {
 				named[id] = true
 			}
 		}
@@ -370,7 +371,7 @@ func (s *SyncService) Sync(ctx context.Context, p *Principal, req SyncRequest, c
 		if err != nil {
 			return nil, err
 		}
-		allowed := make(map[pgtype.UUID]bool, len(held))
+		allowed := make(map[uuid.UUID]bool, len(held))
 		for _, id := range held {
 			allowed[id] = true
 		}
@@ -423,7 +424,7 @@ func (s *SyncService) Sync(ctx context.Context, p *Principal, req SyncRequest, c
 			return nil, err
 		}
 	}
-	_ = s.q.AcknowledgeDriverAlerts(ctx, db.AcknowledgeDriverAlertsParams{DriverID: p.UserID, AlertType: AlertDriverOffline})
+	_ = s.q.AcknowledgeDriverAlerts(ctx, db.AcknowledgeDriverAlertsParams{DriverID: database.OrNull(p.UserID), AlertType: AlertDriverOffline})
 
 	if err := s.pull(ctx, p, req.Since, resp); err != nil {
 		return nil, err
@@ -482,15 +483,15 @@ func (s *SyncService) applyPOD(ctx context.Context, a Actor, in SyncPOD, at time
 	if err != nil {
 		return resultFor(r, err)
 	}
-	if sh.DriverID != a.UserID {
+	if database.OrZero(sh.DriverID) != a.UserID {
 		// Handed over while this driver was offline: their proof is held for
 		// review, but only if the shipment was ever theirs.
-		had, err := s.shipmentData.WasAssignedTo(ctx, s.q.Conn(), shipments.AssignedQuery{TenantID: a.TenantID, ShipmentID: id, DriverID: a.UserID})
+		had, err := s.shipmentData.WasAssignedTo(ctx, s.q.Conn(), shipments.AssignedQuery{TenantID: a.TenantID, ShipmentID: id, DriverID: database.OrNull(a.UserID)})
 		if err != nil {
 			return resultFor(r, err)
 		}
 		if !had {
-			return resultFor(r, notYours(pgtype.UUID{}))
+			return resultFor(r, notYours(uuid.Nil))
 		}
 	}
 	if in.SignatureFile != nil || len(in.PhotoFiles) > 0 {
@@ -628,7 +629,7 @@ func (s *SyncService) pull(ctx context.Context, p *Principal, since string, resp
 			return err
 		}
 		digest := profileDigest(profile)
-		if c, ok := parseSyncCursor(since); ok && c.driver == p.UserID.Bytes && head.Honours(c.seq) {
+		if c, ok := parseSyncCursor(since); ok && c.driver == p.UserID && head.Honours(c.seq) {
 			return s.pullChanges(ctx, q, p, c, profile, digest, resp)
 		}
 		var legacy *time.Time
@@ -651,7 +652,7 @@ func (s *SyncService) pullChanges(ctx context.Context, q *db.Queries, p *Princip
 	last := c.seq
 	type record struct {
 		kind string
-		ref  pgtype.UUID
+		ref  uuid.UUID
 	}
 	latest := map[record]driversync.Item{}
 	var order []record
@@ -663,7 +664,7 @@ func (s *SyncService) pullChanges(ctx context.Context, q *db.Queries, p *Princip
 		latest[r] = it
 		last = it.Seq
 	}
-	var loads, notes, broadcasts []pgtype.UUID
+	var loads, notes, broadcasts []uuid.UUID
 	for _, r := range order {
 		switch r.kind {
 		case driversync.KindShipment:
@@ -680,7 +681,7 @@ func (s *SyncService) pullChanges(ctx context.Context, q *db.Queries, p *Princip
 		if err != nil {
 			return err
 		}
-		byID := make(map[pgtype.UUID]shipments.Shipment, len(ships))
+		byID := make(map[uuid.UUID]shipments.Shipment, len(ships))
 		for _, sh := range ships {
 			byID[sh.ID] = sh
 		}
@@ -688,7 +689,7 @@ func (s *SyncService) pullChanges(ctx context.Context, q *db.Queries, p *Princip
 		for _, id := range loads {
 			sh, ok := byID[id]
 			switch {
-			case ok && sh.DriverID == p.UserID:
+			case ok && database.OrZero(sh.DriverID) == p.UserID:
 				mine = append(mine, sh)
 			case !ok:
 				// Deleted since: gone from every phone.
@@ -697,7 +698,7 @@ func (s *SyncService) pullChanges(ctx context.Context, q *db.Queries, p *Princip
 				why := latest[record{driversync.KindShipment, id}].Reason
 				if why == "" {
 					// Taken away after this page's entries.
-					why = driversync.RemovalReason(sh.Status, sh.DriverID.Valid)
+					why = driversync.RemovalReason(sh.Status, sh.DriverID != nil)
 				}
 				s.removed(resp, id, why)
 			}
@@ -712,7 +713,7 @@ func (s *SyncService) pullChanges(ctx context.Context, q *db.Queries, p *Princip
 	if digest != c.profile {
 		resp.Driver = &profile
 	}
-	resp.Cursor = syncCursor{driver: p.UserID.Bytes, seq: last, profile: digest}.String()
+	resp.Cursor = syncCursor{driver: p.UserID, seq: last, profile: digest}.String()
 	return nil
 }
 
@@ -721,7 +722,7 @@ func (s *SyncService) pullChanges(ctx context.Context, q *db.Queries, p *Princip
 // gets the loads taken from the driver since then, which that PWA reads.
 func (s *SyncService) pullAll(ctx context.Context, q *db.Queries, p *Principal, head driversync.Head, legacy *time.Time, profile DriverProfile, digest uint64, resp *SyncResponse) error {
 	resp.Full = true
-	ships, err := s.shipmentData.ForDriverSync(ctx, q.Conn(), shipments.SyncQuery{DriverID: p.UserID, TenantID: p.TenantID})
+	ships, err := s.shipmentData.ForDriverSync(ctx, q.Conn(), shipments.SyncQuery{DriverID: database.OrNull(p.UserID), TenantID: p.TenantID})
 	if err != nil {
 		return err
 	}
@@ -730,7 +731,7 @@ func (s *SyncService) pullAll(ctx context.Context, q *db.Queries, p *Principal, 
 	}
 	if legacy != nil {
 		removed, err := s.shipmentData.UnassignedFromDriverSince(ctx, q.Conn(), shipments.UnassignedQuery{
-			TenantID: p.TenantID, DriverID: p.UserID, Since: toTimestamp(*legacy),
+			TenantID: p.TenantID, DriverID: database.OrNull(p.UserID), Since: *legacy,
 		})
 		if err != nil {
 			return err
@@ -743,11 +744,11 @@ func (s *SyncService) pullAll(ctx context.Context, q *db.Queries, p *Principal, 
 		return err
 	}
 	resp.Driver = &profile
-	resp.Cursor = syncCursor{driver: p.UserID.Bytes, seq: head.Seq, profile: digest}.String()
+	resp.Cursor = syncCursor{driver: p.UserID, seq: head.Seq, profile: digest}.String()
 	return nil
 }
 
-func (s *SyncService) removed(resp *SyncResponse, id pgtype.UUID, reason string) {
+func (s *SyncService) removed(resp *SyncResponse, id uuid.UUID, reason string) {
 	resp.Removed = append(resp.Removed, RemovedShipment{ID: id.String(), Reason: reason})
 	resp.RemovedShipmentIDs = append(resp.RemovedShipmentIDs, id.String())
 }
@@ -758,12 +759,12 @@ func (s *SyncService) addShipments(ctx context.Context, q *db.Queries, p *Princi
 	if len(ships) == 0 {
 		return nil
 	}
-	phones, trucks := make([]string, 0, len(ships)), make([]pgtype.UUID, 0, len(ships))
+	phones, trucks := make([]string, 0, len(ships)), make([]uuid.UUID, 0, len(ships))
 	for _, sh := range ships {
 		_, to := receiver(sh)
 		phones = append(phones, to)
-		if sh.VehicleID.Valid {
-			trucks = append(trucks, sh.VehicleID)
+		if sh.VehicleID != nil {
+			trucks = append(trucks, *sh.VehicleID)
 		}
 	}
 	plates, err := s.fleet.Plates(ctx, q.Conn(), p.TenantID, trucks)
@@ -781,7 +782,7 @@ func (s *SyncService) addShipments(ctx context.Context, q *db.Queries, p *Princi
 		}
 	}
 	for _, sh := range ships {
-		ds := toDriverShipment(sh, plates[sh.VehicleID])
+		ds := toDriverShipment(sh, plates[database.OrZero(sh.VehicleID)])
 		_, to := receiver(sh)
 		ds.RecentRecipients = signed[to]
 		if ds.RecentRecipients == nil {
@@ -795,11 +796,11 @@ func (s *SyncService) addShipments(ctx context.Context, q *db.Queries, p *Princi
 // addMessages adds the office's notes and broadcasts: those of the IDs
 // given, or with none given (nil) the newest since a time, up to limit of
 // each.
-func (s *SyncService) addMessages(ctx context.Context, q *db.Queries, p *Principal, notes, broadcasts []pgtype.UUID, since time.Time, limit int, resp *SyncResponse) error {
+func (s *SyncService) addMessages(ctx context.Context, q *db.Queries, p *Principal, notes, broadcasts []uuid.UUID, since time.Time, limit int, resp *SyncResponse) error {
 	full := notes == nil && broadcasts == nil
 	if full || len(notes) > 0 {
 		msgs, err := s.shipmentData.DriverMessages(ctx, q.Conn(), shipments.DriverMessagesQuery{
-			TenantID: p.TenantID, DriverID: p.UserID, Ids: notes, Since: toTimestamp(since), MaxMessages: int32(limit),
+			TenantID: p.TenantID, DriverID: database.OrNull(p.UserID), Ids: notes, Since: since, MaxMessages: int32(limit),
 		})
 		if err != nil {
 			return err
@@ -811,13 +812,13 @@ func (s *SyncService) addMessages(ctx context.Context, q *db.Queries, p *Princip
 	if full || len(broadcasts) > 0 {
 		// Messages to every driver on the road belong to no shipment.
 		all, err := q.ListDriverBroadcasts(ctx, db.ListDriverBroadcastsParams{
-			TenantID: p.TenantID, DriverID: p.UserID, Ids: broadcasts, Since: toTimestamp(since), MaxMessages: int32(limit),
+			TenantID: p.TenantID, DriverID: p.UserID, Ids: broadcasts, Since: since, MaxMessages: int32(limit),
 		})
 		if err != nil {
 			return err
 		}
 		for _, m := range all {
-			resp.Messages = append(resp.Messages, DriverMessage{ID: m.ID.String(), Text: m.Body, From: m.SenderName, At: m.CreatedAt.Time})
+			resp.Messages = append(resp.Messages, DriverMessage{ID: m.ID.String(), Text: m.Body, From: m.SenderName, At: m.CreatedAt})
 		}
 	}
 	return nil
@@ -826,7 +827,7 @@ func (s *SyncService) addMessages(ctx context.Context, q *db.Queries, p *Princip
 func toDriverMessage(m shipments.DriverMessage) DriverMessage {
 	dm := DriverMessage{
 		ID: m.ID.String(), ShipmentID: m.ShipmentID.String(), TrackingNumber: m.TrackingNumber,
-		Text: deref(m.Note), From: m.ActorName, At: m.CreatedAt.Time,
+		Text: deref(m.Note), From: m.ActorName, At: m.CreatedAt,
 	}
 	if m.EventType == "status_changed" {
 		// The office cancelled or reopened the shipment: said even when it
@@ -859,8 +860,8 @@ func (s *SyncService) profile(ctx context.Context, q *db.Queries, p *Principal) 
 	if t, err := s.tenant(ctx, q, p.TenantID); err == nil {
 		d.OfficePhone = deref(t.ContactPhone)
 	}
-	if u.VehicleID.Valid {
-		if v, err := s.vehicle(ctx, q, p.TenantID, u.VehicleID); err == nil {
+	if u.VehicleID != nil {
+		if v, err := s.vehicle(ctx, q, p.TenantID, *u.VehicleID); err == nil {
 			d.Vehicle = v.PlateNumber
 		}
 	}
@@ -894,11 +895,11 @@ func toDriverShipment(sh shipments.Shipment, plate string) DriverShipment {
 		Pieces:             FormatPieces(sh.CargoPieces, sh.CargoUnit),
 		Instructions:       deref(sh.SpecialInstructions),
 		Vehicle:            plate,
-		ETA:                timePtr(sh.EstimatedDelivery),
-		PlannedPickup:      timePtr(sh.PlannedPickupAt),
-		PickedUpAt:         timePtr(sh.PickedUpAt),
-		DeliveredAt:        timePtr(sh.ActualDelivery),
-		CreatedAt:          sh.CreatedAt.Time,
-		UpdatedAt:          sh.UpdatedAt.Time,
+		ETA:                sh.EstimatedDelivery,
+		PlannedPickup:      sh.PlannedPickupAt,
+		PickedUpAt:         sh.PickedUpAt,
+		DeliveredAt:        sh.ActualDelivery,
+		CreatedAt:          sh.CreatedAt,
+		UpdatedAt:          sh.UpdatedAt,
 	}
 }

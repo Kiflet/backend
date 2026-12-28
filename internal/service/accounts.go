@@ -7,11 +7,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/google/uuid"
 
 	"github.com/kiflet/backend/internal/db"
 	"github.com/kiflet/backend/internal/model"
 	"github.com/kiflet/backend/internal/modules/identity"
+	"github.com/kiflet/backend/internal/platform/database"
 	"github.com/kiflet/backend/internal/platform/phone"
 	"github.com/kiflet/backend/pkg/hash"
 )
@@ -88,19 +89,19 @@ func (s *AuthService) RequestPasswordReset(ctx context.Context, email string, ci
 	// Only a confirmed address gets a link: an unconfirmed one may be a
 	// mistyped address that belongs to someone else. Such staff reset by
 	// phone, or ask an administrator.
-	if u.Role == model.RoleDriver || !u.IsActive || u.Email == nil || !u.EmailVerifiedAt.Valid {
+	if u.Role == model.RoleDriver || !u.IsActive || u.Email == nil || u.EmailVerifiedAt == nil {
 		return nil
 	}
 	recent, err := s.links.Sent(ctx, u.TenantID, u.ID, linkPasswordReset, s.now().Add(-time.Hour))
 	if err != nil || recent >= linksPerHour {
 		return err
 	}
-	return s.tx(ctx, func(q *db.Queries, after *afterCommit) error {
+	return s.tx(ctx, func(q *db.Queries, tx *database.Tx) error {
 		link, err := s.emailLink(ctx, q, u, linkPasswordReset, "/reset/", resetLinkTTL)
 		if err != nil {
 			return err
 		}
-		s.enqueueEmail(ctx, q, after, outboundEmail{
+		s.enqueueEmail(ctx, q, tx, outboundEmail{
 			TenantID: u.TenantID, To: *u.Email, Purpose: EmailPasswordReset, Sensitive: true,
 			Subject: "Reset your " + s.cfg.AppName + " password",
 			Body: s.emailBody(u.FullName,
@@ -142,7 +143,7 @@ func (s *AuthService) ResetPassword(ctx context.Context, token, password string,
 		return nil, err
 	}
 	var u db.User
-	err = s.tx(ctx, func(q *db.Queries, after *afterCommit) error {
+	err = s.tx(ctx, func(q *db.Queries, tx *database.Tx) error {
 		t, err := s.links.Find(ctx, q.Conn(), token, linkPasswordReset)
 		if err != nil {
 			return err
@@ -190,7 +191,7 @@ func (s *AuthService) RequestPasswordCode(ctx context.Context, rawPhone string) 
 		return "", err
 	}
 	if err != nil || u.Role == model.RoleDriver || !u.IsActive || u.PasswordHash == nil {
-		return p, s.issueCode(ctx, pgtype.UUID{}, p, codePurposeStaffReset, nil)
+		return p, s.issueCode(ctx, uuid.Nil, p, codePurposeStaffReset, nil)
 	}
 	return p, s.issueCode(ctx, u.TenantID, p, codePurposeStaffReset, func(code string) string {
 		return fmt.Sprintf("%s: your password reset code is %s. It expires in 10 minutes. Never share it.", s.cfg.AppName, code)
@@ -216,7 +217,7 @@ func (s *AuthService) ResetPasswordByCode(ctx context.Context, rawPhone, code, p
 		return nil, err
 	}
 	var u db.User
-	err = s.tx(ctx, func(q *db.Queries, after *afterCommit) error {
+	err = s.tx(ctx, func(q *db.Queries, tx *database.Tx) error {
 		if err := s.consumeCode(ctx, q, codeID); err != nil {
 			return err
 		}
@@ -249,7 +250,7 @@ func (s *AuthService) ResetPasswordByCode(ctx context.Context, rawPhone, code, p
 	if err != nil {
 		return nil, err
 	}
-	u.LockedUntil = pgtype.Timestamptz{}
+	u.LockedUntil = nil
 	return s.startSession(ctx, u, SessionWeb, false, ci)
 }
 
@@ -262,7 +263,7 @@ func (s *AuthService) ResendVerification(ctx context.Context, p *Principal) erro
 	if u.Email == nil {
 		return invalid("email", "Add an email address to your account first.")
 	}
-	if u.EmailVerifiedAt.Valid {
+	if u.EmailVerifiedAt != nil {
 		return conflict("Your email address is already confirmed.")
 	}
 	recent, err := s.links.Sent(ctx, u.TenantID, u.ID, linkEmailVerify, s.now().Add(-time.Hour))
@@ -272,8 +273,8 @@ func (s *AuthService) ResendVerification(ctx context.Context, p *Principal) erro
 	if recent >= linksPerHour {
 		return errLinksTooMany
 	}
-	return s.tx(ctx, func(q *db.Queries, after *afterCommit) error {
-		return s.sendEmailVerification(ctx, q, after, u, "")
+	return s.tx(ctx, func(q *db.Queries, tx *database.Tx) error {
+		return s.sendEmailVerification(ctx, q, tx, u, "")
 	})
 }
 
@@ -298,7 +299,7 @@ func (s *AuthService) VerifyEmail(ctx context.Context, token string, ci ClientIn
 
 // sendEmailVerification queues a confirmation link to u's address, within
 // the transaction that set it. intro, if given, explains why it was sent.
-func (c *core) sendEmailVerification(ctx context.Context, q *db.Queries, after *afterCommit, u db.User, intro string) error {
+func (c *core) sendEmailVerification(ctx context.Context, q *db.Queries, tx *database.Tx, u db.User, intro string) error {
 	if u.Email == nil {
 		return nil
 	}
@@ -314,7 +315,7 @@ func (c *core) sendEmailVerification(ctx context.Context, q *db.Queries, after *
 		"Please confirm that "+*u.Email+" is your email address. Password resets, invoices and receipts are sent here. Open this link within 7 days:",
 		link,
 		"If you don't know why you got this email, ignore it.")
-	c.enqueueEmail(ctx, q, after, outboundEmail{
+	c.enqueueEmail(ctx, q, tx, outboundEmail{
 		TenantID: u.TenantID, To: *u.Email, Purpose: EmailVerification, Sensitive: true,
 		Subject: "Confirm your email address", Body: c.emailBody(u.FullName, paragraphs...),
 	})
@@ -336,5 +337,5 @@ func userActor(u db.User, ci ClientInfo) Actor {
 // emailChanged reports whether an edit gave an account a new address that
 // now needs confirming.
 func emailChanged(before, after db.User) bool {
-	return after.Email != nil && !after.EmailVerifiedAt.Valid && (before.Email == nil || *before.Email != *after.Email)
+	return after.Email != nil && after.EmailVerifiedAt == nil && (before.Email == nil || *before.Email != *after.Email)
 }

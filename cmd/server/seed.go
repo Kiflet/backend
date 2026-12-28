@@ -12,9 +12,10 @@ import (
 	"log/slog"
 	"math"
 	"math/rand/v2"
+	"slices"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/kiflet/backend/internal/app"
@@ -23,6 +24,7 @@ import (
 	identityapp "github.com/kiflet/backend/internal/modules/identity/app"
 	"github.com/kiflet/backend/internal/modules/shipments"
 	"github.com/kiflet/backend/internal/platform/config"
+	"github.com/kiflet/backend/internal/platform/database"
 	"github.com/kiflet/backend/internal/platform/geo"
 	"github.com/kiflet/backend/internal/service"
 	"github.com/kiflet/backend/pkg/hash"
@@ -83,6 +85,19 @@ var (
 
 // errSeeded is the seed refusing a database that has its data already.
 var errSeeded = errors.New("demo data is already loaded (demo@kiflet.et exists)")
+
+// seedDemo is `server seed`. With --if-empty, a database already seeded is
+// left as it is, so a stack that seeds on start can be started again.
+func seedDemo(ctx context.Context, cfg *config.Config, log *slog.Logger, args []string) error {
+	return withMigrated(ctx, cfg, log, func(pool *pgxpool.Pool) error {
+		err := seed(database.ForEveryCompany(ctx), cfg, pool, log)
+		if errors.Is(err, errSeeded) && slices.Contains(args, "--if-empty") {
+			log.InfoContext(ctx, "demo data already loaded; left as it is")
+			return nil
+		}
+		return err
+	})
+}
 
 func seed(ctx context.Context, cfg *config.Config, pool *pgxpool.Pool, log *slog.Logger) error {
 	var exists bool
@@ -177,7 +192,7 @@ func seed(ctx context.Context, cfg *config.Config, pool *pgxpool.Pool, log *slog
 		{PlateNumber: "3-A99012 AA", VehicleType: "light_truck", CapacityKg: 6000, Active: true, InsuranceExpires: in(150), InspectionDue: in(190)},
 		{PlateNumber: "3-B33210 AA", VehicleType: "refrigerated", CapacityKg: 8000, Active: true, InsuranceExpires: in(240), InspectionDue: in(6)},
 	}
-	var vehicleIDs []pgtype.UUID
+	var vehicleIDs []uuid.UUID
 	for _, v := range vehicles {
 		vh, err := svc.Vehicles.Create(ctx, admin, v, ci)
 		if err != nil {
@@ -245,7 +260,7 @@ func seed(ctx context.Context, cfg *config.Config, pool *pgxpool.Pool, log *slog
 	}
 
 	// Six weeks of finished work, so the reports and ETAs have history.
-	var history []pgtype.UUID
+	var history []uuid.UUID
 	for i := range 48 {
 		r := demoRoutes[rng.IntN(len(demoRoutes))]
 		dr := i % len(drivers)
@@ -394,7 +409,7 @@ Demo data is loaded.
 }
 
 // backdate moves a finished shipment and its history into the past.
-func backdate(ctx context.Context, pool *pgxpool.Pool, id pgtype.UUID, created, picked, eta, delivered time.Time, confirmed bool) error {
+func backdate(ctx context.Context, pool *pgxpool.Pool, id uuid.UUID, created, picked, eta, delivered time.Time, confirmed bool) error {
 	var confirmedAt *time.Time
 	if confirmed {
 		t := delivered.Add(90 * time.Minute)

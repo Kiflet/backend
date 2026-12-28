@@ -8,7 +8,9 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/kiflet/backend/internal/platform/config"
 	"github.com/kiflet/backend/internal/platform/database"
+	"github.com/kiflet/backend/internal/service"
 	"github.com/kiflet/backend/pkg/logger"
 	"github.com/kiflet/backend/pkg/retry"
 )
@@ -20,6 +22,22 @@ const liveChannel = "live_updates"
 // maxNotify is the most a NOTIFY may carry, a little under Postgres's 8000
 // bytes. A live update is a few hundred.
 const maxNotify = 7900
+
+// liveUpdates carry changes to the dashboards connected to every instance.
+// Every role publishes them; the web processes, where dashboards connect,
+// run it to listen.
+type liveUpdates interface {
+	service.Publisher
+	Run(ctx context.Context)
+}
+
+// newLive is through RabbitMQ or Postgres, as the settings say.
+func newLive(cfg config.Queues, conns *connections, hub watchedHub, log *slog.Logger) liveUpdates {
+	if cfg.Live == config.Queue {
+		return &brokerLive{broker: conns.broker, hub: hub, log: log}
+	}
+	return &liveRelay{pool: conns.raw, direct: conns.direct, hub: hub, log: log}
+}
 
 // localHub is where an instance's own dashboards are connected.
 type localHub interface {

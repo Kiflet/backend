@@ -7,8 +7,9 @@ package store
 
 import (
 	"context"
+	"time"
 
-	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/google/uuid"
 )
 
 const clearVehicleFromDrivers = `-- name: ClearVehicleFromDrivers :exec
@@ -16,8 +17,8 @@ UPDATE users SET vehicle_id = NULL WHERE vehicle_id = $1 AND tenant_id = $2
 `
 
 type ClearVehicleFromDriversParams struct {
-	VehicleID pgtype.UUID `db:"vehicle_id" json:"vehicle_id"`
-	TenantID  pgtype.UUID `db:"tenant_id" json:"tenant_id"`
+	VehicleID *uuid.UUID `db:"vehicle_id" json:"vehicle_id"`
+	TenantID  uuid.UUID  `db:"tenant_id" json:"tenant_id"`
 }
 
 func (q *Queries) ClearVehicleFromDrivers(ctx context.Context, arg ClearVehicleFromDriversParams) error {
@@ -41,17 +42,17 @@ WHERE v.is_active AND v.inspection_due_on <= $1::date
 `
 
 type ListPapersDueRow struct {
-	Kind      string      `db:"kind" json:"kind"`
-	TenantID  pgtype.UUID `db:"tenant_id" json:"tenant_id"`
-	SubjectID pgtype.UUID `db:"subject_id" json:"subject_id"`
-	Name      string      `db:"name" json:"name"`
-	DueOn     pgtype.Date `db:"due_on" json:"due_on"`
+	Kind      string     `db:"kind" json:"kind"`
+	TenantID  uuid.UUID  `db:"tenant_id" json:"tenant_id"`
+	SubjectID uuid.UUID  `db:"subject_id" json:"subject_id"`
+	Name      string     `db:"name" json:"name"`
+	DueOn     *time.Time `db:"due_on" json:"due_on"`
 }
 
 // The papers check: every active driver's licence and every vehicle's
 // insurance and inspection that runs out on or before a day, across
 // companies. The alert's episode names the date, so each is raised once.
-func (q *Queries) ListPapersDue(ctx context.Context, until pgtype.Date) ([]ListPapersDueRow, error) {
+func (q *Queries) ListPapersDue(ctx context.Context, until time.Time) ([]ListPapersDueRow, error) {
 	rows, err := q.db.Query(ctx, listPapersDue, until)
 	if err != nil {
 		return nil, err
@@ -84,8 +85,8 @@ FOR NO KEY UPDATE
 `
 
 type LockDriverParams struct {
-	ID       pgtype.UUID `db:"id" json:"id"`
-	TenantID pgtype.UUID `db:"tenant_id" json:"tenant_id"`
+	ID       uuid.UUID `db:"id" json:"id"`
+	TenantID uuid.UUID `db:"tenant_id" json:"tenant_id"`
 }
 
 // Holds a driver's row until the transaction ends, so that loads given to
@@ -108,11 +109,11 @@ WHERE id = $4 AND tenant_id = $5 AND role = 'driver'
 `
 
 type SetDriverAppSettingsParams struct {
-	Language     *string     `db:"language" json:"language"`
-	BatterySaver *bool       `db:"battery_saver" json:"battery_saver"`
-	Vibrate      *bool       `db:"vibrate" json:"vibrate"`
-	ID           pgtype.UUID `db:"id" json:"id"`
-	TenantID     pgtype.UUID `db:"tenant_id" json:"tenant_id"`
+	Language     *string   `db:"language" json:"language"`
+	BatterySaver *bool     `db:"battery_saver" json:"battery_saver"`
+	Vibrate      *bool     `db:"vibrate" json:"vibrate"`
+	ID           uuid.UUID `db:"id" json:"id"`
+	TenantID     uuid.UUID `db:"tenant_id" json:"tenant_id"`
 }
 
 // The driver app's settings, chosen on the phone (FR-026 AC-026.6). The
@@ -134,9 +135,9 @@ WHERE id = $2 AND tenant_id = $3 AND role = 'driver'
 `
 
 type SetDriverLicenceParams struct {
-	LicenceExpiresOn pgtype.Date `db:"licence_expires_on" json:"licence_expires_on"`
-	ID               pgtype.UUID `db:"id" json:"id"`
-	TenantID         pgtype.UUID `db:"tenant_id" json:"tenant_id"`
+	LicenceExpiresOn *time.Time `db:"licence_expires_on" json:"licence_expires_on"`
+	ID               uuid.UUID  `db:"id" json:"id"`
+	TenantID         uuid.UUID  `db:"tenant_id" json:"tenant_id"`
 }
 
 func (q *Queries) SetDriverLicence(ctx context.Context, arg SetDriverLicenceParams) error {
@@ -150,9 +151,9 @@ UPDATE users SET vehicle_id = $3 WHERE id = $1 AND tenant_id = $2 AND role = 'dr
 `
 
 type SetDriverVehicleParams struct {
-	ID        pgtype.UUID `db:"id" json:"id"`
-	TenantID  pgtype.UUID `db:"tenant_id" json:"tenant_id"`
-	VehicleID pgtype.UUID `db:"vehicle_id" json:"vehicle_id"`
+	ID        uuid.UUID  `db:"id" json:"id"`
+	TenantID  uuid.UUID  `db:"tenant_id" json:"tenant_id"`
+	VehicleID *uuid.UUID `db:"vehicle_id" json:"vehicle_id"`
 }
 
 // The drivers' profile: the fleet module's columns of users (vehicle_id,

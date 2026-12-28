@@ -6,9 +6,9 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/google/uuid"
 
-	"github.com/kiflet/backend/internal/service"
+	"github.com/kiflet/backend/internal/platform/idempotency"
 )
 
 // TestIdempotencyKeys (FR-046; audit D7): the first request with a key runs,
@@ -19,9 +19,9 @@ func TestIdempotencyKeys(t *testing.T) {
 	e := newEnv(t)
 	ctx := everyone
 	idem := e.svc.Idempotency
-	uuidOf := func(sql string, args ...any) pgtype.UUID {
+	uuidOf := func(sql string, args ...any) uuid.UUID {
 		t.Helper()
-		var u pgtype.UUID
+		var u uuid.UUID
 		if err := u.Scan(scalar[string](t, sql, args...)); err != nil {
 			t.Fatal(err)
 		}
@@ -32,20 +32,20 @@ func TestIdempotencyKeys(t *testing.T) {
 	ours := uuidOf(`SELECT id::text FROM tenants WHERE name = 'Keyed Freight'`)
 	theirs := uuidOf(`SELECT id::text FROM tenants WHERE name = 'Other Keyed Freight'`)
 	caller := uuidOf(`SELECT gen_random_uuid()::text`)
-	booking := service.RequestHash("POST", "/api/v1/shipments", []byte(`{"customer":"A"}`))
-	req := service.IdempotentRequest{TenantID: ours, CallerID: caller, Key: "book-1", Hash: booking}
+	booking := idempotency.Hash("POST", "/api/v1/shipments", []byte(`{"customer":"A"}`))
+	req := idempotency.Request{TenantID: ours, CallerID: caller, Key: "book-1", Hash: booking}
 
-	begin := func(r service.IdempotentRequest) (*service.IdempotentResponse, error) {
+	begin := func(r idempotency.Request) (*idempotency.Response, error) {
 		t.Helper()
 		return idem.Begin(ctx, r)
 	}
 	if prior, err := begin(req); prior != nil || err != nil {
 		t.Fatalf("the first request: %+v, %v; want it to run", prior, err)
 	}
-	if _, err := begin(req); !errors.Is(err, service.ErrIdempotencyKeyInFlight) {
+	if _, err := begin(req); !errors.Is(err, idempotency.ErrInFlight) {
 		t.Errorf("a replay while the first runs: %v", err)
 	}
-	created := service.IdempotentResponse{Status: 201, ContentType: "application/json", Body: []byte(`{"id":"x"}`)}
+	created := idempotency.Response{Status: 201, ContentType: "application/json", Body: []byte(`{"id":"x"}`)}
 	if err := idem.Finish(ctx, req, created); err != nil {
 		t.Fatal(err)
 	}
@@ -53,13 +53,13 @@ func TestIdempotencyKeys(t *testing.T) {
 		t.Errorf("a replay: %+v, %v; want the first response", prior, err)
 	}
 	other := req
-	other.Hash = service.RequestHash("POST", "/api/v1/shipments", []byte(`{"customer":"B"}`))
-	if _, err := begin(other); !errors.Is(err, service.ErrIdempotencyKeyReused) {
+	other.Hash = idempotency.Hash("POST", "/api/v1/shipments", []byte(`{"customer":"B"}`))
+	if _, err := begin(other); !errors.Is(err, idempotency.ErrReused) {
 		t.Errorf("the key with another body: %v", err)
 	}
 
 	// Another caller's key, or another company's, is its own.
-	for name, r := range map[string]service.IdempotentRequest{
+	for name, r := range map[string]idempotency.Request{
 		"another caller":  {TenantID: ours, CallerID: uuidOf(`SELECT gen_random_uuid()::text`), Key: "book-1", Hash: booking},
 		"another company": {TenantID: theirs, CallerID: caller, Key: "book-1", Hash: booking},
 	} {
@@ -69,7 +69,7 @@ func TestIdempotencyKeys(t *testing.T) {
 	}
 
 	// A request that failed on our side gives its key back.
-	failed := service.IdempotentRequest{TenantID: ours, CallerID: caller, Key: "book-2", Hash: booking}
+	failed := idempotency.Request{TenantID: ours, CallerID: caller, Key: "book-2", Hash: booking}
 	if _, err := begin(failed); err != nil {
 		t.Fatal(err)
 	}

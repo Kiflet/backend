@@ -7,11 +7,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/google/uuid"
 
 	"github.com/kiflet/backend/internal/db"
 	"github.com/kiflet/backend/internal/model"
 	"github.com/kiflet/backend/internal/modules/shipments"
+	"github.com/kiflet/backend/internal/platform/database"
 )
 
 // StatusChange is a request to move a shipment along its lifecycle.
@@ -43,15 +44,15 @@ type StatusChange struct {
 // recorded before the shipment's current state was set: the update is kept
 // in the timeline as a conflict but not applied. A driver's own text doesn't
 // make what their phone recorded before it out of date (applyTexted).
-func (s *ShipmentService) ChangeStatus(ctx context.Context, a Actor, id pgtype.UUID, ch StatusChange) (shipments.Shipment, error) {
+func (s *ShipmentService) ChangeStatus(ctx context.Context, a Actor, id uuid.UUID, ch StatusChange) (shipments.Shipment, error) {
 	var out shipments.Shipment
 	var result error
-	err := s.tx(ctx, func(q *db.Queries, after *afterCommit) error {
+	err := s.tx(ctx, func(q *db.Queries, tx *database.Tx) error {
 		cur, err := s.lock(ctx, q, a.TenantID, id)
 		if err != nil {
 			return err
 		}
-		out, result = s.applyStatus(ctx, q, after, a, cur, ch)
+		out, result = s.applyStatus(ctx, q, tx, a, cur, ch)
 		if errors.Is(result, ErrStaleUpdate) {
 			return nil // commit the conflict record
 		}
@@ -65,7 +66,7 @@ func (s *ShipmentService) ChangeStatus(ctx context.Context, a Actor, id pgtype.U
 
 // applyStatus is the single place a shipment's status changes, on a row the
 // caller has locked.
-func (s *ShipmentService) applyStatus(ctx context.Context, q *db.Queries, after *afterCommit, a Actor, cur shipments.Shipment, ch StatusChange) (shipments.Shipment, error) {
+func (s *ShipmentService) applyStatus(ctx context.Context, q *db.Queries, tx *database.Tx, a Actor, cur shipments.Shipment, ch StatusChange) (shipments.Shipment, error) {
 	// A change the device sent before, whose answer it never received, gets
 	// the same answer again, and nothing happens twice.
 	if ch.ClientID != "" {
@@ -81,8 +82,8 @@ func (s *ShipmentService) applyStatus(ctx context.Context, q *db.Queries, after 
 			return cur, err
 		}
 	}
-	if a.IsDriver() && cur.DriverID != a.UserID {
-		return cur, notYours(cur.DriverID)
+	if a.IsDriver() && database.OrZero(cur.DriverID) != a.UserID {
+		return cur, notYours(database.OrZero(cur.DriverID))
 	}
 
 	now := s.now()
@@ -90,21 +91,21 @@ func (s *ShipmentService) applyStatus(ctx context.Context, q *db.Queries, after 
 	if !ch.OccurredAt.IsZero() && ch.OccurredAt.Before(now) {
 		occurred = ch.OccurredAt
 	}
-	if ch.By == model.ActorDriver && model.IsOnRoad(ch.Status) && cur.StatusChangedAt.Valid && occurred.Before(cur.StatusChangedAt.Time) {
+	if ch.By == model.ActorDriver && model.IsOnRoad(ch.Status) && cur.StatusChangedAt != nil && occurred.Before(*cur.StatusChangedAt) {
 		texted, err := s.shipmentData.OnlyTextedSince(ctx, q.Conn(), shipments.OnlyTextedQuery{
-			TenantID: cur.TenantID, ShipmentID: cur.ID, DriverID: a.UserID, Since: toTimestamp(occurred),
+			TenantID: cur.TenantID, ShipmentID: cur.ID, DriverID: a.UserID, Since: occurred,
 		})
 		if err != nil {
 			return cur, err
 		}
 		if texted {
-			return s.applyTexted(ctx, q, after, a, cur, ch, occurred)
+			return s.applyTexted(ctx, q, tx, a, cur, ch, occurred)
 		}
 	}
 
 	terr := model.CheckTransition(cur.Status, ch.Status, ch.By)
 	if errors.Is(terr, model.ErrSameStatus) {
-		return s.updateStatusDetail(ctx, q, after, a, cur, ch)
+		return s.updateStatusDetail(ctx, q, tx, a, cur, ch)
 	}
 
 	// An offline update that happened before the shipment's current state was
@@ -112,8 +113,8 @@ func (s *ShipmentService) applyStatus(ctx context.Context, q *db.Queries, after 
 	// not roll that state back, whether or not the move would be allowed from
 	// the new state. Proof of delivery is exempt: a signature is stronger
 	// evidence than anything recorded since. So is the office accepting one.
-	if ch.By != model.ActorPOD && ch.By != model.ActorReview && cur.StatusChangedAt.Valid && occurred.Before(cur.StatusChangedAt.Time) {
-		s.event(ctx, q, after, a, cur, shipments.Change{
+	if ch.By != model.ActorPOD && ch.By != model.ActorReview && cur.StatusChangedAt != nil && occurred.Before(*cur.StatusChangedAt) {
+		s.event(ctx, q, tx, a, cur, shipments.Change{
 			Type: "conflict", From: cur.Status, To: ch.Status, Reason: knownReason(ch), ClientID: ch.ClientID,
 			Lat: ch.Lat, Lng: ch.Lng, OccurredAt: occurred,
 			Note: fmt.Sprintf("%s update from %s was not applied: the shipment had already changed to %s.",
@@ -156,13 +157,13 @@ func (s *ShipmentService) applyStatus(ctx context.Context, q *db.Queries, after 
 
 	out, err := s.shipmentData.SetStatus(ctx, q.Conn(), shipments.StatusUpdate{
 		Status: ch.Status, StatusNote: toText(note), StatusReason: toText(reason),
-		ChangedAt: toTimestamp(occurred), DeliveredAt: toTimestamp(ch.deliveredAt), ID: cur.ID, TenantID: cur.TenantID,
+		ChangedAt: database.OrNull(occurred), DeliveredAt: database.OrNull(ch.deliveredAt), ID: cur.ID, TenantID: cur.TenantID,
 	})
 	if err != nil {
 		return cur, err
 	}
 
-	firstDeparture := ch.Status == model.StatusInTransit && !cur.PickedUpAt.Valid
+	firstDeparture := ch.Status == model.StatusInTransit && cur.PickedUpAt == nil
 	if firstDeparture {
 		s.expectAfterDeparture(ctx, q, &out, occurred)
 	}
@@ -175,10 +176,10 @@ func (s *ShipmentService) applyStatus(ctx context.Context, q *db.Queries, after 
 		}
 	}
 
-	s.event(ctx, q, after, a, out, shipments.Change{
+	s.event(ctx, q, tx, a, out, shipments.Change{
 		Type: "status_changed", From: cur.Status, To: ch.Status, Reason: reason, Note: note,
 		Lat: ch.Lat, Lng: ch.Lng, Public: true, ClientID: ch.ClientID, OccurredAt: occurred,
-		DriverID: out.DriverID, FirstDeparture: firstDeparture, Recipient: ch.recipient, By: ch.By,
+		DriverID: database.OrZero(out.DriverID), FirstDeparture: firstDeparture, Recipient: ch.recipient, By: ch.By,
 	})
 
 	return out, nil
@@ -192,8 +193,8 @@ func (s *ShipmentService) expectAfterDeparture(ctx context.Context, q *db.Querie
 	}
 	eta := s.estimateArrival(ctx, q, sh.TenantID, sh.OriginCity, sh.DestinationCity,
 		*sh.OriginLat, *sh.OriginLng, *sh.DestinationLat, *sh.DestinationLng, left)
-	if err := s.shipmentData.SetETA(ctx, q.Conn(), shipments.ETA{ID: sh.ID, TenantID: sh.TenantID, EstimatedDelivery: toTimestamp(eta)}); err == nil {
-		sh.EstimatedDelivery = toTimestamp(eta)
+	if err := s.shipmentData.SetETA(ctx, q.Conn(), shipments.ETA{ID: sh.ID, TenantID: sh.TenantID, EstimatedDelivery: database.OrNull(eta)}); err == nil {
+		sh.EstimatedDelivery = database.OrNull(eta)
 	}
 }
 
@@ -206,14 +207,14 @@ func (s *ShipmentService) expectAfterDeparture(ctx context.Context, q *db.Querie
 // ones made after it follow as usual. One they didn't text is older than
 // their latest word, which stands: it is kept in the history, not applied,
 // and not refused, since nobody decided against it.
-func (s *ShipmentService) applyTexted(ctx context.Context, q *db.Queries, after *afterCommit, a Actor, cur shipments.Shipment, ch StatusChange, occurred time.Time) (shipments.Shipment, error) {
+func (s *ShipmentService) applyTexted(ctx context.Context, q *db.Queries, tx *database.Tx, a Actor, cur shipments.Shipment, ch StatusChange, occurred time.Time) (shipments.Shipment, error) {
 	reason, note := knownReason(ch), strings.TrimSpace(truncate(ch.Note, 1000))
 
 	told, err := s.shipmentData.TextOfMove(ctx, q.Conn(), shipments.TextOfMoveQuery{
-		TenantID: cur.TenantID, ShipmentID: cur.ID, DriverID: a.UserID, Status: ch.Status, MadeAt: toTimestamp(occurred),
+		TenantID: cur.TenantID, ShipmentID: cur.ID, DriverID: a.UserID, Status: ch.Status, MadeAt: occurred,
 	})
 	if isNoRows(err) {
-		s.event(ctx, q, after, a, cur, shipments.Change{
+		s.event(ctx, q, tx, a, cur, shipments.Change{
 			Type: "conflict", From: cur.Status, To: ch.Status, Reason: reason, ClientID: ch.ClientID,
 			Lat: ch.Lat, Lng: ch.Lng, OccurredAt: occurred, Details: map[string]any{"overtaken": true},
 			Note: strings.TrimSpace(fmt.Sprintf("%s update from %s was not applied: the driver had since reported %s by SMS. %s",
@@ -225,10 +226,10 @@ func (s *ShipmentService) applyTexted(ctx context.Context, q *db.Queries, after 
 		return cur, err
 	}
 
-	last := cur.Status == ch.Status && told.OccurredAt.Time.Equal(cur.StatusChangedAt.Time)
-	departed := cur.PickedUpAt.Valid && occurred.Before(cur.PickedUpAt.Time)
+	last := cur.Status == ch.Status && told.OccurredAt.Equal(database.OrZero(cur.StatusChangedAt))
+	departed := cur.PickedUpAt != nil && occurred.Before(*cur.PickedUpAt)
 	out, err := s.shipmentData.SetMoveTime(ctx, q.Conn(), shipments.MoveTime{
-		ID: cur.ID, TenantID: cur.TenantID, Status: ch.Status, MadeAt: toTimestamp(occurred), IsLast: last,
+		ID: cur.ID, TenantID: cur.TenantID, Status: ch.Status, MadeAt: database.OrNull(occurred), IsLast: last,
 	})
 	if err != nil {
 		return cur, err
@@ -254,9 +255,9 @@ func (s *ShipmentService) applyTexted(ctx context.Context, q *db.Queries, after 
 			return cur, err
 		}
 	}
-	s.event(ctx, q, after, a, out, shipments.Change{
+	s.event(ctx, q, tx, a, out, shipments.Change{
 		Type: "status_updated", From: ch.Status, To: ch.Status, Reason: reason, Note: note,
-		Lat: ch.Lat, Lng: ch.Lng, Public: true, ClientID: ch.ClientID, OccurredAt: occurred, DriverID: cur.DriverID,
+		Lat: ch.Lat, Lng: ch.Lng, Public: true, ClientID: ch.ClientID, OccurredAt: occurred, DriverID: database.OrZero(cur.DriverID),
 		Details: map[string]any{"dates": told.ID.String()}, Dated: !news,
 	})
 	return out, nil
@@ -274,7 +275,7 @@ func knownReason(ch StatusChange) string {
 // in. A repeated delay or problem with a new cause or note is news for the
 // office, so it is recorded and alerted; anything else is a replay, answered
 // with model.ErrSameStatus.
-func (s *ShipmentService) updateStatusDetail(ctx context.Context, q *db.Queries, after *afterCommit, a Actor, cur shipments.Shipment, ch StatusChange) (shipments.Shipment, error) {
+func (s *ShipmentService) updateStatusDetail(ctx context.Context, q *db.Queries, tx *database.Tx, a Actor, cur shipments.Shipment, ch StatusChange) (shipments.Shipment, error) {
 	if ch.Status != model.StatusDelayed && ch.Status != model.StatusIssue {
 		return cur, model.ErrSameStatus
 	}
@@ -295,13 +296,13 @@ func (s *ShipmentService) updateStatusDetail(ctx context.Context, q *db.Queries,
 	}
 	// A report older than the current state, such as one queued offline
 	// before the office set a cause of its own, is not news.
-	if cur.StatusChangedAt.Valid && occurred.Before(cur.StatusChangedAt.Time) {
+	if cur.StatusChangedAt != nil && occurred.Before(*cur.StatusChangedAt) {
 		return cur, model.ErrSameStatus
 	}
 
-	if !s.event(ctx, q, after, a, cur, shipments.Change{
+	if !s.event(ctx, q, tx, a, cur, shipments.Change{
 		Type: "status_updated", From: cur.Status, To: ch.Status, Reason: reason, Note: note,
-		Lat: ch.Lat, Lng: ch.Lng, Public: true, ClientID: ch.ClientID, OccurredAt: occurred, DriverID: cur.DriverID,
+		Lat: ch.Lat, Lng: ch.Lng, Public: true, ClientID: ch.ClientID, OccurredAt: occurred, DriverID: database.OrZero(cur.DriverID),
 	}) {
 		return cur, model.ErrSameStatus // this very report, replayed
 	}
@@ -330,7 +331,7 @@ func capitalise(s string) string {
 
 // Cancel withdraws a shipment. The customer and, if the cargo is already
 // with them, the driver are told.
-func (s *ShipmentService) Cancel(ctx context.Context, a Actor, id pgtype.UUID, reason, note string) (shipments.Shipment, error) {
+func (s *ShipmentService) Cancel(ctx context.Context, a Actor, id uuid.UUID, reason, note string) (shipments.Shipment, error) {
 	reason = strings.TrimSpace(reason)
 	if !contains(model.CancelReasons, reason) {
 		return shipments.Shipment{}, invalid("reason", "Choose why the shipment is cancelled.")
@@ -338,7 +339,7 @@ func (s *ShipmentService) Cancel(ctx context.Context, a Actor, id pgtype.UUID, r
 	note = strings.TrimSpace(truncate(note, 1000))
 
 	var out shipments.Shipment
-	err := s.tx(ctx, func(q *db.Queries, after *afterCommit) error {
+	err := s.tx(ctx, func(q *db.Queries, tx *database.Tx) error {
 		cur, err := s.lock(ctx, q, a.TenantID, id)
 		if err != nil {
 			return err
@@ -354,14 +355,14 @@ func (s *ShipmentService) Cancel(ctx context.Context, a Actor, id pgtype.UUID, r
 		}
 		out, err = s.shipmentData.SetStatus(ctx, q.Conn(), shipments.StatusUpdate{
 			Status: model.StatusCancelled, StatusNote: toText(note), StatusReason: &reason,
-			ChangedAt: toTimestamp(s.now()), ID: id, TenantID: a.TenantID,
+			ChangedAt: database.OrNull(s.now()), ID: id, TenantID: a.TenantID,
 		})
 		if err != nil {
 			return err
 		}
-		s.event(ctx, q, after, a, out, shipments.Change{
+		s.event(ctx, q, tx, a, out, shipments.Change{
 			Type: "status_changed", From: cur.Status, To: model.StatusCancelled, Reason: reason, Note: note, Public: true,
-			DriverID: cur.DriverID, VisibleToDriver: cur.DriverID.Valid,
+			DriverID: database.OrZero(cur.DriverID), VisibleToDriver: cur.DriverID != nil,
 		})
 		return nil
 	})
@@ -370,9 +371,9 @@ func (s *ShipmentService) Cancel(ctx context.Context, a Actor, id pgtype.UUID, r
 
 // Reopen brings back a shipment cancelled by mistake, to pending, or to
 // assigned if its driver is still available.
-func (s *ShipmentService) Reopen(ctx context.Context, a Actor, id pgtype.UUID) (shipments.Shipment, error) {
+func (s *ShipmentService) Reopen(ctx context.Context, a Actor, id uuid.UUID) (shipments.Shipment, error) {
 	var out shipments.Shipment
-	err := s.tx(ctx, func(q *db.Queries, after *afterCommit) error {
+	err := s.tx(ctx, func(q *db.Queries, tx *database.Tx) error {
 		cur, err := s.lock(ctx, q, a.TenantID, id)
 		if err != nil {
 			return err
@@ -380,12 +381,12 @@ func (s *ShipmentService) Reopen(ctx context.Context, a Actor, id pgtype.UUID) (
 		if !model.CanReopen(cur.Status) {
 			return conflict("Only a cancelled shipment can be reopened.")
 		}
-		if cur.AnonymisedAt.Valid {
+		if cur.AnonymisedAt != nil {
 			return errShipmentAnonymised
 		}
 		// Reopening is new work: not in read-only mode, and the driver gets
 		// it back only if they could be assigned it now.
-		tenant, err := s.tenantIn(ctx, q, after, a.TenantID)
+		tenant, err := s.tenantIn(ctx, q, tx, a.TenantID)
 		if err != nil {
 			return err
 		}
@@ -394,7 +395,7 @@ func (s *ShipmentService) Reopen(ctx context.Context, a Actor, id pgtype.UUID) (
 		}
 		to := model.StatusPending
 		var why string
-		if cur.DriverID.Valid {
+		if cur.DriverID != nil {
 			if _, err := s.assignableDriver(ctx, q, tenant, cur.DriverID.String(), id); err == nil {
 				to = model.StatusAssigned
 			} else if de, ok := AsError(err); ok {
@@ -403,24 +404,24 @@ func (s *ShipmentService) Reopen(ctx context.Context, a Actor, id pgtype.UUID) (
 				return err
 			}
 		}
-		if to == model.StatusPending && cur.DriverID.Valid {
+		if to == model.StatusPending && cur.DriverID != nil {
 			if _, err := s.shipmentData.SetAssignment(ctx, q.Conn(), shipments.Assignment{ID: id, TenantID: a.TenantID, Status: model.StatusCancelled}); err != nil {
 				return err
 			}
 		}
 		out, err = s.shipmentData.SetStatus(ctx, q.Conn(), shipments.StatusUpdate{
-			Status: to, ChangedAt: toTimestamp(s.now()), ID: id, TenantID: a.TenantID,
+			Status: to, ChangedAt: database.OrNull(s.now()), ID: id, TenantID: a.TenantID,
 		})
 		if err != nil {
 			return err
 		}
-		s.event(ctx, q, after, a, out, shipments.Change{
+		s.event(ctx, q, tx, a, out, shipments.Change{
 			Type: "status_changed", From: model.StatusCancelled, To: to, Note: "Reopened", Public: true,
-			DriverID: out.DriverID, VisibleToDriver: out.DriverID.Valid,
+			DriverID: database.OrZero(out.DriverID), VisibleToDriver: out.DriverID != nil,
 		})
-		if to == model.StatusPending && cur.DriverID.Valid {
-			s.event(ctx, q, after, a, out, shipments.Change{
-				Type: "unassigned", From: model.StatusCancelled, To: to, PreviousDriverID: cur.DriverID,
+		if to == model.StatusPending && cur.DriverID != nil {
+			s.event(ctx, q, tx, a, out, shipments.Change{
+				Type: "unassigned", From: model.StatusCancelled, To: to, PreviousDriverID: database.OrZero(cur.DriverID),
 				Note: "Reopened without the driver. " + why,
 			})
 		}
@@ -438,7 +439,7 @@ const messageBySMSAfter = 15 * time.Minute
 // addressed to the driver and sent by SMS as well, which happens anyway when
 // the driver's app has not synced lately; a driver's note always goes to the
 // office. It reports whether the message went by SMS.
-func (s *ShipmentService) Note(ctx context.Context, a Actor, id pgtype.UUID, text string, toDriver, bySMS bool, clientID string, at time.Time) (bool, error) {
+func (s *ShipmentService) Note(ctx context.Context, a Actor, id uuid.UUID, text string, toDriver, bySMS bool, clientID string, at time.Time) (bool, error) {
 	text = strings.TrimSpace(text)
 	if text == "" {
 		return false, invalid("note", "Write a message.")
@@ -447,48 +448,48 @@ func (s *ShipmentService) Note(ctx context.Context, a Actor, id pgtype.UUID, tex
 		return false, invalid("note", "Keep it under 1,000 characters.")
 	}
 	sent := false
-	err := s.tx(ctx, func(q *db.Queries, after *afterCommit) error {
+	err := s.tx(ctx, func(q *db.Queries, tx *database.Tx) error {
 		sh, err := s.Get(ctx, a.TenantID, id)
 		if err != nil {
 			return err
 		}
 		if a.IsDriver() {
-			if sh.DriverID != a.UserID {
-				return notYours(sh.DriverID)
+			if database.OrZero(sh.DriverID) != a.UserID {
+				return notYours(database.OrZero(sh.DriverID))
 			}
-			s.event(ctx, q, after, a, sh, shipments.Change{
+			s.event(ctx, q, tx, a, sh, shipments.Change{
 				Type: "message", Note: text, DriverID: a.UserID, VisibleToDriver: true, ClientID: clientID, OccurredAt: at,
 			})
 			return nil
 		}
 
 		if !toDriver {
-			s.event(ctx, q, after, a, sh, shipments.Change{Type: "note", Note: text})
+			s.event(ctx, q, tx, a, sh, shipments.Change{Type: "note", Note: text})
 			return nil
 		}
-		if !sh.DriverID.Valid {
+		if sh.DriverID == nil {
 			return invalid("note", "No driver is assigned to this shipment yet.")
 		}
 		auto := false
 		if !bySMS {
-			meta, err := q.GetSyncMetadata(ctx, sh.DriverID)
+			meta, err := q.GetSyncMetadata(ctx, *sh.DriverID)
 			switch {
 			case isNoRows(err): // never used the app: SMS is all they have
 				auto = true
 			case err != nil:
 				return err
 			default:
-				auto = !meta.LastSyncAt.Valid || s.now().Sub(meta.LastSyncAt.Time) > messageBySMSAfter
+				auto = meta.LastSyncAt == nil || s.now().Sub(*meta.LastSyncAt) > messageBySMSAfter
 			}
 		}
 		if bySMS || auto {
-			d, err := s.user(ctx, q, a.TenantID, sh.DriverID)
+			d, err := s.user(ctx, q, a.TenantID, *sh.DriverID)
 			if err == nil && d.Phone != nil {
-				tenant, err := s.tenantIn(ctx, q, after, a.TenantID)
+				tenant, err := s.tenantIn(ctx, q, tx, a.TenantID)
 				if err != nil {
 					return err
 				}
-				s.enqueueSMS(ctx, q, after, outboundSMS{
+				s.enqueueSMS(ctx, q, tx, outboundSMS{
 					TenantID: a.TenantID, ShipmentID: sh.ID, Phone: *d.Phone, Purpose: PurposeDriverMessage,
 					Body: fmt.Sprintf("%s (%s) re %s: %s", tenant.Name, a.Name, ShortRef(sh.TrackingNumber), truncate(text, 400)),
 				})
@@ -499,7 +500,7 @@ func (s *ShipmentService) Note(ctx context.Context, a Actor, id pgtype.UUID, tex
 		if sent {
 			details = map[string]any{"sms": true, "auto": auto}
 		}
-		s.event(ctx, q, after, a, sh, shipments.Change{Type: "message", Note: text, DriverID: sh.DriverID, VisibleToDriver: true, Details: details})
+		s.event(ctx, q, tx, a, sh, shipments.Change{Type: "message", Note: text, DriverID: database.OrZero(sh.DriverID), VisibleToDriver: true, Details: details})
 		return nil
 	})
 	return sent, err

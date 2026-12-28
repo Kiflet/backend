@@ -6,11 +6,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/google/uuid"
 
 	"github.com/kiflet/backend/internal/db"
 	"github.com/kiflet/backend/internal/modules/driversync"
 	"github.com/kiflet/backend/internal/modules/notify"
+	"github.com/kiflet/backend/internal/platform/database"
 	"github.com/kiflet/backend/internal/platform/events"
 )
 
@@ -23,7 +24,7 @@ const maxBulkAssign = 50
 
 // AssignOutcome is what became of one shipment in a bulk assignment.
 type AssignOutcome struct {
-	ID             pgtype.UUID
+	ID             uuid.UUID
 	TrackingNumber string
 	// Err is the reason the shipment was not assigned, written for the
 	// dispatcher; nil when it was.
@@ -34,7 +35,7 @@ type AssignOutcome struct {
 // is assigned in its own transaction, so one that can't be, because the
 // driver has reached the company's active-load limit for instance, leaves
 // the others assigned.
-func (s *ShipmentService) AssignMany(ctx context.Context, a Actor, ids []pgtype.UUID, driverID, vehicleID string) ([]AssignOutcome, error) {
+func (s *ShipmentService) AssignMany(ctx context.Context, a Actor, ids []uuid.UUID, driverID, vehicleID string) ([]AssignOutcome, error) {
 	if len(ids) == 0 {
 		return nil, invalid("id", "Tick the shipments to assign.")
 	}
@@ -79,7 +80,7 @@ type Choice struct {
 
 // Choices are the company's active drivers, to choose from for a load. keep
 // is the driver who has it already, if one does: they can stay.
-func (s *ShipmentService) Choices(ctx context.Context, tenant db.Tenant, keep pgtype.UUID) ([]Choice, error) {
+func (s *ShipmentService) Choices(ctx context.Context, tenant db.Tenant, keep uuid.UUID) ([]Choice, error) {
 	rows, err := s.q.ListDriversWithStatus(ctx, db.ListDriversWithStatusParams{TenantID: tenant.ID, ActiveOnly: true})
 	if err != nil {
 		return nil, err
@@ -156,7 +157,7 @@ func (s *ShipmentService) SaveFilter(ctx context.Context, p *Principal, name, qu
 }
 
 // DeleteFilter removes one of the caller's saved views.
-func (s *ShipmentService) DeleteFilter(ctx context.Context, p *Principal, id pgtype.UUID) error {
+func (s *ShipmentService) DeleteFilter(ctx context.Context, p *Principal, id uuid.UUID) error {
 	n, err := s.q.DeleteSavedFilter(ctx, db.DeleteSavedFilterParams{ID: id, TenantID: p.TenantID, UserID: p.UserID})
 	if err != nil {
 		return err
@@ -184,18 +185,18 @@ var QuickMessages = []string{
 
 // DriversOnTheRoad are the drivers a message to everyone on the road
 // reaches: those with a shipment assigned or under way.
-func (s *ShipmentService) DriversOnTheRoad(ctx context.Context, tenantID pgtype.UUID) ([]db.ListDriversOnTheRoadRow, error) {
+func (s *ShipmentService) DriversOnTheRoad(ctx context.Context, tenantID uuid.UUID) ([]db.ListDriversOnTheRoadRow, error) {
 	return s.q.ListDriversOnTheRoad(ctx, tenantID)
 }
 
 // TextedToo is whether a message to every driver goes to this one by SMS
 // as well: their app hasn't synced lately, or they never used it.
 func TextedToo(d db.ListDriversOnTheRoadRow, now time.Time) bool {
-	return d.Phone != nil && (!d.LastSyncAt.Valid || now.Sub(d.LastSyncAt.Time) > messageBySMSAfter)
+	return d.Phone != nil && (d.LastSyncAt == nil || now.Sub(*d.LastSyncAt) > messageBySMSAfter)
 }
 
 // Broadcasts are the latest messages sent to every driver on the road.
-func (s *ShipmentService) Broadcasts(ctx context.Context, tenantID pgtype.UUID) ([]db.ListBroadcastsRow, error) {
+func (s *ShipmentService) Broadcasts(ctx context.Context, tenantID uuid.UUID) ([]db.ListBroadcastsRow, error) {
 	return s.q.ListBroadcasts(ctx, db.ListBroadcastsParams{TenantID: tenantID, Limit: 20})
 }
 
@@ -218,7 +219,7 @@ func (s *ShipmentService) Broadcast(ctx context.Context, a Actor, text string) (
 	if len([]rune(text)) > 500 {
 		return res, invalid("body", "Keep it under 500 characters: it may go by SMS.")
 	}
-	err := s.tx(ctx, func(q *db.Queries, after *afterCommit) error {
+	err := s.tx(ctx, func(q *db.Queries, tx *database.Tx) error {
 		drivers, err := q.ListDriversOnTheRoad(ctx, a.TenantID)
 		if err != nil {
 			return err
@@ -230,7 +231,7 @@ func (s *ShipmentService) Broadcast(ctx context.Context, a Actor, text string) (
 		if err != nil {
 			return err
 		}
-		b, err := q.CreateBroadcast(ctx, db.CreateBroadcastParams{TenantID: a.TenantID, Body: text, SentBy: a.UserID, SenderName: a.Name})
+		b, err := q.CreateBroadcast(ctx, db.CreateBroadcastParams{TenantID: a.TenantID, Body: text, SentBy: database.OrNull(a.UserID), SenderName: a.Name})
 		if err != nil {
 			return err
 		}
@@ -239,7 +240,7 @@ func (s *ShipmentService) Broadcast(ctx context.Context, a Actor, text string) (
 		for _, d := range drivers {
 			sms := TextedToo(d, now)
 			if sms {
-				s.enqueueSMS(ctx, q, after, outboundSMS{
+				s.enqueueSMS(ctx, q, tx, outboundSMS{
 					TenantID: a.TenantID, Phone: *d.Phone, Purpose: PurposeDriverMessage,
 					Body: fmt.Sprintf("%s (%s) to all drivers: %s", tenant.Name, a.Name, text),
 				})
@@ -252,7 +253,7 @@ func (s *ShipmentService) Broadcast(ctx context.Context, a Actor, text string) (
 				TenantID: a.TenantID, DriverID: d.ID, Kind: driversync.KindBroadcast, RefID: b.ID, Op: driversync.OpUpsert,
 			})
 		}
-		if err := s.feed.Add(ctx, eventTx(q, after), entries...); err != nil {
+		if err := s.feed.Add(ctx, tx, entries...); err != nil {
 			return err
 		}
 		if s.bus != nil {
@@ -260,7 +261,7 @@ func (s *ShipmentService) Broadcast(ctx context.Context, a Actor, text string) (
 			for _, d := range drivers {
 				sent.DriverIDs = append(sent.DriverIDs, d.ID.String())
 			}
-			if err := s.bus.Publish(ctx, eventTx(q, after), events.Event{Type: notify.BroadcastSent, TenantID: a.TenantID, Payload: sent}); err != nil {
+			if err := s.bus.Publish(ctx, tx, events.Event{Type: notify.BroadcastSent, TenantID: a.TenantID, Payload: sent}); err != nil {
 				return err
 			}
 		}
@@ -287,14 +288,14 @@ func (j *Jobs) CheckRoutes(ctx context.Context) error {
 	if len(off) == 0 {
 		return nil
 	}
-	return j.tx(ctx, func(q *db.Queries, after *afterCommit) error {
+	return j.tx(ctx, func(q *db.Queries, tx *database.Tx) error {
 		for _, d := range off {
 			dest := "its destination"
 			if d.DestinationCity != nil {
 				dest = *d.DestinationCity
 			}
-			j.raise(ctx, q, after, newAlert{
-				TenantID: d.TenantID, ShipmentID: d.ID, DriverID: d.DriverID, Type: AlertRouteDeviation, Severity: SeverityWarning,
+			j.raise(ctx, q, tx, newAlert{
+				TenantID: d.TenantID, ShipmentID: d.ID, DriverID: database.OrZero(d.DriverID), Type: AlertRouteDeviation, Severity: SeverityWarning,
 				Message: fmt.Sprintf("%s is moving away from %s: %s from it now, %s an hour earlier.",
 					d.TrackingNumber, dest, formatDistance(d.DistanceNow), formatDistance(d.DistanceBefore)),
 				Episode: d.Episode,

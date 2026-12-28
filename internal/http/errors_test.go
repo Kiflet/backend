@@ -1,0 +1,71 @@
+package http
+
+import (
+	"errors"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"github.com/go-chi/chi/v5"
+
+	"github.com/kiflet/backend/internal/platform/apperror"
+	"github.com/kiflet/backend/internal/platform/text"
+)
+
+// TestErrorsInAmharic: an error with words in the reader's language is told in
+// it, beside its field too; one without is told as it is.
+func TestErrorsInAmharic(t *testing.T) {
+	known := &apperror.Error{
+		Kind: apperror.KindInvalid, Field: "code", Message: "That code isn't right.", Key: "error.internal_detail",
+	}
+	words := text.T(text.Amharic, known.Key)
+	for _, tc := range []struct {
+		name, lang string
+		err        error
+		status     int
+		want       []string
+	}{
+		{"in English", text.English, known, 400, []string{`"message":"That code isn't right."`}},
+		{"in Amharic", text.Amharic, known, 400, []string{`"message":"` + words, `"fields":{"code":"` + words}},
+		{"without words", text.Amharic, apperror.NotFound("Not found."), 404, []string{`"message":"Not found."`}},
+		{"our own fault", text.Amharic, errors.New("disk full"), 500, []string{`"message":"` + words}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var log strings.Builder
+			w := httptest.NewRecorder()
+			NewErrors(slog.New(slog.NewTextHandler(&log, nil))).
+				Write(w, httptest.NewRequest(http.MethodGet, "/x", http.NoBody), tc.lang, tc.err)
+			for _, want := range tc.want {
+				if w.Code != tc.status || !strings.Contains(w.Body.String(), want) {
+					t.Errorf("answered %d %s; want %d with %s", w.Code, w.Body, tc.status, want)
+				}
+			}
+			if logged := strings.Contains(log.String(), "disk full"); logged != (tc.status == 500) {
+				t.Errorf("logged: %s", log.String())
+			}
+		})
+	}
+}
+
+// TestLogPath: a link that works for whoever holds it isn't in the log.
+func TestLogPath(t *testing.T) {
+	got := map[string]string{}
+	r := chi.NewRouter()
+	keep := func(_ http.ResponseWriter, r *http.Request) { got[r.URL.Path] = LogPath(r) }
+	r.Get("/confirm/{token}", keep)
+	r.Get("/shipments/{id}", keep)
+	for path, want := range map[string]string{
+		"/confirm/secret": "/confirm/{token}",
+		"/shipments/42":   "/shipments/42",
+	} {
+		r.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, path, http.NoBody))
+		if got[path] != want {
+			t.Errorf("%s is logged as %q, want %q", path, got[path], want)
+		}
+	}
+	if p := LogPath(httptest.NewRequest(http.MethodGet, "/health", http.NoBody)); p != "/health" {
+		t.Errorf("without a route: %q", p)
+	}
+}

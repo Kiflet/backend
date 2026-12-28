@@ -9,12 +9,14 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/kiflet/backend/internal/db"
 	"github.com/kiflet/backend/internal/model"
 	"github.com/kiflet/backend/internal/modules/driversync"
 	"github.com/kiflet/backend/internal/modules/shipments"
+	"github.com/kiflet/backend/internal/platform/database"
 	"github.com/kiflet/backend/internal/platform/geo"
 	"github.com/kiflet/backend/internal/platform/phone"
 	"github.com/kiflet/backend/internal/platform/text"
@@ -145,7 +147,7 @@ func (in *PODInput) files() []PODFile {
 // told so with a conflict. A replay of a proof already stored changes
 // nothing. RecordPOD owns the stored media: it is kept with the proof, or
 // deleted when the proof is refused or was a replay.
-func (s *ShipmentService) RecordPOD(ctx context.Context, a Actor, id pgtype.UUID, in PODInput) (shipments.Shipment, error) {
+func (s *ShipmentService) RecordPOD(ctx context.Context, a Actor, id uuid.UUID, in PODInput) (shipments.Shipment, error) {
 	kept := false
 	defer func() {
 		if !kept {
@@ -166,7 +168,7 @@ func (s *ShipmentService) RecordPOD(ctx context.Context, a Actor, id pgtype.UUID
 
 	var out shipments.Shipment
 	var result error
-	err := s.tx(ctx, func(q *db.Queries, after *afterCommit) error {
+	err := s.tx(ctx, func(q *db.Queries, tx *database.Tx) error {
 		cur, err := s.lock(ctx, q, a.TenantID, id)
 		if err != nil {
 			return err
@@ -174,11 +176,11 @@ func (s *ShipmentService) RecordPOD(ctx context.Context, a Actor, id pgtype.UUID
 		out = cur
 		driverID := cur.DriverID
 		if a.IsDriver() {
-			driverID = a.UserID
+			driverID = database.OrNull(a.UserID)
 		}
 
-		if in.ClientID != "" && driverID.Valid {
-			prior, err := q.GetPODByClientID(ctx, db.GetPODByClientIDParams{TenantID: a.TenantID, DriverID: driverID, ClientID: &in.ClientID})
+		if in.ClientID != "" && driverID != nil {
+			prior, err := q.GetPODByClientID(ctx, db.GetPODByClientIDParams{TenantID: a.TenantID, DriverID: database.OrZero(driverID), ClientID: &in.ClientID})
 			switch {
 			case err == nil:
 				if prior.Status != PODAccepted {
@@ -194,25 +196,25 @@ func (s *ShipmentService) RecordPOD(ctx context.Context, a Actor, id pgtype.UUID
 		if err != nil && !isNoRows(err) {
 			return err
 		}
-		if hasAccepted && in.ClientID == "" && accepted.DriverID == driverID {
+		if hasAccepted && in.ClientID == "" && accepted.DriverID == database.OrZero(driverID) {
 			return nil // a replay from a client that doesn't identify its proofs
 		}
 
-		reassigned := a.IsDriver() && cur.DriverID != a.UserID
+		reassigned := a.IsDriver() && database.OrZero(cur.DriverID) != a.UserID
 		if reassigned {
-			had, err := s.shipmentData.WasAssignedTo(ctx, q.Conn(), shipments.AssignedQuery{TenantID: a.TenantID, ShipmentID: id, DriverID: a.UserID})
+			had, err := s.shipmentData.WasAssignedTo(ctx, q.Conn(), shipments.AssignedQuery{TenantID: a.TenantID, ShipmentID: id, DriverID: database.OrNull(a.UserID)})
 			if err != nil {
 				return err
 			}
 			if !had {
-				return notYours(pgtype.UUID{})
+				return notYours(uuid.Nil)
 			}
 		}
 		var held string
 		switch {
 		case cur.Status == model.StatusCancelled:
 			held = HeldCancelled
-		case reassigned && cur.DriverID.Valid:
+		case reassigned && cur.DriverID != nil:
 			held = HeldReassigned
 		case reassigned:
 			held = HeldUnassigned
@@ -236,7 +238,7 @@ func (s *ShipmentService) RecordPOD(ctx context.Context, a Actor, id pgtype.UUID
 		podID, err := q.CreatePOD(ctx, db.CreatePODParams{
 			TenantID:       a.TenantID,
 			ShipmentID:     id,
-			DriverID:       driverID,
+			DriverID:       database.OrZero(driverID),
 			RecipientName:  truncate(in.RecipientName, 200),
 			RecipientPhone: toText(in.RecipientPhone),
 			// Written for a release, so a rollback finds them; pod_media
@@ -250,7 +252,7 @@ func (s *ShipmentService) RecordPOD(ctx context.Context, a Actor, id pgtype.UUID
 			LocationVerified:       &verified,
 			LocationMismatchMeters: mismatch,
 			LocationReason:         toText(in.LocationReason),
-			RecordedAt:             toTimestamp(recorded),
+			RecordedAt:             recorded,
 			ClientID:               toText(in.ClientID),
 			Status:                 status,
 			HeldReason:             toText(held),
@@ -263,9 +265,9 @@ func (s *ShipmentService) RecordPOD(ctx context.Context, a Actor, id pgtype.UUID
 			if i == 0 {
 				kind = "signature"
 			}
-			var taken pgtype.Timestamptz
+			var taken *time.Time
 			if !f.TakenAt.IsZero() {
-				taken = toTimestamp(f.TakenAt)
+				taken = database.OrNull(f.TakenAt)
 			}
 			size, sum := &f.Size, &f.MD5
 			if f.Size <= 0 || f.MD5 == "" {
@@ -287,25 +289,25 @@ func (s *ShipmentService) RecordPOD(ctx context.Context, a Actor, id pgtype.UUID
 
 		if held != "" {
 			details["pod_id"], details["reason"] = podID.String(), held
-			s.event(ctx, q, after, a, cur, shipments.Change{
-				Type: "pod_held", Lat: in.Lat, Lng: in.Lng, OccurredAt: recorded, DriverID: driverID,
+			s.event(ctx, q, tx, a, cur, shipments.Change{
+				Type: "pod_held", Lat: in.Lat, Lng: in.Lng, OccurredAt: recorded, DriverID: database.OrZero(driverID),
 				Note: "Received by " + in.RecipientName, Details: details,
 			})
 			result = heldForReview(held)
 			return nil
 		}
 
-		s.event(ctx, q, after, a, cur, shipments.Change{
+		s.event(ctx, q, tx, a, cur, shipments.Change{
 			Type: "pod_recorded", Lat: in.Lat, Lng: in.Lng, OccurredAt: recorded,
 			Note: "Received by " + in.RecipientName, Details: details,
-			POD: &shipments.PODCheck{Driver: driverID, HaveFix: haveFix, Verified: verified, Distance: distance, Reason: in.LocationReason},
+			POD: &shipments.PODCheck{Driver: database.OrZero(driverID), HaveFix: haveFix, Verified: verified, Distance: distance, Reason: in.LocationReason},
 		})
 		if cur.Status == model.StatusDelivered {
 			// The office confirmed it first, by phone or from the driver's
 			// SMS; this is the proof it lacked.
 			return nil
 		}
-		out, err = s.applyStatus(ctx, q, after, a, cur, StatusChange{
+		out, err = s.applyStatus(ctx, q, tx, a, cur, StatusChange{
 			Status: model.StatusDelivered, By: model.ActorPOD, OccurredAt: recorded,
 			Lat: in.Lat, Lng: in.Lng, recipient: in.RecipientName,
 		})
@@ -323,21 +325,21 @@ func (s *ShipmentService) RecordPOD(ctx context.Context, a Actor, id pgtype.UUID
 
 // ReviewPODs lists a shipment's proofs of delivery that are held for review
 // or were dismissed.
-func (s *ShipmentService) ReviewPODs(ctx context.Context, tenantID, id pgtype.UUID) ([]db.ListReviewPODsRow, error) {
+func (s *ShipmentService) ReviewPODs(ctx context.Context, tenantID, id uuid.UUID) ([]db.ListReviewPODsRow, error) {
 	return s.q.ListReviewPODs(ctx, db.ListReviewPODsParams{ShipmentID: id, TenantID: tenantID})
 }
 
 // AcceptHeldPOD completes a shipment with a proof of delivery that was held
 // for review, crediting the delivery to the driver who recorded it. A
 // cancelled shipment becomes delivered: the signature says it was.
-func (s *ShipmentService) AcceptHeldPOD(ctx context.Context, a Actor, id, podID pgtype.UUID) (shipments.Shipment, error) {
+func (s *ShipmentService) AcceptHeldPOD(ctx context.Context, a Actor, id, podID uuid.UUID) (shipments.Shipment, error) {
 	var out shipments.Shipment
-	err := s.tx(ctx, func(q *db.Queries, after *afterCommit) error {
+	err := s.tx(ctx, func(q *db.Queries, tx *database.Tx) error {
 		cur, err := s.lock(ctx, q, a.TenantID, id)
 		if err != nil {
 			return err
 		}
-		if cur.AnonymisedAt.Valid {
+		if cur.AnonymisedAt != nil {
 			return errShipmentAnonymised
 		}
 		pod, err := q.GetHeldPOD(ctx, db.GetHeldPODParams{ID: podID, ShipmentID: id, TenantID: a.TenantID})
@@ -353,30 +355,30 @@ func (s *ShipmentService) AcceptHeldPOD(ctx context.Context, a Actor, id, podID 
 			return err
 		}
 
-		if cur.DriverID != pod.DriverID {
+		if database.OrZero(cur.DriverID) != pod.DriverID {
 			previous := cur.DriverID
-			if cur, err = s.shipmentData.SetDriver(ctx, q.Conn(), shipments.DriverChange{DriverID: pod.DriverID, ID: id, TenantID: a.TenantID}); err != nil {
+			if cur, err = s.shipmentData.SetDriver(ctx, q.Conn(), shipments.DriverChange{DriverID: database.OrNull(pod.DriverID), ID: id, TenantID: a.TenantID}); err != nil {
 				return err
 			}
 			// The previous driver's app drops the shipment on its next sync.
-			s.event(ctx, q, after, a, cur, shipments.Change{
-				Type: "assigned", DriverID: pod.DriverID, PreviousDriverID: previous,
+			s.event(ctx, q, tx, a, cur, shipments.Change{
+				Type: "assigned", DriverID: pod.DriverID, PreviousDriverID: database.OrZero(previous),
 				Note: "Credited with the delivery",
 			})
 		}
-		if err := q.ReviewPOD(ctx, db.ReviewPODParams{Status: PODAccepted, ReviewedBy: a.UserID, ID: podID, TenantID: a.TenantID}); err != nil {
+		if err := q.ReviewPOD(ctx, db.ReviewPODParams{Status: PODAccepted, ReviewedBy: database.OrNull(a.UserID), ID: podID, TenantID: a.TenantID}); err != nil {
 			return err
 		}
-		s.event(ctx, q, after, a, cur, shipments.Change{
+		s.event(ctx, q, tx, a, cur, shipments.Change{
 			Type: "pod_accepted", DriverID: pod.DriverID,
 			Note:    "Received by " + pod.RecipientName,
 			Details: map[string]any{"pod_id": podID.String(), "driver": pod.DriverName},
 		})
 		s.audit(ctx, q, a, "pod_accepted", "shipment", id, map[string]any{"status": cur.Status}, map[string]any{"pod_id": podID.String()})
-		out, err = s.applyStatus(ctx, q, after, a, cur, StatusChange{
+		out, err = s.applyStatus(ctx, q, tx, a, cur, StatusChange{
 			Status: model.StatusDelivered, By: model.ActorReview, recipient: pod.RecipientName,
 			Note:        fmt.Sprintf("Delivery by %s accepted on review", pod.DriverName),
-			deliveredAt: pod.RecordedAt.Time,
+			deliveredAt: pod.RecordedAt,
 		})
 		if errors.Is(err, model.ErrSameStatus) {
 			out = cur
@@ -389,8 +391,8 @@ func (s *ShipmentService) AcceptHeldPOD(ctx context.Context, a Actor, id, podID 
 
 // DismissHeldPOD leaves the shipment as it is. The proof stays on record,
 // marked dismissed.
-func (s *ShipmentService) DismissHeldPOD(ctx context.Context, a Actor, id, podID pgtype.UUID) error {
-	err := s.tx(ctx, func(q *db.Queries, after *afterCommit) error {
+func (s *ShipmentService) DismissHeldPOD(ctx context.Context, a Actor, id, podID uuid.UUID) error {
+	err := s.tx(ctx, func(q *db.Queries, tx *database.Tx) error {
 		cur, err := s.lock(ctx, q, a.TenantID, id)
 		if err != nil {
 			return err
@@ -402,10 +404,10 @@ func (s *ShipmentService) DismissHeldPOD(ctx context.Context, a Actor, id, podID
 		if err != nil {
 			return err
 		}
-		if err := q.ReviewPOD(ctx, db.ReviewPODParams{Status: PODDismissed, ReviewedBy: a.UserID, ID: podID, TenantID: a.TenantID}); err != nil {
+		if err := q.ReviewPOD(ctx, db.ReviewPODParams{Status: PODDismissed, ReviewedBy: database.OrNull(a.UserID), ID: podID, TenantID: a.TenantID}); err != nil {
 			return err
 		}
-		s.event(ctx, q, after, a, cur, shipments.Change{
+		s.event(ctx, q, tx, a, cur, shipments.Change{
 			Type: "pod_dismissed", DriverID: pod.DriverID,
 			Note:    "Received by " + pod.RecipientName,
 			Details: map[string]any{"pod_id": podID.String(), "driver": pod.DriverName},
@@ -418,7 +420,7 @@ func (s *ShipmentService) DismissHeldPOD(ctx context.Context, a Actor, id, podID
 
 // HeldPODMedia finds the stored file n (0 for the signature, then photos)
 // of a proof under review, for the shipment page.
-func (s *ShipmentService) HeldPODMedia(ctx context.Context, tenantID, id, podID pgtype.UUID, n int) (string, error) {
+func (s *ShipmentService) HeldPODMedia(ctx context.Context, tenantID, id, podID uuid.UUID, n int) (string, error) {
 	pods, err := s.ReviewPODs(ctx, tenantID, id)
 	if err != nil {
 		return "", err
@@ -433,7 +435,7 @@ func (s *ShipmentService) HeldPODMedia(ctx context.Context, tenantID, id, podID 
 
 // ShipmentPODMedia is file n of any of a shipment's proofs: the accepted
 // one, or one held or dismissed.
-func (s *ShipmentService) ShipmentPODMedia(ctx context.Context, tenantID, id, podID pgtype.UUID, n int) (string, error) {
+func (s *ShipmentService) ShipmentPODMedia(ctx context.Context, tenantID, id, podID uuid.UUID, n int) (string, error) {
 	pod, err := s.q.GetPODByShipmentID(ctx, db.GetPODByShipmentIDParams{ShipmentID: id, TenantID: tenantID})
 	switch {
 	case err == nil && pod.ID == podID:
@@ -446,7 +448,7 @@ func (s *ShipmentService) ShipmentPODMedia(ctx context.Context, tenantID, id, po
 
 // PODMedia finds the stored file n (0 for the signature, then photos) of a
 // proof the caller may see.
-func (s *ShipmentService) PODMedia(ctx context.Context, tenantID, podID pgtype.UUID, n int) (string, error) {
+func (s *ShipmentService) PODMedia(ctx context.Context, tenantID, podID uuid.UUID, n int) (string, error) {
 	if n < 0 || n > storage.MaxPhotosPerPOD {
 		return "", notFound("File not found.")
 	}

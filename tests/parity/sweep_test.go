@@ -130,7 +130,9 @@ func (r *run) reading(t *testing.T) {
 	}
 	for op, def := range r.operations {
 		method, template, _ := strings.Cut(op, " ")
-		if method != http.MethodGet {
+		// The specification may be corrected, in a pull request of its own;
+		// make api-breaking and the contract tests check it.
+		if method != http.MethodGet || template == "/openapi.json" {
 			continue
 		}
 		real, wrong := r.paths(t, template)

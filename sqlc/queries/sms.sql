@@ -81,11 +81,11 @@ SET delivery = sqlc.arg(delivery),
 WHERE provider = sqlc.arg(provider) AND provider_message_id = sqlc.arg(provider_message_id)
   AND direction = 'outbound' AND (delivery IS NULL OR delivery = 'undelivered');
 
--- name: KeepEarlySMSReport :exec
+-- name: KeepEarlySMSReport :execrows
 -- tenant: none, a provider's report names its message, not a company.
 -- A report that found no text: kept until the text is recorded as sent.
--- One for a text already recorded (a late failure after delivered) isn't
--- kept. Delivered is final here too.
+-- One for a text already recorded isn't kept: none, then, says to look for
+-- the text again. Delivered is final here too.
 INSERT INTO sms_early_reports (provider, provider_message_id, delivery, delivery_at, last_error)
 SELECT sqlc.arg(provider), sqlc.arg(provider_message_id), sqlc.arg(delivery), sqlc.arg(delivery_at), sqlc.narg(last_error)
 WHERE NOT EXISTS (

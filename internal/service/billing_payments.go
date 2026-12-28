@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/google/uuid"
 
 	"github.com/kiflet/backend/internal/db"
 	"github.com/kiflet/backend/internal/model"
@@ -23,7 +23,7 @@ import (
 // payment waits while the payer is at the provider's page, whose address is
 // returned, and ends when the provider reports how it went. The payer's
 // email must be confirmed, since the receipt and later invoices go there.
-func (s *BillingService) Pay(ctx context.Context, p *Principal, invoiceID pgtype.UUID, providerCode string, ci ClientInfo) (db.Payment, string, error) {
+func (s *BillingService) Pay(ctx context.Context, p *Principal, invoiceID uuid.UUID, providerCode string, ci ClientInfo) (db.Payment, string, error) {
 	if !p.CanManageCompany() {
 		return db.Payment{}, "", ErrUnauthorized
 	}
@@ -41,9 +41,9 @@ func (s *BillingService) Pay(ctx context.Context, p *Principal, invoiceID pgtype
 	}
 	var pay db.Payment
 	var inv db.Invoice
-	err := s.tx(ctx, func(q *db.Queries, after *afterCommit) error {
+	err := s.tx(ctx, func(q *db.Queries, tx *database.Tx) error {
 		var err error
-		inv, err = q.LockInvoice(ctx, db.LockInvoiceParams{ID: invoiceID, TenantID: p.TenantID})
+		inv, err = q.LockInvoice(ctx, db.LockInvoiceParams{ID: invoiceID, TenantID: database.OrNull(p.TenantID)})
 		if isNoRows(err) {
 			return notFound("Invoice not found.")
 		}
@@ -54,7 +54,7 @@ func (s *BillingService) Pay(ctx context.Context, p *Principal, invoiceID pgtype
 			return err
 		}
 		pay, err = q.CreatePayment(ctx, db.CreatePaymentParams{
-			TenantID: p.TenantID, InvoiceID: inv.ID, Provider: prov.Code(), Reference: paymentReference(),
+			TenantID: database.OrNull(p.TenantID), InvoiceID: inv.ID, Provider: prov.Code(), Reference: paymentReference(),
 			AmountSantim: inv.TotalSantim, Status: paymentPending,
 		})
 		if err != nil {
@@ -107,11 +107,11 @@ func paymentReference() string {
 }
 
 // Payment loads one of the caller's company's payments.
-func (s *BillingService) Payment(ctx context.Context, p *Principal, id pgtype.UUID) (db.GetPaymentRow, error) {
+func (s *BillingService) Payment(ctx context.Context, p *Principal, id uuid.UUID) (db.GetPaymentRow, error) {
 	if !p.CanManageCompany() {
 		return db.GetPaymentRow{}, ErrUnauthorized
 	}
-	pay, err := s.q.GetPayment(ctx, db.GetPaymentParams{ID: id, TenantID: p.TenantID})
+	pay, err := s.q.GetPayment(ctx, db.GetPaymentParams{ID: id, TenantID: database.OrNull(p.TenantID)})
 	if isNoRows(err) {
 		return pay, notFound("Payment not found.")
 	}
@@ -141,7 +141,7 @@ func (s *BillingService) PaymentPrompt(ctx context.Context, reference string) (d
 // counts. Money for an invoice already paid, or cancelled meanwhile, is
 // recorded and flagged for a refund.
 func (s *BillingService) Settle(ctx context.Context, providerCode string, n payments.Notification) error {
-	return s.tx(ctx, func(q *db.Queries, after *afterCommit) error {
+	return s.tx(ctx, func(q *db.Queries, tx *database.Tx) error {
 		pay, err := q.LockPaymentByReference(ctx, n.Reference)
 		if isNoRows(err) {
 			return notFound("Unknown payment reference.")
@@ -157,7 +157,7 @@ func (s *BillingService) Settle(ctx context.Context, providerCode string, n paym
 			return nil
 		}
 		published := func() {
-			s.publishTo(pay.TenantID, model.CompanyRoles, "payment", map[string]any{"id": pay.ID.String(), "status": pay.Status})
+			s.publishTo(database.OrZero(pay.TenantID), model.CompanyRoles, "payment", map[string]any{"id": pay.ID.String(), "status": pay.Status})
 		}
 		raw := mustJSON(n)
 		if n.Status != payments.StatusPaid {
@@ -165,7 +165,7 @@ func (s *BillingService) Settle(ctx context.Context, providerCode string, n paym
 				return err
 			}
 			pay.Status = paymentFailed
-			after.do(published)
+			tx.AfterCommit(published)
 			return nil
 		}
 		if n.Amount != pay.AmountSantim {
@@ -179,8 +179,8 @@ func (s *BillingService) Settle(ctx context.Context, providerCode string, n paym
 		}
 		pay.Status = paymentPaid
 		pay.ProviderRef = toText(n.ProviderRef)
-		after.do(published)
-		return s.applyPayment(ctx, q, after, pay, s.now(), SystemActor(pay.TenantID))
+		tx.AfterCommit(published)
+		return s.applyPayment(ctx, q, tx, pay, s.now(), SystemActor(database.OrZero(pay.TenantID)))
 	})
 }
 
@@ -201,7 +201,7 @@ func (s *BillingService) Bill(ctx context.Context, providerCode, reference strin
 	switch {
 	case inv.Status == "paid":
 		return payments.Bill{}, payments.ErrBillPaid
-	case inv.Status == "void", !inv.TenantID.Valid:
+	case inv.Status == "void", inv.TenantID == nil:
 		return payments.Bill{}, payments.ErrBillClosed
 	}
 	return payments.Bill{
@@ -233,7 +233,7 @@ func (s *BillingService) BillPaid(ctx context.Context, providerCode string, bp p
 	if local, err := phone.Normalize(bp.Payer); err == nil {
 		payer = &local
 	}
-	err := s.tx(ctx, func(q *db.Queries, after *afterCommit) error {
+	err := s.tx(ctx, func(q *db.Queries, tx *database.Tx) error {
 		found, err := q.GetInvoiceByNumber(ctx, number)
 		if isNoRows(err) {
 			return payments.ErrUnknownBill
@@ -243,8 +243,8 @@ func (s *BillingService) BillPaid(ctx context.Context, providerCode string, bp p
 		}
 		// Company, then invoice, then payment: the order applyPayment locks
 		// them in.
-		if found.TenantID.Valid {
-			if _, err := q.GetTenantForUpdate(ctx, found.TenantID); err != nil {
+		if found.TenantID != nil {
+			if _, err := q.GetTenantForUpdate(ctx, database.OrZero(found.TenantID)); err != nil {
 				return err
 			}
 		}
@@ -260,15 +260,15 @@ func (s *BillingService) BillPaid(ctx context.Context, providerCode string, bp p
 		pay, err := q.CreatePayment(ctx, db.CreatePaymentParams{
 			TenantID: inv.TenantID, InvoiceID: inv.ID, Provider: providerCode, Reference: reference,
 			ProviderRef: &bp.TransID, PayerPhone: payer, AmountSantim: bp.Amount, Status: paymentPaid,
-			Raw: bp.Raw, CompletedAt: toTimestamp(paidAt),
+			Raw: bp.Raw, CompletedAt: database.OrNull(paidAt),
 		})
 		if err != nil {
 			return err
 		}
-		after.do(func() {
-			s.publishTo(pay.TenantID, model.CompanyRoles, "payment", map[string]any{"id": pay.ID.String(), "status": pay.Status})
+		tx.AfterCommit(func() {
+			s.publishTo(database.OrZero(pay.TenantID), model.CompanyRoles, "payment", map[string]any{"id": pay.ID.String(), "status": pay.Status})
 		})
-		actor := SystemActor(pay.TenantID)
+		actor := SystemActor(database.OrZero(pay.TenantID))
 		if bp.Amount != inv.TotalSantim {
 			note := fmt.Sprintf("%s was paid, but invoice %s asks for %s, so it will be refunded.", money(bp.Amount), inv.Number, money(inv.TotalSantim))
 			if err := q.FlagRefundDue(ctx, db.FlagRefundDueParams{ID: pay.ID, Note: &note}); err != nil {
@@ -280,7 +280,7 @@ func (s *BillingService) BillPaid(ctx context.Context, providerCode string, bp p
 				map[string]any{"invoice": inv.Number, "reference": pay.Reference, "amount": payments.FormatETB(pay.AmountSantim)})
 			return nil
 		}
-		return s.applyPayment(ctx, q, after, pay, paidAt, actor)
+		return s.applyPayment(ctx, q, tx, pay, paidAt, actor)
 	})
 	if name, dup := isUniqueViolation(err); dup && name == "payments_reference_key" {
 		// A confirmation of the same transaction recorded it meanwhile.
@@ -292,11 +292,11 @@ func (s *BillingService) BillPaid(ctx context.Context, providerCode string, bp p
 // CheckPayment asks the provider how one of the caller's company's waiting
 // payments went, at most every few seconds, so that coming back from the
 // provider's checkout shows the outcome even when its report is late or lost.
-func (s *BillingService) CheckPayment(ctx context.Context, p *Principal, id pgtype.UUID) {
+func (s *BillingService) CheckPayment(ctx context.Context, p *Principal, id uuid.UUID) {
 	if !p.CanManageCompany() {
 		return
 	}
-	pay, err := s.q.GetPayment(ctx, db.GetPaymentParams{ID: id, TenantID: p.TenantID})
+	pay, err := s.q.GetPayment(ctx, db.GetPaymentParams{ID: id, TenantID: database.OrNull(p.TenantID)})
 	if err != nil || pay.Status != paymentPending {
 		return
 	}
@@ -320,8 +320,8 @@ func (s *BillingService) reconcile(ctx context.Context) error {
 	}
 	now := s.now()
 	due, err := s.q.ListPaymentsToCheck(ctx, db.ListPaymentsToCheckParams{
-		Providers: codes, StartedBefore: toTimestamp(now.Add(-time.Minute)),
-		StartedAfter: toTimestamp(now.Add(-paymentCheckWindow)), CheckedBefore: toTimestamp(now.Add(-paymentCheckEvery)),
+		Providers: codes, StartedBefore: now.Add(-time.Minute),
+		StartedAfter: now.Add(-paymentCheckWindow), CheckedBefore: database.OrNull(now.Add(-paymentCheckEvery)),
 	})
 	if err != nil {
 		return err
@@ -341,10 +341,10 @@ func (s *BillingService) reconcile(ctx context.Context) error {
 
 // check asks a payment's provider how it went, unless it was asked within
 // the interval, and applies a final answer.
-func (s *BillingService) check(ctx context.Context, id pgtype.UUID, interval time.Duration) error {
+func (s *BillingService) check(ctx context.Context, id uuid.UUID, interval time.Duration) error {
 	now := s.now()
 	pay, err := s.q.ClaimPaymentCheck(ctx, db.ClaimPaymentCheckParams{
-		ID: id, Now: toTimestamp(now), CheckedBefore: toTimestamp(now.Add(-interval)),
+		ID: id, Now: database.OrNull(now), CheckedBefore: database.OrNull(now.Add(-interval)),
 	})
 	if isNoRows(err) {
 		return nil
@@ -367,8 +367,8 @@ func (s *BillingService) check(ctx context.Context, id pgtype.UUID, interval tim
 }
 
 // applyPayment settles the invoice a payment that arrived was for.
-func (s *BillingService) applyPayment(ctx context.Context, q *db.Queries, after *afterCommit, pay db.Payment, paidAt time.Time, a Actor) error {
-	if !pay.TenantID.Valid {
+func (s *BillingService) applyPayment(ctx context.Context, q *db.Queries, tx *database.Tx, pay db.Payment, paidAt time.Time, a Actor) error {
+	if pay.TenantID == nil {
 		// The company was deleted while the money was on its way.
 		note := "The company was deleted before this payment arrived, so it will be refunded."
 		if err := q.FlagRefundDue(ctx, db.FlagRefundDueParams{ID: pay.ID, Note: &note}); err != nil {
@@ -382,8 +382,8 @@ func (s *BillingService) applyPayment(ctx context.Context, q *db.Queries, after 
 	}
 	// The provider named a payment, not a company: from here on it is its
 	// company's work.
-	ctx = database.ForCompany(ctx, pay.TenantID)
-	t, err := q.GetTenantForUpdate(ctx, pay.TenantID)
+	ctx = database.ForCompany(ctx, database.OrZero(pay.TenantID))
+	t, err := q.GetTenantForUpdate(ctx, database.OrZero(pay.TenantID))
 	if err != nil {
 		return err
 	}
@@ -392,7 +392,7 @@ func (s *BillingService) applyPayment(ctx context.Context, q *db.Queries, after 
 		return err
 	}
 	if inv.Status == "open" {
-		return s.settle(ctx, q, after, t, inv, pay, paidAt, a)
+		return s.settle(ctx, q, tx, t, inv, pay, paidAt, a)
 	}
 	note := "Invoice " + inv.Number + " was already paid, so this payment will be refunded."
 	if inv.Status == "void" {
@@ -411,30 +411,30 @@ func (s *BillingService) applyPayment(ctx context.Context, q *db.Queries, after 
 // settle records an invoice as paid and applies what it paid for: a first
 // period, an upgrade, or a renewal paid only after read-only mode began,
 // whose period then restarts from the payment.
-func (s *BillingService) settle(ctx context.Context, q *db.Queries, after *afterCommit, t db.Tenant, inv db.Invoice, pay db.Payment, paidAt time.Time, a Actor) error {
+func (s *BillingService) settle(ctx context.Context, q *db.Queries, tx *database.Tx, t db.Tenant, inv db.Invoice, pay db.Payment, paidAt time.Time, a Actor) error {
 	var start, end time.Time
 	sub := subscriptionOf(t)
 	switch inv.Kind {
 	case invoiceSubscription:
 		start = paidAt
-		if t.Plan == model.PlanTrial && t.TrialEndsAt.Valid && t.TrialEndsAt.Time.After(start) {
-			start = t.TrialEndsAt.Time
+		if t.Plan == model.PlanTrial && t.TrialEndsAt != nil && t.TrialEndsAt.After(start) {
+			start = *t.TrialEndsAt
 		}
 		sub.BillingAnchorDay = s.freshAnchor(start)
 		end = s.periodEnd(start, inv.BillingCycle, *sub.BillingAnchorDay)
 		sub = withTerms(sub, s.termsOrDefault(t, inv.Plan))
 		sub.BillingCycle = inv.BillingCycle
-		sub.PeriodStart, sub.PeriodEnd, sub.SubscribedAt = toTimestamp(start), toTimestamp(end), toTimestamp(start)
+		sub.PeriodStart, sub.PeriodEnd, sub.SubscribedAt = database.OrNull(start), database.OrNull(end), database.OrNull(start)
 		sub.PendingPlan, sub.PendingCycle = nil, nil
-		sub.RenewalCancelledAt = pgtype.Timestamptz{}
+		sub.RenewalCancelledAt = nil
 	case invoiceUpgrade:
 		sub = withTerms(sub, s.termsOrDefault(t, inv.Plan))
 		sub.PendingPlan = nil
 	case invoiceRenewal:
-		if !paidAt.Before(inv.DueAt.Time.AddDate(0, 0, model.GraceDays)) {
+		if !paidAt.Before(inv.DueAt.AddDate(0, 0, model.GraceDays)) {
 			sub.BillingAnchorDay = s.freshAnchor(paidAt)
 			start, end = paidAt, s.periodEnd(paidAt, t.BillingCycle, *sub.BillingAnchorDay)
-			sub.PeriodStart, sub.PeriodEnd = toTimestamp(start), toTimestamp(end)
+			sub.PeriodStart, sub.PeriodEnd = database.OrNull(start), database.OrNull(end)
 		}
 	}
 	if inv.Kind != invoiceUsage {
@@ -443,14 +443,14 @@ func (s *BillingService) settle(ctx context.Context, q *db.Queries, after *after
 		}
 	}
 	if err := q.MarkInvoicePaid(ctx, db.MarkInvoicePaidParams{
-		ID: inv.ID, TenantID: t.ID, PaidAt: toTimestamp(paidAt), PeriodStart: toTimestamp(start), PeriodEnd: toTimestamp(end),
+		ID: inv.ID, TenantID: database.OrNull(t.ID), PaidAt: database.OrNull(paidAt), PeriodStart: database.OrNull(start), PeriodEnd: database.OrNull(end),
 	}); err != nil {
 		return err
 	}
 	s.audit(ctx, q, a, "invoice_paid", "invoice", inv.ID, nil, map[string]any{
 		"invoice": inv.Number, "amount": payments.FormatETB(inv.TotalSantim), "provider": pay.Provider, "reference": pay.Reference,
 	})
-	after.do(func() {
+	tx.AfterCommit(func() {
 		s.publishTo(t.ID, model.CompanyRoles, "invoice", map[string]any{"id": inv.ID.String(), "status": "paid"})
 	})
 	if inv.TotalSantim == 0 {
@@ -468,12 +468,12 @@ func (s *BillingService) settle(ctx context.Context, q *db.Queries, after *after
 	paragraphs := []string{fmt.Sprintf("We received %s for invoice %s on %s%s. Thank you.", money(inv.TotalSantim), inv.Number, s.date(paidAt), how)}
 	switch inv.Kind {
 	case invoiceSubscription, invoiceRenewal:
-		paragraphs = append(paragraphs, fmt.Sprintf("Your %s plan is paid for from %s to %s.", model.PlanName(sub.Plan), s.date(sub.PeriodStart.Time), s.date(sub.PeriodEnd.Time)))
+		paragraphs = append(paragraphs, fmt.Sprintf("Your %s plan is paid for from %s to %s.", model.PlanName(sub.Plan), s.date(database.OrZero(sub.PeriodStart)), s.date(database.OrZero(sub.PeriodEnd))))
 	case invoiceUpgrade:
 		paragraphs = append(paragraphs, fmt.Sprintf("You're now on the %s plan, with up to %d drivers.", model.PlanName(sub.Plan), sub.MaxDrivers))
 	}
 	paragraphs = append(paragraphs, "The invoice, marked paid, is here: "+s.invoiceURL(inv))
-	return s.emailBilling(ctx, q, after, t.ID, EmailReceipt, "Receipt for invoice "+inv.Number, paragraphs...)
+	return s.emailBilling(ctx, q, tx, t.ID, EmailReceipt, "Receipt for invoice "+inv.Number, paragraphs...)
 }
 
 // termsOrDefault is planTerms for a plan already paid for. Should the

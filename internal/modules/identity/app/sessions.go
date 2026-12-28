@@ -10,8 +10,8 @@ import (
 	"errors"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/kiflet/backend/internal/modules/identity"
 	"github.com/kiflet/backend/internal/modules/identity/domain"
@@ -49,7 +49,7 @@ func NewSessions(conn database.Conn, now func() time.Time, supportEmail string) 
 	return &Sessions{q: store.New(conn), now: now, supportEmail: supportEmail}
 }
 
-func (s *Sessions) Start(ctx context.Context, conn database.Conn, userID, tenantID pgtype.UUID, kind string, remember bool, ci identity.ClientInfo) (*identity.LoginResult, error) {
+func (s *Sessions) Start(ctx context.Context, conn database.Conn, userID, tenantID uuid.UUID, kind string, remember bool, ci identity.ClientInfo) (*identity.LoginResult, error) {
 	token := randomToken(32)
 	now := s.now()
 	var expires time.Time
@@ -68,7 +68,7 @@ func (s *Sessions) Start(ctx context.Context, conn database.Conn, userID, tenant
 		DeviceID:         text(truncate(ci.DeviceID, 100)),
 		UserAgent:        text(truncate(ci.UserAgent, 300)),
 		IpAddress:        text(ci.IP),
-		ExpiresAt:        pgtype.Timestamptz{Time: expires, Valid: true},
+		ExpiresAt:        expires,
 		Kind:             kind,
 		Remember:         remember,
 	})
@@ -79,7 +79,7 @@ func (s *Sessions) Start(ctx context.Context, conn database.Conn, userID, tenant
 	if err != nil {
 		return nil, err
 	}
-	return &identity.LoginResult{Token: token, ExpiresAt: sess.ExpiresAt.Time, Principal: p}, nil
+	return &identity.LoginResult{Token: token, ExpiresAt: sess.ExpiresAt, Principal: p}, nil
 }
 
 func (s *Sessions) Authenticate(ctx context.Context, token, kind string) (*identity.Principal, error) {
@@ -106,20 +106,20 @@ func (s *Sessions) authenticate(ctx context.Context, q *store.Queries, token, ki
 	}
 
 	now := s.now()
-	lastSeen := row.LastSeenAt.Time
-	if kind == identity.SessionWeb && !row.Remember && row.LastSeenAt.Valid && now.Sub(lastSeen) > webIdleTimeout {
+	lastSeen := database.OrZero(row.LastSeenAt)
+	if kind == identity.SessionWeb && !row.Remember && row.LastSeenAt != nil && now.Sub(lastSeen) > webIdleTimeout {
 		_ = q.RevokeSession(ctx, row.SessionID)
 		return nil, identity.ErrSessionIdle
 	}
-	if !row.LastSeenAt.Valid || now.Sub(lastSeen) > touchInterval {
-		expires := row.ExpiresAt.Time
+	if row.LastSeenAt == nil || now.Sub(lastSeen) > touchInterval {
+		expires := row.ExpiresAt
 		switch {
 		case kind == identity.SessionAPI:
 			expires = now.Add(apiSessionTTL)
 		case !row.Remember:
 			expires = now.Add(webIdleTimeout)
 		}
-		_ = q.TouchSession(ctx, store.TouchSessionParams{ID: row.SessionID, ExpiresAt: pgtype.Timestamptz{Time: expires, Valid: true}})
+		_ = q.TouchSession(ctx, store.TouchSessionParams{ID: row.SessionID, ExpiresAt: expires})
 	}
 
 	return &identity.Principal{
@@ -132,45 +132,45 @@ func (s *Sessions) authenticate(ctx context.Context, q *store.Queries, token, ki
 		Email:                deref(row.Email),
 		TenantName:           row.TenantName,
 		TenantPlan:           row.TenantPlan,
-		TrialEnds:            timePtr(row.TrialEndsAt),
-		SubscriptionEnds:     timePtr(row.SubscriptionEndsAt),
+		TrialEnds:            row.TrialEndsAt,
+		SubscriptionEnds:     database.OrNull(row.SubscriptionEndsAt),
 		DebtNumber:           row.DebtNumber,
-		DebtDue:              timePtr(row.DebtDueAt),
+		DebtDue:              database.OrNull(row.DebtDueAt),
 		MustChangeCredential: row.PasswordResetRequired,
 		EmailVerified:        row.EmailVerified,
 	}, nil
 }
 
-func (s *Sessions) Active(ctx context.Context, id pgtype.UUID) (bool, error) {
+func (s *Sessions) Active(ctx context.Context, id uuid.UUID) (bool, error) {
 	return s.q.SessionStillValid(ctx, id)
 }
 
-func (s *Sessions) List(ctx context.Context, userID pgtype.UUID) ([]identity.Session, error) {
+func (s *Sessions) List(ctx context.Context, userID uuid.UUID) ([]identity.Session, error) {
 	rows, err := s.q.ListActiveSessionsByUser(ctx, userID)
 	out := make([]identity.Session, len(rows))
 	for i, r := range rows {
 		out[i] = identity.Session{
 			ID: r.ID, UserID: r.UserID, DeviceID: deref(r.DeviceID), UserAgent: deref(r.UserAgent),
 			IP: deref(r.IpAddress), Kind: r.Kind, Remember: r.Remember,
-			CreatedAt: r.CreatedAt.Time, LastSeen: r.LastSeenAt.Time, ExpiresAt: r.ExpiresAt.Time,
+			CreatedAt: r.CreatedAt, LastSeen: database.OrZero(r.LastSeenAt), ExpiresAt: r.ExpiresAt,
 		}
 	}
 	return out, err
 }
 
-func (s *Sessions) End(ctx context.Context, id pgtype.UUID) error {
+func (s *Sessions) End(ctx context.Context, id uuid.UUID) error {
 	return s.q.RevokeSession(ctx, id)
 }
 
-func (s *Sessions) EndUsers(ctx context.Context, userID, id pgtype.UUID) error {
+func (s *Sessions) EndUsers(ctx context.Context, userID, id uuid.UUID) error {
 	return s.q.RevokeSessionByUser(ctx, store.RevokeSessionByUserParams{ID: id, UserID: userID})
 }
 
-func (s *Sessions) EndAll(ctx context.Context, conn database.Conn, userID pgtype.UUID) error {
+func (s *Sessions) EndAll(ctx context.Context, conn database.Conn, userID uuid.UUID) error {
 	return store.New(conn).RevokeAllUserSessions(ctx, userID)
 }
 
-func (s *Sessions) EndOthers(ctx context.Context, conn database.Conn, userID, keep pgtype.UUID) error {
+func (s *Sessions) EndOthers(ctx context.Context, conn database.Conn, userID, keep uuid.UUID) error {
 	return store.New(conn).RevokeOtherUserSessions(ctx, store.RevokeOtherUserSessionsParams{UserID: userID, ID: keep})
 }
 
@@ -205,13 +205,6 @@ func deref(s *string) string {
 		return ""
 	}
 	return *s
-}
-
-func timePtr(t pgtype.Timestamptz) *time.Time {
-	if !t.Valid {
-		return nil
-	}
-	return &t.Time
 }
 
 // truncate cuts s to at most n characters.

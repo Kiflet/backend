@@ -4,7 +4,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/google/uuid"
 )
 
 // Each refused item carries one of the sync's stable codes; only a fault on
@@ -21,8 +21,8 @@ func TestSyncResultClassification(t *testing.T) {
 		{ErrStaleUpdate, "stale"},
 		{conflict("Can't go from delivered to in transit."), "stale"},
 		{errCancelledLoad, "cancelled"},
-		{notYours(pgtype.UUID{Valid: true}), "reassigned"},
-		{notYours(pgtype.UUID{}), "not_found"},
+		{notYours(uuid.New()), "reassigned"},
+		{notYours(uuid.Nil), "not_found"},
 		{ErrNotAssigned, "not_found"},
 		{notFound("Shipment not found."), "not_found"},
 		{heldForReview(HeldReassigned), "held_for_review"},

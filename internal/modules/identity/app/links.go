@@ -5,8 +5,8 @@ import (
 	"errors"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/kiflet/backend/internal/modules/identity"
 	"github.com/kiflet/backend/internal/modules/identity/domain"
@@ -22,18 +22,18 @@ var _ identity.Links = Links{}
 // NewLinks is the email links, read through conn (the pool).
 func NewLinks(conn database.Conn) Links { return Links{q: store.New(conn)} }
 
-func (Links) Create(ctx context.Context, conn database.Conn, tenantID, userID pgtype.UUID, purpose, email string, expires time.Time) (string, error) {
+func (Links) Create(ctx context.Context, conn database.Conn, tenantID, userID uuid.UUID, purpose, email string, expires time.Time) (string, error) {
 	token := randomToken(32)
 	err := store.New(conn).CreateEmailToken(ctx, store.CreateEmailTokenParams{
 		TenantID: tenantID, UserID: userID, Purpose: purpose, Email: email,
-		TokenHash: HashToken(token), ExpiresAt: pgtype.Timestamptz{Time: expires, Valid: true},
+		TokenHash: HashToken(token), ExpiresAt: expires,
 	})
 	return token, err
 }
 
-func (l Links) Sent(ctx context.Context, tenantID, userID pgtype.UUID, purpose string, since time.Time) (int64, error) {
+func (l Links) Sent(ctx context.Context, tenantID, userID uuid.UUID, purpose string, since time.Time) (int64, error) {
 	return l.q.CountEmailTokensSince(ctx, store.CountEmailTokensSinceParams{
-		TenantID: tenantID, UserID: userID, Purpose: purpose, CreatedAt: pgtype.Timestamptz{Time: since, Valid: true},
+		TenantID: tenantID, UserID: userID, Purpose: purpose, CreatedAt: since,
 	})
 }
 
@@ -53,10 +53,10 @@ func (Links) Find(ctx context.Context, conn database.Conn, token, purpose string
 	return identity.Link{ID: t.ID, TenantID: t.TenantID, UserID: t.UserID, Email: t.Email, FullName: t.FullName, Role: t.Role}, nil
 }
 
-func (Links) ExpireAll(ctx context.Context, conn database.Conn, tenantID, userID pgtype.UUID, purpose string) error {
+func (Links) ExpireAll(ctx context.Context, conn database.Conn, tenantID, userID uuid.UUID, purpose string) error {
 	return store.New(conn).ExpireEmailTokens(ctx, store.ExpireEmailTokensParams{TenantID: tenantID, UserID: userID, Purpose: purpose})
 }
 
 func (l Links) DeleteOld(ctx context.Context, before time.Time) error {
-	return l.q.DeleteOldEmailTokens(ctx, pgtype.Timestamptz{Time: before, Valid: true})
+	return l.q.DeleteOldEmailTokens(ctx, before)
 }

@@ -19,6 +19,7 @@ import (
 	"github.com/kiflet/backend/internal/model"
 	identityapp "github.com/kiflet/backend/internal/modules/identity/app"
 	"github.com/kiflet/backend/internal/platform/config"
+	"github.com/kiflet/backend/internal/platform/database"
 	"github.com/kiflet/backend/internal/service"
 	"github.com/kiflet/backend/pkg/hash"
 )
@@ -38,11 +39,18 @@ type loadPhone struct {
 // The road the load test's trucks are on, Addis Ababa to Adama.
 var loadFrom, loadTo = [2]float64{9.0108, 38.7613}, [2]float64{8.5400, 39.2700}
 
-// seedLoad makes a load test's companies, drivers and shipments on the
+// seedLoad is `server seed-load`.
+func seedLoad(ctx context.Context, cfg *config.Config, log *slog.Logger, args []string) error {
+	return withMigrated(ctx, cfg, log, func(pool *pgxpool.Pool) error {
+		return makeLoad(database.ForEveryCompany(ctx), cfg, pool, log, args)
+	})
+}
+
+// makeLoad makes a load test's companies, drivers and shipments on the
 // road, signs every driver in, and writes their tokens and shipments as
 // JSON to --out for k6 (tests/load). It refuses unless --on names the
 // host of PUBLIC_URL, so it isn't run against the wrong site by mistake.
-func seedLoad(ctx context.Context, cfg *config.Config, pool *pgxpool.Pool, log *slog.Logger, args []string) error {
+func makeLoad(ctx context.Context, cfg *config.Config, pool *pgxpool.Pool, log *slog.Logger, args []string) error {
 	fs := flag.NewFlagSet("seed-load", flag.ContinueOnError)
 	companies := fs.Int("companies", 60, "companies to make")
 	perCompany := fs.Int("drivers", 200, "drivers in each company")

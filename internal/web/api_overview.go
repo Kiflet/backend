@@ -7,13 +7,14 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
-	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/google/uuid"
 	"github.com/oapi-codegen/runtime/types"
 
 	"github.com/kiflet/backend/internal/db"
 	"github.com/kiflet/backend/internal/model"
 	"github.com/kiflet/backend/internal/modules/shipments/domain"
 	"github.com/kiflet/backend/internal/platform/api"
+	"github.com/kiflet/backend/internal/platform/database"
 	"github.com/kiflet/backend/internal/platform/geo"
 	"github.com/kiflet/backend/internal/platform/text"
 	"github.com/kiflet/backend/internal/service"
@@ -102,7 +103,7 @@ func (s *Server) overview(r *http.Request) (*api.Overview, error) {
 		},
 		Alerts: make([]api.Alert, len(alerts)), OpenAlerts: int(open), Activity: make([]api.ActivityItem, len(activity)), FreeDrivers: []api.FreeDriver{},
 	}
-	names := make(map[pgtype.UUID]string, len(drivers))
+	names := make(map[uuid.UUID]string, len(drivers))
 	free := []db.ListDriversWithStatusRow{}
 	for _, d := range drivers {
 		names[d.ID] = d.FullName
@@ -117,7 +118,9 @@ func (s *Server) overview(r *http.Request) (*api.Overview, error) {
 			free = append(free, d)
 		}
 	}
-	slices.SortStableFunc(free, func(a, b db.ListDriversWithStatusRow) int { return b.LastSyncAt.Time.Compare(a.LastSyncAt.Time) })
+	slices.SortStableFunc(free, func(a, b db.ListDriversWithStatusRow) int {
+		return database.OrZero(b.LastSyncAt).Compare(database.OrZero(a.LastSyncAt))
+	})
 	out.FreeDriverCount = len(free)
 	at := service.PinsByDriver(pins)
 	for _, d := range free[:min(len(free), overviewFree)] {
@@ -127,7 +130,7 @@ func (s *Server) overview(r *http.Request) (*api.Overview, error) {
 		out.Alerts[i] = alertJSON(a)
 	}
 	for i, a := range activity {
-		out.Activity[i] = api.ActivityItem{Event: timelineJSON(activityEvent(a), names), Shipment: api.ShipmentRef{Id: a.ShipmentID.Bytes, TrackingNumber: a.TrackingNumber}}
+		out.Activity[i] = api.ActivityItem{Event: timelineJSON(activityEvent(a), names), Shipment: api.ShipmentRef{Id: a.ShipmentID, TrackingNumber: a.TrackingNumber}}
 	}
 	if out.Figures.Drivers == 0 || vehicles == 0 || len(counts) == 0 {
 		out.Setup = &api.OverviewSetup{Vehicle: vehicles > 0, Driver: out.Figures.Drivers > 0, Shipment: len(counts) > 0, DriverAppUrl: s.cfg.PublicURL + "/driver"}
@@ -163,7 +166,7 @@ func (s *Server) overviewBoard(r *http.Request, tab string, in func([]string) in
 }
 
 func freeDriver(d db.ListDriversWithStatusRow, pin *service.DriverPin) api.FreeDriver {
-	out := api.FreeDriver{Id: d.ID.Bytes, Name: d.FullName, Phone: d.Phone, Vehicle: vehicleRef(d.VehicleID, deref(d.VehiclePlate)), Connection: connection(d.LastSyncAt.Time)}
+	out := api.FreeDriver{Id: d.ID, Name: d.FullName, Phone: d.Phone, Vehicle: vehicleRef(database.OrZero(d.VehicleID), deref(d.VehiclePlate)), Connection: connection(d.LastSyncAt)}
 	if pin != nil {
 		town, m := geo.Nearest(pin.Lat, pin.Lng)
 		km := m / 1000
@@ -174,20 +177,20 @@ func freeDriver(d db.ListDriversWithStatusRow, pin *service.DriverPin) api.FreeD
 
 func alertJSON(a db.ListAlertsRow) api.Alert {
 	out := api.Alert{
-		Id: a.ID.Bytes, Type: officeCode(text.KindAlert, a.AlertType), Severity: officeCode(text.KindSeverity, a.Severity), Message: a.Message, At: a.CreatedAt.Time.UTC(),
-		Vehicle: vehicleRef(a.VehicleID, deref(a.VehiclePlate)), Actions: []string{},
+		Id: a.ID, Type: officeCode(text.KindAlert, a.AlertType), Severity: officeCode(text.KindSeverity, a.Severity), Message: a.Message, At: a.CreatedAt.UTC(),
+		Vehicle: vehicleRef(database.OrZero(a.VehicleID), deref(a.VehiclePlate)), Actions: []string{},
 	}
-	if a.ShipmentID.Valid {
-		out.Shipment = &api.AlertShipment{Id: a.ShipmentID.Bytes, TrackingNumber: deref(a.TrackingNumber), Destination: a.DestinationCity}
+	if a.ShipmentID != nil {
+		out.Shipment = &api.AlertShipment{Id: *a.ShipmentID, TrackingNumber: deref(a.TrackingNumber), Destination: a.DestinationCity}
 	}
-	if a.DriverID.Valid {
-		out.Driver = &api.AlertDriver{Id: a.DriverID.Bytes, Name: deref(a.DriverName), Phone: a.DriverPhone}
+	if a.DriverID != nil {
+		out.Driver = &api.AlertDriver{Id: *a.DriverID, Name: deref(a.DriverName), Phone: a.DriverPhone}
 	}
 	if a.CustomerPhone != nil && service.AboutCustomer(a.AlertType) {
 		out.Customer = &api.Party{Name: deref(a.CustomerName), Phone: *a.CustomerPhone}
 	}
-	if a.AcknowledgedAt.Valid {
-		out.Resolved = &api.AlertResolution{At: a.AcknowledgedAt.Time.UTC(), By: a.ResolvedByName, Note: deref(a.ResolutionNote)}
+	if a.AcknowledgedAt != nil {
+		out.Resolved = &api.AlertResolution{At: a.AcknowledgedAt.UTC(), By: a.ResolvedByName, Note: deref(a.ResolutionNote)}
 	} else {
 		out.Actions = append(out.Actions, "resolve")
 	}
@@ -247,7 +250,7 @@ func (s *Server) apiFleetMap(w http.ResponseWriter, r *http.Request) {
 // uuidOf is an ID the services wrote as text.
 func uuidOf(s string) types.UUID {
 	id, _ := parseID(s)
-	return id.Bytes
+	return id
 }
 
 func mapPlace(town string, lat, lng *float64) api.MapPlace {
@@ -291,8 +294,8 @@ func fleetMapMeta(homeTown string) mapMeta {
 }
 
 // driverNames maps driver IDs to names, for rendering history.
-func (s *Server) driverNames(ctx context.Context, tenantID pgtype.UUID) map[pgtype.UUID]string {
-	out := map[pgtype.UUID]string{}
+func (s *Server) driverNames(ctx context.Context, tenantID uuid.UUID) map[uuid.UUID]string {
+	out := map[uuid.UUID]string{}
 	drivers, err := s.svc.Users.Drivers(ctx, tenantID, false, "")
 	if err != nil {
 		return out

@@ -28,7 +28,7 @@ func (s *Server) writePositionsCSV(w http.ResponseWriter, sh shipments.Shipment,
 			battery = strconv.Itoa(int(*pt.BatteryLevel))
 		}
 		_ = cw.Write([]string{
-			pt.RecordedAt.Time.In(s.cfg.Timezone).Format("2006-01-02 15:04:05"),
+			pt.RecordedAt.In(s.cfg.Timezone).Format("2006-01-02 15:04:05"),
 			strconv.FormatFloat(pt.Latitude, 'f', 6, 64), strconv.FormatFloat(pt.Longitude, 'f', 6, 64),
 			numStr(toFloat(pt.AccuracyMeters)), numStr(toFloat(pt.SpeedKph)), battery, "gps_ping",
 		})
@@ -84,9 +84,9 @@ func (s *Server) shipmentCSV(w http.ResponseWriter, r *http.Request, f service.S
 		for _, row := range rows {
 			sh := row.Shipment
 			onTime := ""
-			if sh.ActualDelivery.Valid && sh.EstimatedDelivery.Valid {
+			if sh.ActualDelivery != nil && sh.EstimatedDelivery != nil {
 				onTime = "no"
-				if !sh.ActualDelivery.Time.After(sh.EstimatedDelivery.Time) {
+				if !sh.ActualDelivery.After(*sh.EstimatedDelivery) {
 					onTime = "yes"
 				}
 			}
@@ -158,7 +158,7 @@ func (s *Server) reportCSV(w http.ResponseWriter, rep *service.Report, section, 
 		_ = cw.Write([]string{"Customer", "Phone", "Shipments", "Delivered", "Last shipment"})
 		for _, x := range rep.Customers {
 			_ = cw.Write([]string{csvSafe(x.CustomerName), x.CustomerPhone, strconv.FormatInt(x.Shipments, 10), strconv.FormatInt(x.Delivered, 10),
-				x.LastShipmentAt.Time.In(s.cfg.Timezone).Format("2006-01-02")})
+				x.LastShipmentAt.In(s.cfg.Timezone).Format("2006-01-02")})
 		}
 	case "cancellations":
 		_ = cw.Write([]string{"Reason", "Cancelled", "After departure"})

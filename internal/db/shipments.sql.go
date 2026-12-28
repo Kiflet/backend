@@ -7,7 +7,9 @@ package db
 
 import (
 	"context"
+	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
@@ -36,16 +38,16 @@ WHERE s.tenant_id = $1
 `
 
 type CountShipmentsParams struct {
-	TenantID    pgtype.UUID        `db:"tenant_id" json:"tenant_id"`
-	Statuses    []string           `db:"statuses" json:"statuses"`
-	DriverID    pgtype.UUID        `db:"driver_id" json:"driver_id"`
-	VehicleID   pgtype.UUID        `db:"vehicle_id" json:"vehicle_id"`
-	Priority    *string            `db:"priority" json:"priority"`
-	DateFrom    pgtype.Timestamptz `db:"date_from" json:"date_from"`
-	DateTo      pgtype.Timestamptz `db:"date_to" json:"date_to"`
-	Origin      *string            `db:"origin" json:"origin"`
-	Destination *string            `db:"destination" json:"destination"`
-	Query       *string            `db:"query" json:"query"`
+	TenantID    uuid.UUID  `db:"tenant_id" json:"tenant_id"`
+	Statuses    []string   `db:"statuses" json:"statuses"`
+	DriverID    *uuid.UUID `db:"driver_id" json:"driver_id"`
+	VehicleID   *uuid.UUID `db:"vehicle_id" json:"vehicle_id"`
+	Priority    *string    `db:"priority" json:"priority"`
+	DateFrom    *time.Time `db:"date_from" json:"date_from"`
+	DateTo      *time.Time `db:"date_to" json:"date_to"`
+	Origin      *string    `db:"origin" json:"origin"`
+	Destination *string    `db:"destination" json:"destination"`
+	Query       *string    `db:"query" json:"query"`
 }
 
 func (q *Queries) CountShipments(ctx context.Context, arg CountShipmentsParams) (int64, error) {
@@ -77,10 +79,10 @@ WHERE s.tenant_id = $2 AND s.vehicle_id = $3
 `
 
 type GetVehicleLoadParams struct {
-	DriverID  pgtype.UUID `db:"driver_id" json:"driver_id"`
-	TenantID  pgtype.UUID `db:"tenant_id" json:"tenant_id"`
-	VehicleID pgtype.UUID `db:"vehicle_id" json:"vehicle_id"`
-	Exclude   pgtype.UUID `db:"exclude" json:"exclude"`
+	DriverID  uuid.UUID  `db:"driver_id" json:"driver_id"`
+	TenantID  uuid.UUID  `db:"tenant_id" json:"tenant_id"`
+	VehicleID *uuid.UUID `db:"vehicle_id" json:"vehicle_id"`
+	Exclude   *uuid.UUID `db:"exclude" json:"exclude"`
 }
 
 type GetVehicleLoadRow struct {
@@ -116,23 +118,23 @@ LIMIT 500
 `
 
 type ListActiveShipmentsForMapRow struct {
-	ID                pgtype.UUID        `db:"id" json:"id"`
-	TrackingNumber    string             `db:"tracking_number" json:"tracking_number"`
-	Status            string             `db:"status" json:"status"`
-	Priority          string             `db:"priority" json:"priority"`
-	DestinationCity   *string            `db:"destination_city" json:"destination_city"`
-	DestinationLat    *float64           `db:"destination_lat" json:"destination_lat"`
-	DestinationLng    *float64           `db:"destination_lng" json:"destination_lng"`
-	OriginCity        *string            `db:"origin_city" json:"origin_city"`
-	OriginLat         *float64           `db:"origin_lat" json:"origin_lat"`
-	OriginLng         *float64           `db:"origin_lng" json:"origin_lng"`
-	DriverID          pgtype.UUID        `db:"driver_id" json:"driver_id"`
-	DriverName        *string            `db:"driver_name" json:"driver_name"`
-	CustomerName      string             `db:"customer_name" json:"customer_name"`
-	EstimatedDelivery pgtype.Timestamptz `db:"estimated_delivery" json:"estimated_delivery"`
+	ID                uuid.UUID  `db:"id" json:"id"`
+	TrackingNumber    string     `db:"tracking_number" json:"tracking_number"`
+	Status            string     `db:"status" json:"status"`
+	Priority          string     `db:"priority" json:"priority"`
+	DestinationCity   *string    `db:"destination_city" json:"destination_city"`
+	DestinationLat    *float64   `db:"destination_lat" json:"destination_lat"`
+	DestinationLng    *float64   `db:"destination_lng" json:"destination_lng"`
+	OriginCity        *string    `db:"origin_city" json:"origin_city"`
+	OriginLat         *float64   `db:"origin_lat" json:"origin_lat"`
+	OriginLng         *float64   `db:"origin_lng" json:"origin_lng"`
+	DriverID          *uuid.UUID `db:"driver_id" json:"driver_id"`
+	DriverName        *string    `db:"driver_name" json:"driver_name"`
+	CustomerName      string     `db:"customer_name" json:"customer_name"`
+	EstimatedDelivery *time.Time `db:"estimated_delivery" json:"estimated_delivery"`
 }
 
-func (q *Queries) ListActiveShipmentsForMap(ctx context.Context, tenantID pgtype.UUID) ([]ListActiveShipmentsForMapRow, error) {
+func (q *Queries) ListActiveShipmentsForMap(ctx context.Context, tenantID uuid.UUID) ([]ListActiveShipmentsForMapRow, error) {
 	rows, err := q.db.Query(ctx, listActiveShipmentsForMap, tenantID)
 	if err != nil {
 		return nil, err
@@ -185,12 +187,12 @@ LIMIT 1000
 `
 
 type ListOverdueShipmentsRow struct {
-	ID                pgtype.UUID        `db:"id" json:"id"`
-	TenantID          pgtype.UUID        `db:"tenant_id" json:"tenant_id"`
-	TrackingNumber    string             `db:"tracking_number" json:"tracking_number"`
-	DriverID          pgtype.UUID        `db:"driver_id" json:"driver_id"`
-	EstimatedDelivery pgtype.Timestamptz `db:"estimated_delivery" json:"estimated_delivery"`
-	Episode           string             `db:"episode" json:"episode"`
+	ID                uuid.UUID  `db:"id" json:"id"`
+	TenantID          uuid.UUID  `db:"tenant_id" json:"tenant_id"`
+	TrackingNumber    string     `db:"tracking_number" json:"tracking_number"`
+	DriverID          *uuid.UUID `db:"driver_id" json:"driver_id"`
+	EstimatedDelivery *time.Time `db:"estimated_delivery" json:"estimated_delivery"`
+	Episode           string     `db:"episode" json:"episode"`
 }
 
 // Across tenants: the job that raises ETA alerts runs once for the platform.
@@ -242,18 +244,18 @@ LIMIT 1000
 `
 
 type ListPickupOverdueRow struct {
-	ID              pgtype.UUID        `db:"id" json:"id"`
-	TenantID        pgtype.UUID        `db:"tenant_id" json:"tenant_id"`
-	TrackingNumber  string             `db:"tracking_number" json:"tracking_number"`
-	DriverID        pgtype.UUID        `db:"driver_id" json:"driver_id"`
-	Status          string             `db:"status" json:"status"`
-	PlannedPickupAt pgtype.Timestamptz `db:"planned_pickup_at" json:"planned_pickup_at"`
-	Episode         string             `db:"episode" json:"episode"`
+	ID              uuid.UUID  `db:"id" json:"id"`
+	TenantID        uuid.UUID  `db:"tenant_id" json:"tenant_id"`
+	TrackingNumber  string     `db:"tracking_number" json:"tracking_number"`
+	DriverID        *uuid.UUID `db:"driver_id" json:"driver_id"`
+	Status          string     `db:"status" json:"status"`
+	PlannedPickupAt *time.Time `db:"planned_pickup_at" json:"planned_pickup_at"`
+	Episode         string     `db:"episode" json:"episode"`
 }
 
 // Loads still waiting to be collected well after their planned pickup, not
 // yet alerted for that pickup time, oldest first.
-func (q *Queries) ListPickupOverdue(ctx context.Context, dueBefore pgtype.Timestamptz) ([]ListPickupOverdueRow, error) {
+func (q *Queries) ListPickupOverdue(ctx context.Context, dueBefore *time.Time) ([]ListPickupOverdueRow, error) {
 	rows, err := q.db.Query(ctx, listPickupOverdue, dueBefore)
 	if err != nil {
 		return nil, err
@@ -291,56 +293,56 @@ LIMIT $3
 `
 
 type ListRecentShipmentsByVehicleParams struct {
-	VehicleID pgtype.UUID `db:"vehicle_id" json:"vehicle_id"`
-	TenantID  pgtype.UUID `db:"tenant_id" json:"tenant_id"`
-	Limit     int32       `db:"limit" json:"limit"`
+	VehicleID *uuid.UUID `db:"vehicle_id" json:"vehicle_id"`
+	TenantID  uuid.UUID  `db:"tenant_id" json:"tenant_id"`
+	Limit     int32      `db:"limit" json:"limit"`
 }
 
 type ListRecentShipmentsByVehicleRow struct {
-	ID                  pgtype.UUID        `db:"id" json:"id"`
-	TenantID            pgtype.UUID        `db:"tenant_id" json:"tenant_id"`
-	TrackingNumber      string             `db:"tracking_number" json:"tracking_number"`
-	OriginAddress       string             `db:"origin_address" json:"origin_address"`
-	DestinationAddress  string             `db:"destination_address" json:"destination_address"`
-	CustomerName        string             `db:"customer_name" json:"customer_name"`
-	CustomerPhone       string             `db:"customer_phone" json:"customer_phone"`
-	CargoDescription    *string            `db:"cargo_description" json:"cargo_description"`
-	CargoWeight         pgtype.Numeric     `db:"cargo_weight" json:"cargo_weight"`
-	CargoValue          pgtype.Numeric     `db:"cargo_value" json:"cargo_value"`
-	SpecialInstructions *string            `db:"special_instructions" json:"special_instructions"`
-	DriverID            pgtype.UUID        `db:"driver_id" json:"driver_id"`
-	VehicleID           pgtype.UUID        `db:"vehicle_id" json:"vehicle_id"`
-	Status              string             `db:"status" json:"status"`
-	StatusNote          *string            `db:"status_note" json:"status_note"`
-	StatusReason        *string            `db:"status_reason" json:"status_reason"`
-	EstimatedDelivery   pgtype.Timestamptz `db:"estimated_delivery" json:"estimated_delivery"`
-	ActualDelivery      pgtype.Timestamptz `db:"actual_delivery" json:"actual_delivery"`
-	CreatedAt           pgtype.Timestamptz `db:"created_at" json:"created_at"`
-	UpdatedAt           pgtype.Timestamptz `db:"updated_at" json:"updated_at"`
-	CreatedBy           pgtype.UUID        `db:"created_by" json:"created_by"`
-	StatusChangedAt     pgtype.Timestamptz `db:"status_changed_at" json:"status_changed_at"`
-	Priority            string             `db:"priority" json:"priority"`
-	OriginCity          *string            `db:"origin_city" json:"origin_city"`
-	DestinationCity     *string            `db:"destination_city" json:"destination_city"`
-	OriginLat           *float64           `db:"origin_lat" json:"origin_lat"`
-	OriginLng           *float64           `db:"origin_lng" json:"origin_lng"`
-	DestinationLat      *float64           `db:"destination_lat" json:"destination_lat"`
-	DestinationLng      *float64           `db:"destination_lng" json:"destination_lng"`
-	DestinationPrecise  bool               `db:"destination_precise" json:"destination_precise"`
-	PickedUpAt          pgtype.Timestamptz `db:"picked_up_at" json:"picked_up_at"`
-	ConfirmToken        *string            `db:"confirm_token" json:"confirm_token"`
-	CustomerConfirmedAt pgtype.Timestamptz `db:"customer_confirmed_at" json:"customer_confirmed_at"`
-	CustomerFeedback    *string            `db:"customer_feedback" json:"customer_feedback"`
-	EtaManual           bool               `db:"eta_manual" json:"eta_manual"`
-	PlannedPickupAt     pgtype.Timestamptz `db:"planned_pickup_at" json:"planned_pickup_at"`
-	AnonymisedAt        pgtype.Timestamptz `db:"anonymised_at" json:"anonymised_at"`
-	ConsigneeName       *string            `db:"consignee_name" json:"consignee_name"`
-	ConsigneePhone      *string            `db:"consignee_phone" json:"consignee_phone"`
-	CargoPieces         *int32             `db:"cargo_pieces" json:"cargo_pieces"`
-	CargoUnit           *string            `db:"cargo_unit" json:"cargo_unit"`
-	CargoValueSantim    int64              `db:"cargo_value_santim" json:"cargo_value_santim"`
-	Version             int32              `db:"version" json:"version"`
-	DriverName          *string            `db:"driver_name" json:"driver_name"`
+	ID                  uuid.UUID      `db:"id" json:"id"`
+	TenantID            uuid.UUID      `db:"tenant_id" json:"tenant_id"`
+	TrackingNumber      string         `db:"tracking_number" json:"tracking_number"`
+	OriginAddress       string         `db:"origin_address" json:"origin_address"`
+	DestinationAddress  string         `db:"destination_address" json:"destination_address"`
+	CustomerName        string         `db:"customer_name" json:"customer_name"`
+	CustomerPhone       string         `db:"customer_phone" json:"customer_phone"`
+	CargoDescription    *string        `db:"cargo_description" json:"cargo_description"`
+	CargoWeight         pgtype.Numeric `db:"cargo_weight" json:"cargo_weight"`
+	CargoValue          pgtype.Numeric `db:"cargo_value" json:"cargo_value"`
+	SpecialInstructions *string        `db:"special_instructions" json:"special_instructions"`
+	DriverID            *uuid.UUID     `db:"driver_id" json:"driver_id"`
+	VehicleID           *uuid.UUID     `db:"vehicle_id" json:"vehicle_id"`
+	Status              string         `db:"status" json:"status"`
+	StatusNote          *string        `db:"status_note" json:"status_note"`
+	StatusReason        *string        `db:"status_reason" json:"status_reason"`
+	EstimatedDelivery   *time.Time     `db:"estimated_delivery" json:"estimated_delivery"`
+	ActualDelivery      *time.Time     `db:"actual_delivery" json:"actual_delivery"`
+	CreatedAt           time.Time      `db:"created_at" json:"created_at"`
+	UpdatedAt           time.Time      `db:"updated_at" json:"updated_at"`
+	CreatedBy           *uuid.UUID     `db:"created_by" json:"created_by"`
+	StatusChangedAt     *time.Time     `db:"status_changed_at" json:"status_changed_at"`
+	Priority            string         `db:"priority" json:"priority"`
+	OriginCity          *string        `db:"origin_city" json:"origin_city"`
+	DestinationCity     *string        `db:"destination_city" json:"destination_city"`
+	OriginLat           *float64       `db:"origin_lat" json:"origin_lat"`
+	OriginLng           *float64       `db:"origin_lng" json:"origin_lng"`
+	DestinationLat      *float64       `db:"destination_lat" json:"destination_lat"`
+	DestinationLng      *float64       `db:"destination_lng" json:"destination_lng"`
+	DestinationPrecise  bool           `db:"destination_precise" json:"destination_precise"`
+	PickedUpAt          *time.Time     `db:"picked_up_at" json:"picked_up_at"`
+	ConfirmToken        *string        `db:"confirm_token" json:"confirm_token"`
+	CustomerConfirmedAt *time.Time     `db:"customer_confirmed_at" json:"customer_confirmed_at"`
+	CustomerFeedback    *string        `db:"customer_feedback" json:"customer_feedback"`
+	EtaManual           bool           `db:"eta_manual" json:"eta_manual"`
+	PlannedPickupAt     *time.Time     `db:"planned_pickup_at" json:"planned_pickup_at"`
+	AnonymisedAt        *time.Time     `db:"anonymised_at" json:"anonymised_at"`
+	ConsigneeName       *string        `db:"consignee_name" json:"consignee_name"`
+	ConsigneePhone      *string        `db:"consignee_phone" json:"consignee_phone"`
+	CargoPieces         *int32         `db:"cargo_pieces" json:"cargo_pieces"`
+	CargoUnit           *string        `db:"cargo_unit" json:"cargo_unit"`
+	CargoValueSantim    int64          `db:"cargo_value_santim" json:"cargo_value_santim"`
+	Version             int32          `db:"version" json:"version"`
+	DriverName          *string        `db:"driver_name" json:"driver_name"`
 }
 
 func (q *Queries) ListRecentShipmentsByVehicle(ctx context.Context, arg ListRecentShipmentsByVehicleParams) ([]ListRecentShipmentsByVehicleRow, error) {
@@ -462,26 +464,26 @@ LIMIT $13 OFFSET $12
 `
 
 type ListShipmentsParams struct {
-	TenantID    pgtype.UUID        `db:"tenant_id" json:"tenant_id"`
-	Statuses    []string           `db:"statuses" json:"statuses"`
-	DriverID    pgtype.UUID        `db:"driver_id" json:"driver_id"`
-	VehicleID   pgtype.UUID        `db:"vehicle_id" json:"vehicle_id"`
-	Priority    *string            `db:"priority" json:"priority"`
-	DateFrom    pgtype.Timestamptz `db:"date_from" json:"date_from"`
-	DateTo      pgtype.Timestamptz `db:"date_to" json:"date_to"`
-	Origin      *string            `db:"origin" json:"origin"`
-	Destination *string            `db:"destination" json:"destination"`
-	Query       *string            `db:"query" json:"query"`
-	Sort        string             `db:"sort" json:"sort"`
-	RowOffset   int32              `db:"row_offset" json:"row_offset"`
-	RowLimit    int32              `db:"row_limit" json:"row_limit"`
+	TenantID    uuid.UUID  `db:"tenant_id" json:"tenant_id"`
+	Statuses    []string   `db:"statuses" json:"statuses"`
+	DriverID    *uuid.UUID `db:"driver_id" json:"driver_id"`
+	VehicleID   *uuid.UUID `db:"vehicle_id" json:"vehicle_id"`
+	Priority    *string    `db:"priority" json:"priority"`
+	DateFrom    *time.Time `db:"date_from" json:"date_from"`
+	DateTo      *time.Time `db:"date_to" json:"date_to"`
+	Origin      *string    `db:"origin" json:"origin"`
+	Destination *string    `db:"destination" json:"destination"`
+	Query       *string    `db:"query" json:"query"`
+	Sort        string     `db:"sort" json:"sort"`
+	RowOffset   int32      `db:"row_offset" json:"row_offset"`
+	RowLimit    int32      `db:"row_limit" json:"row_limit"`
 }
 
 type ListShipmentsRow struct {
-	Shipment       Shipment           `db:"shipment" json:"shipment"`
-	DriverName     *string            `db:"driver_name" json:"driver_name"`
-	VehiclePlate   *string            `db:"vehicle_plate" json:"vehicle_plate"`
-	DriverLastSync pgtype.Timestamptz `db:"driver_last_sync" json:"driver_last_sync"`
+	Shipment       Shipment   `db:"shipment" json:"shipment"`
+	DriverName     *string    `db:"driver_name" json:"driver_name"`
+	VehiclePlate   *string    `db:"vehicle_plate" json:"vehicle_plate"`
+	DriverLastSync *time.Time `db:"driver_last_sync" json:"driver_last_sync"`
 }
 
 // Shipments with what other modules know of them (who drives, which

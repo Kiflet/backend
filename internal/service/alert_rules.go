@@ -6,10 +6,11 @@ import (
 	"slices"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/google/uuid"
 
 	"github.com/kiflet/backend/internal/db"
 	"github.com/kiflet/backend/internal/modules/driversync"
+	"github.com/kiflet/backend/internal/platform/database"
 	"github.com/kiflet/backend/internal/platform/geo"
 	"github.com/kiflet/backend/pkg/logger"
 )
@@ -81,7 +82,7 @@ func rulesFrom(r db.AlertRule) AlertRules {
 
 // alertRules are a company's rules and their version, 0 while they are
 // the ones every company starts with.
-func (c *core) alertRules(ctx context.Context, q *db.Queries, tenantID pgtype.UUID) (AlertRules, int32, error) {
+func (c *core) alertRules(ctx context.Context, q *db.Queries, tenantID uuid.UUID) (AlertRules, int32, error) {
 	r, err := q.GetAlertRules(ctx, tenantID)
 	if isNoRows(err) {
 		return DefaultAlertRules, 0, nil
@@ -93,7 +94,7 @@ func (c *core) alertRules(ctx context.Context, q *db.Queries, tenantID pgtype.UU
 }
 
 // Rules are the company's alert rules, and their version.
-func (s *AlertService) Rules(ctx context.Context, tenantID pgtype.UUID) (AlertRules, int32, error) {
+func (s *AlertService) Rules(ctx context.Context, tenantID uuid.UUID) (AlertRules, int32, error) {
 	return s.alertRules(ctx, s.q, tenantID)
 }
 
@@ -108,7 +109,7 @@ func (s *AlertService) SetRules(ctx context.Context, p *Principal, in AlertRules
 			return invalid(l.Field, l.message)
 		}
 	}
-	return s.tx(ctx, func(q *db.Queries, after *afterCommit) error {
+	return s.tx(ctx, func(q *db.Queries, tx *database.Tx) error {
 		// The company is held, since one that never changed its rules has
 		// none of its own to hold.
 		if _, err := q.GetTenantForUpdate(ctx, p.TenantID); err != nil {
@@ -124,7 +125,7 @@ func (s *AlertService) SetRules(ctx context.Context, p *Principal, in AlertRules
 		err = q.UpsertAlertRules(ctx, db.UpsertAlertRulesParams{
 			TenantID: p.TenantID, ProblemsOn: in.ProblemsOn, LateOn: in.LateOn, LateMinutes: int32(in.LateMinutes),
 			OfflineOn: in.OfflineOn, OfflineMinutes: int32(in.OfflineMinutes), StopOn: in.StopOn, StopMinutes: int32(in.StopMinutes),
-			RouteOn: in.RouteOn, RouteKm: int32(in.RouteKm), UpdatedBy: p.UserID,
+			RouteOn: in.RouteOn, RouteKm: int32(in.RouteKm), UpdatedBy: database.OrNull(p.UserID),
 		})
 		if err != nil {
 			return err
@@ -137,7 +138,7 @@ func (s *AlertService) SetRules(ctx context.Context, p *Principal, in AlertRules
 // ruleAllows is whether the company's rules let an alert of this type be
 // raised. The periodic checks apply their own rules in their queries; this
 // covers what a driver reports.
-func (c *core) ruleAllows(ctx context.Context, q *db.Queries, tenantID pgtype.UUID, alertType string) bool {
+func (c *core) ruleAllows(ctx context.Context, q *db.Queries, tenantID uuid.UUID, alertType string) bool {
 	if !slices.Contains(problemAlerts, alertType) {
 		return true
 	}
@@ -158,7 +159,7 @@ func (j *Jobs) CheckStops(ctx context.Context) error {
 		return err
 	}
 	now := j.now()
-	still := []pgtype.UUID{}
+	still := []uuid.UUID{}
 	var raise []newAlert
 	for _, st := range stops {
 		place, m := geo.Nearest(st.Latitude, st.Longitude)
@@ -171,17 +172,17 @@ func (j *Jobs) CheckStops(ctx context.Context) error {
 			where = fmt.Sprintf("%s from %s", formatDistance(m), place.Name)
 		}
 		raise = append(raise, newAlert{
-			TenantID: st.TenantID, ShipmentID: st.ID, DriverID: st.DriverID, Type: AlertLongStop, Severity: SeverityWarning,
-			Message: fmt.Sprintf("%s has stood still for %s, %s.", st.TrackingNumber, humanDuration(now.Sub(st.StoppedSince.Time)), where),
+			TenantID: st.TenantID, ShipmentID: st.ID, DriverID: database.OrZero(st.DriverID), Type: AlertLongStop, Severity: SeverityWarning,
+			Message: fmt.Sprintf("%s has stood still for %s, %s.", st.TrackingNumber, humanDuration(now.Sub(st.StoppedSince)), where),
 			Episode: st.Episode,
 		})
 	}
-	return j.tx(ctx, func(q *db.Queries, after *afterCommit) error {
+	return j.tx(ctx, func(q *db.Queries, tx *database.Tx) error {
 		if err := q.AcknowledgeMovedStops(ctx, still); err != nil {
 			return err
 		}
 		for _, a := range raise {
-			j.raise(ctx, q, after, a)
+			j.raise(ctx, q, tx, a)
 		}
 		return nil
 	})
@@ -196,11 +197,11 @@ func (j *Jobs) CheckRecording(ctx context.Context) error {
 		return err
 	}
 	now := j.now()
-	still := make([]pgtype.UUID, 0, len(stopped))
+	still := make([]uuid.UUID, 0, len(stopped))
 	for _, st := range stopped {
 		still = append(still, st.ID)
 	}
-	return j.tx(ctx, func(q *db.Queries, after *afterCommit) error {
+	return j.tx(ctx, func(q *db.Queries, tx *database.Tx) error {
 		if err := q.AcknowledgeRecordingAgain(ctx, still); err != nil {
 			return err
 		}
@@ -209,10 +210,10 @@ func (j *Jobs) CheckRecording(ctx context.Context) error {
 			if st.LocationPermission == driversync.LocationDenied {
 				what = "The phone doesn't let Kiflet use its location: ask them to allow it in the phone's settings."
 			}
-			j.raise(ctx, q, after, newAlert{
-				TenantID: st.TenantID, ShipmentID: st.ID, DriverID: st.DriverID, Type: AlertRecordingStopped, Severity: SeverityWarning,
+			j.raise(ctx, q, tx, newAlert{
+				TenantID: st.TenantID, ShipmentID: st.ID, DriverID: database.OrZero(st.DriverID), Type: AlertRecordingStopped, Severity: SeverityWarning,
 				Message: fmt.Sprintf("%s's phone hasn't recorded the trip of %s for %s. %s",
-					st.DriverName, st.TrackingNumber, humanDuration(now.Sub(st.StoppedAt.Time)), what),
+					st.DriverName, st.TrackingNumber, humanDuration(now.Sub(st.StoppedAt)), what),
 				Episode: st.Episode,
 			})
 		}
@@ -222,7 +223,7 @@ func (j *Jobs) CheckRecording(ctx context.Context) error {
 
 // smsAlert texts an alert to the office staff who asked for alerts of its
 // type by SMS. It counts against the company's texts like any other.
-func (c *core) smsAlert(ctx context.Context, q *db.Queries, after *afterCommit, a db.Alert) {
+func (c *core) smsAlert(ctx context.Context, q *db.Queries, tx *database.Tx, a db.Alert) {
 	to, err := q.ListAlertSMSRecipients(ctx, db.ListAlertSMSRecipientsParams{TenantID: a.TenantID, AlertType: a.AlertType})
 	if err != nil {
 		c.log.ErrorContext(ctx, "alert sms recipients", logger.Err(err))
@@ -232,11 +233,11 @@ func (c *core) smsAlert(ctx context.Context, q *db.Queries, after *afterCommit, 
 		return
 	}
 	body := AlertLabel(a.AlertType) + ": " + truncate(a.Message, 220)
-	if a.ShipmentID.Valid {
+	if a.ShipmentID != nil {
 		body += " " + c.cfg.BaseURL + "/app/shipments/" + a.ShipmentID.String()
 	}
 	for _, r := range to {
-		c.enqueueSMS(ctx, q, after, outboundSMS{TenantID: a.TenantID, ShipmentID: a.ShipmentID, Phone: deref(r.Phone), Body: body, Purpose: PurposeAlert})
+		c.enqueueSMS(ctx, q, tx, outboundSMS{TenantID: a.TenantID, ShipmentID: database.OrZero(a.ShipmentID), Phone: deref(r.Phone), Body: body, Purpose: PurposeAlert})
 	}
 }
 
@@ -290,7 +291,7 @@ func channelTypes(channel string, own []string) ([]string, error) {
 
 // Recipient is how one member of staff gets alerts.
 type Recipient struct {
-	UserID pgtype.UUID
+	UserID uuid.UUID
 	Email  string // a channel
 	SMS    string
 }
@@ -301,7 +302,7 @@ func (s *AlertService) SetRecipients(ctx context.Context, p *Principal, in []Rec
 	if !p.CanManageCompany() {
 		return ErrUnauthorized
 	}
-	return s.tx(ctx, func(q *db.Queries, after *afterCommit) error {
+	return s.tx(ctx, func(q *db.Queries, tx *database.Tx) error {
 		changes := map[string]any{}
 		for _, r := range in {
 			u, err := s.user(ctx, q, p.TenantID, r.UserID)

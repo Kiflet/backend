@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/kiflet/backend/internal/service"
 )
@@ -23,15 +22,15 @@ func TestPositionsInBatches(t *testing.T) {
 	ctx := everyone
 	tracking := e.svc.Tracking
 
-	type truck struct{ tenant, driver, shipment pgtype.UUID }
+	type truck struct{ tenant, driver, shipment uuid.UUID }
 	var trucks []truck
 	for _, name := range []string{"First Batch Freight", "Second Batch Freight"} {
 		office := e.company(name)
 		driverID, _, _ := office.addDriver("Driver of " + name)
 		shipmentID, _ := office.book("Addis Ababa", "Adama", driverID)
 		trucks = append(trucks, truck{
-			scalar[pgtype.UUID](t, `SELECT tenant_id FROM shipments WHERE id = $1`, shipmentID),
-			scalar[pgtype.UUID](t, `SELECT $1::uuid`, driverID), scalar[pgtype.UUID](t, `SELECT $1::uuid`, shipmentID),
+			scalar[uuid.UUID](t, `SELECT tenant_id FROM shipments WHERE id = $1`, shipmentID),
+			scalar[uuid.UUID](t, `SELECT $1::uuid`, driverID), scalar[uuid.UUID](t, `SELECT $1::uuid`, shipmentID),
 		})
 	}
 	start := time.Now().Add(-100 * time.Hour).Truncate(time.Second)
@@ -55,7 +54,7 @@ func TestPositionsInBatches(t *testing.T) {
 
 	// The later sync first, as when a queue hands them out of order; and one
 	// whose load has been deleted since.
-	gone := fixes(truck{trucks[0].tenant, trucks[0].driver, pgtype.UUID{Bytes: uuid.New(), Valid: true}}, 900, 1)
+	gone := fixes(truck{trucks[0].tenant, trucks[0].driver, uuid.New()}, 900, 1)
 	syncs := []service.PositionBatch{fixes(trucks[0], 20, 10), fixes(trucks[1], 0, 5), gone, fixes(trucks[0], 0, 20)}
 	check := func(what string) {
 		t.Helper()

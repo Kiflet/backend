@@ -5,8 +5,8 @@ import (
 	"errors"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/kiflet/backend/internal/modules/identity"
 	"github.com/kiflet/backend/internal/modules/identity/store"
@@ -26,7 +26,7 @@ func (s Signups) Hold(ctx context.Context, n identity.NewSignup) (string, error)
 	err := s.q.CreatePendingSignup(ctx, store.CreatePendingSignupParams{
 		TokenHash: HashToken(token), Company: n.Company, City: n.City, FullName: n.FullName,
 		Email: n.Email, Phone: n.Phone, PasswordHash: n.PasswordHash,
-		Plan: n.Plan, BillingCycle: n.BillingCycle, ExpiresAt: pgtype.Timestamptz{Time: n.Expires, Valid: true},
+		Plan: n.Plan, BillingCycle: n.BillingCycle, ExpiresAt: n.Expires,
 	})
 	return token, err
 }
@@ -39,10 +39,10 @@ func (Signups) Find(ctx context.Context, conn database.Conn, token string) (iden
 	return ps, err
 }
 
-func (Signups) Done(ctx context.Context, conn database.Conn, id pgtype.UUID) error {
+func (Signups) Done(ctx context.Context, conn database.Conn, id uuid.UUID) error {
 	return store.New(conn).DeletePendingSignup(ctx, id)
 }
 
 func (s Signups) DeleteExpired(ctx context.Context, before time.Time) error {
-	return s.q.DeleteExpiredPendingSignups(ctx, pgtype.Timestamptz{Time: before, Valid: true})
+	return s.q.DeleteExpiredPendingSignups(ctx, before)
 }

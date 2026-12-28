@@ -7,8 +7,9 @@ package store
 
 import (
 	"context"
+	"time"
 
-	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/google/uuid"
 )
 
 const deleteUnusedUploads = `-- name: DeleteUnusedUploads :many
@@ -20,7 +21,7 @@ RETURNING storage_key
 
 // tenant: none, retention, across every company.
 // Uploads past the cut-off that no proof of delivery names.
-func (q *Queries) DeleteUnusedUploads(ctx context.Context, before pgtype.Timestamptz) ([]string, error) {
+func (q *Queries) DeleteUnusedUploads(ctx context.Context, before time.Time) ([]string, error) {
 	rows, err := q.db.Query(ctx, deleteUnusedUploads, before)
 	if err != nil {
 		return nil, err
@@ -45,9 +46,9 @@ SELECT id, tenant_id, driver_id, kind, storage_key, content_type, size_bytes, md
 `
 
 type GetDriverUploadByKeyParams struct {
-	TenantID   pgtype.UUID `db:"tenant_id" json:"tenant_id"`
-	DriverID   pgtype.UUID `db:"driver_id" json:"driver_id"`
-	StorageKey string      `db:"storage_key" json:"storage_key"`
+	TenantID   uuid.UUID `db:"tenant_id" json:"tenant_id"`
+	DriverID   uuid.UUID `db:"driver_id" json:"driver_id"`
+	StorageKey string    `db:"storage_key" json:"storage_key"`
 }
 
 func (q *Queries) GetDriverUploadByKey(ctx context.Context, arg GetDriverUploadByKeyParams) (Upload, error) {
@@ -73,8 +74,8 @@ SELECT id, tenant_id, driver_id, kind, storage_key, content_type, size_bytes, md
 `
 
 type GetUploadParams struct {
-	TenantID pgtype.UUID `db:"tenant_id" json:"tenant_id"`
-	ID       pgtype.UUID `db:"id" json:"id"`
+	TenantID uuid.UUID `db:"tenant_id" json:"tenant_id"`
+	ID       uuid.UUID `db:"id" json:"id"`
 }
 
 func (q *Queries) GetUpload(ctx context.Context, arg GetUploadParams) (Upload, error) {
@@ -100,7 +101,7 @@ SELECT storage_key FROM uploads WHERE tenant_id = $1
 `
 
 // A company's files, removed from storage when it is deleted.
-func (q *Queries) ListTenantUploadKeys(ctx context.Context, tenantID pgtype.UUID) ([]string, error) {
+func (q *Queries) ListTenantUploadKeys(ctx context.Context, tenantID uuid.UUID) ([]string, error) {
 	rows, err := q.db.Query(ctx, listTenantUploadKeys, tenantID)
 	if err != nil {
 		return nil, err
@@ -125,8 +126,8 @@ UPDATE uploads SET stored_at = now() WHERE tenant_id = $1 AND id = $2 AND stored
 `
 
 type MarkUploadStoredParams struct {
-	TenantID pgtype.UUID `db:"tenant_id" json:"tenant_id"`
-	ID       pgtype.UUID `db:"id" json:"id"`
+	TenantID uuid.UUID `db:"tenant_id" json:"tenant_id"`
+	ID       uuid.UUID `db:"id" json:"id"`
 }
 
 func (q *Queries) MarkUploadStored(ctx context.Context, arg MarkUploadStoredParams) error {
@@ -143,13 +144,13 @@ RETURNING id, tenant_id, driver_id, kind, storage_key, content_type, size_bytes,
 `
 
 type PrepareUploadParams struct {
-	TenantID    pgtype.UUID `db:"tenant_id" json:"tenant_id"`
-	DriverID    pgtype.UUID `db:"driver_id" json:"driver_id"`
-	Kind        string      `db:"kind" json:"kind"`
-	StorageKey  string      `db:"storage_key" json:"storage_key"`
-	ContentType string      `db:"content_type" json:"content_type"`
-	SizeBytes   int64       `db:"size_bytes" json:"size_bytes"`
-	Md5         string      `db:"md5" json:"md5"`
+	TenantID    uuid.UUID `db:"tenant_id" json:"tenant_id"`
+	DriverID    uuid.UUID `db:"driver_id" json:"driver_id"`
+	Kind        string    `db:"kind" json:"kind"`
+	StorageKey  string    `db:"storage_key" json:"storage_key"`
+	ContentType string    `db:"content_type" json:"content_type"`
+	SizeBytes   int64     `db:"size_bytes" json:"size_bytes"`
+	Md5         string    `db:"md5" json:"md5"`
 }
 
 // The proof module's uploads: files a driver's app is about to store.

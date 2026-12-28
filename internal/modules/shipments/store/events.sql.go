@@ -7,8 +7,9 @@ package store
 
 import (
 	"context"
+	"time"
 
-	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/google/uuid"
 )
 
 const createShipmentEvent = `-- name: CreateShipmentEvent :one
@@ -26,25 +27,25 @@ RETURNING id, tenant_id, shipment_id, event_type, from_status, to_status, driver
 `
 
 type CreateShipmentEventParams struct {
-	TenantID         pgtype.UUID        `db:"tenant_id" json:"tenant_id"`
-	ShipmentID       pgtype.UUID        `db:"shipment_id" json:"shipment_id"`
-	EventType        string             `db:"event_type" json:"event_type"`
-	FromStatus       *string            `db:"from_status" json:"from_status"`
-	ToStatus         *string            `db:"to_status" json:"to_status"`
-	DriverID         pgtype.UUID        `db:"driver_id" json:"driver_id"`
-	PreviousDriverID pgtype.UUID        `db:"previous_driver_id" json:"previous_driver_id"`
-	ActorID          pgtype.UUID        `db:"actor_id" json:"actor_id"`
-	ActorName        string             `db:"actor_name" json:"actor_name"`
-	Source           string             `db:"source" json:"source"`
-	Note             *string            `db:"note" json:"note"`
-	Reason           *string            `db:"reason" json:"reason"`
-	Latitude         *float64           `db:"latitude" json:"latitude"`
-	Longitude        *float64           `db:"longitude" json:"longitude"`
-	VisibleToDriver  bool               `db:"visible_to_driver" json:"visible_to_driver"`
-	Public           bool               `db:"public" json:"public"`
-	Details          []byte             `db:"details" json:"details"`
-	ClientID         *string            `db:"client_id" json:"client_id"`
-	OccurredAt       pgtype.Timestamptz `db:"occurred_at" json:"occurred_at"`
+	TenantID         uuid.UUID  `db:"tenant_id" json:"tenant_id"`
+	ShipmentID       uuid.UUID  `db:"shipment_id" json:"shipment_id"`
+	EventType        string     `db:"event_type" json:"event_type"`
+	FromStatus       *string    `db:"from_status" json:"from_status"`
+	ToStatus         *string    `db:"to_status" json:"to_status"`
+	DriverID         *uuid.UUID `db:"driver_id" json:"driver_id"`
+	PreviousDriverID *uuid.UUID `db:"previous_driver_id" json:"previous_driver_id"`
+	ActorID          *uuid.UUID `db:"actor_id" json:"actor_id"`
+	ActorName        string     `db:"actor_name" json:"actor_name"`
+	Source           string     `db:"source" json:"source"`
+	Note             *string    `db:"note" json:"note"`
+	Reason           *string    `db:"reason" json:"reason"`
+	Latitude         *float64   `db:"latitude" json:"latitude"`
+	Longitude        *float64   `db:"longitude" json:"longitude"`
+	VisibleToDriver  bool       `db:"visible_to_driver" json:"visible_to_driver"`
+	Public           bool       `db:"public" json:"public"`
+	Details          []byte     `db:"details" json:"details"`
+	ClientID         *string    `db:"client_id" json:"client_id"`
+	OccurredAt       time.Time  `db:"occurred_at" json:"occurred_at"`
 }
 
 func (q *Queries) CreateShipmentEvent(ctx context.Context, arg CreateShipmentEventParams) (ShipmentEvent, error) {
@@ -110,11 +111,11 @@ LIMIT 1
 `
 
 type GetTextOfMoveParams struct {
-	TenantID   pgtype.UUID        `db:"tenant_id" json:"tenant_id"`
-	ShipmentID pgtype.UUID        `db:"shipment_id" json:"shipment_id"`
-	DriverID   pgtype.UUID        `db:"driver_id" json:"driver_id"`
-	Status     string             `db:"status" json:"status"`
-	MadeAt     pgtype.Timestamptz `db:"made_at" json:"made_at"`
+	TenantID   uuid.UUID `db:"tenant_id" json:"tenant_id"`
+	ShipmentID uuid.UUID `db:"shipment_id" json:"shipment_id"`
+	DriverID   uuid.UUID `db:"driver_id" json:"driver_id"`
+	Status     string    `db:"status" json:"status"`
+	MadeAt     time.Time `db:"made_at" json:"made_at"`
 }
 
 // The driver's text that told of a move their app made at a time: the first
@@ -164,22 +165,22 @@ WHERE s.tenant_id = $1 AND s.id = ANY($2::uuid[])
 `
 
 type HeldAmongParams struct {
-	TenantID pgtype.UUID   `db:"tenant_id" json:"tenant_id"`
-	Ids      []pgtype.UUID `db:"ids" json:"ids"`
-	DriverID pgtype.UUID   `db:"driver_id" json:"driver_id"`
+	TenantID uuid.UUID   `db:"tenant_id" json:"tenant_id"`
+	Ids      []uuid.UUID `db:"ids" json:"ids"`
+	DriverID uuid.UUID   `db:"driver_id" json:"driver_id"`
 }
 
 // Which of these shipments a driver has or ever had, for the positions
 // their phone sends.
-func (q *Queries) HeldAmong(ctx context.Context, arg HeldAmongParams) ([]pgtype.UUID, error) {
+func (q *Queries) HeldAmong(ctx context.Context, arg HeldAmongParams) ([]uuid.UUID, error) {
 	rows, err := q.db.Query(ctx, heldAmong, arg.TenantID, arg.Ids, arg.DriverID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []pgtype.UUID{}
+	items := []uuid.UUID{}
 	for rows.Next() {
-		var id pgtype.UUID
+		var id uuid.UUID
 		if err := rows.Scan(&id); err != nil {
 			return nil, err
 		}
@@ -206,22 +207,22 @@ LIMIT $5
 `
 
 type ListDriverMessagesParams struct {
-	TenantID    pgtype.UUID        `db:"tenant_id" json:"tenant_id"`
-	DriverID    pgtype.UUID        `db:"driver_id" json:"driver_id"`
-	Ids         []pgtype.UUID      `db:"ids" json:"ids"`
-	Since       pgtype.Timestamptz `db:"since" json:"since"`
-	MaxMessages int32              `db:"max_messages" json:"max_messages"`
+	TenantID    uuid.UUID   `db:"tenant_id" json:"tenant_id"`
+	DriverID    *uuid.UUID  `db:"driver_id" json:"driver_id"`
+	Ids         []uuid.UUID `db:"ids" json:"ids"`
+	Since       time.Time   `db:"since" json:"since"`
+	MaxMessages int32       `db:"max_messages" json:"max_messages"`
 }
 
 type ListDriverMessagesRow struct {
-	ID             pgtype.UUID        `db:"id" json:"id"`
-	ShipmentID     pgtype.UUID        `db:"shipment_id" json:"shipment_id"`
-	EventType      string             `db:"event_type" json:"event_type"`
-	ToStatus       *string            `db:"to_status" json:"to_status"`
-	Note           *string            `db:"note" json:"note"`
-	ActorName      string             `db:"actor_name" json:"actor_name"`
-	CreatedAt      pgtype.Timestamptz `db:"created_at" json:"created_at"`
-	TrackingNumber string             `db:"tracking_number" json:"tracking_number"`
+	ID             uuid.UUID `db:"id" json:"id"`
+	ShipmentID     uuid.UUID `db:"shipment_id" json:"shipment_id"`
+	EventType      string    `db:"event_type" json:"event_type"`
+	ToStatus       *string   `db:"to_status" json:"to_status"`
+	Note           *string   `db:"note" json:"note"`
+	ActorName      string    `db:"actor_name" json:"actor_name"`
+	CreatedAt      time.Time `db:"created_at" json:"created_at"`
+	TrackingNumber string    `db:"tracking_number" json:"tracking_number"`
 }
 
 // Notes and messages a dispatcher addressed to this driver, not the
@@ -274,18 +275,18 @@ ORDER BY e.occurred_at ASC, e.created_at ASC
 `
 
 type ListPublicShipmentEventsRow struct {
-	EventType  string             `db:"event_type" json:"event_type"`
-	ToStatus   *string            `db:"to_status" json:"to_status"`
-	Reason     *string            `db:"reason" json:"reason"`
-	OccurredAt pgtype.Timestamptz `db:"occurred_at" json:"occurred_at"`
-	Latitude   *float64           `db:"latitude" json:"latitude"`
-	Longitude  *float64           `db:"longitude" json:"longitude"`
+	EventType  string    `db:"event_type" json:"event_type"`
+	ToStatus   *string   `db:"to_status" json:"to_status"`
+	Reason     *string   `db:"reason" json:"reason"`
+	OccurredAt time.Time `db:"occurred_at" json:"occurred_at"`
+	Latitude   *float64  `db:"latitude" json:"latitude"`
+	Longitude  *float64  `db:"longitude" json:"longitude"`
 }
 
 // tenant: none, the public tracking page: a load found by its tracking number.
 // A move told by SMS is shown once its time is known as the app dated it,
 // not as the text arrived.
-func (q *Queries) ListPublicShipmentEvents(ctx context.Context, shipmentID pgtype.UUID) ([]ListPublicShipmentEventsRow, error) {
+func (q *Queries) ListPublicShipmentEvents(ctx context.Context, shipmentID uuid.UUID) ([]ListPublicShipmentEventsRow, error) {
 	rows, err := q.db.Query(ctx, listPublicShipmentEvents, shipmentID)
 	if err != nil {
 		return nil, err
@@ -319,8 +320,8 @@ ORDER BY occurred_at ASC, created_at ASC
 `
 
 type ListShipmentEventsParams struct {
-	ShipmentID pgtype.UUID `db:"shipment_id" json:"shipment_id"`
-	TenantID   pgtype.UUID `db:"tenant_id" json:"tenant_id"`
+	ShipmentID uuid.UUID `db:"shipment_id" json:"shipment_id"`
+	TenantID   uuid.UUID `db:"tenant_id" json:"tenant_id"`
 }
 
 func (q *Queries) ListShipmentEvents(ctx context.Context, arg ListShipmentEventsParams) ([]ShipmentEvent, error) {
@@ -376,22 +377,22 @@ WHERE e.tenant_id = $1
 `
 
 type ListShipmentsUnassignedFromDriverSinceParams struct {
-	TenantID pgtype.UUID        `db:"tenant_id" json:"tenant_id"`
-	DriverID pgtype.UUID        `db:"driver_id" json:"driver_id"`
-	Since    pgtype.Timestamptz `db:"since" json:"since"`
+	TenantID uuid.UUID  `db:"tenant_id" json:"tenant_id"`
+	DriverID *uuid.UUID `db:"driver_id" json:"driver_id"`
+	Since    time.Time  `db:"since" json:"since"`
 }
 
 // Shipments taken away from a driver since their last sync and not handed
 // back. Their device should stop showing them.
-func (q *Queries) ListShipmentsUnassignedFromDriverSince(ctx context.Context, arg ListShipmentsUnassignedFromDriverSinceParams) ([]pgtype.UUID, error) {
+func (q *Queries) ListShipmentsUnassignedFromDriverSince(ctx context.Context, arg ListShipmentsUnassignedFromDriverSinceParams) ([]uuid.UUID, error) {
 	rows, err := q.db.Query(ctx, listShipmentsUnassignedFromDriverSince, arg.TenantID, arg.DriverID, arg.Since)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []pgtype.UUID{}
+	items := []uuid.UUID{}
 	for rows.Next() {
-		var shipment_id pgtype.UUID
+		var shipment_id uuid.UUID
 		if err := rows.Scan(&shipment_id); err != nil {
 			return nil, err
 		}
@@ -413,33 +414,33 @@ LIMIT $2
 `
 
 type ListTenantActivityParams struct {
-	TenantID pgtype.UUID `db:"tenant_id" json:"tenant_id"`
-	Limit    int32       `db:"limit" json:"limit"`
+	TenantID uuid.UUID `db:"tenant_id" json:"tenant_id"`
+	Limit    int32     `db:"limit" json:"limit"`
 }
 
 type ListTenantActivityRow struct {
-	ID               pgtype.UUID        `db:"id" json:"id"`
-	TenantID         pgtype.UUID        `db:"tenant_id" json:"tenant_id"`
-	ShipmentID       pgtype.UUID        `db:"shipment_id" json:"shipment_id"`
-	EventType        string             `db:"event_type" json:"event_type"`
-	FromStatus       *string            `db:"from_status" json:"from_status"`
-	ToStatus         *string            `db:"to_status" json:"to_status"`
-	DriverID         pgtype.UUID        `db:"driver_id" json:"driver_id"`
-	PreviousDriverID pgtype.UUID        `db:"previous_driver_id" json:"previous_driver_id"`
-	ActorID          pgtype.UUID        `db:"actor_id" json:"actor_id"`
-	ActorName        string             `db:"actor_name" json:"actor_name"`
-	Source           string             `db:"source" json:"source"`
-	Note             *string            `db:"note" json:"note"`
-	Reason           *string            `db:"reason" json:"reason"`
-	Latitude         *float64           `db:"latitude" json:"latitude"`
-	Longitude        *float64           `db:"longitude" json:"longitude"`
-	VisibleToDriver  bool               `db:"visible_to_driver" json:"visible_to_driver"`
-	Public           bool               `db:"public" json:"public"`
-	Details          []byte             `db:"details" json:"details"`
-	ClientID         *string            `db:"client_id" json:"client_id"`
-	OccurredAt       pgtype.Timestamptz `db:"occurred_at" json:"occurred_at"`
-	CreatedAt        pgtype.Timestamptz `db:"created_at" json:"created_at"`
-	TrackingNumber   string             `db:"tracking_number" json:"tracking_number"`
+	ID               uuid.UUID  `db:"id" json:"id"`
+	TenantID         uuid.UUID  `db:"tenant_id" json:"tenant_id"`
+	ShipmentID       uuid.UUID  `db:"shipment_id" json:"shipment_id"`
+	EventType        string     `db:"event_type" json:"event_type"`
+	FromStatus       *string    `db:"from_status" json:"from_status"`
+	ToStatus         *string    `db:"to_status" json:"to_status"`
+	DriverID         *uuid.UUID `db:"driver_id" json:"driver_id"`
+	PreviousDriverID *uuid.UUID `db:"previous_driver_id" json:"previous_driver_id"`
+	ActorID          *uuid.UUID `db:"actor_id" json:"actor_id"`
+	ActorName        string     `db:"actor_name" json:"actor_name"`
+	Source           string     `db:"source" json:"source"`
+	Note             *string    `db:"note" json:"note"`
+	Reason           *string    `db:"reason" json:"reason"`
+	Latitude         *float64   `db:"latitude" json:"latitude"`
+	Longitude        *float64   `db:"longitude" json:"longitude"`
+	VisibleToDriver  bool       `db:"visible_to_driver" json:"visible_to_driver"`
+	Public           bool       `db:"public" json:"public"`
+	Details          []byte     `db:"details" json:"details"`
+	ClientID         *string    `db:"client_id" json:"client_id"`
+	OccurredAt       time.Time  `db:"occurred_at" json:"occurred_at"`
+	CreatedAt        time.Time  `db:"created_at" json:"created_at"`
+	TrackingNumber   string     `db:"tracking_number" json:"tracking_number"`
 }
 
 // What was saved last comes first; of one change's own events, saved at the
@@ -497,10 +498,10 @@ WHERE tenant_id = $2 AND shipment_id = $3
 `
 
 type OnlyTextedSinceParams struct {
-	DriverID   pgtype.UUID        `db:"driver_id" json:"driver_id"`
-	TenantID   pgtype.UUID        `db:"tenant_id" json:"tenant_id"`
-	ShipmentID pgtype.UUID        `db:"shipment_id" json:"shipment_id"`
-	Since      pgtype.Timestamptz `db:"since" json:"since"`
+	DriverID   uuid.UUID `db:"driver_id" json:"driver_id"`
+	TenantID   uuid.UUID `db:"tenant_id" json:"tenant_id"`
+	ShipmentID uuid.UUID `db:"shipment_id" json:"shipment_id"`
+	Since      time.Time `db:"since" json:"since"`
 }
 
 // Whether a shipment's status has changed since a time, and only by the
@@ -525,9 +526,9 @@ SELECT EXISTS (
 `
 
 type WasAssignedToParams struct {
-	TenantID   pgtype.UUID `db:"tenant_id" json:"tenant_id"`
-	ShipmentID pgtype.UUID `db:"shipment_id" json:"shipment_id"`
-	DriverID   pgtype.UUID `db:"driver_id" json:"driver_id"`
+	TenantID   uuid.UUID  `db:"tenant_id" json:"tenant_id"`
+	ShipmentID uuid.UUID  `db:"shipment_id" json:"shipment_id"`
+	DriverID   *uuid.UUID `db:"driver_id" json:"driver_id"`
 }
 
 // Whether a driver ever had the shipment, for a proof of delivery sent after
@@ -547,9 +548,9 @@ LIMIT 1
 `
 
 type WasClientEventRefusedParams struct {
-	TenantID   pgtype.UUID `db:"tenant_id" json:"tenant_id"`
-	ShipmentID pgtype.UUID `db:"shipment_id" json:"shipment_id"`
-	ClientID   string      `db:"client_id" json:"client_id"`
+	TenantID   uuid.UUID `db:"tenant_id" json:"tenant_id"`
+	ShipmentID uuid.UUID `db:"shipment_id" json:"shipment_id"`
+	ClientID   string    `db:"client_id" json:"client_id"`
 }
 
 // Whether an offline device's change was refused, if it was recorded: a

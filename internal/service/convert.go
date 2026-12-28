@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"math"
 	"strconv"
-	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -16,29 +15,25 @@ import (
 // can check for it explicitly.
 var errEmptyUUID = errors.New("empty uuid")
 
-// parseUUID converts a UUID string to its pgtype representation, reporting
-// malformed input instead of silently yielding a NULL value.
-//
-// Prefer this wherever the identifier came from a client. Writing an invalid
-// pgtype.UUID to a NOT NULL column fails at the database, which reads as an
-// opaque insert error rather than the bad input it actually is.
-func parseUUID(s string) (pgtype.UUID, error) {
+// parseUUID reads an ID, and says when it isn't one. Prefer it to toUUID
+// wherever the ID came from a client: a wrong ID is then their mistake, not
+// a fault from the database.
+func parseUUID(s string) (uuid.UUID, error) {
 	if s == "" {
-		return pgtype.UUID{}, errEmptyUUID
+		return uuid.Nil, errEmptyUUID
 	}
 	id, err := uuid.Parse(s)
 	if err != nil {
-		return pgtype.UUID{}, fmt.Errorf("invalid uuid %q: %w", s, err)
+		return uuid.Nil, fmt.Errorf("invalid uuid %q: %w", s, err)
 	}
-	return pgtype.UUID{Bytes: id, Valid: true}, nil
+	return id, nil
 }
 
-// toUUID converts a UUID string, yielding an invalid (SQL NULL) value for input
-// it cannot parse. Callers that need to surface bad input should use parseUUID.
-func toUUID(s string) pgtype.UUID {
+// toUUID reads an ID: uuid.Nil, no ID, for anything that isn't one.
+func toUUID(s string) uuid.UUID {
 	id, err := parseUUID(s)
 	if err != nil {
-		return pgtype.UUID{}
+		return uuid.Nil
 	}
 	return id
 }
@@ -84,13 +79,6 @@ func toNumericOmitZero(f float64) pgtype.Numeric {
 	return toNumeric(f)
 }
 
-func toTimestamp(t time.Time) pgtype.Timestamptz {
-	if t.IsZero() {
-		return pgtype.Timestamptz{}
-	}
-	return pgtype.Timestamptz{Time: t, Valid: true}
-}
-
 func toInt32Ptr(i int) *int32 {
 	if i == 0 {
 		return nil
@@ -131,16 +119,8 @@ func deref[T any](p *T) T {
 
 func ptr[T any](v T) *T { return &v }
 
-func timePtr(t pgtype.Timestamptz) *time.Time {
-	if !t.Valid {
-		return nil
-	}
-	v := t.Time
-	return &v
-}
-
-func uuidString(u pgtype.UUID) string {
-	if !u.Valid {
+func uuidString(u uuid.UUID) string {
+	if u == uuid.Nil {
 		return ""
 	}
 	return u.String()

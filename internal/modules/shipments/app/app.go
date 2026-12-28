@@ -6,8 +6,8 @@ import (
 	"context"
 	"errors"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/kiflet/backend/internal/modules/shipments"
 	"github.com/kiflet/backend/internal/modules/shipments/store"
@@ -34,11 +34,11 @@ func found(s shipments.Shipment, err error) (shipments.Shipment, error) {
 	return s, err
 }
 
-func (Service) Get(ctx context.Context, conn database.Conn, tenantID, id pgtype.UUID) (shipments.Shipment, error) {
+func (Service) Get(ctx context.Context, conn database.Conn, tenantID, id uuid.UUID) (shipments.Shipment, error) {
 	return found(store.New(conn).GetShipmentByID(ctx, store.GetShipmentByIDParams{ID: id, TenantID: tenantID}))
 }
 
-func (Service) GetForUpdate(ctx context.Context, conn database.Conn, tenantID, id pgtype.UUID) (shipments.Shipment, error) {
+func (Service) GetForUpdate(ctx context.Context, conn database.Conn, tenantID, id uuid.UUID) (shipments.Shipment, error) {
 	return found(store.New(conn).GetShipmentByIDForUpdate(ctx, store.GetShipmentByIDForUpdateParams{ID: id, TenantID: tenantID}))
 }
 
@@ -110,7 +110,7 @@ func (Service) ForDriverSync(ctx context.Context, conn database.Conn, arg shipme
 	return store.New(conn).ListShipmentsForDriverSync(ctx, arg)
 }
 
-func (Service) ByIDs(ctx context.Context, conn database.Conn, tenantID pgtype.UUID, ids []pgtype.UUID) ([]shipments.Shipment, error) {
+func (Service) ByIDs(ctx context.Context, conn database.Conn, tenantID uuid.UUID, ids []uuid.UUID) ([]shipments.Shipment, error) {
 	return store.New(conn).ListShipmentsByIDs(ctx, store.ListShipmentsByIDsParams{TenantID: tenantID, Ids: ids})
 }
 
@@ -118,7 +118,7 @@ func (Service) RecentForDriver(ctx context.Context, conn database.Conn, arg ship
 	return store.New(conn).ListRecentShipmentsByDriver(ctx, arg)
 }
 
-func (Service) CountByStatus(ctx context.Context, conn database.Conn, tenantID pgtype.UUID) ([]shipments.StatusCount, error) {
+func (Service) CountByStatus(ctx context.Context, conn database.Conn, tenantID uuid.UUID) ([]shipments.StatusCount, error) {
 	return store.New(conn).CountShipmentsByStatus(ctx, tenantID)
 }
 
@@ -142,7 +142,7 @@ func (Service) Events(ctx context.Context, conn database.Conn, arg shipments.Eve
 	return store.New(conn).ListShipmentEvents(ctx, arg)
 }
 
-func (Service) PublicEvents(ctx context.Context, conn database.Conn, shipmentID pgtype.UUID) ([]shipments.PublicEvent, error) {
+func (Service) PublicEvents(ctx context.Context, conn database.Conn, shipmentID uuid.UUID) ([]shipments.PublicEvent, error) {
 	return store.New(conn).ListPublicShipmentEvents(ctx, shipmentID)
 }
 
@@ -154,11 +154,11 @@ func (Service) DriverMessages(ctx context.Context, conn database.Conn, arg shipm
 	return store.New(conn).ListDriverMessages(ctx, arg)
 }
 
-func (Service) UnassignedFromDriverSince(ctx context.Context, conn database.Conn, arg shipments.UnassignedQuery) ([]pgtype.UUID, error) {
+func (Service) UnassignedFromDriverSince(ctx context.Context, conn database.Conn, arg shipments.UnassignedQuery) ([]uuid.UUID, error) {
 	return store.New(conn).ListShipmentsUnassignedFromDriverSince(ctx, arg)
 }
 
-func (Service) HeldAmong(ctx context.Context, conn database.Conn, arg shipments.HeldQuery) ([]pgtype.UUID, error) {
+func (Service) HeldAmong(ctx context.Context, conn database.Conn, arg shipments.HeldQuery) ([]uuid.UUID, error) {
 	return store.New(conn).HeldAmong(ctx, arg)
 }
 

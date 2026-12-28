@@ -5,7 +5,6 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
-	"github.com/oapi-codegen/runtime/types"
 
 	"github.com/kiflet/backend/internal/model"
 	"github.com/kiflet/backend/internal/modules/identity"
@@ -152,7 +151,7 @@ func (s *Server) apiSignupOptions(w http.ResponseWriter, r *http.Request) {
 
 // apiPlans is what the landing page says of the plans.
 func (s *Server) apiPlans(w http.ResponseWriter, _ *http.Request) {
-	out := api.Plans{TrialDays: model.TrialDays, VatPercent: model.VATPercent, ExtraTextSantim: model.SMSOverageSantim, SupportEmail: s.cfg.SupportEmail, Plans: []api.PublicPlan{}}
+	out := api.Plans{TrialDays: model.TrialDays, VatPercent: model.VATPercent, ExtraTextSantim: model.SMSOverageSantim, SupportEmail: s.cfg.Support.Email, Plans: []api.PublicPlan{}}
 	for _, p := range model.Plans {
 		if p.Code == model.PlanTrial {
 			continue
@@ -221,7 +220,7 @@ func (s *Server) apiSignupVerify(w http.ResponseWriter, r *http.Request) {
 	s.clearSignupCookie(w)
 	var out api.SignedIn
 	if res.Invoice != nil {
-		out.InvoiceId = (*types.UUID)(&res.Invoice.ID.Bytes)
+		out.InvoiceId = &res.Invoice.ID
 	}
 	s.signedIn(w, res.LoginResult, time.Time{}, out)
 }
@@ -300,7 +299,7 @@ func (s *Server) apiMe(w http.ResponseWriter, r *http.Request) {
 		Role: roleCode(p), MustChangePassword: p.MustChangeCredential, TimeZone: s.cfg.Timezone.String(),
 		Actions: []string{}, Simulated: []string{},
 	}
-	out.Person.Id, out.Person.Name, out.Person.Phone = p.UserID.Bytes, p.Name, p.Phone
+	out.Person.Id, out.Person.Name, out.Person.Phone = p.UserID, p.Name, p.Phone
 	out.Person.Email, out.Person.EmailConfirmed = p.Email, p.EmailVerified
 	nav := service.NavigationOf(p)
 	out.Navigation = make([]api.NavSection, len(nav))
@@ -325,7 +324,7 @@ func (s *Server) apiMe(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out.Counts.Alerts = int(n)
-	out.Company = &api.MyCompany{Id: p.TenantID.Bytes, Name: p.TenantName}
+	out.Company = &api.MyCompany{Id: p.TenantID, Name: p.TenantName}
 	st := service.StandingOf(p, time.Now())
 	out.Standing = standing(st, p.CanManageCompany())
 	if !st.ReadOnly() && !p.MustChangeCredential {

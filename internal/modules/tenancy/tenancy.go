@@ -10,7 +10,7 @@ import (
 	"context"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/google/uuid"
 
 	"github.com/kiflet/backend/internal/modules/tenancy/domain"
 	"github.com/kiflet/backend/internal/modules/tenancy/store"
@@ -53,14 +53,14 @@ type NewCompany struct {
 // Companies is what other modules may call.
 type Companies interface {
 	// Get loads a company; one that isn't there is an apperror NotFound.
-	Get(ctx context.Context, conn database.Conn, id pgtype.UUID) (Tenant, error)
+	Get(ctx context.Context, conn database.Conn, id uuid.UUID) (Tenant, error)
 	// ForUpdate is Get, and holds the company until the transaction ends.
-	ForUpdate(ctx context.Context, conn database.Conn, id pgtype.UUID) (Tenant, error)
+	ForUpdate(ctx context.Context, conn database.Conn, id uuid.UUID) (Tenant, error)
 	// Create makes a company, with an address (its slug) of its own.
 	Create(ctx context.Context, conn database.Conn, c NewCompany) (Tenant, error)
 	// UpdateSettings checks and saves a company's settings, and returns
 	// the company before and after.
-	UpdateSettings(ctx context.Context, conn database.Conn, id pgtype.UUID, in Settings) (before, after Tenant, err error)
+	UpdateSettings(ctx context.Context, conn database.Conn, id uuid.UUID, in Settings) (before, after Tenant, err error)
 	// SetActive suspends or restores a company.
-	SetActive(ctx context.Context, conn database.Conn, id pgtype.UUID, active bool) error
+	SetActive(ctx context.Context, conn database.Conn, id uuid.UUID, active bool) error
 }

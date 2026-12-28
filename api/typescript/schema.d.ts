@@ -6030,6 +6030,8 @@ export interface components {
     };
     requestBodies: never;
     headers: {
+        /** @description The new record's address in the API. */
+        Location: string;
         /** @description The record's version, quoted ("3"). Send it back as If-Match to change the record only if no one has since. */
         ETag: string;
     };
@@ -6098,6 +6100,7 @@ export interface operations {
             /** @description Booked. `Location` is the shipment's address in the API. */
             201: {
                 headers: {
+                    Location: components["headers"]["Location"];
                     ETag: components["headers"]["ETag"];
                     [name: string]: unknown;
                 };
@@ -6350,6 +6353,7 @@ export interface operations {
             /** @description Added, with their first PIN */
             201: {
                 headers: {
+                    Location: components["headers"]["Location"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -8005,6 +8009,7 @@ export interface operations {
             /** @description Added */
             201: {
                 headers: {
+                    Location: components["headers"]["Location"];
                     ETag: components["headers"]["ETag"];
                     [name: string]: unknown;
                 };
@@ -8153,6 +8158,7 @@ export interface operations {
             /** @description Added, with their temporary password */
             201: {
                 headers: {
+                    Location: components["headers"]["Location"];
                     [name: string]: unknown;
                 };
                 content: {

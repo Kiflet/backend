@@ -7,9 +7,10 @@ import (
 	"slices"
 
 	"github.com/go-chi/chi/v5"
-	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/google/uuid"
 
 	"github.com/kiflet/backend/internal/db"
+	apihttp "github.com/kiflet/backend/internal/http"
 	"github.com/kiflet/backend/internal/model"
 	"github.com/kiflet/backend/internal/platform/api"
 	"github.com/kiflet/backend/internal/platform/geo"
@@ -41,11 +42,11 @@ func (s *Server) mountSettingsAPI(r chi.Router) {
 			r.Post("/export", s.apiExport)
 
 			r.Get("/api-keys", s.apiKeys)
-			r.Post("/api-keys", asStaff(s.idempotent(s.apiCreateKey)))
+			r.Post("/api-keys", asStaff(s.replays.Once(s.apiCreateKey)))
 			r.Post("/api-keys/{id}/revoke", s.apiRevokeKey)
 
 			r.Get("/webhooks", s.apiWebhooks)
-			r.Post("/webhooks", asStaff(s.idempotent(s.apiCreateWebhook)))
+			r.Post("/webhooks", asStaff(s.replays.Once(s.apiCreateWebhook)))
 			r.Get("/webhooks/{id}", s.apiWebhook)
 			r.Patch("/webhooks/{id}", s.apiUpdateWebhook)
 			r.Delete("/webhooks/{id}", s.ofWebhook(s.svc.Webhooks.DeleteEndpoint))
@@ -206,9 +207,9 @@ func (s *Server) apiAlertRecipients(w http.ResponseWriter, r *http.Request) {
 	}
 	for i, p := range people {
 		out.People[i] = api.AlertRecipient{
-			Id: p.User.ID.Bytes, Name: p.User.FullName, Role: officeCode(text.KindRole, p.User.Role),
+			Id: p.User.ID, Name: p.User.FullName, Role: officeCode(text.KindRole, p.User.Role),
 			Emails: officeCode(text.KindAlertChannel, p.Email), Texts: officeCode(text.KindAlertChannel, p.SMS),
-			EmailConfirmed: p.User.EmailVerifiedAt.Valid, HasPhone: p.User.Phone != nil,
+			EmailConfirmed: p.User.EmailVerifiedAt != nil, HasPhone: p.User.Phone != nil,
 		}
 	}
 	writeJSON(w, http.StatusOK, out)
@@ -222,7 +223,7 @@ func (s *Server) apiSetAlertRecipients(w http.ResponseWriter, r *http.Request) {
 	}
 	people := make([]service.Recipient, len(in.People))
 	for i, p := range in.People {
-		people[i] = service.Recipient{UserID: pgtype.UUID{Bytes: p.Id, Valid: true}, Email: deref(p.Emails), SMS: deref(p.Texts)}
+		people[i] = service.Recipient{UserID: p.Id, Email: deref(p.Emails), SMS: deref(p.Texts)}
 	}
 	if err := s.svc.Alerts.SetRecipients(r.Context(), principal(r), people, clientInfo(r)); err != nil {
 		s.apiError(w, r, renameFields(err, map[string]string{"sms": "texts"}))
@@ -321,8 +322,8 @@ func (s *Server) apiExport(w http.ResponseWriter, r *http.Request) {
 // ---------------------------------------------------------------------------
 
 func apiKeyJSON(k db.ApiKey) api.ApiKey {
-	out := api.ApiKey{Id: k.ID.Bytes, Name: k.Name, Prefix: k.Prefix, CreatedAt: k.CreatedAt.Time.UTC(), LastUsedAt: utcSet(k.LastUsedAt.Time), RevokedAt: utcSet(k.RevokedAt.Time), Actions: []string{}}
-	if !k.RevokedAt.Valid {
+	out := api.ApiKey{Id: k.ID, Name: k.Name, Prefix: k.Prefix, CreatedAt: k.CreatedAt.UTC(), LastUsedAt: utc(k.LastUsedAt), RevokedAt: utc(k.RevokedAt), Actions: []string{}}
+	if k.RevokedAt == nil {
 		out.Actions = append(out.Actions, "revoke")
 	}
 	return out
@@ -354,7 +355,7 @@ func (s *Server) apiCreateKey(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out := api.ApiKeyMade{ApiKey: apiKeyJSON(k)}
-	keepForReplays(w, out) // without the key, which isn't kept anywhere
+	apihttp.KeepForReplays(w, out) // without the key, which isn't kept anywhere
 	out.Secret = &secret
 	writeJSON(w, http.StatusCreated, out)
 }
@@ -374,8 +375,8 @@ func (s *Server) apiRevokeKey(w http.ResponseWriter, r *http.Request) {
 
 func webhookJSON(e db.ListWebhookEndpointsRow) api.Webhook {
 	out := api.Webhook{
-		Id: e.ID.Bytes, Url: e.Url, Events: officeCodes(text.KindWebhookEvent, e.Events), Active: e.Active, CreatedAt: e.CreatedAt.Time.UTC(),
-		LastDeliveredAt: utcSet(e.LastDeliveredAt.Time), FailedThisWeek: int(e.FailedWeek), Actions: []string{"edit", "test", "pause", "delete"},
+		Id: e.ID, Url: e.Url, Events: officeCodes(text.KindWebhookEvent, e.Events), Active: e.Active, CreatedAt: e.CreatedAt.UTC(),
+		LastDeliveredAt: utcSet(e.LastDeliveredAt), FailedThisWeek: int(e.FailedWeek), Actions: []string{"edit", "test", "pause", "delete"},
 	}
 	if !e.Active {
 		out.Actions[2] = "resume"
@@ -398,7 +399,7 @@ func (s *Server) apiWebhooks(w http.ResponseWriter, r *http.Request) {
 
 // webhook is one of the company's webhooks, which are few enough to be
 // read together.
-func (s *Server) webhook(r *http.Request, id pgtype.UUID) (int32, any, error) {
+func (s *Server) webhook(r *http.Request, id uuid.UUID) (int32, any, error) {
 	list, err := s.svc.Webhooks.Endpoints(r.Context(), principal(r).TenantID)
 	if err != nil {
 		return 0, nil, err
@@ -477,7 +478,7 @@ func (s *Server) apiRollWebhookSecret(w http.ResponseWriter, r *http.Request) {
 }
 
 // ofWebhook runs an action on the webhook the path names.
-func (s *Server) ofWebhook(do func(context.Context, *service.Principal, pgtype.UUID, service.ClientInfo) error) http.HandlerFunc {
+func (s *Server) ofWebhook(do func(context.Context, *service.Principal, uuid.UUID, service.ClientInfo) error) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		id, err := pathID(r, "id")
 		if err != nil {
@@ -489,13 +490,13 @@ func (s *Server) ofWebhook(do func(context.Context, *service.Principal, pgtype.U
 }
 
 func (s *Server) webhookActive(active bool) http.HandlerFunc {
-	return s.ofWebhook(func(ctx context.Context, p *service.Principal, id pgtype.UUID, ci service.ClientInfo) error {
+	return s.ofWebhook(func(ctx context.Context, p *service.Principal, id uuid.UUID, ci service.ClientInfo) error {
 		return s.svc.Webhooks.SetActive(ctx, p, id, active, ci)
 	})
 }
 
 func (s *Server) testWebhook() http.HandlerFunc {
-	return s.ofWebhook(func(ctx context.Context, p *service.Principal, id pgtype.UUID, _ service.ClientInfo) error {
+	return s.ofWebhook(func(ctx context.Context, p *service.Principal, id uuid.UUID, _ service.ClientInfo) error {
 		return s.svc.Webhooks.SendTest(ctx, p, id)
 	})
 }
@@ -528,15 +529,15 @@ func (s *Server) apiWebhookDeliveries(w http.ResponseWriter, r *http.Request) {
 func webhookDeliveryJSON(d db.ListWebhookDeliveriesRow, active bool) api.WebhookDelivery {
 	state := service.WebhookState(d.Status, d.Attempts, active)
 	out := api.WebhookDelivery{
-		Id: d.ID.Bytes, MessageId: d.EventID.Bytes, Event: officeCode(text.KindWebhookEvent, d.EventType), At: d.CreatedAt.Time.UTC(),
+		Id: d.ID, MessageId: d.EventID, Event: officeCode(text.KindWebhookEvent, d.EventType), At: d.CreatedAt.UTC(),
 		Status: officeCode(text.KindWebhookState, state), Attempts: int(d.Attempts), ResponseBody: d.ResponseBody, Error: d.LastError,
 		ResponseStatus: intOf(d.ResponseStatus), TookMs: intOf(d.DurationMs), Payload: map[string]any{}, Actions: []string{},
 	}
-	if d.ShipmentID.Valid {
-		out.Shipment = &api.ShipmentRef{Id: d.ShipmentID.Bytes, TrackingNumber: deref(d.TrackingNumber)}
+	if d.ShipmentID != nil {
+		out.Shipment = &api.ShipmentRef{Id: *d.ShipmentID, TrackingNumber: deref(d.TrackingNumber)}
 	}
 	if state == service.WebhookRetrying {
-		out.NextAttemptAt = utcSet(d.NextAttemptAt.Time)
+		out.NextAttemptAt = utcSet(d.NextAttemptAt)
 	}
 	if state == service.WebhookSent || state == service.WebhookFailed {
 		out.Actions = append(out.Actions, "resend")
@@ -574,22 +575,22 @@ func (s *Server) apiSMS(w http.ResponseWriter, r *http.Request) {
 		Messages: make([]api.SmsMessage, len(rows)), Page: page, PerPage: perPage, Total: int(total),
 		ReportCodes: officeCodes(text.KindSMSCode, service.SMSCodes), CanSimulate: s.mockSMS,
 	}
-	if n := s.cfg.SMSNumber; n != "" {
+	if n := s.cfg.SMS.Number; n != "" {
 		out.Number = &n
 	}
 	for i, m := range rows {
 		msg := api.SmsMessage{
-			Id: m.ID.Bytes, Incoming: m.Direction == "inbound", Phone: phone.Mask(m.Phone), Status: officeCode(text.KindSMSState, service.SMSState(m.Status, m.Delivery)),
-			Error: m.LastError, Attempts: int(m.Attempts), Parts: int(m.Segments), At: m.CreatedAt.Time.UTC(),
+			Id: m.ID, Incoming: m.Direction == "inbound", Phone: phone.Mask(m.Phone), Status: officeCode(text.KindSMSState, service.SMSState(m.Status, m.Delivery)),
+			Error: m.LastError, Attempts: int(m.Attempts), Parts: int(m.Segments), At: m.CreatedAt.UTC(),
 		}
 		if !m.Sensitive {
 			msg.Body = &m.Body
 		}
-		if m.ShipmentID.Valid {
-			msg.Shipment = &api.ShipmentRef{Id: m.ShipmentID.Bytes, TrackingNumber: deref(m.TrackingNumber)}
+		if m.ShipmentID != nil {
+			msg.Shipment = &api.ShipmentRef{Id: *m.ShipmentID, TrackingNumber: deref(m.TrackingNumber)}
 		}
 		if deref(m.Delivery) == service.SMSDelivered {
-			msg.DeliveredAt = utcSet(m.DeliveryAt.Time)
+			msg.DeliveredAt = utc(m.DeliveryAt)
 		}
 		out.Messages[i] = msg
 	}
@@ -632,7 +633,7 @@ func (s *Server) alertRecipientList(r *http.Request) ([]alertRecipient, error) {
 	}
 	var out []alertRecipient
 	for _, u := range staff {
-		if u.Role == model.RoleDriver || !u.IsActive || u.AnonymisedAt.Valid {
+		if u.Role == model.RoleDriver || !u.IsActive || u.AnonymisedAt != nil {
 			continue
 		}
 		out = append(out, alertRecipient{User: u, Email: service.ChannelOf(u.AlertEmails), SMS: service.ChannelOf(u.AlertSms)})

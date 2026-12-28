@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/google/uuid"
 
 	"github.com/kiflet/backend/internal/db"
 	"github.com/kiflet/backend/internal/platform/database"
@@ -54,7 +54,7 @@ func (s *MailService) ProviderName() string {
 }
 
 type outboundEmail struct {
-	TenantID  pgtype.UUID
+	TenantID  uuid.UUID
 	To        string
 	Subject   string
 	Body      string
@@ -65,21 +65,21 @@ type outboundEmail struct {
 // enqueueEmail adds a message to the outbox within the caller's transaction
 // and wakes the sender after commit. A malformed address is logged and
 // dropped: the change that caused the email must not fail because of it.
-func (c *core) enqueueEmail(ctx context.Context, q *db.Queries, after *afterCommit, m outboundEmail) {
+func (c *core) enqueueEmail(ctx context.Context, q *db.Queries, tx *database.Tx, m outboundEmail) {
 	addr, err := mail.ParseAddress(m.To)
 	if err != nil {
 		c.log.WarnContext(ctx, "email not sent: invalid address", slog.String("purpose", m.Purpose))
 		return
 	}
 	row, err := q.EnqueueEmail(ctx, db.EnqueueEmailParams{
-		TenantID: m.TenantID, ToAddress: addr.Address, Subject: m.Subject,
+		TenantID: database.OrNull(m.TenantID), ToAddress: addr.Address, Subject: m.Subject,
 		Body: m.Body, Purpose: m.Purpose, Sensitive: m.Sensitive,
 	})
 	if err != nil {
 		c.log.ErrorContext(ctx, "enqueue email", logger.Err(err), slog.String("purpose", m.Purpose))
 		return
 	}
-	c.handOff(ctx, after.fn(), WorkMail, []pgtype.UUID{row.ID}, c.mail.kick)
+	tx.AfterCommit(func() { c.handOff(ctx, WorkMail, []uuid.UUID{row.ID}, c.mail.kick) })
 }
 
 // emailBody lays out a message: greeting, paragraphs, sign-off.
@@ -160,7 +160,7 @@ func (s *MailService) drain(ctx context.Context) {
 
 // release hands back email claimed but not attempted.
 func (s *MailService) release(batch []db.Email) {
-	ids := make([]pgtype.UUID, len(batch))
+	ids := make([]uuid.UUID, len(batch))
 	for i, m := range batch {
 		ids[i] = m.ID
 	}
@@ -202,5 +202,5 @@ func (s *MailService) deliver(ctx context.Context, m db.Email) {
 	}
 	metrics.Messages.WithLabelValues("email", provider, "retry").Inc()
 	next := s.now().Add(emailBackoff[m.Attempts-1])
-	_ = s.q.MarkEmailRetry(ctx, db.MarkEmailRetryParams{ID: m.ID, LastError: &msg, NextAttemptAt: toTimestamp(next)})
+	_ = s.q.MarkEmailRetry(ctx, db.MarkEmailRetryParams{ID: m.ID, LastError: &msg, NextAttemptAt: next})
 }

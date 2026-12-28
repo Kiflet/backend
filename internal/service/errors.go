@@ -1,7 +1,7 @@
 package service
 
 import (
-	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/google/uuid"
 
 	"github.com/kiflet/backend/internal/modules/driversync"
 	"github.com/kiflet/backend/internal/modules/identity"
@@ -61,10 +61,10 @@ func (c *core) suspended() error { return identity.Suspended(c.cfg.SupportEmail)
 // notYours is a driver's item on a load that isn't theirs: another
 // driver's now (driverID, the load's), or no one's (the sync's refusal
 // codes, driversync.Refused*).
-func notYours(driverID pgtype.UUID) error {
+func notYours(driverID uuid.UUID) error {
 	e := *ErrNotAssigned
 	e.Code = driversync.RefusedNotFound
-	if driverID.Valid {
+	if driverID != uuid.Nil {
 		e.Code = driversync.RefusedReassigned
 	}
 	return &e

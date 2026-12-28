@@ -23,6 +23,8 @@ import (
 	"github.com/go-chi/chi/v5"
 	chimw "github.com/go-chi/chi/v5/middleware"
 
+	apihttp "github.com/kiflet/backend/internal/http"
+	"github.com/kiflet/backend/internal/modules/identity"
 	"github.com/kiflet/backend/internal/platform/database"
 	"github.com/kiflet/backend/internal/platform/text"
 	"github.com/kiflet/backend/internal/service"
@@ -33,23 +35,19 @@ import (
 
 type ctxKey int
 
-const (
-	ctxPrincipal ctxKey = iota
-	ctxIP
-)
+const ctxIP ctxKey = iota
 
 const sessionCookie = "session"
 
 func principal(r *http.Request) *service.Principal {
-	p, _ := r.Context().Value(ctxPrincipal).(*service.Principal)
-	return p
+	return identity.PrincipalFrom(r.Context())
 }
 
 // withPrincipal is the request of someone who has signed in. From here on it
 // sees their company's rows and no others, whatever its queries ask for; the
 // platform's own people work across companies.
 func withPrincipal(r *http.Request, p *service.Principal) *http.Request {
-	ctx := context.WithValue(r.Context(), ctxPrincipal, p)
+	ctx := identity.WithPrincipal(r.Context(), p)
 	if !p.IsPlatformAdmin() {
 		ctx = database.ForCompany(ctx, p.TenantID)
 	}
@@ -89,7 +87,7 @@ func (s *Server) clientIP(next http.Handler) http.Handler {
 		if err != nil {
 			ip = r.RemoteAddr
 		}
-		if xff := r.Header.Values("X-Forwarded-For"); s.cfg.TrustProxy && len(xff) > 0 {
+		if xff := r.Header.Values("X-Forwarded-For"); s.cfg.HTTP.TrustProxy && len(xff) > 0 {
 			// The proxy appends the address it saw, to the last header;
 			// earlier entries are whatever the client chose to send.
 			parts := strings.Split(xff[len(xff)-1], ",")
@@ -111,7 +109,7 @@ func (s *Server) recoverer(next http.Handler) http.Handler {
 					panic(v)
 				}
 				s.log.ErrorContext(r.Context(), "handler panic", slog.String("panic", fmt.Sprint(v)),
-					slog.String("stack", string(debug.Stack())), slog.String("path", logPath(r)))
+					slog.String("stack", string(debug.Stack())), slog.String("path", apihttp.LogPath(r)))
 				http.Error(w, "Something went wrong on our side.", http.StatusInternalServerError)
 			}
 		}()
@@ -156,23 +154,10 @@ func (s *Server) logRequests(next http.Handler) http.Handler {
 		if ww.Status() >= 500 {
 			level = slog.LevelError
 		}
-		s.log.LogAttrs(r.Context(), level, "request", slog.String("method", r.Method), slog.String("path", logPath(r)),
+		s.log.LogAttrs(r.Context(), level, "request", slog.String("method", r.Method), slog.String("path", apihttp.LogPath(r)),
 			slog.Int("status", ww.Status()), slog.Int("bytes", ww.BytesWritten()),
 			slog.Duration("duration", time.Since(start)), slog.String("ip", remoteIP(r)))
 	})
-}
-
-// logPath is the request's path for the log. A link that works for whoever
-// holds it (a password reset, an email confirmation, a customer's
-// confirmation of a delivery) is logged as its route: a log is read by more
-// people, and kept longer, than the link is for.
-func logPath(r *http.Request) string {
-	if rc := chi.RouteContext(r.Context()); rc != nil {
-		if p := rc.RoutePattern(); strings.Contains(p, "{token}") {
-			return p
-		}
-	}
-	return r.URL.Path
 }
 
 // answerOf is the status a request was answered with.
@@ -289,7 +274,7 @@ func (s *Server) requireDriver(next http.Handler) http.Handler {
 }
 
 func (s *Server) requireMetricsToken(next http.Handler) http.Handler {
-	want := []byte("Bearer " + s.cfg.MetricsToken)
+	want := []byte("Bearer " + s.cfg.Monitoring.MetricsToken)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if subtle.ConstantTimeCompare([]byte(r.Header.Get("Authorization")), want) != 1 {
 			http.NotFound(w, r)

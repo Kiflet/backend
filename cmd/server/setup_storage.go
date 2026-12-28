@@ -26,7 +26,7 @@ import (
 //	S3_BUCKET, S3_ACCESS_KEY, S3_SECRET_KEY   the app's, as the app has them
 //	PUBLIC_URL            the origin allowed to use presigned URLs (CORS)
 //	GARAGE_EXPIRE_DAYS    delete objects this old; unset keeps them
-func setupStorage(ctx context.Context, log *slog.Logger) error {
+func setupStorage(ctx context.Context, log *slog.Logger, _ []string) error {
 	token := os.Getenv("GARAGE_ADMIN_TOKEN")
 	if f := os.Getenv("GARAGE_ADMIN_TOKEN_FILE"); f != "" {
 		raw, err := os.ReadFile(f) //nolint:gosec // G304: the secret file the operator names
@@ -36,7 +36,8 @@ func setupStorage(ctx context.Context, log *slog.Logger) error {
 		token = strings.TrimSpace(string(raw))
 	}
 	if token == "" {
-		return errors.New("set GARAGE_ADMIN_TOKEN (or GARAGE_ADMIN_TOKEN_FILE), the admin token Garage was started with")
+		return errors.New("set GARAGE_ADMIN_TOKEN (or GARAGE_ADMIN_TOKEN_FILE), " +
+			"the admin token Garage was started with")
 	}
 	peers := strings.FieldsFunc(os.Getenv("GARAGE_NODES"), func(r rune) bool { return r == ',' || r == ' ' })
 	expire, err := intEnv("GARAGE_EXPIRE_DAYS", 0)
@@ -61,7 +62,9 @@ func setupStorage(ctx context.Context, log *slog.Logger) error {
 	c := &garage.Client{URL: adminURL, Token: token, Log: func(format string, args ...any) {
 		log.InfoContext(ctx, "setting up storage", slog.String("step", fmt.Sprintf(format, args...)))
 	}}
-	plan := garage.Plan{Nodes: max(1, len(peers)), Peers: peers, Keys: []garage.Key{key}, Buckets: []garage.Bucket{bucket}}
+	plan := garage.Plan{
+		Nodes: max(1, len(peers)), Peers: peers, Keys: []garage.Key{key}, Buckets: []garage.Bucket{bucket},
+	}
 	if err := c.Apply(ctx, plan, 5*time.Minute); err != nil {
 		return fmt.Errorf("garage: %w", err)
 	}

@@ -7,11 +7,12 @@ import (
 	"fmt"
 	"io"
 
-	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/google/uuid"
 
 	"github.com/kiflet/backend/internal/db"
 	"github.com/kiflet/backend/internal/modules/shipments"
 	shipmentsdomain "github.com/kiflet/backend/internal/modules/shipments/domain"
+	"github.com/kiflet/backend/internal/platform/database"
 )
 
 // A shipment's documents and charges are the shipments module's
@@ -28,12 +29,12 @@ var (
 const MaxDocumentBytes = shipmentsdomain.MaxDocumentBytes
 
 // Documents lists a shipment's documents, newest first.
-func (s *ShipmentService) Documents(ctx context.Context, tenantID, shipmentID pgtype.UUID) ([]shipments.Document, error) {
+func (s *ShipmentService) Documents(ctx context.Context, tenantID, shipmentID uuid.UUID) ([]shipments.Document, error) {
 	return s.shipmentFiles.Documents(ctx, s.q.Conn(), tenantID, shipmentID)
 }
 
 // AddDocument stores a file with a shipment.
-func (s *ShipmentService) AddDocument(ctx context.Context, a Actor, shipmentID pgtype.UUID, kind, name string, body []byte) (shipments.Document, error) {
+func (s *ShipmentService) AddDocument(ctx context.Context, a Actor, shipmentID uuid.UUID, kind, name string, body []byte) (shipments.Document, error) {
 	var doc shipments.Document
 	file, err := shipmentsdomain.CheckDocument(kind, name, body)
 	if err != nil {
@@ -47,7 +48,7 @@ func (s *ShipmentService) AddDocument(ctx context.Context, a Actor, shipmentID p
 	if err != nil {
 		return doc, err
 	}
-	if sh.AnonymisedAt.Valid {
+	if sh.AnonymisedAt != nil {
 		return doc, invalid("file", "This shipment's details were removed at the end of the keeping period, so it takes no new documents.")
 	}
 	// Checked before the file is stored, so that a full shipment costs no
@@ -60,7 +61,7 @@ func (s *ShipmentService) AddDocument(ctx context.Context, a Actor, shipmentID p
 	if _, err := s.media.store.Upload(ctx, key, bytes.NewReader(body), file.ContentType); err != nil {
 		return doc, fmt.Errorf("store document: %w", err)
 	}
-	err = s.tx(ctx, func(q *db.Queries, _ *afterCommit) error {
+	err = s.tx(ctx, func(q *db.Queries, _ *database.Tx) error {
 		tenant, err := s.tenant(ctx, q, a.TenantID)
 		if err != nil {
 			return err
@@ -86,7 +87,7 @@ func (s *ShipmentService) AddDocument(ctx context.Context, a Actor, shipmentID p
 }
 
 // OpenDocument streams one of a shipment's documents.
-func (s *ShipmentService) OpenDocument(ctx context.Context, tenantID, shipmentID, id pgtype.UUID) (shipments.Document, io.ReadCloser, error) {
+func (s *ShipmentService) OpenDocument(ctx context.Context, tenantID, shipmentID, id uuid.UUID) (shipments.Document, io.ReadCloser, error) {
 	doc, err := s.shipmentFiles.Document(ctx, s.q.Conn(), tenantID, shipmentID, id)
 	if err != nil {
 		return doc, nil, err
@@ -96,21 +97,21 @@ func (s *ShipmentService) OpenDocument(ctx context.Context, tenantID, shipmentID
 }
 
 // DeleteDocument removes a document and its file.
-func (s *ShipmentService) DeleteDocument(ctx context.Context, a Actor, shipmentID, id pgtype.UUID) error {
-	return s.tx(ctx, func(q *db.Queries, after *afterCommit) error {
+func (s *ShipmentService) DeleteDocument(ctx context.Context, a Actor, shipmentID, id uuid.UUID) error {
+	return s.tx(ctx, func(q *db.Queries, tx *database.Tx) error {
 		key, err := s.shipmentFiles.RemoveDocument(ctx, q.Conn(), a.TenantID, shipmentID, id)
 		if err != nil {
 			return err
 		}
 		s.audit(ctx, q, a, "document_removed", "shipment", shipmentID, map[string]any{"document": uuidString(id)}, nil)
-		after.do(func() { s.media.Delete(context.Background(), key) })
+		tx.AfterCommit(func() { s.media.Delete(context.Background(), key) })
 		return nil
 	})
 }
 
 // Charges lists a shipment's charges in the order they were added, and
 // their total in santim.
-func (s *ShipmentService) Charges(ctx context.Context, tenantID, shipmentID pgtype.UUID) ([]shipments.Charge, int64, error) {
+func (s *ShipmentService) Charges(ctx context.Context, tenantID, shipmentID uuid.UUID) ([]shipments.Charge, int64, error) {
 	rows, err := s.shipmentFiles.Charges(ctx, s.q.Conn(), tenantID, shipmentID)
 	var total int64
 	for _, c := range rows {
@@ -121,7 +122,7 @@ func (s *ShipmentService) Charges(ctx context.Context, tenantID, shipmentID pgty
 
 // AddCharge adds a line to what the customer is charged for a load. A
 // negative amount is a discount.
-func (s *ShipmentService) AddCharge(ctx context.Context, a Actor, shipmentID pgtype.UUID, description string, santim int64) error {
+func (s *ShipmentService) AddCharge(ctx context.Context, a Actor, shipmentID uuid.UUID, description string, santim int64) error {
 	description, err := shipmentsdomain.CheckCharge(description, santim)
 	if err != nil {
 		return err
@@ -129,7 +130,7 @@ func (s *ShipmentService) AddCharge(ctx context.Context, a Actor, shipmentID pgt
 	if _, err := s.Get(ctx, a.TenantID, shipmentID); err != nil {
 		return err
 	}
-	return s.tx(ctx, func(q *db.Queries, _ *afterCommit) error {
+	return s.tx(ctx, func(q *db.Queries, _ *database.Tx) error {
 		tenant, err := s.tenant(ctx, q, a.TenantID)
 		if err != nil {
 			return err
@@ -146,8 +147,8 @@ func (s *ShipmentService) AddCharge(ctx context.Context, a Actor, shipmentID pgt
 }
 
 // DeleteCharge removes a line from a shipment's charges.
-func (s *ShipmentService) DeleteCharge(ctx context.Context, a Actor, shipmentID, id pgtype.UUID) error {
-	return s.tx(ctx, func(q *db.Queries, _ *afterCommit) error {
+func (s *ShipmentService) DeleteCharge(ctx context.Context, a Actor, shipmentID, id uuid.UUID) error {
+	return s.tx(ctx, func(q *db.Queries, _ *database.Tx) error {
 		if err := s.shipmentFiles.RemoveCharge(ctx, q.Conn(), a.TenantID, shipmentID, id); err != nil {
 			return err
 		}

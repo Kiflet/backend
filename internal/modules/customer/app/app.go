@@ -9,15 +9,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgtype"
-
 	"github.com/kiflet/backend/internal/modules/customer"
 	"github.com/kiflet/backend/internal/modules/identity"
 	"github.com/kiflet/backend/internal/modules/shipments"
 	"github.com/kiflet/backend/internal/modules/tenancy"
 	"github.com/kiflet/backend/internal/platform/apperror"
 	"github.com/kiflet/backend/internal/platform/database"
-	"github.com/kiflet/backend/internal/platform/events"
 	"github.com/kiflet/backend/internal/platform/geo"
 	"github.com/kiflet/backend/internal/platform/phone"
 	"github.com/kiflet/backend/internal/platform/text"
@@ -37,7 +34,7 @@ type Deps struct {
 	Now func() time.Time
 
 	// InTx runs fn in a transaction, and its subscribers' work with it.
-	InTx func(ctx context.Context, fn func(tx events.Tx) error) error
+	InTx func(ctx context.Context, fn func(ctx context.Context, tx *database.Tx) error) error
 	// LastFix is where a load on the road was last seen; false when it
 	// hasn't been.
 	LastFix func(ctx context.Context, sh shipments.Shipment) (Fix, bool)
@@ -99,9 +96,9 @@ func (s *Service) Track(ctx context.Context, number, lang string) (*customer.Tra
 		CompanyPhone:   deref(company.ContactPhone),
 		Origin:         place(sh.OriginCity, sh.OriginAddress),
 		Destination:    place(sh.DestinationCity, sh.DestinationAddress),
-		ETA:            when(sh.EstimatedDelivery),
-		DeliveredAt:    when(sh.ActualDelivery),
-		Confirmed:      sh.CustomerConfirmedAt.Valid,
+		ETA:            sh.EstimatedDelivery,
+		DeliveredAt:    sh.ActualDelivery,
+		Confirmed:      sh.CustomerConfirmedAt != nil,
 		ConfirmByText:  company.SmsOnDelivered,
 		Steps:          steps(lang, sh.Status),
 		Lang:           lang,
@@ -202,7 +199,7 @@ const (
 // update is an entry of a load's public history in the customer's words;
 // false for one they aren't told of.
 func update(lang, company string, e shipments.PublicEvent) (customer.Update, bool) {
-	u := customer.Update{At: e.OccurredAt.Time}
+	u := customer.Update{At: e.OccurredAt}
 	switch e.EventType {
 	case "created":
 		u.Code, u.Label = updateBooked, text.T(lang, "event.booked")
@@ -296,7 +293,7 @@ func (s *Service) Loads(ctx context.Context, phone string) ([]customer.Load, err
 		out[i] = customer.Load{
 			TrackingNumber: r.TrackingNumber, Status: r.Status, CompanyName: r.CompanyName,
 			Origin: deref(r.OriginCity), Destination: deref(r.DestinationCity),
-			ETA: when(r.EstimatedDelivery), DeliveredAt: when(r.ActualDelivery), BookedAt: r.CreatedAt.Time,
+			ETA: r.EstimatedDelivery, DeliveredAt: r.ActualDelivery, BookedAt: r.CreatedAt,
 		}
 	}
 	return out, nil
@@ -311,7 +308,7 @@ func (s *Service) byLink(ctx context.Context, token string) (shipments.Shipment,
 	if apperror.IsNotFound(err) {
 		return sh, customer.ErrLinkGone
 	}
-	if err == nil && sh.ActualDelivery.Valid && s.Now().Sub(sh.ActualDelivery.Time) > customer.LinkTTL {
+	if err == nil && sh.ActualDelivery != nil && s.Now().Sub(*sh.ActualDelivery) > customer.LinkTTL {
 		return sh, customer.ErrLinkGone
 	}
 	return sh, err
@@ -332,8 +329,8 @@ func (s *Service) Delivery(ctx context.Context, token string) (*customer.Deliver
 		TrackingNumber: sh.TrackingNumber, Status: sh.Status,
 		CompanyName: company.Name, CompanyPhone: deref(company.ContactPhone), Lang: company.CustomerLanguage,
 		Origin: deref(sh.OriginCity), Destination: deref(sh.DestinationCity), Cargo: deref(sh.CargoDescription),
-		DeliveredAt: when(sh.ActualDelivery), Proof: s.Proof(ctx, sh),
-		ConfirmedAt: when(sh.CustomerConfirmedAt), Problem: deref(sh.CustomerFeedback),
+		DeliveredAt: sh.ActualDelivery, Proof: s.Proof(ctx, sh),
+		ConfirmedAt: sh.CustomerConfirmedAt, Problem: deref(sh.CustomerFeedback),
 	}, nil
 }
 
@@ -349,15 +346,15 @@ func (s *Service) Answer(ctx context.Context, token string, received bool, note 
 		return customer.ErrNoteRequired
 	}
 	ctx = database.ForCompany(ctx, found.TenantID)
-	return s.InTx(ctx, func(tx events.Tx) error {
-		sh, err := s.Shipments.GetForUpdate(ctx, tx.Conn, found.TenantID, found.ID)
+	return s.InTx(ctx, func(ctx context.Context, tx *database.Tx) error {
+		sh, err := s.Shipments.GetForUpdate(ctx, tx, found.TenantID, found.ID)
 		if err != nil {
 			return err
 		}
 		if sh.Status != shipments.StatusDelivered {
 			return customer.ErrLinkGone
 		}
-		if received && sh.CustomerConfirmedAt.Valid || !received && deref(sh.CustomerFeedback) == note {
+		if received && sh.CustomerConfirmedAt != nil || !received && deref(sh.CustomerFeedback) == note {
 			return nil
 		}
 		change := shipments.Change{Note: note, OccurredAt: s.Now()}
@@ -367,15 +364,15 @@ func (s *Service) Answer(ctx context.Context, token string, received bool, note 
 			if note != "" {
 				kept = &note
 			}
-			sh, err = s.Shipments.SetCustomerConfirmation(ctx, tx.Conn, shipments.CustomerConfirmation{ID: sh.ID, TenantID: sh.TenantID, Feedback: kept})
+			sh, err = s.Shipments.SetCustomerConfirmation(ctx, tx, shipments.CustomerConfirmation{ID: sh.ID, TenantID: sh.TenantID, Feedback: kept})
 		} else {
 			change.Type = "customer_issue"
-			sh, err = s.Shipments.SetCustomerFeedback(ctx, tx.Conn, shipments.CustomerFeedback{ID: sh.ID, TenantID: sh.TenantID, Feedback: &note})
+			sh, err = s.Shipments.SetCustomerFeedback(ctx, tx, shipments.CustomerFeedback{ID: sh.ID, TenantID: sh.TenantID, Feedback: &note})
 		}
 		if err != nil {
 			return err
 		}
-		if change.Company, err = s.Companies.Get(ctx, tx.Conn, sh.TenantID); err != nil {
+		if change.Company, err = s.Companies.Get(ctx, tx, sh.TenantID); err != nil {
 			return err
 		}
 		_, err = s.Shipments.Record(ctx, tx, identity.Actor{TenantID: sh.TenantID, Name: receiver(sh), Source: identity.SourceCustomer}, sh, change)
@@ -418,13 +415,6 @@ func deref(s *string) string {
 		return ""
 	}
 	return *s
-}
-
-func when(t pgtype.Timestamptz) *time.Time {
-	if !t.Valid {
-		return nil
-	}
-	return &t.Time
 }
 
 // cut keeps the first n characters.

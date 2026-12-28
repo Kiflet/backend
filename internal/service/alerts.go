@@ -8,7 +8,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/google/uuid"
 
 	"github.com/kiflet/backend/internal/db"
 	"github.com/kiflet/backend/internal/model"
@@ -76,10 +76,10 @@ func AlertLabel(t string) string {
 type AlertService struct{ *core }
 
 type newAlert struct {
-	TenantID   pgtype.UUID
-	ShipmentID pgtype.UUID
-	DriverID   pgtype.UUID
-	VehicleID  pgtype.UUID
+	TenantID   uuid.UUID
+	ShipmentID uuid.UUID
+	DriverID   uuid.UUID
+	VehicleID  uuid.UUID
 	Type       string
 	Severity   string
 	Message    string
@@ -92,18 +92,18 @@ type newAlert struct {
 // alertsFor raises and clears the alerts an event in a shipment's history
 // calls for, in the transaction of the change: it subscribes to
 // shipment.* on the bus.
-func (c *core) alertsFor(ctx context.Context, tx events.Tx, ev events.Event) error {
+func (c *core) alertsFor(ctx context.Context, tx *database.Tx, ev events.Event) error {
 	m, ok := ev.Payload.(shipments.Changed)
 	if !ok {
 		return fmt.Errorf("%s carries %T, not a shipments.Changed", ev.Type, ev.Payload)
 	}
 	e, sh, a := m.Change, m.Shipment, m.Actor
-	q, after := db.New(tx.Conn), afterOf(tx)
+	q := db.New(tx)
 	clear := func(types ...string) {
-		_ = q.AcknowledgeShipmentAlerts(ctx, db.AcknowledgeShipmentAlertsParams{TenantID: sh.TenantID, ShipmentID: sh.ID, AlertTypes: types})
+		_ = q.AcknowledgeShipmentAlerts(ctx, db.AcknowledgeShipmentAlertsParams{TenantID: sh.TenantID, ShipmentID: database.OrNull(sh.ID), AlertTypes: types})
 	}
-	raise := func(driver pgtype.UUID, typ, severity, msg string) {
-		c.raise(ctx, q, after, newAlert{TenantID: sh.TenantID, ShipmentID: sh.ID, DriverID: driver, Type: typ, Severity: severity, Message: msg})
+	raise := func(driver uuid.UUID, typ, severity, msg string) {
+		c.raise(ctx, q, tx, newAlert{TenantID: sh.TenantID, ShipmentID: sh.ID, DriverID: driver, Type: typ, Severity: severity, Message: msg})
 	}
 	// Proof the office has reviewed clears the alerts about it, once none
 	// is left waiting.
@@ -127,11 +127,11 @@ func (c *core) alertsFor(ctx context.Context, tx events.Tx, ev events.Event) err
 		// then a delay, then an accident is news three times.
 		case model.StatusIssue:
 			clear(AlertIssueReported)
-			raise(sh.DriverID, AlertIssueReported, SeverityCritical, fmt.Sprintf("%s reported a problem on %s: %s%s",
+			raise(database.OrZero(sh.DriverID), AlertIssueReported, SeverityCritical, fmt.Sprintf("%s reported a problem on %s: %s%s",
 				who("The driver"), sh.TrackingNumber, model.ReasonLabel(e.Reason), noteSuffix(e.Note)))
 		case model.StatusDelayed:
 			clear(AlertDelayReported)
-			raise(sh.DriverID, AlertDelayReported, SeverityWarning, fmt.Sprintf("%s reported a delay on %s: %s%s",
+			raise(database.OrZero(sh.DriverID), AlertDelayReported, SeverityWarning, fmt.Sprintf("%s reported a delay on %s: %s%s",
 				who("The driver"), sh.TrackingNumber, model.ReasonLabel(e.Reason), noteSuffix(e.Note)))
 		case model.StatusInTransit:
 			clear(AlertDelayReported, AlertIssueReported)
@@ -140,7 +140,7 @@ func (c *core) alertsFor(ctx context.Context, tx events.Tx, ev events.Event) err
 		case model.StatusDelivered:
 			clear(resolvedByCompletion...)
 			if e.By == model.ActorDriverSMS {
-				raise(sh.DriverID, AlertDeliveredNoPOD, SeverityWarning, fmt.Sprintf(
+				raise(database.OrZero(sh.DriverID), AlertDeliveredNoPOD, SeverityWarning, fmt.Sprintf(
 					"%s reported %s delivered by SMS, without a signature or photos. Confirm with the customer.", who("The driver"), sh.TrackingNumber))
 			}
 			t, err := c.tenant(ctx, q, sh.TenantID)
@@ -152,7 +152,7 @@ func (c *core) alertsFor(ctx context.Context, tx events.Tx, ev events.Event) err
 				if e.Recipient != "" {
 					to = " to " + e.Recipient
 				}
-				raise(sh.DriverID, AlertDelivered, SeverityInfo, fmt.Sprintf("%s was delivered%s in %s.",
+				raise(database.OrZero(sh.DriverID), AlertDelivered, SeverityInfo, fmt.Sprintf("%s was delivered%s in %s.",
 					sh.TrackingNumber, to, place(sh.DestinationCity, sh.DestinationAddress)))
 			}
 		}
@@ -167,12 +167,12 @@ func (c *core) alertsFor(ctx context.Context, tx events.Tx, ev events.Event) err
 			typ, severity, what = AlertIssueReported, SeverityCritical, "problem"
 		}
 		clear(typ)
-		raise(sh.DriverID, typ, severity, fmt.Sprintf("%s updated the %s on %s: %s%s",
+		raise(database.OrZero(sh.DriverID), typ, severity, fmt.Sprintf("%s updated the %s on %s: %s%s",
 			who("The driver"), what, sh.TrackingNumber, model.ReasonLabel(e.Reason), noteSuffix(e.Note)))
 
 	case "conflict":
 		if e.To == model.StatusIssue || e.To == model.StatusDelayed {
-			raise(sh.DriverID, AlertSyncConflict, SeverityWarning, fmt.Sprintf(
+			raise(database.OrZero(sh.DriverID), AlertSyncConflict, SeverityWarning, fmt.Sprintf(
 				"%s reported %s on %s while offline, after the shipment had been changed to %s.",
 				a.Name, strings.ToLower(model.StatusLabel(e.To)), sh.TrackingNumber, model.StatusLabel(sh.Status)))
 		}
@@ -212,7 +212,7 @@ func (c *core) alertsFor(ctx context.Context, tx events.Tx, ev events.Event) err
 		clearHeld()
 
 	case "customer_issue":
-		raise(sh.DriverID, AlertCustomerIssue, SeverityCritical, fmt.Sprintf("%s reported a problem with %s: %s",
+		raise(database.OrZero(sh.DriverID), AlertCustomerIssue, SeverityCritical, fmt.Sprintf("%s reported a problem with %s: %s",
 			a.Name, sh.TrackingNumber, truncate(e.Note, 200)))
 
 	case "message":
@@ -226,7 +226,7 @@ func (c *core) alertsFor(ctx context.Context, tx events.Tx, ev events.Event) err
 // raise records an alert within the caller's transaction and pushes it to
 // dashboards after commit. An identical open alert, or an earlier alert of
 // the same episode, makes this a no-op.
-func (c *core) raise(ctx context.Context, q *db.Queries, after *afterCommit, a newAlert) {
+func (c *core) raise(ctx context.Context, q *db.Queries, tx *database.Tx, a newAlert) {
 	// The timed checks raise many companies' alerts in one transaction: each
 	// is written, and its people found, as its company's work.
 	ctx = database.ForCompany(ctx, a.TenantID)
@@ -235,9 +235,9 @@ func (c *core) raise(ctx context.Context, q *db.Queries, after *afterCommit, a n
 	}
 	row, err := q.CreateAlert(ctx, db.CreateAlertParams{
 		TenantID:   a.TenantID,
-		ShipmentID: a.ShipmentID,
-		DriverID:   a.DriverID,
-		VehicleID:  a.VehicleID,
+		ShipmentID: database.OrNull(a.ShipmentID),
+		DriverID:   database.OrNull(a.DriverID),
+		VehicleID:  database.OrNull(a.VehicleID),
 		AlertType:  a.Type,
 		Severity:   a.Severity,
 		Message:    a.Message,
@@ -250,23 +250,23 @@ func (c *core) raise(ctx context.Context, q *db.Queries, after *afterCommit, a n
 		c.log.ErrorContext(ctx, "create alert", logger.Err(err), slog.String("type", a.Type))
 		return
 	}
-	c.emailAlert(ctx, q, after, row)
-	c.smsAlert(ctx, q, after, row)
-	after.do(func() {
+	c.emailAlert(ctx, q, tx, row)
+	c.smsAlert(ctx, q, tx, row)
+	tx.AfterCommit(func() {
 		c.publish(row.TenantID, "alert", map[string]any{
 			"id":          row.ID.String(),
 			"type":        row.AlertType,
 			"label":       AlertLabel(row.AlertType),
 			"severity":    row.Severity,
 			"message":     row.Message,
-			"shipment_id": uuidString(row.ShipmentID),
+			"shipment_id": uuidString(database.OrZero(row.ShipmentID)),
 		})
 	})
 }
 
 // emailAlert sends a copy of an alert to the office staff who asked for
 // alerts of its type by email (FR-033 AC-033.4).
-func (c *core) emailAlert(ctx context.Context, q *db.Queries, after *afterCommit, a db.Alert) {
+func (c *core) emailAlert(ctx context.Context, q *db.Queries, tx *database.Tx, a db.Alert) {
 	to, err := q.ListAlertEmailRecipients(ctx, db.ListAlertEmailRecipientsParams{TenantID: a.TenantID, AlertType: a.AlertType})
 	if err != nil {
 		c.log.ErrorContext(ctx, "alert email recipients", logger.Err(err))
@@ -274,15 +274,15 @@ func (c *core) emailAlert(ctx context.Context, q *db.Queries, after *afterCommit
 	}
 	link := c.cfg.BaseURL + "/app/alerts"
 	switch {
-	case a.ShipmentID.Valid:
+	case a.ShipmentID != nil:
 		link = c.cfg.BaseURL + "/app/shipments/" + a.ShipmentID.String()
-	case a.VehicleID.Valid:
+	case a.VehicleID != nil:
 		link = c.cfg.BaseURL + "/app/vehicles/" + a.VehicleID.String()
-	case a.DriverID.Valid:
+	case a.DriverID != nil:
 		link = c.cfg.BaseURL + "/app/drivers/" + a.DriverID.String()
 	}
 	for _, r := range to {
-		c.enqueueEmail(ctx, q, after, outboundEmail{
+		c.enqueueEmail(ctx, q, tx, outboundEmail{
 			TenantID: a.TenantID, To: deref(r.Email), Purpose: EmailAlert,
 			Subject: AlertLabel(a.AlertType) + ": " + truncate(a.Message, 80),
 			Body: c.emailBody(r.FullName, a.Message, "Open it in "+c.cfg.AppName+": "+link,
@@ -328,24 +328,24 @@ type AlertFilter struct {
 }
 
 // Count is how many alerts a filter finds.
-func (s *AlertService) Count(ctx context.Context, tenantID pgtype.UUID, f AlertFilter) (int64, error) {
+func (s *AlertService) Count(ctx context.Context, tenantID uuid.UUID, f AlertFilter) (int64, error) {
 	p := db.CountAlertsParams{TenantID: tenantID, OpenOnly: f.OpenOnly, Severities: append([]string{}, f.Severities...), AlertType: toText(f.Type)}
 	if !f.ResolvedSince.IsZero() {
-		p.ResolvedSince = toTimestamp(f.ResolvedSince)
+		p.ResolvedSince = database.OrNull(f.ResolvedSince)
 	}
 	return s.q.CountAlerts(ctx, p)
 }
 
 // List returns a page of alerts and the total matching.
-func (s *AlertService) List(ctx context.Context, tenantID pgtype.UUID, f AlertFilter) ([]db.ListAlertsRow, int64, error) {
+func (s *AlertService) List(ctx context.Context, tenantID uuid.UUID, f AlertFilter) ([]db.ListAlertsRow, int64, error) {
 	limit, offset := pageBounds(f.Page, f.PerPage)
 	sev := f.Severities
 	if sev == nil {
 		sev = []string{}
 	}
-	var since pgtype.Timestamptz
+	var since *time.Time
 	if !f.ResolvedSince.IsZero() {
-		since = toTimestamp(f.ResolvedSince)
+		since = database.OrNull(f.ResolvedSince)
 	}
 	rows, err := s.q.ListAlerts(ctx, db.ListAlertsParams{
 		TenantID: tenantID, OpenOnly: f.OpenOnly, Severities: sev, AlertType: toText(f.Type), ResolvedSince: since,
@@ -365,12 +365,12 @@ func (s *AlertService) Unread(ctx context.Context, p *Principal) (int64, error) 
 }
 
 // Acknowledge marks an alert handled.
-func (s *AlertService) Acknowledge(ctx context.Context, p *Principal, id pgtype.UUID, note string) error {
+func (s *AlertService) Acknowledge(ctx context.Context, p *Principal, id uuid.UUID, note string) error {
 	note = strings.TrimSpace(note)
 	if utf8.RuneCountInString(note) > 300 {
 		return invalid("note", "Keep the note to 300 characters.")
 	}
-	n, err := s.q.AcknowledgeAlert(ctx, db.AcknowledgeAlertParams{ID: id, TenantID: p.TenantID, AcknowledgedBy: p.UserID, ResolutionNote: toText(note)})
+	n, err := s.q.AcknowledgeAlert(ctx, db.AcknowledgeAlertParams{ID: id, TenantID: p.TenantID, AcknowledgedBy: database.OrNull(p.UserID), ResolutionNote: toText(note)})
 	if err == nil && n == 0 {
 		return notFound("That alert doesn't exist.")
 	}

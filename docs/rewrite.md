@@ -361,15 +361,20 @@ shorter, and it is empty at the end.
 ### Step 3: the foundations (6)
 
 - `pkg/logger`, and zerolog out (done).
-- Plain types from sqlc, set once for every module. Trialled for this plan
-  on Postgres 17: IDs, missing values, dates and lists of IDs all come
-  back right.
-- `database.InTx` and one transaction type.
+- Plain types from sqlc, set once for every module (done). sqlc can't tell
+  that an expression may be NULL, so a query says "none" there with the zero
+  value (`COALESCE(…, '0001-01-01 00:00:00+00')`).
+- `database.InTx` and one transaction type (done).
 - Config in groups (`cfg.Database`, `cfg.SMS`, `cfg.Storage`…), each
-  checking itself, with the same environment variables.
+  checking itself, with the same environment variables (done).
 - `cmd/server`, a file for each command; `internal/app`, a function for
-  each thing it builds.
-- `internal/http`: the generated server beside today's router.
+  each thing it builds (done). The demo data (`cmd/server/seed*.go`) calls
+  the services throughout, so it follows them, module by module.
+- `internal/http`: the generated server beside today's router (done). Each
+  operation keeps its place in `internal/web`'s router, with its limits and
+  who may call it, until all of them have moved. What the Go types need to
+  know that the specification doesn't say, such as which fields tell `null`
+  from left out, is in `internal/platform/api/overlay.yaml`.
 
 ### Step 4: the pages go (2, done before step 3)
 
@@ -450,6 +455,10 @@ would carry over. Each is fixed in a pull request of its own, with a test:
    customers and routes are sorted by a count only, and so are cut off after
    twenty at a different one each time; texts and loads of the same instant
    have no order either. Each needs a last column that settles it.
+7. **A setting that is neither true nor false counts as its default.**
+   `TRUST_PROXY=yes` leaves the proxy untrusted, so every request seems to
+   come from it, and nothing says so (`internal/platform/config/env.go`,
+   `yes`). The app should refuse to start, as it does for a bad number.
 
 The other errors dropped today are each looked at as their module moves.
 

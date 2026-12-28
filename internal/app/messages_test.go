@@ -34,7 +34,7 @@ func TestMessagesStayTheSame(t *testing.T) {
 			"driver_name": "Abebe Kebede", "device_id": "phone-1", "pings": [
 				{"client_id": "p1", "shipment_id": "45c48cce-2e2d-4fbd-aa1a-fc51c7c6ad26", "lat": 9.0054, "lng": 38.7636,
 					"accuracy": 12.5, "speed": 16.7, "heading": 92, "battery": 81, "recorded_at": "2026-12-27T08:15:00Z"},
-				{"client_id": "p2", "shipment_id": null, "lat": 8.98, "lng": 38.79, "recorded_at": "2026-12-27T08:16:00Z"}]}`},
+				{"client_id": "p2", "shipment_id": "45c48cce-2e2d-4fbd-aa1a-fc51c7c6ad26", "lat": 8.98, "lng": 38.79, "recorded_at": "2026-12-27T08:16:00Z"}]}`},
 		{"notify.sms, notify.code, notify.email and webhook.deliver", new(workMessage), `{
 			"ids": ["45c48cce-2e2d-4fbd-aa1a-fc51c7c6ad26", "d3d94468-02a4-4259-b55d-38e6d163e820"]}`},
 		{"jobs.scheduled", new(jobMessage), `{"job": "alerts"}`},

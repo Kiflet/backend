@@ -18,7 +18,7 @@ import (
 	"io"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/google/uuid"
 
 	"github.com/kiflet/backend/internal/platform/database"
 )
@@ -52,7 +52,7 @@ type Uploads interface {
 	Prepare(ctx context.Context, d Driver, files []File) ([]Ticket, error)
 	// Receive stores a file PUT to the API's own URL, once its token, size
 	// and MD5 are checked.
-	Receive(ctx context.Context, id pgtype.UUID, token string, contentType string, body io.Reader) error
+	Receive(ctx context.Context, id uuid.UUID, token string, contentType string, body io.Reader) error
 	// Find is a file the driver uploaded, by its key, for a delivery that
 	// names it: theirs, of the kind given, and in storage, or ErrNotStored
 	// when it hasn't reached storage yet.
@@ -63,12 +63,12 @@ type Uploads interface {
 	// TenantKeys are a company's files, read within the transaction that
 	// deletes it (conn), to be removed from storage once it commits; its
 	// rows go with it.
-	TenantKeys(ctx context.Context, conn database.Conn, tenantID pgtype.UUID) ([]string, error)
+	TenantKeys(ctx context.Context, conn database.Conn, tenantID uuid.UUID) ([]string, error)
 }
 
 // Driver is who uploads.
 type Driver struct {
-	TenantID, UserID pgtype.UUID
+	TenantID, UserID uuid.UUID
 }
 
 // File is one the app is about to upload. MD5 is its digest, in hex.

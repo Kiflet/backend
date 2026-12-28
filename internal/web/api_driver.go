@@ -2,7 +2,6 @@ package web
 
 import (
 	"cmp"
-	"context"
 	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/hex"
@@ -13,8 +12,10 @@ import (
 	"strings"
 	"time"
 
+	apihttp "github.com/kiflet/backend/internal/http"
 	"github.com/kiflet/backend/internal/model"
 	"github.com/kiflet/backend/internal/modules/driversync"
+	"github.com/kiflet/backend/internal/modules/identity"
 	"github.com/kiflet/backend/internal/modules/proof"
 	"github.com/kiflet/backend/internal/platform/text"
 	"github.com/kiflet/backend/internal/service"
@@ -85,7 +86,7 @@ func (s *Server) buildDriverConfig() ([]byte, string) {
 	config := map[string]any{
 		"app_name":      s.cfg.AppName,
 		"version":       s.version,
-		"sms_number":    s.cfg.SMSNumber,
+		"sms_number":    s.cfg.SMS.Number,
 		"statuses":      statuses,
 		"transitions":   transitions,
 		"moves":         moves,
@@ -96,8 +97,8 @@ func (s *Server) buildDriverConfig() ([]byte, string) {
 		"location_reasons": reasonList(model.LocationReasons),
 		"labels":           driverLabels(),
 		"max_photos":       3,
-		"tile_url":         s.cfg.MapTileURL,
-		"tile_credit":      s.cfg.MapTileAttribution,
+		"tile_url":         s.cfg.DriverApp.Map.TileURL,
+		"tile_credit":      s.cfg.DriverApp.Map.TileAttribution,
 
 		"gps":                    settings.GPS,
 		"photo_max_px":           settings.PhotoMaxPx,
@@ -107,15 +108,15 @@ func (s *Server) buildDriverConfig() ([]byte, string) {
 		"sms_commands":           service.SMSCommands(),
 		"sms_fallback_after_s":   settings.SMSFallbackAfterS,
 	}
-	if light := s.cfg.MapStyleURL; light != "" {
-		dark := cmp.Or(s.cfg.MapStyleDarkURL, light)
+	if light := s.cfg.DriverApp.Map.StyleURL; light != "" {
+		dark := cmp.Or(s.cfg.DriverApp.Map.StyleDarkURL, light)
 		config["map_styles"] = map[string]string{"light": light, "dark": dark}
 	}
 	// The update screen's version and the banner's, for each platform.
-	if v := s.cfg.DriverAppMinimum; len(v) > 0 {
+	if v := s.cfg.DriverApp.Minimum; len(v) > 0 {
 		config["min_app_version"] = v
 	}
-	if v := s.cfg.DriverAppRecommended; len(v) > 0 {
+	if v := s.cfg.DriverApp.Recommended; len(v) > 0 {
 		config["recommended_app_version"] = v
 	}
 	body, err := json.Marshal(config)
@@ -171,7 +172,7 @@ var errAppTooOld = &service.Error{Kind: service.KindUpgrade, Message: "This vers
 // the minimum is, are open to any.
 func (s *Server) requireAppVersion(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if s.cfg.DriverAppMinimum.Below(r.Header.Get("X-App-Platform"), r.Header.Get("X-App-Version")) {
+		if s.cfg.DriverApp.Minimum.Below(r.Header.Get("X-App-Platform"), r.Header.Get("X-App-Version")) {
 			s.apiError(w, r, errAppTooOld)
 			return
 		}
@@ -310,7 +311,7 @@ func asActor(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		ci := clientInfo(r)
 		a := principal(r).Actor(service.SourceApp, ci.IP, ci.UserAgent)
-		next(w, r.WithContext(context.WithValue(r.Context(), apiActorKey{}, a)))
+		next(w, r.WithContext(identity.WithActor(r.Context(), a)))
 	}
 }
 
@@ -411,7 +412,7 @@ func (s *Server) apiSMSStatus(w http.ResponseWriter, r *http.Request) {
 // webhooks are open only while SMS is a stand-in. A refused call is
 // answered.
 func (s *Server) smsWebhook(w http.ResponseWriter, r *http.Request) bool {
-	secret := s.cfg.SMSInboundSecret
+	secret := s.cfg.SMS.InboundSecret
 	if secret == "" && !s.mockSMS {
 		http.NotFound(w, r)
 		return false
@@ -503,8 +504,8 @@ func (s *Server) apiReceiveUpload(w http.ResponseWriter, r *http.Request) {
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, proof.MaxSize+1)
 	if err := s.svc.Uploads.Receive(r.Context(), id, r.URL.Query().Get("token"), r.Header.Get("Content-Type"), r.Body); err != nil {
-		if tooLarge(err) {
-			err = errTooLarge
+		if apihttp.TooLarge(err) {
+			err = apihttp.ErrTooLarge
 		}
 		s.apiError(w, r, err)
 		return

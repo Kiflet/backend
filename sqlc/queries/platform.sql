@@ -109,11 +109,12 @@ ORDER BY 1, 2;
 -- name: OutboxWaiting :many
 -- tenant: none, the platform's own page, for operators.
 -- Texts and emails waiting to be sent, for /metrics. Read off the partial
--- queue indexes, so it is cheap to run every minute.
-SELECT 'sms'::text AS channel, COUNT(*)::bigint AS waiting, MIN(created_at)::timestamptz AS oldest
+-- queue indexes, so it is cheap to run every minute. With none waiting, the
+-- oldest is Go's zero time.
+SELECT 'sms'::text AS channel, COUNT(*)::bigint AS waiting, COALESCE(MIN(created_at), '0001-01-01 00:00:00+00')::timestamptz AS oldest
 FROM sms_messages WHERE status = 'queued'
 UNION ALL
-SELECT 'email'::text, COUNT(*)::bigint, MIN(created_at)::timestamptz
+SELECT 'email'::text, COUNT(*)::bigint, COALESCE(MIN(created_at), '0001-01-01 00:00:00+00')::timestamptz
 FROM emails WHERE status = 'queued';
 
 -- name: LeaseJob :one

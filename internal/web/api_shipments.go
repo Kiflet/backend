@@ -10,13 +10,15 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
-	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/google/uuid"
 
 	"github.com/kiflet/backend/internal/db"
+	apihttp "github.com/kiflet/backend/internal/http"
 	"github.com/kiflet/backend/internal/model"
 	"github.com/kiflet/backend/internal/modules/shipments"
 	"github.com/kiflet/backend/internal/modules/shipments/domain"
 	"github.com/kiflet/backend/internal/platform/api"
+	"github.com/kiflet/backend/internal/platform/database"
 	"github.com/kiflet/backend/internal/platform/geo"
 	"github.com/kiflet/backend/internal/platform/text"
 	"github.com/kiflet/backend/internal/service"
@@ -39,7 +41,7 @@ func (s *Server) mountShipmentsAPI(r chi.Router) {
 		r.Get("/shipments/import", s.apiImportGuide)
 		r.Get("/shipments/import/template.csv", s.shipmentImportTemplate)
 		r.Post("/shipments/import", s.apiImportCheck)
-		r.Post("/shipments/import/confirm", asStaff(importBody(s.idempotent(s.apiImportConfirm))))
+		r.Post("/shipments/import/confirm", asStaff(importBody(s.replays.Once(s.apiImportConfirm))))
 		r.Get("/views", s.apiViews)
 		r.Post("/views", s.apiSaveView)
 		r.Delete("/views/{id}", s.apiDeleteView)
@@ -147,11 +149,11 @@ func (s *Server) apiShipmentBoard(w http.ResponseWriter, r *http.Request) {
 func (s *Server) boardShipment(row db.ListShipmentsRow, progress *int, readOnly bool, now time.Time) api.BoardShipment {
 	sh := shipments.Shipment(row.Shipment)
 	out := api.BoardShipment{
-		Id: sh.ID.Bytes, TrackingNumber: sh.TrackingNumber, Status: officeCode(text.KindStatus, sh.Status), Priority: officeCode(text.KindPriority, sh.Priority),
+		Id: sh.ID, TrackingNumber: sh.TrackingNumber, Status: officeCode(text.KindStatus, sh.Status), Priority: officeCode(text.KindPriority, sh.Priority),
 		Origin: api.BoardPlace{Town: sh.OriginCity, Address: sh.OriginAddress}, Destination: api.BoardPlace{Town: sh.DestinationCity, Address: sh.DestinationAddress},
-		Customer: api.Party{Name: sh.CustomerName, Phone: sh.CustomerPhone}, Vehicle: vehicleRef(sh.VehicleID, deref(row.VehiclePlate)),
+		Customer: api.Party{Name: sh.CustomerName, Phone: sh.CustomerPhone}, Vehicle: vehicleRef(database.OrZero(sh.VehicleID), deref(row.VehiclePlate)),
 		Cargo:    api.BoardCargo{Description: deref(sh.CargoDescription), WeightKg: toFloat(sh.CargoWeight), Unit: deref(sh.CargoUnit)},
-		Progress: progress, Due: timeOf(sh.EstimatedDelivery), DeliveredAt: timeOf(sh.ActualDelivery), CreatedAt: sh.CreatedAt.Time.UTC(),
+		Progress: progress, Due: utc(sh.EstimatedDelivery), DeliveredAt: utc(sh.ActualDelivery), CreatedAt: sh.CreatedAt.UTC(),
 		Late:        late(sh, now),
 		TrackingUrl: s.cfg.PublicURL + "/track/" + sh.TrackingNumber, Actions: officeActions(sh, readOnly),
 	}
@@ -165,9 +167,9 @@ func (s *Server) boardShipment(row db.ListShipmentsRow, progress *int, readOnly 
 	if sh.ConsigneePhone != nil {
 		out.Receiver = &api.Party{Name: deref(sh.ConsigneeName), Phone: *sh.ConsigneePhone}
 	}
-	if sh.DriverID.Valid {
+	if sh.DriverID != nil {
 		out.Driver = &api.BoardDriver{
-			Id: sh.DriverID.Bytes, Name: deref(row.DriverName), Connection: connection(row.DriverLastSync.Time), LastSyncAt: timeOf(row.DriverLastSync),
+			Id: *sh.DriverID, Name: deref(row.DriverName), Connection: connection(row.DriverLastSync), LastSyncAt: utc(row.DriverLastSync),
 		}
 	}
 	return out
@@ -199,10 +201,10 @@ func (s *Server) apiShipmentFilters(w http.ResponseWriter, r *http.Request) {
 		Drivers: make([]api.DriverFilter, len(drivers)), Vehicles: make([]api.VehicleRef, len(vehicles)), Towns: townOptions(),
 	}
 	for i, d := range drivers {
-		out.Drivers[i] = api.DriverFilter{Id: d.ID.Bytes, Name: d.FullName, Active: d.IsActive}
+		out.Drivers[i] = api.DriverFilter{Id: d.ID, Name: d.FullName, Active: d.IsActive}
 	}
 	for i, v := range vehicles {
-		out.Vehicles[i] = api.VehicleRef{Id: v.ID.Bytes, Plate: v.PlateNumber}
+		out.Vehicles[i] = api.VehicleRef{Id: v.ID, Plate: v.PlateNumber}
 	}
 	writeJSON(w, http.StatusOK, out)
 }
@@ -213,7 +215,7 @@ func (s *Server) apiShipmentOptions(w http.ResponseWriter, r *http.Request) {
 		s.apiError(w, r, err)
 		return
 	}
-	var keep pgtype.UUID // who has the shipment already
+	var keep uuid.UUID // who has the shipment already
 	if v := r.URL.Query().Get("shipment"); v != "" {
 		id, err := parseID(v)
 		if err != nil {
@@ -225,7 +227,7 @@ func (s *Server) apiShipmentOptions(w http.ResponseWriter, r *http.Request) {
 			s.apiError(w, r, err)
 			return
 		}
-		keep = sh.DriverID
+		keep = database.OrZero(sh.DriverID)
 	}
 	drivers, err := s.svc.Shipments.Choices(r.Context(), tenant, keep)
 	if err != nil {
@@ -246,8 +248,8 @@ func (s *Server) apiShipmentOptions(w http.ResponseWriter, r *http.Request) {
 		out.MostLoads = &n
 	}
 	for i, d := range drivers {
-		out.Drivers[i] = api.DriverChoice{Id: d.ID.Bytes, Name: d.FullName, ActiveLoads: int(d.ActiveShipments)}
-		if v := vehicleRef(d.VehicleID, ""); v != nil {
+		out.Drivers[i] = api.DriverChoice{Id: d.ID, Name: d.FullName, ActiveLoads: int(d.ActiveShipments)}
+		if v := vehicleRef(database.OrZero(d.VehicleID), ""); v != nil {
 			out.Drivers[i].VehicleId = &v.Id
 		}
 		if d.CannotTake != "" {
@@ -256,7 +258,7 @@ func (s *Server) apiShipmentOptions(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	for i, v := range vehicles {
-		out.Vehicles[i] = api.VehicleChoice{Id: v.ID.Bytes, Plate: v.PlateNumber, Type: vehicleType(v.VehicleType), CapacityKg: capacity(v.CapacityKg)}
+		out.Vehicles[i] = api.VehicleChoice{Id: v.ID, Plate: v.PlateNumber, Type: vehicleType(v.VehicleType), CapacityKg: capacity(v.CapacityKg)}
 	}
 	writeJSON(w, http.StatusOK, out)
 }
@@ -294,10 +296,6 @@ func (s *Server) apiAssignShipments(w http.ResponseWriter, r *http.Request) {
 		s.apiError(w, r, err)
 		return
 	}
-	ids := make([]pgtype.UUID, len(in.ShipmentIds))
-	for i, id := range in.ShipmentIds {
-		ids[i] = pgtype.UUID{Bytes: id, Valid: true}
-	}
 	driver, vehicle := "", ""
 	if in.DriverId != (api.AssignMany{}).DriverId {
 		driver = in.DriverId.String()
@@ -305,14 +303,14 @@ func (s *Server) apiAssignShipments(w http.ResponseWriter, r *http.Request) {
 	if in.VehicleId != nil {
 		vehicle = in.VehicleId.String()
 	}
-	res, err := s.svc.Shipments.AssignMany(r.Context(), actor(r), ids, driver, vehicle)
+	res, err := s.svc.Shipments.AssignMany(r.Context(), actor(r), in.ShipmentIds, driver, vehicle)
 	if err != nil {
 		s.apiError(w, r, renameFields(err, map[string]string{"id": "shipment_ids"}))
 		return
 	}
 	out := api.AssignedMany{Shipments: make([]api.AssignedOne, len(res))}
 	for i, o := range res {
-		out.Shipments[i] = api.AssignedOne{Id: o.ID.Bytes}
+		out.Shipments[i] = api.AssignedOne{Id: o.ID}
 		if o.TrackingNumber != "" {
 			out.Shipments[i].TrackingNumber = &o.TrackingNumber
 		}
@@ -353,7 +351,7 @@ func importBody(next http.HandlerFunc) http.HandlerFunc {
 // readImport reads the file a request sends and checks its rows.
 func (s *Server) readImport(r *http.Request) (*service.Import, error) {
 	file, err := io.ReadAll(r.Body)
-	if tooLarge(err) {
+	if apihttp.TooLarge(err) {
 		return nil, &service.Error{Kind: service.KindTooLarge, Message: "That file is too large. An import holds at most " + strconv.Itoa(service.MaxImportRows) + " shipments."}
 	}
 	if err != nil {
@@ -412,7 +410,7 @@ func (s *Server) apiImportConfirm(w http.ResponseWriter, r *http.Request) {
 	}
 	out := api.ImportBooked{Booked: len(booked), Shipments: make([]api.ShipmentRef, len(booked))}
 	for i, sh := range booked {
-		out.Shipments[i] = api.ShipmentRef{Id: sh.ID.Bytes, TrackingNumber: sh.TrackingNumber}
+		out.Shipments[i] = api.ShipmentRef{Id: sh.ID, TrackingNumber: sh.TrackingNumber}
 	}
 	writeJSON(w, http.StatusCreated, out)
 }
@@ -422,7 +420,7 @@ func (s *Server) apiImportConfirm(w http.ResponseWriter, r *http.Request) {
 // ---------------------------------------------------------------------------
 
 func savedViewJSON(f db.SavedFilter) api.SavedView {
-	return api.SavedView{Id: f.ID.Bytes, Name: f.Name, Query: f.Query}
+	return api.SavedView{Id: f.ID, Name: f.Name, Query: f.Query}
 }
 
 func (s *Server) apiViews(w http.ResponseWriter, r *http.Request) {

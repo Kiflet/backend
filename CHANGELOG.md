@@ -94,6 +94,14 @@ What changed in each release, newest first.
 
 ### Fixed
 
+- **The API's specification documents `Location`** on the answers to booking a
+  load and adding a driver, a vehicle or a colleague, which have always sent
+  it. The integration tests now fail on a `Location` or `ETag` an operation
+  sends without saying so.
+- **A text's delivery report is no longer lost when it arrives while the
+  text is being saved.** The report looked for its text, found none, and was
+  then not kept because the text had just been saved, so the text stayed
+  without a report for good.
 - The API's specification says that adding a vehicle, inviting a colleague
   and bringing one back can be refused with a 402, which is what they answer
   while the company is read-only (its trial over, or an invoice long unpaid).
@@ -743,6 +751,30 @@ What changed in each release, newest first.
 
 ### Changed
 
+- **`internal/http` has what every operation shares** (`docs/rewrite.md`,
+  step 3), once each: the shape of answers and errors, `Idempotency-Key`,
+  `ETag` and `If-Match`, and the server generated from the specification, to
+  which the operations move module by module, beside those that haven't. The
+  Go types tell `null` from a field left out in a partial update. Nothing a
+  client sees changes.
+- **`cmd/server` has a file for each command, and `internal/app` a function
+  for each thing it builds** (`docs/rewrite.md`, step 3): the connections,
+  the providers, the modules, and the background loops of each role. What
+  they do is as it was.
+- **The settings come in groups** (`docs/rewrite.md`, step 3):
+  `cfg.Database`, `cfg.SMS`, `cfg.Storage` and the rest, a file for each,
+  which loads and checks it. The environment variables, their defaults and
+  what a wrong one is told are as they were.
+- **One transaction type** (`docs/rewrite.md`, step 3): `Pool.InTx` runs a
+  function with a `*database.Tx`, which is the connection to write on and
+  keeps what runs just before the commit and after it. It replaces
+  `afterCommit`, `events.Tx` and `events.Scope`. An event is always
+  published in a transaction now, as every one already was.
+- **Plain types from the database** (`docs/rewrite.md`, step 3): sqlc gives
+  IDs as `uuid.UUID`, times as `time.Time` and what may be missing as a
+  pointer, set once for every module in `sqlc/sqlc.yaml`. The conversions to
+  and from `pgtype` are gone from the hand-written code, but for decimals.
+  Answers, stored rows and queued messages are as they were.
 - **When a row was made and last changed is never missing**: the columns of
   users, vehicles, companies, sessions, sync and the audit log that say so
   are `NOT NULL` now. Nothing wrote NULL to them; a migration says it.

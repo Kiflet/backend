@@ -11,10 +11,11 @@ import (
 	"math/big"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/google/uuid"
 
 	"github.com/kiflet/backend/internal/db"
 	"github.com/kiflet/backend/internal/modules/identity"
+	"github.com/kiflet/backend/internal/platform/database"
 	"github.com/kiflet/backend/pkg/metrics"
 )
 
@@ -49,8 +50,8 @@ func randomDigits(n int) string {
 // callers use that for a number with no account behind it, so that it
 // counts towards the hourly limit like any other and the answer to the
 // request is the same whoever holds the number.
-func (c *core) issueCode(ctx context.Context, tenantID pgtype.UUID, phone, purpose string, text func(code string) string) error {
-	return c.tx(ctx, func(q *db.Queries, after *afterCommit) error {
+func (c *core) issueCode(ctx context.Context, tenantID uuid.UUID, phone, purpose string, text func(code string) string) error {
+	return c.tx(ctx, func(q *db.Queries, tx *database.Tx) error {
 		// The daily budget is checked for codes recorded but not sent too,
 		// so that the answer stays the same for every number.
 		code, err := c.codes.Issue(ctx, q.Conn(), phone, purpose, func(ctx context.Context) error {
@@ -60,7 +61,7 @@ func (c *core) issueCode(ctx context.Context, tenantID pgtype.UUID, phone, purpo
 			return err
 		}
 		if text != nil {
-			c.enqueueSMS(ctx, q, after, outboundSMS{
+			c.enqueueSMS(ctx, q, tx, outboundSMS{
 				TenantID: tenantID, Phone: phone, Body: text(code), Purpose: PurposeOTP, Sensitive: true,
 			})
 		}
@@ -77,7 +78,7 @@ func (c *core) withinCodeBudget(ctx context.Context, q *db.Queries) error {
 	if budget <= 0 {
 		return nil
 	}
-	sent, err := q.CountCodesTextedSince(ctx, toTimestamp(c.now().Add(-24*time.Hour)))
+	sent, err := q.CountCodesTextedSince(ctx, c.now().Add(-24*time.Hour))
 	if err != nil {
 		return err
 	}
@@ -97,12 +98,12 @@ func (c *core) withinCodeBudget(ctx context.Context, q *db.Queries) error {
 
 // verifyCode checks a code without using it up, and returns its ID for
 // consumeCode (identity.Codes.Verify).
-func (c *core) verifyCode(ctx context.Context, phone, purpose, code string) (pgtype.UUID, error) {
+func (c *core) verifyCode(ctx context.Context, phone, purpose, code string) (uuid.UUID, error) {
 	return c.codes.Verify(ctx, phone, purpose, code)
 }
 
 // consumeCode uses up a code verifyCode accepted, in q's transaction.
-func (c *core) consumeCode(ctx context.Context, q *db.Queries, id pgtype.UUID) error {
+func (c *core) consumeCode(ctx context.Context, q *db.Queries, id uuid.UUID) error {
 	return c.codes.Consume(ctx, q.Conn(), id)
 }
 

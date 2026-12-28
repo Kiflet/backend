@@ -7,8 +7,9 @@ package store
 
 import (
 	"context"
+	"time"
 
-	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/google/uuid"
 )
 
 const addFeedEntries = `-- name: AddFeedEntries :exec
@@ -28,12 +29,12 @@ FROM head, generate_series(1, cardinality($2::text[])) AS i
 `
 
 type AddFeedEntriesParams struct {
-	DriverID pgtype.UUID   `db:"driver_id" json:"driver_id"`
-	Kinds    []string      `db:"kinds" json:"kinds"`
-	TenantID pgtype.UUID   `db:"tenant_id" json:"tenant_id"`
-	RefIds   []pgtype.UUID `db:"ref_ids" json:"ref_ids"`
-	Ops      []string      `db:"ops" json:"ops"`
-	Reasons  []string      `db:"reasons" json:"reasons"`
+	DriverID uuid.UUID   `db:"driver_id" json:"driver_id"`
+	Kinds    []string    `db:"kinds" json:"kinds"`
+	TenantID uuid.UUID   `db:"tenant_id" json:"tenant_id"`
+	RefIds   []uuid.UUID `db:"ref_ids" json:"ref_ids"`
+	Ops      []string    `db:"ops" json:"ops"`
+	Reasons  []string    `db:"reasons" json:"reasons"`
 }
 
 // A driver's new entries, numbered after the driver's head, which this
@@ -57,8 +58,8 @@ WHERE driver_id = $1 AND tenant_id = $2
 `
 
 type GetFeedHeadParams struct {
-	DriverID pgtype.UUID `db:"driver_id" json:"driver_id"`
-	TenantID pgtype.UUID `db:"tenant_id" json:"tenant_id"`
+	DriverID uuid.UUID `db:"driver_id" json:"driver_id"`
+	TenantID uuid.UUID `db:"tenant_id" json:"tenant_id"`
 }
 
 type GetFeedHeadRow struct {
@@ -83,18 +84,18 @@ LIMIT $4
 `
 
 type ListFeedEntriesParams struct {
-	DriverID   pgtype.UUID `db:"driver_id" json:"driver_id"`
-	TenantID   pgtype.UUID `db:"tenant_id" json:"tenant_id"`
-	After      int64       `db:"after" json:"after"`
-	MaxEntries int32       `db:"max_entries" json:"max_entries"`
+	DriverID   uuid.UUID `db:"driver_id" json:"driver_id"`
+	TenantID   uuid.UUID `db:"tenant_id" json:"tenant_id"`
+	After      int64     `db:"after" json:"after"`
+	MaxEntries int32     `db:"max_entries" json:"max_entries"`
 }
 
 type ListFeedEntriesRow struct {
-	Seq    int64       `db:"seq" json:"seq"`
-	Kind   string      `db:"kind" json:"kind"`
-	RefID  pgtype.UUID `db:"ref_id" json:"ref_id"`
-	Op     string      `db:"op" json:"op"`
-	Reason string      `db:"reason" json:"reason"`
+	Seq    int64     `db:"seq" json:"seq"`
+	Kind   string    `db:"kind" json:"kind"`
+	RefID  uuid.UUID `db:"ref_id" json:"ref_id"`
+	Op     string    `db:"op" json:"op"`
+	Reason string    `db:"reason" json:"reason"`
 }
 
 // A driver's entries after a number, in order.
@@ -143,7 +144,7 @@ WHERE h.driver_id = g.driver_id AND h.pruned_through < g.last
 // tenant: none, retention of every company's feed at once.
 // Entries older than the feed keeps, and on each head the last number
 // deleted, so that a cursor before it gets a full download.
-func (q *Queries) PruneFeed(ctx context.Context, before pgtype.Timestamptz) (int64, error) {
+func (q *Queries) PruneFeed(ctx context.Context, before time.Time) (int64, error) {
 	result, err := q.db.Exec(ctx, pruneFeed, before)
 	if err != nil {
 		return 0, err

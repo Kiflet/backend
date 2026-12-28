@@ -4,19 +4,20 @@ import (
 	"context"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/google/uuid"
 
 	"github.com/kiflet/backend/internal/db"
 	"github.com/kiflet/backend/internal/model"
 	"github.com/kiflet/backend/internal/modules/shipments"
 	"github.com/kiflet/backend/internal/modules/shipments/domain"
+	"github.com/kiflet/backend/internal/platform/database"
 	"github.com/kiflet/backend/internal/platform/geo"
 	"github.com/kiflet/backend/internal/platform/text"
 	"github.com/kiflet/backend/internal/service"
 )
 
 // progress says how far along its route each of the rows is, by shipment ID.
-func (s *Server) progress(ctx context.Context, tenantID pgtype.UUID, rows []db.ListShipmentsRow) (map[string]*int, error) {
+func (s *Server) progress(ctx context.Context, tenantID uuid.UUID, rows []db.ListShipmentsRow) (map[string]*int, error) {
 	drivers, err := s.svc.Tracking.Drivers(ctx, tenantID)
 	if err != nil {
 		return nil, err
@@ -29,8 +30,8 @@ func progressFrom(drivers []service.DriverPin, rows []db.ListShipmentsRow) map[s
 	out := make(map[string]*int, len(rows))
 	for _, row := range rows {
 		var pos *service.DriverPin
-		if row.Shipment.DriverID.Valid {
-			pos = positions[row.Shipment.DriverID.String()]
+		if row.Shipment.DriverID != nil {
+			pos = positions[database.OrZero(row.Shipment.DriverID).String()]
 		}
 		out[row.Shipment.ID.String()] = service.Progress(shipments.Shipment(row.Shipment), pos)
 	}
@@ -59,7 +60,7 @@ func trail(pts []db.ListShipmentRouteRow) ([][]float64, []routeGap) {
 	for i, pt := range pts {
 		if i > 0 {
 			prev := pts[i-1]
-			silence := pt.RecordedAt.Time.Sub(prev.RecordedAt.Time)
+			silence := pt.RecordedAt.Sub(prev.RecordedAt)
 			if silence > gapSilence && geo.DistanceMeters(prev.Latitude, prev.Longitude, pt.Latitude, pt.Longitude) > gapMoved {
 				gaps = append(gaps, routeGap{At: i, Minutes: int(silence.Minutes())})
 			}
@@ -122,7 +123,7 @@ func tripStage(status string) int {
 func tripFrom(d *service.ShipmentDetail) tripView {
 	sh := d.Shipment
 	var t tripView
-	reached := map[string]time.Time{model.StatusPending: sh.CreatedAt.Time}
+	reached := map[string]time.Time{model.StatusPending: sh.CreatedAt}
 	for i, e := range d.Events { // oldest first
 		if i == 0 {
 			t.BookedBy = e.ActorName
@@ -135,14 +136,14 @@ func tripFrom(d *service.ShipmentDetail) tripView {
 			to = model.StatusInTransit
 		}
 		if _, ok := reached[to]; !ok {
-			reached[to] = e.CreatedAt.Time
+			reached[to] = e.CreatedAt
 		}
 	}
-	if sh.PickedUpAt.Valid {
-		reached[model.StatusInTransit] = sh.PickedUpAt.Time
+	if sh.PickedUpAt != nil {
+		reached[model.StatusInTransit] = *sh.PickedUpAt
 	}
-	if sh.ActualDelivery.Valid {
-		reached[model.StatusDelivered] = sh.ActualDelivery.Time
+	if sh.ActualDelivery != nil {
+		reached[model.StatusDelivered] = *sh.ActualDelivery
 	}
 	stage := tripStage(sh.Status)
 	for i, code := range domain.Stages {
@@ -156,8 +157,8 @@ func tripFrom(d *service.ShipmentDetail) tripView {
 	var pos *service.DriverPin
 	if n := len(d.Route); n > 0 {
 		last := d.Route[n-1]
-		pos = &service.DriverPin{Lat: last.Latitude, Lng: last.Longitude, At: last.RecordedAt.Time}
-		t.LastAt = last.RecordedAt.Time
+		pos = &service.DriverPin{Lat: last.Latitude, Lng: last.Longitude, At: last.RecordedAt}
+		t.LastAt = last.RecordedAt
 		if b := last.BatteryLevel; b != nil {
 			level := int32(*b)
 			t.Battery = &level

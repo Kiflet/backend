@@ -124,10 +124,10 @@ func sandboxed(t *testing.T, change ...func(*sandbox.Config)) (*env, *providers)
 		t.Cleanup(sb.Close)
 		p.url = srv.URL
 
-		s.cfg.SMSProvider, s.cfg.SMSInboundSecret, s.cfg.SandboxURL = "ethiotelecom", smsSecret, srv.URL
-		s.cfg.EthioTelecomAPIURL, s.cfg.EthioTelecomAPIKey, s.cfg.EthioTelecomSenderID = srv.URL+"/ethiotelecom", smsKey, senderID
-		s.cfg.PaymentProvider = "telebirr,cbebirr"
-		s.cfg.Telebirr = config.TelebirrSettings{
+		s.cfg.SMS.Provider, s.cfg.SMS.InboundSecret, s.cfg.SandboxURL = "ethiotelecom", smsSecret, srv.URL
+		s.cfg.SMS.EthioTelecom.APIURL, s.cfg.SMS.EthioTelecom.APIKey, s.cfg.SMS.EthioTelecom.SenderID = srv.URL+"/ethiotelecom", smsKey, senderID
+		s.cfg.Payments.Provider = "telebirr,cbebirr"
+		s.cfg.Payments.Telebirr = config.Telebirr{
 			APIURL: srv.URL + "/telebirr", CheckoutURL: srv.URL + "/telebirr/checkout",
 			FabricAppID: fabricAppID, AppSecret: telebirrSecret, MerchantAppID: merchantAppID, MerchantCode: merchantCode,
 			PrivateKeyFile: private, PublicKeyFile: public,

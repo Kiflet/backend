@@ -8,7 +8,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/google/uuid"
 
 	"github.com/kiflet/backend/internal/db"
 	"github.com/kiflet/backend/internal/model"
@@ -16,6 +16,7 @@ import (
 	"github.com/kiflet/backend/internal/modules/shipments"
 	"github.com/kiflet/backend/internal/modules/tenancy"
 	"github.com/kiflet/backend/internal/platform/apperror"
+	"github.com/kiflet/backend/internal/platform/database"
 	"github.com/kiflet/backend/internal/platform/geo"
 	"github.com/kiflet/backend/pkg/hash"
 	"github.com/kiflet/backend/pkg/logger"
@@ -120,7 +121,7 @@ func (s *TenantService) StartSignup(ctx context.Context, in SignupInput) (token 
 	// Whether the email or phone is already registered is told only once
 	// the code comes back (CompleteSignup), to someone who holds the phone:
 	// telling it here would let anyone check who has an account.
-	if err := s.issueCode(ctx, pgtype.UUID{}, *c.admin.phone, codePurposeSignup, s.signupText); err != nil {
+	if err := s.issueCode(ctx, uuid.Nil, *c.admin.phone, codePurposeSignup, s.signupText); err != nil {
 		return "", err
 	}
 	return s.signups.Hold(ctx, identity.NewSignup{
@@ -145,7 +146,7 @@ func (s *TenantService) ResendSignupCode(ctx context.Context, token string) erro
 	if err != nil {
 		return err
 	}
-	return s.issueCode(ctx, pgtype.UUID{}, ps.Phone, codePurposeSignup, s.signupText)
+	return s.issueCode(ctx, uuid.Nil, ps.Phone, codePurposeSignup, s.signupText)
 }
 
 // SignupResult is a company just created, with its admin signed in.
@@ -164,7 +165,7 @@ type SignupResult struct {
 func (s *TenantService) CompleteSignup(ctx context.Context, token, code string, ci ClientInfo) (*SignupResult, error) {
 	var admin db.User
 	var plan, cycle string
-	err := s.tx(ctx, func(q *db.Queries, after *afterCommit) error {
+	err := s.tx(ctx, func(q *db.Queries, tx *database.Tx) error {
 		// Locked, so a second submission of the same code waits for this
 		// one and then finds the sign-up finished.
 		ps, err := s.signups.Find(ctx, q.Conn(), token)
@@ -191,7 +192,7 @@ func (s *TenantService) CompleteSignup(ctx context.Context, token, code string, 
 		if err != nil {
 			return err
 		}
-		if err := s.sendEmailVerification(ctx, q, after, admin,
+		if err := s.sendEmailVerification(ctx, q, tx, admin,
 			fmt.Sprintf("Welcome to %s. %s is set up, with a free trial for the next %d days.", s.cfg.AppName, ps.Company, model.TrialDays)); err != nil {
 			return err
 		}
@@ -228,7 +229,7 @@ func (s *TenantService) CreateCompany(ctx context.Context, in SignupInput, ci Cl
 		return nil, err
 	}
 	var admin db.User
-	err = s.tx(ctx, func(q *db.Queries, after *afterCommit) error {
+	err = s.tx(ctx, func(q *db.Queries, tx *database.Tx) error {
 		if admin, err = s.createCompany(ctx, q, c, ci); err != nil {
 			return err
 		}
@@ -283,7 +284,7 @@ func (s *TenantService) createCompany(ctx context.Context, q *db.Queries, c newC
 }
 
 // Get loads a tenant.
-func (s *TenantService) Get(ctx context.Context, id pgtype.UUID) (db.Tenant, error) {
+func (s *TenantService) Get(ctx context.Context, id uuid.UUID) (db.Tenant, error) {
 	return s.tenant(ctx, s.q, id)
 }
 
@@ -297,7 +298,7 @@ func (s *TenantService) UpdateSettings(ctx context.Context, p *Principal, change
 		return db.Tenant{}, ErrUnauthorized
 	}
 	var out db.Tenant
-	err := s.tx(ctx, func(q *db.Queries, _ *afterCommit) error {
+	err := s.tx(ctx, func(q *db.Queries, _ *database.Tx) error {
 		held, err := s.tenancy.ForUpdate(ctx, q.Conn(), p.TenantID)
 		if err != nil {
 			return err
@@ -337,7 +338,7 @@ type Usage struct {
 
 // DriverPlaces is how many active drivers a company has, how many its plan
 // allows, and the plan's name.
-func (s *TenantService) DriverPlaces(ctx context.Context, tenantID pgtype.UUID) (used int64, allowed int32, plan string, err error) {
+func (s *TenantService) DriverPlaces(ctx context.Context, tenantID uuid.UUID) (used int64, allowed int32, plan string, err error) {
 	t, err := s.Get(ctx, tenantID)
 	if err != nil {
 		return 0, 0, "", err
@@ -347,14 +348,14 @@ func (s *TenantService) DriverPlaces(ctx context.Context, tenantID pgtype.UUID) 
 }
 
 // Usage reports a company's consumption this calendar month.
-func (s *TenantService) Usage(ctx context.Context, tenantID pgtype.UUID) (*Usage, error) {
+func (s *TenantService) Usage(ctx context.Context, tenantID uuid.UUID) (*Usage, error) {
 	t, err := s.Get(ctx, tenantID)
 	if err != nil {
 		return nil, err
 	}
 	now := s.now().In(s.cfg.Location)
 	month := time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, s.cfg.Location)
-	u := &Usage{MaxDrivers: t.MaxDrivers, SMSIncluded: t.SmsMonthQuota, TrialEnds: timePtr(t.TrialEndsAt)}
+	u := &Usage{MaxDrivers: t.MaxDrivers, SMSIncluded: t.SmsMonthQuota, TrialEnds: t.TrialEndsAt}
 	u.Plan, _ = model.PlanByCode(t.Plan)
 	if u.Plan.Code == "" {
 		u.Plan = model.Plan{Code: t.Plan, Name: t.Plan, MaxDrivers: t.MaxDrivers}
@@ -368,21 +369,21 @@ func (s *TenantService) Usage(ctx context.Context, tenantID pgtype.UUID) (*Usage
 	if u.Staff, err = s.users.CountStaff(ctx, s.q.Conn(), tenantID); err != nil {
 		return nil, err
 	}
-	if u.ShipmentsThisMonth, err = s.shipmentData.CountCreatedSince(ctx, s.q.Conn(), shipments.CreatedSince{TenantID: tenantID, CreatedAt: toTimestamp(month)}); err != nil {
+	if u.ShipmentsThisMonth, err = s.shipmentData.CountCreatedSince(ctx, s.q.Conn(), shipments.CreatedSince{TenantID: tenantID, CreatedAt: month}); err != nil {
 		return nil, err
 	}
-	if u.DeliveredThisMonth, err = s.shipmentData.CountDeliveredSince(ctx, s.q.Conn(), shipments.DeliveredSince{TenantID: tenantID, ActualDelivery: toTimestamp(month)}); err != nil {
+	if u.DeliveredThisMonth, err = s.shipmentData.CountDeliveredSince(ctx, s.q.Conn(), shipments.DeliveredSince{TenantID: tenantID, ActualDelivery: database.OrNull(month)}); err != nil {
 		return nil, err
 	}
 	// A trial's allowance covers the whole trial (smsRefusal), so its
 	// meter counts from the start.
 	since := month
 	if t.Plan == model.PlanTrial {
-		since = t.CreatedAt.Time
-	} else if t.SubscribedAt.Valid && t.SubscribedAt.Time.After(since) {
-		since = t.SubscribedAt.Time
+		since = t.CreatedAt
+	} else if t.SubscribedAt != nil && t.SubscribedAt.After(since) {
+		since = *t.SubscribedAt
 	}
-	if u.SMSThisMonth, err = s.q.CountSMSSentSince(ctx, db.CountSMSSentSinceParams{TenantID: tenantID, SentAt: toTimestamp(since)}); err != nil {
+	if u.SMSThisMonth, err = s.q.CountSMSSentSince(ctx, db.CountSMSSentSinceParams{TenantID: database.OrNull(tenantID), SentAt: database.OrNull(since)}); err != nil {
 		return nil, err
 	}
 	return u, nil
@@ -393,19 +394,19 @@ func (s *TenantService) All(ctx context.Context, p *Principal) ([]db.ListTenants
 	if !p.IsPlatformAdmin() {
 		return nil, ErrUnauthorized
 	}
-	return s.q.ListTenantsWithStats(ctx, pgtype.UUID{})
+	return s.q.ListTenantsWithStats(ctx, nil)
 }
 
 // Company is one of them; the platform's own account isn't.
-func (s *TenantService) Company(ctx context.Context, p *Principal, id pgtype.UUID) (db.ListTenantsWithStatsRow, error) {
+func (s *TenantService) Company(ctx context.Context, p *Principal, id uuid.UUID) (db.ListTenantsWithStatsRow, error) {
 	if !p.IsPlatformAdmin() {
 		return db.ListTenantsWithStatsRow{}, ErrUnauthorized
 	}
-	rows, err := s.q.ListTenantsWithStats(ctx, id)
+	rows, err := s.q.ListTenantsWithStats(ctx, database.OrNull(id))
 	if err != nil {
 		return db.ListTenantsWithStatsRow{}, err
 	}
-	if len(rows) == 0 || !id.Valid || id == p.TenantID {
+	if len(rows) == 0 || id == uuid.Nil || id == p.TenantID {
 		return db.ListTenantsWithStatsRow{}, notFound("Company not found.")
 	}
 	return rows[0], nil
@@ -413,7 +414,7 @@ func (s *TenantService) Company(ctx context.Context, p *Principal, id pgtype.UUI
 
 // SetActive suspends or restores a company. Suspension signs everyone in it
 // out on their next request.
-func (s *TenantService) SetActive(ctx context.Context, p *Principal, id pgtype.UUID, active bool, ci ClientInfo) error {
+func (s *TenantService) SetActive(ctx context.Context, p *Principal, id uuid.UUID, active bool, ci ClientInfo) error {
 	if !p.IsPlatformAdmin() {
 		return ErrUnauthorized
 	}

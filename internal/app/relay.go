@@ -7,9 +7,7 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgtype"
-	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/google/uuid"
 
 	"github.com/kiflet/backend/internal/db"
 	"github.com/kiflet/backend/internal/platform/database"
@@ -37,7 +35,7 @@ const (
 // least once: a relay that stops between the confirm and the commit
 // publishes it again on its next start, and consumers ignore repeats.
 type relay struct {
-	pool   *pgxpool.Pool
+	pool   *database.Pool
 	direct *database.Direct
 	broker *broker.Broker
 	log    *slog.Logger
@@ -116,52 +114,58 @@ func (r *relay) drain(ctx context.Context) error {
 	}
 }
 
-func (r *relay) batch(ctx context.Context) (int, error) {
-	tx, err := r.pool.BeginTx(ctx, pgx.TxOptions{})
-	if err != nil {
+// batch publishes the events that have waited longest, and says how many
+// there were. They stay claimed until RabbitMQ has them all.
+func (r *relay) batch(ctx context.Context) (n int, err error) {
+	var refused error
+	err = r.pool.InTx(ctx, func(ctx context.Context, tx *database.Tx) error {
+		q := db.New(tx)
+		rows, err := q.ClaimOutboxEvents(ctx, relayBatch)
+		if err != nil || len(rows) == 0 {
+			return err
+		}
+		msgs, ids := make([]broker.Message, len(rows)), make([]uuid.UUID, len(rows))
+		for i, e := range rows {
+			msgs[i], ids[i] = eventMessage(e), e.ID
+		}
+		if refused = r.publish(ctx, msgs); refused != nil {
+			// Tried again after a pause that grows with the attempts, up to
+			// a minute.
+			delay := min(float64(int(1)<<min(rows[0].Attempts, 6)), 60)
+			return q.MarkOutboxFailed(ctx, db.MarkOutboxFailedParams{
+				LastError: new(refused.Error()), DelaySeconds: delay, Ids: ids,
+			})
+		}
+		n = len(rows)
+		return q.MarkOutboxSent(ctx, ids)
+	})
+	switch {
+	case err != nil:
 		return 0, err
+	case refused != nil:
+		return 0, fmt.Errorf("publish events: %w", refused)
 	}
-	defer tx.Rollback(ctx) //nolint:errcheck // no-op after commit
-	q := db.New(tx)
-	rows, err := q.ClaimOutboxEvents(ctx, relayBatch)
-	if err != nil || len(rows) == 0 {
-		return 0, err
+	return n, nil
+}
+
+func (r *relay) publish(ctx context.Context, msgs []broker.Message) error {
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	return r.broker.Publish(ctx, msgs...)
+}
+
+// eventMessage is an event as it waits in event_outbox, for RabbitMQ.
+func eventMessage(e db.ClaimOutboxEventsRow) broker.Message {
+	env := broker.Envelope{
+		ID: e.ID.String(), Type: e.Type, Version: int(e.Version), OccurredAt: e.CreatedAt.UTC(), Payload: e.Payload,
 	}
-	msgs := make([]broker.Message, 0, len(rows))
-	ids := make([]pgtype.UUID, 0, len(rows))
-	for _, e := range rows {
-		env := broker.Envelope{
-			ID: e.ID.String(), Type: e.Type, Version: int(e.Version), OccurredAt: e.CreatedAt.Time.UTC(), Payload: e.Payload,
-		}
-		if e.TenantID.Valid {
-			env.TenantID = e.TenantID.String()
-		}
-		if e.TraceID != nil {
-			env.TraceID = *e.TraceID
-		}
-		msgs = append(msgs, broker.Message{Exchange: e.Exchange, RoutingKey: e.RoutingKey, Envelope: env})
-		ids = append(ids, e.ID)
+	if e.TenantID != nil {
+		env.TenantID = e.TenantID.String()
 	}
-	pub, cancel := context.WithTimeout(ctx, 30*time.Second)
-	err = r.broker.Publish(pub, msgs...)
-	cancel()
-	if err != nil {
-		why := err.Error()
-		// Tried again after a pause that grows with the attempts, up to
-		// a minute.
-		delay := min(float64(int(1)<<min(rows[0].Attempts, 6)), 60)
-		if ferr := q.MarkOutboxFailed(ctx, db.MarkOutboxFailedParams{LastError: &why, DelaySeconds: delay, Ids: ids}); ferr != nil {
-			return 0, ferr
-		}
-		if cerr := tx.Commit(ctx); cerr != nil {
-			return 0, cerr
-		}
-		return 0, fmt.Errorf("publish events: %w", err)
+	if e.TraceID != nil {
+		env.TraceID = *e.TraceID
 	}
-	if err := q.MarkOutboxSent(ctx, ids); err != nil {
-		return 0, err
-	}
-	return len(rows), tx.Commit(ctx)
+	return broker.Message{Exchange: e.Exchange, RoutingKey: e.RoutingKey, Envelope: env}
 }
 
 // lag sets the outbox's metrics.

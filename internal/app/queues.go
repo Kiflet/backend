@@ -9,12 +9,40 @@ import (
 	"sync"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/google/uuid"
 
+	"github.com/kiflet/backend/internal/platform/config"
 	"github.com/kiflet/backend/internal/service"
 	"github.com/kiflet/backend/pkg/broker"
 	"github.com/kiflet/backend/pkg/logger"
 )
+
+// queues hand work to other processes through RabbitMQ. What the settings
+// keep in process goes through Postgres: its queue is nil, or its sender
+// false.
+type queues struct {
+	positions service.PositionQueue
+	work      service.WorkQueue
+	senders   map[string]bool
+}
+
+func newQueues(cfg config.Queues, b *broker.Broker) queues {
+	q := queues{senders: map[string]bool{
+		service.WorkSMS:      cfg.SMS == config.Queue,
+		service.WorkCodes:    cfg.SMS == config.Queue,
+		service.WorkMail:     cfg.Mail == config.Queue,
+		service.WorkWebhooks: cfg.Webhooks == config.Queue,
+	}}
+	if cfg.Tracking == config.Queue {
+		q.positions = brokerPositions{b}
+	}
+	for _, on := range q.senders {
+		if on {
+			q.work = brokerWork{b: b, kinds: q.senders}
+		}
+	}
+	return q
+}
 
 // trackingPrefetch is how many syncs' fixes a tracking worker takes at a
 // time, to write together: the more are waiting, the fewer transactions
@@ -113,12 +141,12 @@ type brokerWork struct {
 // workMessage is what notify.code, notify.sms, notify.email and
 // webhook.deliver carry.
 type workMessage struct {
-	IDs []pgtype.UUID `json:"ids"`
+	IDs []uuid.UUID `json:"ids"`
 }
 
 func (w brokerWork) Has(kind string) bool { return w.kinds[kind] }
 
-func (w brokerWork) Publish(ctx context.Context, kind string, ids []pgtype.UUID) error {
+func (w brokerWork) Publish(ctx context.Context, kind string, ids []uuid.UUID) error {
 	queue := senderQueues[kind]
 	var msgs []broker.Message
 	for chunk := range slices.Chunk(ids, workChunk) {
@@ -137,7 +165,7 @@ func (w brokerWork) Ready(ctx context.Context, kind string) (int, error) {
 
 // deliverWork is a sender's consumer: each message's rows are claimed and
 // sent in turn.
-func deliverWork(deliver func(context.Context, []pgtype.UUID) error) broker.Handler {
+func deliverWork(deliver func(context.Context, []uuid.UUID) error) broker.Handler {
 	return func(ctx context.Context, batch []broker.Delivery) error {
 		for _, d := range batch {
 			if ctx.Err() != nil {
@@ -173,7 +201,9 @@ func (j brokerJobs) Publish(ctx context.Context, name string) error {
 	}
 	// A job not taken before its next turn would only run twice in a row.
 	every, _ := service.JobEvery(name)
-	return j.b.Publish(ctx, broker.Message{Exchange: broker.Jobs, RoutingKey: "jobs.scheduled", Envelope: env, Expires: every})
+	return j.b.Publish(ctx, broker.Message{
+		Exchange: broker.Jobs, RoutingKey: "jobs.scheduled", Envelope: env, Expires: every,
+	})
 }
 
 // runJobs is the consumer of jobs.scheduled: the jobs in a batch run side

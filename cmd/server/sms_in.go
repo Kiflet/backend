@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"strings"
 	"time"
@@ -20,12 +21,15 @@ import (
 //	kiflet sms-in 0912345601 "1 4F2K"
 //
 // It goes through the inbound webhook, the way the provider delivers texts.
-func smsIn(ctx context.Context, cfg *config.Config, args []string) error {
+func smsIn(ctx context.Context, cfg *config.Config, _ *slog.Logger, args []string) error {
 	if len(args) < 2 {
 		return errors.New(`usage: kiflet sms-in <phone> <text>, for example: kiflet sms-in 0912345601 "1 4F2K"`)
 	}
-	payload, _ := json.Marshal(map[string]string{"from": args[0], "body": strings.Join(args[1:], " ")})
-	url := "http://localhost:" + cfg.Port + "/api/callbacks/sms/inbound"
+	payload, err := json.Marshal(map[string]string{"from": args[0], "body": strings.Join(args[1:], " ")})
+	if err != nil {
+		return err
+	}
+	url := "http://localhost:" + cfg.HTTP.Port + "/api/callbacks/sms/inbound"
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(payload))
@@ -33,15 +37,18 @@ func smsIn(ctx context.Context, cfg *config.Config, args []string) error {
 		return err
 	}
 	req.Header.Set("Content-Type", "application/json")
-	if cfg.SMSInboundSecret != "" {
-		req.Header.Set("X-Webhook-Secret", cfg.SMSInboundSecret)
+	if cfg.SMS.InboundSecret != "" {
+		req.Header.Set("X-Webhook-Secret", cfg.SMS.InboundSecret)
 	}
 	res, err := http.DefaultClient.Do(req)
 	if err != nil {
-		return fmt.Errorf("could not reach the server on port %s (is it running?): %w", cfg.Port, err)
+		return fmt.Errorf("could not reach the server on port %s (is it running?): %w", cfg.HTTP.Port, err)
 	}
 	defer res.Body.Close()
-	body, _ := io.ReadAll(io.LimitReader(res.Body, 4096))
+	body, err := io.ReadAll(io.LimitReader(res.Body, 4096))
+	if err != nil {
+		return fmt.Errorf("read the server's answer: %w", err)
+	}
 	if res.StatusCode != http.StatusOK {
 		return fmt.Errorf("server answered %s: %s", res.Status, strings.TrimSpace(string(body)))
 	}

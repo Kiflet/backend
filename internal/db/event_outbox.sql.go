@@ -7,8 +7,9 @@ package db
 
 import (
 	"context"
+	"time"
 
-	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/google/uuid"
 )
 
 const claimOutboxEvents = `-- name: ClaimOutboxEvents :many
@@ -21,16 +22,16 @@ FOR UPDATE SKIP LOCKED
 `
 
 type ClaimOutboxEventsRow struct {
-	ID         pgtype.UUID        `db:"id" json:"id"`
-	TenantID   pgtype.UUID        `db:"tenant_id" json:"tenant_id"`
-	Type       string             `db:"type" json:"type"`
-	Version    int32              `db:"version" json:"version"`
-	Exchange   string             `db:"exchange" json:"exchange"`
-	RoutingKey string             `db:"routing_key" json:"routing_key"`
-	Payload    []byte             `db:"payload" json:"payload"`
-	TraceID    *string            `db:"trace_id" json:"trace_id"`
-	CreatedAt  pgtype.Timestamptz `db:"created_at" json:"created_at"`
-	Attempts   int32              `db:"attempts" json:"attempts"`
+	ID         uuid.UUID  `db:"id" json:"id"`
+	TenantID   *uuid.UUID `db:"tenant_id" json:"tenant_id"`
+	Type       string     `db:"type" json:"type"`
+	Version    int32      `db:"version" json:"version"`
+	Exchange   string     `db:"exchange" json:"exchange"`
+	RoutingKey string     `db:"routing_key" json:"routing_key"`
+	Payload    []byte     `db:"payload" json:"payload"`
+	TraceID    *string    `db:"trace_id" json:"trace_id"`
+	CreatedAt  time.Time  `db:"created_at" json:"created_at"`
+	Attempts   int32      `db:"attempts" json:"attempts"`
 }
 
 // The next events to publish, oldest first. Run in a transaction that
@@ -72,7 +73,7 @@ DELETE FROM processed_messages WHERE processed_at < $1
 `
 
 // tenant: none, retention, across every company.
-func (q *Queries) DeleteOldProcessedMessages(ctx context.Context, before pgtype.Timestamptz) error {
+func (q *Queries) DeleteOldProcessedMessages(ctx context.Context, before time.Time) error {
 	_, err := q.db.Exec(ctx, deleteOldProcessedMessages, before)
 	return err
 }
@@ -82,7 +83,7 @@ DELETE FROM event_outbox WHERE sent_at < $1
 `
 
 // tenant: none, retention, across every company.
-func (q *Queries) DeleteSentOutboxEvents(ctx context.Context, before pgtype.Timestamptz) error {
+func (q *Queries) DeleteSentOutboxEvents(ctx context.Context, before *time.Time) error {
 	_, err := q.db.Exec(ctx, deleteSentOutboxEvents, before)
 	return err
 }
@@ -94,8 +95,8 @@ ON CONFLICT DO NOTHING
 `
 
 type MarkMessageProcessedParams struct {
-	Consumer  string      `db:"consumer" json:"consumer"`
-	MessageID pgtype.UUID `db:"message_id" json:"message_id"`
+	Consumer  string    `db:"consumer" json:"consumer"`
+	MessageID uuid.UUID `db:"message_id" json:"message_id"`
 }
 
 // tenant: none, a consumer's record of messages it handled, across every company.
@@ -116,9 +117,9 @@ WHERE id = ANY($3::uuid[])
 `
 
 type MarkOutboxFailedParams struct {
-	LastError    *string       `db:"last_error" json:"last_error"`
-	DelaySeconds float64       `db:"delay_seconds" json:"delay_seconds"`
-	Ids          []pgtype.UUID `db:"ids" json:"ids"`
+	LastError    *string     `db:"last_error" json:"last_error"`
+	DelaySeconds float64     `db:"delay_seconds" json:"delay_seconds"`
+	Ids          []uuid.UUID `db:"ids" json:"ids"`
 }
 
 // tenant: none, the event relay, which publishes every company's events.
@@ -134,7 +135,7 @@ WHERE id = ANY($1::uuid[])
 `
 
 // tenant: none, the event relay, which publishes every company's events.
-func (q *Queries) MarkOutboxSent(ctx context.Context, ids []pgtype.UUID) error {
+func (q *Queries) MarkOutboxSent(ctx context.Context, ids []uuid.UUID) error {
 	_, err := q.db.Exec(ctx, markOutboxSent, ids)
 	return err
 }

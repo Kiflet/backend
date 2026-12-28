@@ -136,7 +136,7 @@ func (j *Jobs) lead(ctx context.Context, publish func(ctx context.Context, name 
 		}
 		started := make(map[string]time.Time, len(runs))
 		for _, r := range runs {
-			started[r.Name] = r.StartedAt.Time
+			started[r.Name] = r.StartedAt
 		}
 		now := j.now()
 		var errs []error

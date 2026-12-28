@@ -17,10 +17,9 @@ import (
 	"context"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/google/uuid"
 
 	"github.com/kiflet/backend/internal/platform/database"
-	"github.com/kiflet/backend/internal/platform/events"
 )
 
 // What an entry is about.
@@ -62,10 +61,10 @@ const Retention = 30 * 24 * time.Hour
 
 // Entry is a change for a driver's phone.
 type Entry struct {
-	TenantID pgtype.UUID
-	DriverID pgtype.UUID
+	TenantID uuid.UUID
+	DriverID uuid.UUID
 	Kind     string
-	RefID    pgtype.UUID
+	RefID    uuid.UUID
 	Op       string
 	Reason   string // for OpRemove
 }
@@ -75,7 +74,7 @@ type Entry struct {
 type Item struct {
 	Seq    int64
 	Kind   string
-	RefID  pgtype.UUID
+	RefID  uuid.UUID
 	Op     string
 	Reason string
 }
@@ -98,13 +97,13 @@ type Feed interface {
 	// Add writes entries in tx. With a transaction they are written as it
 	// ends, each driver's head locked in order of driver ID, so the feed
 	// adds no deadlock; without one, at once.
-	Add(ctx context.Context, tx events.Tx, entries ...Entry) error
+	Add(ctx context.Context, tx *database.Tx, entries ...Entry) error
 	// Head is where a driver's feed stands; zero for a driver with no
 	// entries yet.
-	Head(ctx context.Context, conn database.Conn, tenantID, driverID pgtype.UUID) (Head, error)
+	Head(ctx context.Context, conn database.Conn, tenantID, driverID uuid.UUID) (Head, error)
 	// Since are up to max of a driver's entries after a number, in order.
 	// Read in the same snapshot as Head and what the entries name.
-	Since(ctx context.Context, conn database.Conn, tenantID, driverID pgtype.UUID, after int64, max int) ([]Item, error)
+	Since(ctx context.Context, conn database.Conn, tenantID, driverID uuid.UUID, after int64, max int) ([]Item, error)
 	// Prune deletes every company's entries older than before.
 	Prune(ctx context.Context, before time.Time) (int64, error)
 }

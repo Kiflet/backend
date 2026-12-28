@@ -9,8 +9,8 @@ import (
 	"slices"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/kiflet/backend/internal/modules/driversync"
 	"github.com/kiflet/backend/internal/modules/driversync/store"
@@ -39,7 +39,7 @@ func New(conn database.Conn, bus events.Bus) *Service {
 // shipmentChanged writes what a change to a load means for drivers'
 // phones: the load for its driver, a removal for the driver it was taken
 // from, and the office's note for the driver it was addressed to.
-func (s *Service) shipmentChanged(ctx context.Context, tx events.Tx, e events.Event) error {
+func (s *Service) shipmentChanged(ctx context.Context, tx *database.Tx, e events.Event) error {
 	m, ok := e.Payload.(shipments.Changed)
 	if !ok {
 		return nil
@@ -52,19 +52,19 @@ func ForChange(m shipments.Changed) []driversync.Entry {
 	sh, c := m.Shipment, m.Change
 	var out []driversync.Entry
 	// A note leaves the load as it was.
-	if sh.DriverID.Valid && c.Type != "note" && c.Type != "message" {
+	if sh.DriverID != nil && c.Type != "note" && c.Type != "message" {
 		out = append(out, driversync.Entry{
-			TenantID: sh.TenantID, DriverID: sh.DriverID, Kind: driversync.KindShipment, RefID: sh.ID, Op: driversync.OpUpsert,
+			TenantID: sh.TenantID, DriverID: database.OrZero(sh.DriverID), Kind: driversync.KindShipment, RefID: sh.ID, Op: driversync.OpUpsert,
 		})
 	}
-	if c.PreviousDriverID.Valid && c.PreviousDriverID != sh.DriverID {
+	if c.PreviousDriverID != uuid.Nil && c.PreviousDriverID != database.OrZero(sh.DriverID) {
 		out = append(out, driversync.Entry{
 			TenantID: sh.TenantID, DriverID: c.PreviousDriverID, Kind: driversync.KindShipment, RefID: sh.ID,
-			Op: driversync.OpRemove, Reason: driversync.RemovalReason(sh.Status, sh.DriverID.Valid),
+			Op: driversync.OpRemove, Reason: driversync.RemovalReason(sh.Status, sh.DriverID != nil),
 		})
 	}
 	// What the office addressed to the driver; never the driver's own.
-	if c.VisibleToDriver && c.DriverID.Valid && m.EventID.Valid && m.Actor.UserID != c.DriverID {
+	if c.VisibleToDriver && c.DriverID != uuid.Nil && m.EventID != uuid.Nil && m.Actor.UserID != c.DriverID {
 		out = append(out, driversync.Entry{
 			TenantID: sh.TenantID, DriverID: c.DriverID, Kind: driversync.KindMessage, RefID: m.EventID, Op: driversync.OpUpsert,
 		})
@@ -77,18 +77,15 @@ type pending struct{ entries []driversync.Entry }
 
 type pendingKey struct{}
 
-func (s *Service) Add(ctx context.Context, tx events.Tx, entries ...driversync.Entry) error {
+func (s *Service) Add(ctx context.Context, tx *database.Tx, entries ...driversync.Entry) error {
 	if len(entries) == 0 {
 		return nil
 	}
-	if tx.Scope == nil {
-		return write(ctx, tx.Conn, entries)
-	}
-	p := tx.Scope.Value(pendingKey{}, func() any {
+	p := database.Once(tx, pendingKey{}, func() *pending {
 		p := &pending{}
-		tx.Scope.BeforeCommit(func(ctx context.Context) error { return write(ctx, tx.Conn, p.entries) })
+		tx.BeforeCommit(func(ctx context.Context) error { return write(ctx, tx, p.entries) })
 		return p
-	}).(*pending)
+	})
 	p.entries = append(p.entries, entries...)
 	return nil
 }
@@ -104,17 +101,17 @@ func write(ctx context.Context, conn database.Conn, entries []driversync.Entry) 
 	}
 	last := map[record]int{}
 	for i, e := range entries {
-		last[record{e.DriverID.Bytes, e.Kind, e.RefID.Bytes}] = i
+		last[record{e.DriverID, e.Kind, e.RefID}] = i
 	}
 	byDriver := map[[16]byte]*store.AddFeedEntriesParams{}
 	for i, e := range entries {
-		if last[record{e.DriverID.Bytes, e.Kind, e.RefID.Bytes}] != i || !e.DriverID.Valid {
+		if last[record{e.DriverID, e.Kind, e.RefID}] != i || e.DriverID == uuid.Nil {
 			continue
 		}
-		p := byDriver[e.DriverID.Bytes]
+		p := byDriver[e.DriverID]
 		if p == nil {
 			p = &store.AddFeedEntriesParams{DriverID: e.DriverID, TenantID: e.TenantID}
-			byDriver[e.DriverID.Bytes] = p
+			byDriver[e.DriverID] = p
 		}
 		p.Kinds = append(p.Kinds, e.Kind)
 		p.RefIds = append(p.RefIds, e.RefID)
@@ -135,7 +132,7 @@ func write(ctx context.Context, conn database.Conn, entries []driversync.Entry) 
 	return nil
 }
 
-func (s *Service) Head(ctx context.Context, conn database.Conn, tenantID, driverID pgtype.UUID) (driversync.Head, error) {
+func (s *Service) Head(ctx context.Context, conn database.Conn, tenantID, driverID uuid.UUID) (driversync.Head, error) {
 	h, err := store.New(conn).GetFeedHead(ctx, store.GetFeedHeadParams{DriverID: driverID, TenantID: tenantID})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return driversync.Head{}, nil
@@ -143,7 +140,7 @@ func (s *Service) Head(ctx context.Context, conn database.Conn, tenantID, driver
 	return driversync.Head{Seq: h.Seq, PrunedThrough: h.PrunedThrough}, err
 }
 
-func (s *Service) Since(ctx context.Context, conn database.Conn, tenantID, driverID pgtype.UUID, after int64, max int) ([]driversync.Item, error) {
+func (s *Service) Since(ctx context.Context, conn database.Conn, tenantID, driverID uuid.UUID, after int64, max int) ([]driversync.Item, error) {
 	rows, err := store.New(conn).ListFeedEntries(ctx, store.ListFeedEntriesParams{
 		DriverID: driverID, TenantID: tenantID, After: after, MaxEntries: int32(max),
 	})
@@ -158,5 +155,5 @@ func (s *Service) Since(ctx context.Context, conn database.Conn, tenantID, drive
 }
 
 func (s *Service) Prune(ctx context.Context, before time.Time) (int64, error) {
-	return s.q.PruneFeed(ctx, pgtype.Timestamptz{Time: before, Valid: true})
+	return s.q.PruneFeed(ctx, before)
 }

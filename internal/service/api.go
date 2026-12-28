@@ -9,9 +9,10 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/google/uuid"
 
 	"github.com/kiflet/backend/internal/db"
+	"github.com/kiflet/backend/internal/platform/database"
 	"github.com/kiflet/backend/pkg/logger"
 )
 
@@ -35,7 +36,7 @@ func hashAPIKey(key string) string {
 }
 
 // Keys lists a company's keys, working ones first.
-func (s *APIService) Keys(ctx context.Context, tenantID pgtype.UUID) ([]db.ApiKey, error) {
+func (s *APIService) Keys(ctx context.Context, tenantID uuid.UUID) ([]db.ApiKey, error) {
 	return s.q.ListAPIKeys(ctx, tenantID)
 }
 
@@ -56,7 +57,7 @@ func (s *APIService) CreateKey(ctx context.Context, p *Principal, name string, c
 	key := APIKeyPrefix + strings.ToLower(base32.StdEncoding.WithPadding(base32.NoPadding).EncodeToString(raw))
 
 	var out db.ApiKey
-	err := s.tx(ctx, func(q *db.Queries, _ *afterCommit) error {
+	err := s.tx(ctx, func(q *db.Queries, _ *database.Tx) error {
 		// One at a time for a company, so that requests sent together
 		// can't all pass the count.
 		if _, err := q.GetTenantForUpdate(ctx, p.TenantID); err != nil {
@@ -70,7 +71,7 @@ func (s *APIService) CreateKey(ctx context.Context, p *Principal, name string, c
 			return limitReached("A company can hold 10 working keys. Revoke one that is no longer used.")
 		}
 		out, err = q.CreateAPIKey(ctx, db.CreateAPIKeyParams{
-			TenantID: p.TenantID, Name: name, Prefix: key[:len(APIKeyPrefix)+6], KeyHash: hashAPIKey(key), CreatedBy: p.UserID,
+			TenantID: p.TenantID, Name: name, Prefix: key[:len(APIKeyPrefix)+6], KeyHash: hashAPIKey(key), CreatedBy: database.OrNull(p.UserID),
 		})
 		if err != nil {
 			return err
@@ -85,7 +86,7 @@ func (s *APIService) CreateKey(ctx context.Context, p *Principal, name string, c
 }
 
 // RevokeKey stops a key working, at once and for good.
-func (s *APIService) RevokeKey(ctx context.Context, p *Principal, id pgtype.UUID, ci ClientInfo) error {
+func (s *APIService) RevokeKey(ctx context.Context, p *Principal, id uuid.UUID, ci ClientInfo) error {
 	if !p.CanManageCompany() {
 		return ErrUnauthorized
 	}

@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/google/uuid"
 )
 
 type sentUpdates struct {
@@ -24,7 +24,7 @@ func (s *sentUpdates) BroadcastToTenant(tenantID string, message []byte) {
 func TestPublishMoved(t *testing.T) {
 	pub := &sentUpdates{sent: map[string][][]byte{}}
 	tr := &TrackingService{core: &core{pub: pub}}
-	small, large := pgtype.UUID{Bytes: [16]byte{1}, Valid: true}, pgtype.UUID{Bytes: [16]byte{2}, Valid: true}
+	small, large := uuid.UUID{1}, uuid.UUID{2}
 	now := time.Date(2026, 12, 25, 12, 0, 0, 0, time.UTC)
 
 	tr.PublishMoved()
@@ -40,7 +40,7 @@ func TestPublishMoved(t *testing.T) {
 	tr.PublishMoved()
 	tr.PublishMoved() // nothing more to say
 
-	trucks := func(tenant pgtype.UUID) (messages, drivers int, last LivePosition) {
+	trucks := func(tenant uuid.UUID) (messages, drivers int, last LivePosition) {
 		for _, raw := range pub.sent[tenant.String()] {
 			var m struct {
 				Type string

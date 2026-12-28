@@ -4,11 +4,12 @@ import (
 	"context"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/google/uuid"
 
 	"github.com/kiflet/backend/internal/db"
 	"github.com/kiflet/backend/internal/modules/fleet"
 	fleetdomain "github.com/kiflet/backend/internal/modules/fleet/domain"
+	"github.com/kiflet/backend/internal/platform/database"
 )
 
 // The vehicle types and form are the fleet module's (fleet/domain).
@@ -24,32 +25,32 @@ type VehicleService struct{ *core }
 type VehicleInput = fleet.VehicleForm
 
 // List returns every vehicle with its drivers and current load.
-func (s *VehicleService) List(ctx context.Context, tenantID pgtype.UUID) ([]db.ListVehiclesWithDriversRow, error) {
+func (s *VehicleService) List(ctx context.Context, tenantID uuid.UUID) ([]db.ListVehiclesWithDriversRow, error) {
 	return s.q.ListVehiclesWithDrivers(ctx, tenantID)
 }
 
 // Active returns vehicles in service, for pickers.
-func (s *VehicleService) Active(ctx context.Context, tenantID pgtype.UUID) ([]db.Vehicle, error) {
+func (s *VehicleService) Active(ctx context.Context, tenantID uuid.UUID) ([]db.Vehicle, error) {
 	return s.activeVehicles(ctx, s.q, tenantID)
 }
 
 // Count is how many vehicles the company has, in service or not.
-func (s *VehicleService) Count(ctx context.Context, tenantID pgtype.UUID) (int64, error) {
+func (s *VehicleService) Count(ctx context.Context, tenantID uuid.UUID) (int64, error) {
 	return s.fleet.CountVehicles(ctx, s.q.Conn(), tenantID)
 }
 
 // Get loads one vehicle.
-func (s *VehicleService) Get(ctx context.Context, tenantID, id pgtype.UUID) (db.Vehicle, error) {
+func (s *VehicleService) Get(ctx context.Context, tenantID, id uuid.UUID) (db.Vehicle, error) {
 	return s.vehicle(ctx, s.q, tenantID, id)
 }
 
 // Recent lists a vehicle's latest shipments.
-func (s *VehicleService) Recent(ctx context.Context, tenantID, id pgtype.UUID) ([]db.ListRecentShipmentsByVehicleRow, error) {
-	return s.q.ListRecentShipmentsByVehicle(ctx, db.ListRecentShipmentsByVehicleParams{VehicleID: id, TenantID: tenantID, Limit: 20})
+func (s *VehicleService) Recent(ctx context.Context, tenantID, id uuid.UUID) ([]db.ListRecentShipmentsByVehicleRow, error) {
+	return s.q.ListRecentShipmentsByVehicle(ctx, db.ListRecentShipmentsByVehicleParams{VehicleID: database.OrNull(id), TenantID: tenantID, Limit: 20})
 }
 
 // Drivers are the drivers whose usual vehicle it is, active first.
-func (s *VehicleService) Drivers(ctx context.Context, tenantID, id pgtype.UUID) ([]fleet.VehicleDriver, error) {
+func (s *VehicleService) Drivers(ctx context.Context, tenantID, id uuid.UUID) ([]fleet.VehicleDriver, error) {
 	return s.fleet.VehicleDrivers(ctx, s.q.Conn(), tenantID, id)
 }
 
@@ -63,11 +64,11 @@ func InputOfVehicle(v db.Vehicle) VehicleInput {
 }
 
 // formDay is a date as a form holds it (2026-12-02); empty for none.
-func formDay(d pgtype.Date) string {
-	if !d.Valid {
+func formDay(d *time.Time) string {
+	if d == nil {
 		return ""
 	}
-	return d.Time.Format(time.DateOnly)
+	return d.Format(time.DateOnly)
 }
 
 // Create registers a vehicle.
@@ -98,12 +99,12 @@ func (s *VehicleService) Create(ctx context.Context, p *Principal, in VehicleInp
 // Update edits a vehicle: change is given it as it is, held so that nobody
 // else changes it meanwhile, and says what it becomes. Taking it out of
 // service unlinks it from drivers who had it as their usual truck.
-func (s *VehicleService) Update(ctx context.Context, p *Principal, id pgtype.UUID, change func(*VehicleInput), ci ClientInfo) (db.Vehicle, error) {
+func (s *VehicleService) Update(ctx context.Context, p *Principal, id uuid.UUID, change func(*VehicleInput), ci ClientInfo) (db.Vehicle, error) {
 	if !p.CanManageFleet() {
 		return db.Vehicle{}, ErrUnauthorized
 	}
 	var out db.Vehicle
-	err := s.tx(ctx, func(q *db.Queries, after *afterCommit) error {
+	err := s.tx(ctx, func(q *db.Queries, tx *database.Tx) error {
 		held, err := s.fleet.VehicleForUpdate(ctx, q.Conn(), p.TenantID, id)
 		if err != nil {
 			return err
@@ -125,10 +126,10 @@ func (s *VehicleService) Update(ctx context.Context, p *Principal, id pgtype.UUI
 		out = db.Vehicle(now)
 		for _, c := range []struct {
 			alert    string
-			was, now pgtype.Date
+			was, now *time.Time
 		}{{AlertInsuranceDue, cur.InsuranceExpiresOn, out.InsuranceExpiresOn}, {AlertInspectionDue, cur.InspectionDueOn, out.InspectionDueOn}} {
 			if !sameDay(c.was, c.now) || (cur.IsActive && !in.Active) {
-				if err := s.papersRenewed(ctx, q, p.TenantID, c.alert, pgtype.UUID{}, id); err != nil {
+				if err := s.papersRenewed(ctx, q, p.TenantID, c.alert, uuid.Nil, id); err != nil {
 					return err
 				}
 			}

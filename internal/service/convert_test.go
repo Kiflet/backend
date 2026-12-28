@@ -5,25 +5,28 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/kiflet/backend/internal/platform/database"
 )
 
 func TestToUUID(t *testing.T) {
 	t.Run("converts valid UUID string", func(t *testing.T) {
 		uuidStr := "550e8400-e29b-41d4-a716-446655440000"
 		result := toUUID(uuidStr)
-		assert.True(t, result.Valid)
+		assert.True(t, result != uuid.Nil)
 	})
 
 	t.Run("returns invalid for empty string", func(t *testing.T) {
 		result := toUUID("")
-		assert.False(t, result.Valid)
+		assert.False(t, result != uuid.Nil)
 	})
 
 	t.Run("handles invalid UUID format", func(t *testing.T) {
 		result := toUUID("not-a-uuid")
-		assert.False(t, result.Valid)
+		assert.False(t, result != uuid.Nil)
 	})
 }
 
@@ -100,21 +103,21 @@ func TestToNumericOmitZero(t *testing.T) {
 func TestToTimestamp(t *testing.T) {
 	t.Run("converts valid time", func(t *testing.T) {
 		now := time.Now()
-		result := toTimestamp(now)
-		assert.True(t, result.Valid)
-		assert.Equal(t, now, result.Time)
+		result := database.OrNull(now)
+		assert.True(t, result != nil)
+		assert.Equal(t, now, database.OrZero(result))
 	})
 
 	t.Run("returns invalid for zero time", func(t *testing.T) {
-		result := toTimestamp(time.Time{})
-		assert.False(t, result.Valid)
+		result := database.OrNull(time.Time{})
+		assert.False(t, result != nil)
 	})
 
 	t.Run("handles UTC time", func(t *testing.T) {
 		utcTime := time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC)
-		result := toTimestamp(utcTime)
-		assert.True(t, result.Valid)
-		assert.Equal(t, utcTime, result.Time)
+		result := database.OrNull(utcTime)
+		assert.True(t, result != nil)
+		assert.Equal(t, utcTime, database.OrZero(result))
 	})
 }
 
@@ -145,9 +148,9 @@ func TestToInt32Ptr(t *testing.T) {
 
 func TestToUUID_RoundTrip(t *testing.T) {
 	original := "550e8400-e29b-41d4-a716-446655440000"
-	uuid := toUUID(original)
+	id := toUUID(original)
 
-	assert.True(t, uuid.Valid, "UUID should be valid after scanning a valid UUID string")
+	assert.True(t, id != uuid.Nil, "UUID should be valid after scanning a valid UUID string")
 }
 
 func TestToNumeric_ZeroBehavior(t *testing.T) {
@@ -222,7 +225,7 @@ func BenchmarkToNumeric(b *testing.B) {
 func BenchmarkToTimestamp(b *testing.B) {
 	now := time.Now()
 	for i := 0; i < b.N; i++ {
-		_ = toTimestamp(now)
+		_ = database.OrNull(now)
 	}
 }
 

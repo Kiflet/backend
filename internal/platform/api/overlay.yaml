@@ -1,0 +1,28 @@
+# What the Go types need to know that the specification doesn't say. It
+# changes the generated Go alone: the published specification, and every
+# client made from it, stay as api/openapi/v1.yaml has them.
+#
+# - In a partial update a field left out stays as it is, and null clears it.
+#   A pointer can't tell the two apart; Optional can (optional.go).
+# - A date or an ID that can't be read is refused by name, beside its field.
+#   As a Date or a UUID it would fail with the whole body, so those a person
+#   types or picks are strings here, which the use case reads.
+overlay: 1.0.0
+info:
+  title: Kiflet API, for its Go types
+  version: '1'
+actions:
+- target: $.components.schemas.VehicleChange.properties['type', 'insurance_expires_on', 'inspection_due_on']
+  update: {x-go-type: 'Optional[string]', x-go-type-skip-optional-pointer: true}
+- target: $.components.schemas.VehicleChange.properties.capacity_kg
+  update: {x-go-type: 'Optional[float64]', x-go-type-skip-optional-pointer: true}
+- target: $.components.schemas.NewVehicle.properties['insurance_expires_on', 'inspection_due_on']
+  update: {x-go-type: string}
+- target: $.components.schemas.DriverChange.properties['vehicle_id', 'licence_expires_on']
+  update: {x-go-type: 'Optional[string]', x-go-type-skip-optional-pointer: true}
+- target: $.components.schemas.NewDriver.properties['vehicle_id', 'licence_expires_on']
+  update: {x-go-type: string}
+- target: $.components.schemas.ShipmentChange.properties.receiver
+  update: {x-go-type: 'Optional[Party]', x-go-type-skip-optional-pointer: true}
+- target: $.components.schemas.ShipmentChange.properties['planned_pickup', 'estimated_delivery']
+  update: {x-go-type: 'Optional[string]', x-go-type-skip-optional-pointer: true}
