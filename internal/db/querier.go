@@ -288,9 +288,9 @@ type Querier interface {
 	IsPhoneOptedOut(ctx context.Context, phone string) (bool, error)
 	// tenant: none, a provider's report names its message, not a company.
 	// A report that found no text: kept until the text is recorded as sent.
-	// One for a text already recorded (a late failure after delivered) isn't
-	// kept. Delivered is final here too.
-	KeepEarlySMSReport(ctx context.Context, arg KeepEarlySMSReportParams) error
+	// One for a text already recorded isn't kept: none, then, says to look for
+	// the text again. Delivered is final here too.
+	KeepEarlySMSReport(ctx context.Context, arg KeepEarlySMSReportParams) (int64, error)
 	// tenant: none, the whole database's backups, which scripts/backup.sh records.
 	LastBackup(ctx context.Context) (*time.Time, error)
 	// tenant: none, the platform's background jobs, which serve every company.
