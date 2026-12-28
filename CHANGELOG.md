@@ -743,6 +743,10 @@ What changed in each release, newest first.
 
 ### Changed
 
+- **`cmd/server` has a file for each command, and `internal/app` a function
+  for each thing it builds** (`docs/rewrite.md`, step 3): the connections,
+  the providers, the modules, and the background loops of each role. What
+  they do is as it was.
 - **The settings come in groups** (`docs/rewrite.md`, step 3):
   `cfg.Database`, `cfg.SMS`, `cfg.Storage` and the rest, a file for each,
   which loads and checks it. The environment variables, their defaults and

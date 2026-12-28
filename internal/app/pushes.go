@@ -10,22 +10,8 @@ import (
 	"github.com/kiflet/backend/internal/platform/config"
 	"github.com/kiflet/backend/internal/platform/events"
 	"github.com/kiflet/backend/pkg/broker"
-	"github.com/kiflet/backend/pkg/console"
 	"github.com/kiflet/backend/pkg/logger"
-	"github.com/kiflet/backend/pkg/push"
 )
-
-// pushSender is who carries notifications to drivers' phones; nil when no
-// one does.
-func pushSender(cfg *config.Config, out *console.Console) push.Sender {
-	switch cfg.Push.Provider {
-	case "expo":
-		return push.NewExpo(cfg.Push.ExpoURL, cfg.Push.ExpoAccessToken)
-	case config.Mock:
-		return push.NewMock(out)
-	}
-	return nil
-}
 
 const (
 	// pushPrefetch is how many events the consumer of notify.push takes at
@@ -37,13 +23,34 @@ const (
 	pushTries = 3
 )
 
+// tellLoop is how drivers' pushes are sent: by the workers, from RabbitMQ's
+// queue of events, or without it by the process a change was made in, from
+// the bus. Nil when this process sends none.
+func tellLoop(cfg *config.Config, b *broker.Broker, bus events.Bus, p notify.Pushes, log *slog.Logger) loop {
+	if b != nil {
+		// Even with no one to send them: the queue fills with every event.
+		if !cfg.Roles.Has("worker") {
+			return nil
+		}
+		return func(ctx context.Context) { b.Consume(ctx, "notify.push", pushPrefetch, tellDrivers(p, log)) }
+	}
+	if cfg.Push.Provider == config.None || cfg.Push.Provider == "" {
+		return nil
+	}
+	local := newLocalPushes(p, log)
+	bus.After("shipment.*", local.add)
+	bus.After(notify.BroadcastSent, local.add)
+	return local.Run
+}
+
 // tellDrivers is the consumer of notify.push, which RabbitMQ gives every
 // shipment event and broadcast: most mean nothing to a driver.
 func tellDrivers(p notify.Pushes, log *slog.Logger) broker.Handler {
 	return func(ctx context.Context, batch []broker.Delivery) error {
 		evs := make([]notify.Event, len(batch))
 		for i, d := range batch {
-			evs[i] = notify.Event{Type: d.Envelope.Type, TenantID: d.Envelope.TenantID, OccurredAt: d.Envelope.OccurredAt, Payload: d.Envelope.Payload}
+			e := d.Envelope
+			evs[i] = notify.Event{Type: e.Type, TenantID: e.TenantID, OccurredAt: e.OccurredAt, Payload: e.Payload}
 		}
 		errs := broker.Errors(p.Tell(ctx, evs))
 		for i, err := range errs {

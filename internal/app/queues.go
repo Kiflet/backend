@@ -11,10 +11,38 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/kiflet/backend/internal/platform/config"
 	"github.com/kiflet/backend/internal/service"
 	"github.com/kiflet/backend/pkg/broker"
 	"github.com/kiflet/backend/pkg/logger"
 )
+
+// queues hand work to other processes through RabbitMQ. What the settings
+// keep in process goes through Postgres: its queue is nil, or its sender
+// false.
+type queues struct {
+	positions service.PositionQueue
+	work      service.WorkQueue
+	senders   map[string]bool
+}
+
+func newQueues(cfg config.Queues, b *broker.Broker) queues {
+	q := queues{senders: map[string]bool{
+		service.WorkSMS:      cfg.SMS == config.Queue,
+		service.WorkCodes:    cfg.SMS == config.Queue,
+		service.WorkMail:     cfg.Mail == config.Queue,
+		service.WorkWebhooks: cfg.Webhooks == config.Queue,
+	}}
+	if cfg.Tracking == config.Queue {
+		q.positions = brokerPositions{b}
+	}
+	for _, on := range q.senders {
+		if on {
+			q.work = brokerWork{b: b, kinds: q.senders}
+		}
+	}
+	return q
+}
 
 // trackingPrefetch is how many syncs' fixes a tracking worker takes at a
 // time, to write together: the more are waiting, the fewer transactions
@@ -173,7 +201,9 @@ func (j brokerJobs) Publish(ctx context.Context, name string) error {
 	}
 	// A job not taken before its next turn would only run twice in a row.
 	every, _ := service.JobEvery(name)
-	return j.b.Publish(ctx, broker.Message{Exchange: broker.Jobs, RoutingKey: "jobs.scheduled", Envelope: env, Expires: every})
+	return j.b.Publish(ctx, broker.Message{
+		Exchange: broker.Jobs, RoutingKey: "jobs.scheduled", Envelope: env, Expires: every,
+	})
 }
 
 // runJobs is the consumer of jobs.scheduled: the jobs in a batch run side

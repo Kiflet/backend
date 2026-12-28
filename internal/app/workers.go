@@ -1,0 +1,109 @@
+package app
+
+import (
+	"context"
+	"log/slog"
+
+	"github.com/google/uuid"
+
+	"github.com/kiflet/backend/internal/platform/config"
+	"github.com/kiflet/backend/internal/service"
+)
+
+// loop is background work that runs until its context ends, and returns once
+// it has finished what it had in hand.
+type loop func(context.Context)
+
+// workers are what the background loops work with.
+type workers struct {
+	cfg    *config.Config
+	conns  *connections
+	live   liveUpdates
+	queues queues
+	// tell sends the drivers' pushes, nil when no loop of this process does.
+	tell loop
+	svc  *service.Services
+	// noJobs leaves out the scheduler (Options).
+	noJobs bool
+	log    *slog.Logger
+}
+
+// loops are those of the process's roles.
+func (w workers) loops() []loop {
+	roles := w.cfg.Roles
+	var out []loop
+	if w.conns.copied != nil {
+		out = append(out, w.conns.copied.Watch)
+	}
+	if w.tell != nil {
+		out = append(out, w.tell)
+	}
+	if roles.Has("web") {
+		out = append(out, w.live.Run)
+	}
+	// Positions are stored by the workers, or by the web processes when
+	// RabbitMQ can't take them.
+	if roles.Has("web") || roles.Has("worker") {
+		out = append(out, w.svc.Tracking.RunLive)
+	}
+	if roles.Has("worker") {
+		out = append(out, w.senders()...)
+		out = append(out, w.consumers()...)
+	}
+	if roles.Has("scheduler") && !w.noJobs {
+		out = append(out, w.scheduler())
+	}
+	if roles.Has("relay") && w.conns.broker != nil {
+		r := &relay{
+			pool: w.conns.pool, direct: w.conns.direct, broker: w.conns.broker, log: component(w.log, "relay"),
+		}
+		out = append(out, r.Run)
+	}
+	return out
+}
+
+// senders send the texts, email and webhooks waiting in Postgres, woken when
+// another process queues one.
+func (w workers) senders() []loop {
+	listener := &workListener{direct: w.conns.direct, svc: w.svc, log: component(w.log, "work")}
+	return []loop{w.svc.SMS.Run, w.svc.Mail.Run, w.svc.Webhooks.Run, listener.Run}
+}
+
+// consumers take from RabbitMQ the work the settings send through it.
+func (w workers) consumers() []loop {
+	b := w.conns.broker
+	var out []loop
+	if w.queues.positions != nil {
+		out = append(out, func(ctx context.Context) {
+			b.Consume(ctx, "tracking.ingest", trackingPrefetch, storePositions(w.svc.Tracking))
+		})
+	}
+	for kind, deliver := range map[string]func(context.Context, []uuid.UUID) error{
+		service.WorkSMS:      w.svc.SMS.DeliverQueued,
+		service.WorkCodes:    w.svc.SMS.DeliverQueued,
+		service.WorkMail:     w.svc.Mail.DeliverQueued,
+		service.WorkWebhooks: w.svc.Webhooks.DeliverQueued,
+	} {
+		if w.queues.senders[kind] {
+			out = append(out, func(ctx context.Context) {
+				b.Consume(ctx, senderQueues[kind], senderPrefetch, deliverWork(deliver))
+			})
+		}
+	}
+	if w.cfg.Queues.Jobs == config.Queue {
+		out = append(out, func(ctx context.Context) {
+			b.Consume(ctx, "jobs.scheduled", jobsPrefetch, runJobs(w.svc.Jobs))
+		})
+	}
+	return out
+}
+
+// scheduler names the timed jobs on their queue for a worker to run, or runs
+// them itself without one.
+func (w workers) scheduler() loop {
+	if w.cfg.Queues.Jobs != config.Queue {
+		return w.svc.Jobs.Run
+	}
+	jobs := brokerJobs{w.conns.broker}
+	return func(ctx context.Context) { w.svc.Jobs.Schedule(ctx, jobs.Publish) }
+}
