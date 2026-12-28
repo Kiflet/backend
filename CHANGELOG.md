@@ -81,6 +81,9 @@ What changed in each release, newest first.
 
 ### Fixed
 
+- The API's specification says that adding a vehicle, inviting a colleague
+  and bringing one back can be refused with a 402, which is what they answer
+  while the company is read-only (its trial over, or an invoice long unpaid).
 - The load test gives its phones five minutes to download their first loads: on a
   database that had just started, 12,000 took longer than the minute k6 allows,
   and the test stopped before it began.

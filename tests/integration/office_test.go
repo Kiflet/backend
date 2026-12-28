@@ -50,6 +50,12 @@ func (b *browser) tenant() string {
 	return scalar[string](b.e.t, `SELECT tenant_id::text FROM users WHERE email = $1`, b.email)
 }
 
+// endTrial ends the company's trial, which makes it read-only.
+func (b *browser) endTrial() {
+	b.e.t.Helper()
+	exec(b.e.t, `UPDATE tenants SET trial_ends_at = NOW() - INTERVAL '1 minute' WHERE id = $1`, b.tenant())
+}
+
 // signInAs is a new browser, signed in with this email or phone.
 func (e *env) signInAs(identifier, password string) *browser {
 	e.t.Helper()
