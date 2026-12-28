@@ -3,12 +3,13 @@ package app
 import (
 	"context"
 	"encoding/json"
+	"log/slog"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/rs/zerolog"
 
 	"github.com/kiflet/backend/internal/platform/database"
+	"github.com/kiflet/backend/pkg/logger"
 	"github.com/kiflet/backend/pkg/retry"
 )
 
@@ -33,7 +34,7 @@ type liveRelay struct {
 	pool   *pgxpool.Pool
 	direct *database.Direct
 	hub    localHub
-	log    zerolog.Logger
+	log    *slog.Logger
 }
 
 type liveNote struct {
@@ -48,14 +49,14 @@ type liveNote struct {
 func (l *liveRelay) BroadcastToTenant(tenantID string, message []byte) {
 	payload, err := json.Marshal(liveNote{Tenant: tenantID, Message: message})
 	if err != nil || len(payload) > maxNotify {
-		l.log.Warn().Int("bytes", len(payload)).Msg("live update too large to share between instances")
+		l.log.Warn("live update too large to share between instances", slog.Int("bytes", len(payload)))
 		l.hub.BroadcastToTenant(tenantID, message)
 		return
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
 	if _, err := l.pool.Exec(ctx, "SELECT pg_notify($1, $2)", liveChannel, string(payload)); err != nil {
-		l.log.Warn().Err(err).Msg("publish live update")
+		l.log.WarnContext(ctx, "publish live update", logger.Err(err))
 		l.hub.BroadcastToTenant(tenantID, message)
 	}
 }
@@ -66,7 +67,7 @@ func (l *liveRelay) BroadcastToTenant(tenantID string, message []byte) {
 // WebSocket reconnects.
 func (l *liveRelay) Run(ctx context.Context) {
 	retry.Keep(ctx, l.listen, func(err error, wait time.Duration) {
-		l.log.Warn().Err(err).Dur("retry_in", wait).Msg("live updates: listener lost")
+		l.log.WarnContext(ctx, "live updates: listener lost", logger.Err(err), slog.Duration("retry_in", wait))
 	})
 }
 
@@ -86,7 +87,7 @@ func (l *liveRelay) listen(ctx context.Context) error {
 		}
 		var note liveNote
 		if err := json.Unmarshal([]byte(n.Payload), &note); err != nil || note.Tenant == "" {
-			l.log.Warn().Msg("live updates: a notification that isn't one")
+			l.log.WarnContext(ctx, "live updates: a notification that isn't one")
 			continue
 		}
 		l.hub.BroadcastToTenant(note.Tenant, note.Message)

@@ -15,6 +15,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	mathrand "math/rand/v2"
 	"strconv"
 	"strings"
@@ -22,9 +23,9 @@ import (
 	"time"
 
 	amqp "github.com/rabbitmq/amqp091-go"
-	"github.com/rs/zerolog"
 	"go.opentelemetry.io/otel/trace"
 
+	"github.com/kiflet/backend/pkg/logger"
 	"github.com/kiflet/backend/pkg/metrics"
 	"github.com/kiflet/backend/pkg/retry"
 	"github.com/kiflet/backend/pkg/tracing"
@@ -144,7 +145,7 @@ var Topology = []Queue{
 // lost.
 type Broker struct {
 	urls []string // the nodes of one cluster
-	log  zerolog.Logger
+	log  *slog.Logger
 
 	mu     sync.Mutex
 	conn   *amqp.Connection
@@ -169,7 +170,7 @@ const patience = 500 * time.Millisecond
 // Dial connects and declares the exchanges and queues. The address may be
 // several, with commas between them: the nodes of a cluster, any of which
 // will do.
-func Dial(ctx context.Context, url string, log zerolog.Logger) (*Broker, error) {
+func Dial(ctx context.Context, url string, log *slog.Logger) (*Broker, error) {
 	b := &Broker{urls: addresses(url), log: log}
 	if len(b.urls) == 0 {
 		return nil, errors.New("rabbitmq: no address")
@@ -183,7 +184,7 @@ func Dial(ctx context.Context, url string, log zerolog.Logger) (*Broker, error) 
 		if time.Now().After(deadline) || ctx.Err() != nil {
 			return nil, fmt.Errorf("rabbitmq: %w", err)
 		}
-		log.Warn().Err(err).Msg("rabbitmq not ready, retrying")
+		log.WarnContext(ctx, "rabbitmq not ready, retrying", logger.Err(err))
 		select {
 		case <-ctx.Done():
 			return nil, ctx.Err()
@@ -449,12 +450,13 @@ func of(err error, i int) error {
 func (b *Broker) Consume(ctx context.Context, queue string, prefetch int, handler Handler) {
 	q, ok := lookup(queue)
 	if !ok {
-		b.log.Error().Str("queue", queue).Msg("rabbitmq: no such queue in the topology")
+		b.log.ErrorContext(ctx, "rabbitmq: no such queue in the topology", slog.String("queue", queue))
 		return
 	}
 	retry.Keep(ctx, func(ctx context.Context) error { return b.consume(ctx, q, prefetch, handler) },
 		func(err error, wait time.Duration) {
-			b.log.Warn().Err(err).Str("queue", queue).Dur("retry_in", wait).Msg("rabbitmq: consumer lost")
+			b.log.WarnContext(ctx, "rabbitmq: consumer lost",
+				logger.Err(err), slog.String("queue", queue), slog.Duration("retry_in", wait))
 		})
 }
 
@@ -557,7 +559,8 @@ func (b *Broker) handle(ctx context.Context, ch *amqp.Channel, q Queue, batch []
 		}
 	}
 	if err != nil {
-		b.log.Warn().Err(err).Str("queue", q.Name).Int("messages", len(good)).Msg("rabbitmq: handler failed")
+		b.log.WarnContext(ctx, "rabbitmq: handler failed",
+			logger.Err(err), slog.String("queue", q.Name), slog.Int("messages", len(good)))
 	}
 }
 
@@ -574,12 +577,13 @@ func (b *Broker) park(ctx context.Context, ch *amqp.Channel, q Queue, d amqp.Del
 	})
 	if err != nil {
 		// Left unacknowledged: it comes back when the channel closes.
-		b.log.Error().Err(err).Str("queue", q.Name).Msg("rabbitmq: park a message")
+		b.log.ErrorContext(ctx, "rabbitmq: park a message", logger.Err(err), slog.String("queue", q.Name))
 		return
 	}
 	_ = d.Ack(false)
 	metrics.BrokerConsumed.WithLabelValues(q.Name, "parked").Inc()
-	b.log.Error().Str("queue", q.Name).Str("id", d.MessageId).Str("error", why).Msg("rabbitmq: message parked after its last attempt")
+	b.log.ErrorContext(ctx, "rabbitmq: message parked after its last attempt",
+		slog.String("queue", q.Name), slog.String("id", d.MessageId), slog.String("error", why))
 }
 
 // attempts is how many times a message has failed: how often it has come

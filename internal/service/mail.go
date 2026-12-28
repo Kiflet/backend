@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"log/slog"
 	"net/mail"
 	"strings"
 	"time"
@@ -10,6 +11,7 @@ import (
 
 	"github.com/kiflet/backend/internal/db"
 	"github.com/kiflet/backend/internal/platform/database"
+	"github.com/kiflet/backend/pkg/logger"
 	"github.com/kiflet/backend/pkg/metrics"
 )
 
@@ -66,7 +68,7 @@ type outboundEmail struct {
 func (c *core) enqueueEmail(ctx context.Context, q *db.Queries, after *afterCommit, m outboundEmail) {
 	addr, err := mail.ParseAddress(m.To)
 	if err != nil {
-		c.log.Warn().Str("purpose", m.Purpose).Msg("email not sent: invalid address")
+		c.log.WarnContext(ctx, "email not sent: invalid address", slog.String("purpose", m.Purpose))
 		return
 	}
 	row, err := q.EnqueueEmail(ctx, db.EnqueueEmailParams{
@@ -74,7 +76,7 @@ func (c *core) enqueueEmail(ctx context.Context, q *db.Queries, after *afterComm
 		Body: m.Body, Purpose: m.Purpose, Sensitive: m.Sensitive,
 	})
 	if err != nil {
-		c.log.Error().Err(err).Str("purpose", m.Purpose).Msg("enqueue email")
+		c.log.ErrorContext(ctx, "enqueue email", logger.Err(err), slog.String("purpose", m.Purpose))
 		return
 	}
 	c.handOff(ctx, after.fn(), WorkMail, []pgtype.UUID{row.ID}, c.mail.kick)
@@ -140,7 +142,7 @@ func (s *MailService) drain(ctx context.Context) {
 	for ctx.Err() == nil {
 		batch, err := s.q.ClaimQueuedEmails(context.WithoutCancel(ctx), 20)
 		if err != nil {
-			s.log.Error().Err(err).Msg("claim queued email")
+			s.log.ErrorContext(ctx, "claim queued email", logger.Err(err))
 			return
 		}
 		if len(batch) == 0 {
@@ -165,7 +167,7 @@ func (s *MailService) release(batch []db.Email) {
 	ctx, cancel := context.WithTimeout(database.ForEveryCompany(context.Background()), 5*time.Second)
 	defer cancel()
 	if err := s.q.ReleaseEmails(ctx, ids); err != nil {
-		s.log.Warn().Err(err).Int("emails", len(ids)).Msg("hand back claimed email")
+		s.log.WarnContext(ctx, "hand back claimed email", logger.Err(err), slog.Int("emails", len(ids)))
 	}
 }
 
@@ -187,14 +189,14 @@ func (s *MailService) deliver(ctx context.Context, m db.Email) {
 	if err == nil {
 		metrics.Messages.WithLabelValues("email", provider, "sent").Inc()
 		if err := s.q.MarkEmailSent(ctx, db.MarkEmailSentParams{ID: m.ID, Provider: &provider}); err != nil {
-			s.log.Error().Err(err).Msg("mark email sent")
+			s.log.ErrorContext(ctx, "mark email sent", logger.Err(err))
 		}
 		return
 	}
 	msg := truncate(err.Error(), 300)
 	if int(m.Attempts) > len(emailBackoff) {
 		metrics.Messages.WithLabelValues("email", provider, "failed").Inc()
-		s.log.Warn().Err(err).Str("purpose", m.Purpose).Msg("email failed permanently")
+		s.log.WarnContext(ctx, "email failed permanently", logger.Err(err), slog.String("purpose", m.Purpose))
 		_ = s.q.MarkEmailFailed(ctx, db.MarkEmailFailedParams{ID: m.ID, LastError: &msg})
 		return
 	}

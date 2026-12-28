@@ -3,6 +3,7 @@ package web
 import (
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"net/http"
 	"strings"
 
@@ -10,6 +11,7 @@ import (
 
 	"github.com/kiflet/backend/internal/platform/text"
 	"github.com/kiflet/backend/internal/service"
+	"github.com/kiflet/backend/pkg/logger"
 )
 
 func writeJSON(w http.ResponseWriter, status int, v any) {
@@ -60,7 +62,7 @@ func (s *Server) apiErrorIn(w http.ResponseWriter, r *http.Request, lang string,
 		}})
 		return
 	}
-	s.log.Error().Err(err).Str("path", logPath(r)).Msg("api request failed")
+	s.log.ErrorContext(r.Context(), "api request failed", logger.Err(err), slog.String("path", logPath(r)))
 	msg := "Something went wrong on our side. Please try again."
 	if lang != text.English {
 		msg = text.T(lang, "error.internal_detail")

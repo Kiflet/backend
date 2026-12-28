@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"strconv"
 	"strings"
 	"time"
@@ -12,6 +13,7 @@ import (
 	"github.com/kiflet/backend/internal/db"
 	"github.com/kiflet/backend/internal/model"
 	"github.com/kiflet/backend/internal/platform/database"
+	"github.com/kiflet/backend/pkg/logger"
 )
 
 // Run is the billing part of the periodic jobs: payments the provider
@@ -47,7 +49,7 @@ func (s *BillingService) Renew(ctx context.Context) error {
 	}
 	for _, t := range due {
 		if err := s.renew(database.ForCompany(ctx, t.ID), t.ID); err != nil {
-			s.log.Error().Err(err).Str("tenant", t.ID.String()).Msg("renew subscription")
+			s.log.ErrorContext(ctx, "renew subscription", logger.Err(err), slog.String("tenant", t.ID.String()))
 		}
 	}
 	return nil
@@ -144,7 +146,7 @@ func (s *BillingService) BillUsage(ctx context.Context) error {
 	}
 	for _, t := range tenants {
 		if err := s.billUsage(database.ForCompany(ctx, t.ID), t.ID, current); err != nil {
-			s.log.Error().Err(err).Str("tenant", t.ID.String()).Msg("bill text usage")
+			s.log.ErrorContext(ctx, "bill text usage", logger.Err(err), slog.String("tenant", t.ID.String()))
 		}
 	}
 	return nil
@@ -203,7 +205,7 @@ func (s *BillingService) Remind(ctx context.Context) error {
 	}
 	for _, t := range trials {
 		if err := s.trialNotice(database.ForCompany(ctx, t.ID), t, now); err != nil {
-			s.log.Error().Err(err).Str("tenant", t.ID.String()).Msg("trial notice")
+			s.log.ErrorContext(ctx, "trial notice", logger.Err(err), slog.String("tenant", t.ID.String()))
 		}
 	}
 	debts, err := s.q.ListOverdueDebts(ctx, toTimestamp(now))
@@ -212,7 +214,7 @@ func (s *BillingService) Remind(ctx context.Context) error {
 	}
 	for _, inv := range debts {
 		if err := s.debtNotice(database.ForCompany(ctx, inv.TenantID), inv, now); err != nil {
-			s.log.Error().Err(err).Str("invoice", inv.Number).Msg("overdue notice")
+			s.log.ErrorContext(ctx, "overdue notice", logger.Err(err), slog.String("invoice", inv.Number))
 		}
 	}
 	return nil

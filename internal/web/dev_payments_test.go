@@ -6,16 +6,15 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/rs/zerolog"
-
 	"github.com/kiflet/backend/internal/db"
+	"github.com/kiflet/backend/pkg/logger"
 	"github.com/kiflet/backend/pkg/payments"
 )
 
 // The pages that stand in for a payment provider, at every step a payer can
 // see.
 func TestDevPages(t *testing.T) {
-	s := &Server{log: zerolog.Nop()}
+	s := &Server{log: logger.Discard()}
 	bill := &payments.CBEBirrBill{ResultCode: payments.CBEBirrOK, Description: "Invoice INV-1", CustomerName: "Abay Haulage"}
 	for _, c := range []struct {
 		name, page string

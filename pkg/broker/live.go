@@ -4,12 +4,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"slices"
 	"strings"
 	"time"
 
 	amqp "github.com/rabbitmq/amqp091-go"
 
+	"github.com/kiflet/backend/pkg/logger"
 	"github.com/kiflet/backend/pkg/retry"
 )
 
@@ -55,7 +57,7 @@ type Watched interface {
 func (b *Broker) SubscribeLive(ctx context.Context, watched Watched, fn func(tenantID string, body []byte)) {
 	retry.Keep(ctx, func(ctx context.Context) error { return b.subscribeLive(ctx, watched, fn) },
 		func(err error, wait time.Duration) {
-			b.log.Warn().Err(err).Dur("retry_in", wait).Msg("rabbitmq: live updates lost")
+			b.log.WarnContext(ctx, "rabbitmq: live updates lost", logger.Err(err), slog.Duration("retry_in", wait))
 		})
 }
 

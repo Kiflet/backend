@@ -2,12 +2,12 @@ package app
 
 import (
 	"context"
+	"log/slog"
 	"time"
-
-	"github.com/rs/zerolog"
 
 	"github.com/kiflet/backend/internal/platform/database"
 	"github.com/kiflet/backend/internal/service"
+	"github.com/kiflet/backend/pkg/logger"
 	"github.com/kiflet/backend/pkg/retry"
 )
 
@@ -17,12 +17,12 @@ import (
 type workListener struct {
 	direct *database.Direct
 	svc    *service.Services
-	log    zerolog.Logger
+	log    *slog.Logger
 }
 
 func (w *workListener) Run(ctx context.Context) {
 	retry.Keep(ctx, w.listen, func(err error, wait time.Duration) {
-		w.log.Warn().Err(err).Dur("retry_in", wait).Msg("work wake-ups: listener lost")
+		w.log.WarnContext(ctx, "work wake-ups: listener lost", logger.Err(err), slog.Duration("retry_in", wait))
 	})
 }
 

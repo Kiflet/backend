@@ -9,7 +9,6 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	chimw "github.com/go-chi/chi/v5/middleware"
-	"github.com/rs/zerolog"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/codes"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
@@ -18,6 +17,8 @@ import (
 
 	"github.com/kiflet/backend/internal/platform/config"
 	"github.com/kiflet/backend/internal/service"
+	"github.com/kiflet/backend/pkg/logger"
+	"github.com/kiflet/backend/pkg/tracing"
 )
 
 // A client may send any forwarding header it likes. Behind a proxy, only
@@ -60,7 +61,7 @@ func TestClientIPBelievesOnlyTheProxy(t *testing.T) {
 // they were asked for.
 func TestLinksStayOutOfTheLog(t *testing.T) {
 	var log bytes.Buffer
-	s := &Server{cfg: &config.Config{}, log: zerolog.New(&log)}
+	s := &Server{cfg: &config.Config{}, log: logger.New(logger.Options{Output: &log, TraceID: tracing.ID})}
 	h := chi.NewRouter()
 	h.Use(s.logRequests, s.recoverer)
 	ok := func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) }
@@ -92,7 +93,7 @@ func TestRequestsAreTraced(t *testing.T) {
 	otel.SetTracerProvider(sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(spans)))
 	defer otel.SetTracerProvider(noop.NewTracerProvider())
 	var log bytes.Buffer
-	s := &Server{cfg: &config.Config{}, log: zerolog.New(&log)}
+	s := &Server{cfg: &config.Config{}, log: logger.New(logger.Options{Output: &log, TraceID: tracing.ID})}
 	h := chi.NewRouter()
 	h.Use(s.recoverer, s.logRequests) // as routes() has them
 	ok := func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("ok")) }

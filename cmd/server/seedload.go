@@ -7,13 +7,13 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/url"
 	"os"
 	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/rs/zerolog"
 
 	"github.com/kiflet/backend/internal/app"
 	"github.com/kiflet/backend/internal/model"
@@ -42,7 +42,7 @@ var loadFrom, loadTo = [2]float64{9.0108, 38.7613}, [2]float64{8.5400, 39.2700}
 // road, signs every driver in, and writes their tokens and shipments as
 // JSON to --out for k6 (tests/load). It refuses unless --on names the
 // host of PUBLIC_URL, so it isn't run against the wrong site by mistake.
-func seedLoad(ctx context.Context, cfg *config.Config, pool *pgxpool.Pool, log zerolog.Logger, args []string) error {
+func seedLoad(ctx context.Context, cfg *config.Config, pool *pgxpool.Pool, log *slog.Logger, args []string) error {
 	fs := flag.NewFlagSet("seed-load", flag.ContinueOnError)
 	companies := fs.Int("companies", 60, "companies to make")
 	perCompany := fs.Int("drivers", 200, "drivers in each company")
@@ -104,7 +104,8 @@ func seedLoad(ctx context.Context, cfg *config.Config, pool *pgxpool.Pool, log z
 			if err != nil {
 				errs = append(errs, fmt.Errorf("company %d: %w", c, err))
 			}
-			log.Info().Int("company", c).Int("phones", len(phones)).Dur("took", time.Since(start)).Msg("load test company")
+			log.InfoContext(ctx, "load test company",
+				slog.Int("company", c), slog.Int("phones", len(phones)), slog.Duration("took", time.Since(start)))
 		})
 		if ctx.Err() != nil {
 			break

@@ -2,6 +2,7 @@ package web
 
 import (
 	"errors"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"time"
@@ -14,6 +15,7 @@ import (
 	"github.com/kiflet/backend/internal/platform/phone"
 	"github.com/kiflet/backend/internal/platform/text"
 	"github.com/kiflet/backend/internal/service"
+	"github.com/kiflet/backend/pkg/logger"
 	"github.com/kiflet/backend/pkg/payments"
 )
 
@@ -316,7 +318,8 @@ func (s *Server) payOptions(r *http.Request, d *service.InvoiceDetail) []payOpti
 func (s *Server) paymentFail(w http.ResponseWriter, r *http.Request, err error) {
 	switch {
 	case errors.Is(err, payments.ErrBadSignature), errors.Is(err, payments.ErrUnauthorized):
-		s.log.Warn().Err(err).Str("path", r.RequestURI).Msg("payment provider call refused")
+		s.log.WarnContext(r.Context(), "payment provider call refused",
+			logger.Err(err), slog.String("path", r.RequestURI))
 		writeJSONError(w, r, http.StatusUnauthorized, "unauthorized", "The call could not be verified.")
 	case errors.Is(err, payments.ErrMalformed):
 		writeJSONError(w, r, http.StatusBadRequest, "validation_error", "The call could not be read.")

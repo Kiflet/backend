@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
@@ -12,6 +13,7 @@ import (
 	"github.com/kiflet/backend/internal/model"
 	"github.com/kiflet/backend/internal/modules/driversync"
 	"github.com/kiflet/backend/internal/modules/proof"
+	"github.com/kiflet/backend/pkg/logger"
 	"github.com/kiflet/backend/pkg/metrics"
 )
 
@@ -63,7 +65,7 @@ func (j *Jobs) Run(ctx context.Context) {
 		usage := time.Since(lastUsage) > usageEvery
 		ran, err := j.once(ctx, retention, usage)
 		if err != nil && ctx.Err() == nil {
-			j.log.Error().Err(err).Msg("periodic jobs")
+			j.log.ErrorContext(ctx, "periodic jobs", logger.Err(err))
 		}
 		// A failed run is retried at its next turn, not every minute: the
 		// health panel shows the error meanwhile.
@@ -278,7 +280,7 @@ func (j *Jobs) Retention(ctx context.Context) error {
 	some := func(what string, n int64, err error) {
 		part(what, err)
 		if err == nil && n > 0 {
-			j.log.Info().Int64("count", n).Msg("retention: " + what)
+			j.log.InfoContext(ctx, "retention", slog.String("removed", what), slog.Int64("count", n))
 		}
 	}
 
@@ -321,7 +323,7 @@ func (j *Jobs) TrackingPartitions(ctx context.Context) error {
 		return err
 	}
 	if made > 0 {
-		j.log.Info().Int32("partitions", made).Msg("made tracking partitions")
+		j.log.InfoContext(ctx, "made tracking partitions", slog.Int("partitions", int(made)))
 	}
 	return nil
 }

@@ -2,6 +2,8 @@ package sms
 
 import (
 	"testing"
+
+	"github.com/kiflet/backend/pkg/logger"
 )
 
 func TestNormalizeEthiopianPhone(t *testing.T) {
@@ -105,7 +107,7 @@ func TestNormalizeEthiopianPhone(t *testing.T) {
 }
 
 func TestNewProvider_EthioTelecom(t *testing.T) {
-	logger := &mockLogger{}
+	log := logger.Discard()
 
 	cfg := Config{
 		Provider:             ProviderEthioTelecom,
@@ -114,7 +116,7 @@ func TestNewProvider_EthioTelecom(t *testing.T) {
 		EthioTelecomSenderID: "SENDER",
 	}
 
-	provider, err := NewProvider(cfg, logger)
+	provider, err := NewProvider(cfg, log)
 	if err != nil {
 		t.Fatalf("NewProvider() error = %v", err)
 	}
@@ -127,7 +129,7 @@ func TestNewProvider_EthioTelecom(t *testing.T) {
 }
 
 func TestNewProvider_EthioTelecomMissingConfig(t *testing.T) {
-	logger := &mockLogger{}
+	log := logger.Discard()
 
 	tests := []struct {
 		name   string
@@ -151,7 +153,7 @@ func TestNewProvider_EthioTelecomMissingConfig(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			_, err := NewProvider(tt.config, logger)
+			_, err := NewProvider(tt.config, log)
 			if err == nil {
 				t.Error("NewProvider() expected error for missing config, got nil")
 			}
@@ -160,13 +162,13 @@ func TestNewProvider_EthioTelecomMissingConfig(t *testing.T) {
 }
 
 func TestNewProvider_Mock(t *testing.T) {
-	logger := &mockLogger{}
+	log := logger.Discard()
 
 	cfg := Config{
 		Provider: ProviderMock,
 	}
 
-	provider, err := NewProvider(cfg, logger)
+	provider, err := NewProvider(cfg, log)
 	if err != nil {
 		t.Fatalf("NewProvider() error = %v", err)
 	}
@@ -179,21 +181,14 @@ func TestNewProvider_Mock(t *testing.T) {
 }
 
 func TestNewProvider_UnknownProvider(t *testing.T) {
-	logger := &mockLogger{}
+	log := logger.Discard()
 
 	cfg := Config{
 		Provider: ProviderType("unknown"),
 	}
 
-	_, err := NewProvider(cfg, logger)
+	_, err := NewProvider(cfg, log)
 	if err == nil {
 		t.Error("NewProvider() expected error for unknown provider, got nil")
 	}
 }
-
-type mockLogger struct{}
-
-func (m *mockLogger) Info(msg string, fields ...interface{})  {}
-func (m *mockLogger) Error(msg string, fields ...interface{}) {}
-func (m *mockLogger) Warn(msg string, fields ...interface{})  {}
-func (m *mockLogger) Debug(msg string, fields ...interface{}) {}

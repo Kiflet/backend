@@ -4,25 +4,26 @@ package app
 import (
 	"context"
 	"encoding/json"
+	"log/slog"
 
 	"github.com/jackc/pgx/v5/pgtype"
-	"github.com/rs/zerolog"
 
 	"github.com/kiflet/backend/internal/modules/audit"
 	"github.com/kiflet/backend/internal/modules/audit/store"
 	"github.com/kiflet/backend/internal/platform/database"
+	"github.com/kiflet/backend/pkg/logger"
 )
 
 // Service is audit.Log on Postgres.
 type Service struct {
 	q   *store.Queries
-	log zerolog.Logger
+	log *slog.Logger
 }
 
 var _ audit.Log = (*Service)(nil)
 
 // New is the audit module, reading through conn (the pool).
-func New(conn database.Conn, log zerolog.Logger) *Service {
+func New(conn database.Conn, log *slog.Logger) *Service {
 	return &Service{q: store.New(conn), log: log}
 }
 
@@ -34,7 +35,7 @@ func (s *Service) Write(ctx context.Context, conn database.Conn, e audit.Entry) 
 		IpAddress: text(e.IP), UserAgent: text(e.UserAgent),
 	})
 	if err != nil {
-		s.log.Error().Err(err).Str("action", e.Action).Msg("write audit log")
+		s.log.ErrorContext(ctx, "write audit log", logger.Err(err), slog.String("action", e.Action))
 	}
 }
 

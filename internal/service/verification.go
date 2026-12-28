@@ -7,6 +7,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"log/slog"
 	"math/big"
 	"time"
 
@@ -82,12 +83,14 @@ func (c *core) withinCodeBudget(ctx context.Context, q *db.Queries) error {
 	}
 	if sent >= budget {
 		metrics.VerificationBudgetUsed.Set(1)
-		c.log.Error().Int64("sent", sent).Int64("budget", budget).Msg("daily budget of verification codes reached: codes refused")
+		c.log.ErrorContext(ctx, "daily budget of verification codes reached: codes refused",
+			slog.Int64("sent", sent), slog.Int64("budget", budget))
 		return errCodeBudget
 	}
 	metrics.VerificationBudgetUsed.Set(float64(sent+1) / float64(budget))
 	if (sent+1)*5 == budget*4 {
-		c.log.Warn().Int64("sent", sent+1).Int64("budget", budget).Msg("80% of the daily budget of verification codes used")
+		c.log.WarnContext(ctx, "80% of the daily budget of verification codes used",
+			slog.Int64("sent", sent+1), slog.Int64("budget", budget))
 	}
 	return nil
 }

@@ -11,6 +11,7 @@ import (
 	"github.com/kiflet/backend/internal/db"
 	"github.com/kiflet/backend/internal/modules/driversync"
 	"github.com/kiflet/backend/internal/platform/geo"
+	"github.com/kiflet/backend/pkg/logger"
 )
 
 // AlertLongStop is a truck on the road standing still outside a town.
@@ -142,7 +143,7 @@ func (c *core) ruleAllows(ctx context.Context, q *db.Queries, tenantID pgtype.UU
 	}
 	r, _, err := c.alertRules(ctx, q, tenantID)
 	if err != nil {
-		c.log.Error().Err(err).Msg("alert rules")
+		c.log.ErrorContext(ctx, "alert rules", logger.Err(err))
 		return true
 	}
 	return r.ProblemsOn
@@ -224,7 +225,7 @@ func (j *Jobs) CheckRecording(ctx context.Context) error {
 func (c *core) smsAlert(ctx context.Context, q *db.Queries, after *afterCommit, a db.Alert) {
 	to, err := q.ListAlertSMSRecipients(ctx, db.ListAlertSMSRecipientsParams{TenantID: a.TenantID, AlertType: a.AlertType})
 	if err != nil {
-		c.log.Error().Err(err).Msg("alert sms recipients")
+		c.log.ErrorContext(ctx, "alert sms recipients", logger.Err(err))
 		return
 	}
 	if len(to) == 0 {

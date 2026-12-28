@@ -11,9 +11,9 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/rs/zerolog"
 
 	"github.com/kiflet/backend/internal/platform/database"
+	"github.com/kiflet/backend/pkg/logger"
 )
 
 // TestNoCopyToRead (operations): two addresses are named, as with a copy of
@@ -36,7 +36,7 @@ func TestNoCopyToRead(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer raw.Close()
-	copied, err := direct.Copy(ctx, raw, zerolog.Nop())
+	copied, err := direct.Copy(ctx, raw, logger.Discard())
 	if err != nil || copied == nil {
 		t.Fatalf("no copy among two addresses: %v", err)
 	}

@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 
 	"github.com/kiflet/backend/pkg/console"
 )
@@ -49,15 +50,15 @@ type Config struct {
 
 // NewProvider returns the configured provider. Opt-outs, pacing and retries
 // across restarts are the caller's: Kiflet's outbox handles them.
-func NewProvider(cfg Config, logger Logger) (SMSProvider, error) {
+func NewProvider(cfg Config, log *slog.Logger) (SMSProvider, error) {
 	switch cfg.Provider {
 	case ProviderEthioTelecom:
 		if cfg.EthioTelecomAPIURL == "" || cfg.EthioTelecomAPIKey == "" {
 			return nil, errors.New("missing Ethio Telecom configuration")
 		}
-		return NewEthioTelecomProvider(cfg.EthioTelecomAPIURL, cfg.EthioTelecomAPIKey, cfg.EthioTelecomSenderID, logger), nil
+		return NewEthioTelecomProvider(cfg.EthioTelecomAPIURL, cfg.EthioTelecomAPIKey, cfg.EthioTelecomSenderID, log), nil
 	case ProviderMock:
-		p := NewMockProvider(logger)
+		p := NewMockProvider(log)
 		p.Console = cfg.Console
 		return p, nil
 	default:
@@ -93,11 +94,4 @@ func NormalizeEthiopianPhone(phone string) (string, error) {
 	}
 
 	return "", ErrInvalidPhone
-}
-
-type Logger interface {
-	Info(msg string, fields ...interface{})
-	Error(msg string, fields ...interface{})
-	Warn(msg string, fields ...interface{})
-	Debug(msg string, fields ...interface{})
 }

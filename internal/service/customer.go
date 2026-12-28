@@ -8,6 +8,7 @@ import (
 	customerapp "github.com/kiflet/backend/internal/modules/customer/app"
 	"github.com/kiflet/backend/internal/modules/shipments"
 	"github.com/kiflet/backend/internal/platform/events"
+	"github.com/kiflet/backend/pkg/logger"
 )
 
 // newCustomers is the customer module, given what it needs of the parts
@@ -50,7 +51,7 @@ func (s *ShipmentService) lastFix(ctx context.Context, sh shipments.Shipment) (c
 	})
 	if err != nil {
 		if !isNoRows(err) {
-			s.log.Error().Err(err).Msg("last position for the tracking page")
+			s.log.ErrorContext(ctx, "last position for the tracking page", logger.Err(err))
 		}
 		return customerapp.Fix{}, false
 	}
@@ -63,7 +64,7 @@ func (s *ShipmentService) customerProof(ctx context.Context, sh shipments.Shipme
 	pod, err := s.q.GetPODByShipmentID(ctx, db.GetPODByShipmentIDParams{ShipmentID: sh.ID, TenantID: sh.TenantID})
 	if err != nil {
 		if !isNoRows(err) {
-			s.log.Error().Err(err).Msg("proof for the confirmation page")
+			s.log.ErrorContext(ctx, "proof for the confirmation page", logger.Err(err))
 		}
 		return nil
 	}

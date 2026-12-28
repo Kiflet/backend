@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"encoding/base32"
 	"fmt"
+	"log/slog"
 	"strings"
 	"time"
 
@@ -14,6 +15,7 @@ import (
 	"github.com/kiflet/backend/internal/model"
 	"github.com/kiflet/backend/internal/platform/database"
 	"github.com/kiflet/backend/internal/platform/phone"
+	"github.com/kiflet/backend/pkg/logger"
 	"github.com/kiflet/backend/pkg/payments"
 )
 
@@ -73,7 +75,7 @@ func (s *BillingService) Pay(ctx context.Context, p *Principal, invoiceID pgtype
 		Timeout:     paymentPromptTTL,
 	})
 	if err != nil {
-		s.log.Error().Err(err).Str("provider", prov.Code()).Msg("start payment")
+		s.log.ErrorContext(ctx, "start payment", logger.Err(err), slog.String("provider", prov.Code()))
 		_ = s.q.FinishPayment(ctx, db.FinishPaymentParams{ID: pay.ID, Status: paymentFailed, Note: ptr("The provider could not be reached.")})
 		return pay, "", conflict(prov.Label() + " could not be reached. Try again in a moment, or pay by bank transfer.")
 	}
@@ -167,8 +169,9 @@ func (s *BillingService) Settle(ctx context.Context, providerCode string, n paym
 			return nil
 		}
 		if n.Amount != pay.AmountSantim {
-			s.log.Warn().Str("reference", pay.Reference).Int64("expected", pay.AmountSantim).Int64("reported", n.Amount).
-				Msg("payment notification for the wrong amount")
+			s.log.WarnContext(ctx, "payment notification for the wrong amount",
+				slog.String("reference", pay.Reference), slog.Int64("expected", pay.AmountSantim),
+				slog.Int64("reported", n.Amount))
 			return invalid("amount", "The amount does not match the payment.")
 		}
 		if err := q.FinishPayment(ctx, db.FinishPaymentParams{ID: pay.ID, Status: paymentPaid, ProviderRef: toText(n.ProviderRef), Raw: raw}); err != nil {
@@ -271,7 +274,8 @@ func (s *BillingService) BillPaid(ctx context.Context, providerCode string, bp p
 			if err := q.FlagRefundDue(ctx, db.FlagRefundDueParams{ID: pay.ID, Note: &note}); err != nil {
 				return err
 			}
-			s.log.Warn().Str("reference", pay.Reference).Str("invoice", inv.Number).Msg("payment for the wrong amount needs a refund")
+			s.log.WarnContext(ctx, "payment for the wrong amount needs a refund",
+				slog.String("reference", pay.Reference), slog.String("invoice", inv.Number))
 			s.audit(ctx, q, actor, "payment_refund_due", "invoice", inv.ID, nil,
 				map[string]any{"invoice": inv.Number, "reference": pay.Reference, "amount": payments.FormatETB(pay.AmountSantim)})
 			return nil
@@ -297,7 +301,7 @@ func (s *BillingService) CheckPayment(ctx context.Context, p *Principal, id pgty
 		return
 	}
 	if err := s.check(ctx, id, 10*time.Second); err != nil {
-		s.log.Warn().Err(err).Str("reference", pay.Reference).Msg("check payment")
+		s.log.WarnContext(ctx, "check payment", logger.Err(err), slog.String("reference", pay.Reference))
 	}
 }
 
@@ -329,7 +333,7 @@ func (s *BillingService) reconcile(ctx context.Context) error {
 			break
 		}
 		if err := s.check(ctx, pay.ID, paymentCheckEvery); err != nil {
-			s.log.Warn().Err(err).Str("reference", pay.Reference).Msg("check payment")
+			s.log.WarnContext(ctx, "check payment", logger.Err(err), slog.String("reference", pay.Reference))
 		}
 	}
 	return nil
@@ -370,7 +374,8 @@ func (s *BillingService) applyPayment(ctx context.Context, q *db.Queries, after 
 		if err := q.FlagRefundDue(ctx, db.FlagRefundDueParams{ID: pay.ID, Note: &note}); err != nil {
 			return err
 		}
-		s.log.Warn().Str("reference", pay.Reference).Msg("payment for a deleted company needs a refund")
+		s.log.WarnContext(ctx, "payment for a deleted company needs a refund",
+			slog.String("reference", pay.Reference))
 		s.audit(ctx, q, a, "payment_refund_due", "payment", pay.ID, nil,
 			map[string]any{"reference": pay.Reference, "amount": payments.FormatETB(pay.AmountSantim)})
 		return nil
@@ -396,7 +401,8 @@ func (s *BillingService) applyPayment(ctx context.Context, q *db.Queries, after 
 	if err := q.FlagRefundDue(ctx, db.FlagRefundDueParams{ID: pay.ID, Note: &note}); err != nil {
 		return err
 	}
-	s.log.Warn().Str("reference", pay.Reference).Str("invoice", inv.Number).Msg("payment needs a refund")
+	s.log.WarnContext(ctx, "payment needs a refund",
+		slog.String("reference", pay.Reference), slog.String("invoice", inv.Number))
 	s.audit(ctx, q, a, "payment_refund_due", "invoice", inv.ID, nil,
 		map[string]any{"invoice": inv.Number, "reference": pay.Reference, "amount": payments.FormatETB(pay.AmountSantim)})
 	return nil

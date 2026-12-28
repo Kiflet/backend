@@ -6,6 +6,7 @@ import (
 	"context"
 	"embed"
 	"io/fs"
+	"log/slog"
 	"math"
 	"net/http"
 	"os"
@@ -16,7 +17,6 @@ import (
 	gorillaws "github.com/gorilla/websocket"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 	"github.com/redis/go-redis/v9"
-	"github.com/rs/zerolog"
 
 	"github.com/kiflet/backend/internal/platform/config"
 	"github.com/kiflet/backend/internal/platform/database"
@@ -37,7 +37,7 @@ type Server struct {
 
 	cfg     *config.Config
 	svc     *service.Services
-	log     zerolog.Logger
+	log     *slog.Logger
 	hub     *websocket.Hub
 	pool    *database.Pool
 	assets  fs.FS
@@ -60,7 +60,7 @@ type Server struct {
 
 // New builds the server.
 // rdb, when not nil, shares the request limits between instances.
-func New(cfg *config.Config, svc *service.Services, pool *database.Pool, hub *websocket.Hub, rdb redis.UniversalClient, log zerolog.Logger) (*Server, error) {
+func New(cfg *config.Config, svc *service.Services, pool *database.Pool, hub *websocket.Hub, rdb redis.UniversalClient, log *slog.Logger) (*Server, error) {
 	var root fs.FS = embedded
 	if cfg.DevReload {
 		root = os.DirFS("internal/web")

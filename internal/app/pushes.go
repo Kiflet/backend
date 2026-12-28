@@ -3,15 +3,15 @@ package app
 import (
 	"context"
 	"encoding/json"
+	"log/slog"
 	"time"
-
-	"github.com/rs/zerolog"
 
 	"github.com/kiflet/backend/internal/modules/notify"
 	"github.com/kiflet/backend/internal/platform/config"
 	"github.com/kiflet/backend/internal/platform/events"
 	"github.com/kiflet/backend/pkg/broker"
 	"github.com/kiflet/backend/pkg/console"
+	"github.com/kiflet/backend/pkg/logger"
 	"github.com/kiflet/backend/pkg/push"
 )
 
@@ -39,7 +39,7 @@ const (
 
 // tellDrivers is the consumer of notify.push, which RabbitMQ gives every
 // shipment event and broadcast: most mean nothing to a driver.
-func tellDrivers(p notify.Pushes, log zerolog.Logger) broker.Handler {
+func tellDrivers(p notify.Pushes, log *slog.Logger) broker.Handler {
 	return func(ctx context.Context, batch []broker.Delivery) error {
 		evs := make([]notify.Event, len(batch))
 		for i, d := range batch {
@@ -48,7 +48,7 @@ func tellDrivers(p notify.Pushes, log zerolog.Logger) broker.Handler {
 		errs := broker.Errors(p.Tell(ctx, evs))
 		for i, err := range errs {
 			if err != nil && batch[i].Attempt >= pushTries && ctx.Err() == nil {
-				log.Warn().Err(err).Str("type", evs[i].Type).Msg("gave up on a push")
+				log.WarnContext(ctx, "gave up on a push", logger.Err(err), slog.String("type", evs[i].Type))
 				errs[i] = nil
 			}
 		}
@@ -61,26 +61,26 @@ func tellDrivers(p notify.Pushes, log zerolog.Logger) broker.Handler {
 // stops are lost, and the phones sync as they would have.
 type localPushes struct {
 	pushes  notify.Pushes
-	log     zerolog.Logger
+	log     *slog.Logger
 	waiting chan notify.Event
 	retry   time.Duration
 }
 
-func newLocalPushes(p notify.Pushes, log zerolog.Logger) *localPushes {
+func newLocalPushes(p notify.Pushes, log *slog.Logger) *localPushes {
 	return &localPushes{pushes: p, log: log, waiting: make(chan notify.Event, 1000), retry: 5 * time.Second}
 }
 
 // add takes an event from the bus, without making its request wait.
-func (l *localPushes) add(_ context.Context, e events.Event) {
+func (l *localPushes) add(ctx context.Context, e events.Event) {
 	raw, err := json.Marshal(e.Payload)
 	if err != nil {
-		l.log.Error().Err(err).Str("type", e.Type).Msg("an event for the pushes")
+		l.log.ErrorContext(ctx, "an event for the pushes", logger.Err(err), slog.String("type", e.Type))
 		return
 	}
 	select {
 	case l.waiting <- notify.Event{Type: e.Type, TenantID: e.TenantID.String(), OccurredAt: time.Now(), Payload: raw}:
 	default:
-		l.log.Warn().Str("type", e.Type).Msg("too many pushes waiting; one is left out")
+		l.log.WarnContext(ctx, "too many pushes waiting; one is left out", slog.String("type", e.Type))
 	}
 }
 
@@ -109,7 +109,7 @@ func (l *localPushes) Run(ctx context.Context) {
 					continue
 				}
 				if try >= pushTries {
-					l.log.Warn().Err(err).Str("type", batch[i].Type).Msg("gave up on a push")
+					l.log.WarnContext(ctx, "gave up on a push", logger.Err(err), slog.String("type", batch[i].Type))
 					continue
 				}
 				failed = append(failed, batch[i])

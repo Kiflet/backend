@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/rs/zerolog"
+	"github.com/kiflet/backend/pkg/logger"
 )
 
 func TestMatches(t *testing.T) {
@@ -30,7 +30,7 @@ func TestMatches(t *testing.T) {
 // Within subscribers run at once, in order, and their errors come back;
 // After subscribers wait for the commit.
 func TestPublish(t *testing.T) {
-	b := New(false, nil, zerolog.Nop())
+	b := New(false, nil, logger.Discard())
 	var ran []string
 	b.Within("shipment.*", func(_ context.Context, _ Tx, e Event) error {
 		ran = append(ran, "within "+e.Type)

@@ -4,15 +4,16 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"slices"
 	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
-	"github.com/rs/zerolog"
 
 	"github.com/kiflet/backend/internal/service"
 	"github.com/kiflet/backend/pkg/broker"
+	"github.com/kiflet/backend/pkg/logger"
 )
 
 // trackingPrefetch is how many syncs' fixes a tracking worker takes at a
@@ -66,7 +67,7 @@ type watchedHub interface {
 type brokerLive struct {
 	broker *broker.Broker
 	hub    watchedHub
-	log    zerolog.Logger
+	log    *slog.Logger
 }
 
 // BroadcastToTenant publishes an update for every instance's dashboards of
@@ -75,7 +76,7 @@ func (l *brokerLive) BroadcastToTenant(tenantID string, message []byte) {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
 	if err := l.broker.PublishLive(ctx, tenantID, message); err != nil {
-		l.log.Warn().Err(err).Msg("publish live update")
+		l.log.WarnContext(ctx, "publish live update", logger.Err(err))
 		l.hub.BroadcastToTenant(tenantID, message)
 	}
 }

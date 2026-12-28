@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"maps"
 	"slices"
 	"strings"
@@ -19,6 +20,7 @@ import (
 	"github.com/kiflet/backend/internal/modules/shipments"
 	"github.com/kiflet/backend/internal/platform/database"
 	"github.com/kiflet/backend/internal/platform/phone"
+	"github.com/kiflet/backend/pkg/logger"
 	"github.com/kiflet/backend/pkg/metrics"
 )
 
@@ -120,7 +122,7 @@ func (c *core) enqueueSMS(ctx context.Context, q *db.Queries, after *afterCommit
 	if m.TenantID.Valid {
 		why, err := c.smsRefusal(ctx, q, after, m.TenantID, segments)
 		if err != nil {
-			c.log.Error().Err(err).Str("purpose", m.Purpose).Msg("check sms limits")
+			c.log.ErrorContext(ctx, "check sms limits", logger.Err(err), slog.String("purpose", m.Purpose))
 			return
 		}
 		if why != "" {
@@ -133,7 +135,7 @@ func (c *core) enqueueSMS(ctx context.Context, q *db.Queries, after *afterCommit
 		Body: m.Body, Purpose: m.Purpose, Sensitive: m.Sensitive, Segments: segments,
 	})
 	if err != nil {
-		c.log.Error().Err(err).Str("purpose", m.Purpose).Msg("enqueue sms")
+		c.log.ErrorContext(ctx, "enqueue sms", logger.Err(err), slog.String("purpose", m.Purpose))
 		return
 	}
 	kind := smsKind(m.Purpose)
@@ -265,7 +267,7 @@ func (s *SMSService) drain(ctx context.Context, kind string) {
 		// it would leave its messages waiting out the lease.
 		batch, err := s.q.ClaimQueuedSMS(context.WithoutCancel(ctx), db.ClaimQueuedSMSParams{Codes: kind == WorkCodes, MaxMessages: 20})
 		if err != nil {
-			s.log.Error().Err(err).Msg("claim queued sms")
+			s.log.ErrorContext(ctx, "claim queued sms", logger.Err(err))
 			return
 		}
 		if len(batch) == 0 {
@@ -318,7 +320,7 @@ func (s *SMSService) release(batch []db.SmsMessage) {
 	ctx, cancel := context.WithTimeout(database.ForEveryCompany(context.Background()), 5*time.Second)
 	defer cancel()
 	if err := s.q.ReleaseSMS(ctx, ids); err != nil {
-		s.log.Warn().Err(err).Int("messages", len(ids)).Msg("hand back claimed sms")
+		s.log.WarnContext(ctx, "hand back claimed sms", logger.Err(err), slog.Int("messages", len(ids)))
 	}
 }
 
@@ -357,18 +359,19 @@ func (s *SMSService) deliver(ctx context.Context, m db.SmsMessage) {
 		if _, dup := isUniqueViolation(err); dup {
 			// The provider reused an ID. The text went, which matters more
 			// than matching its delivery report.
-			s.log.Warn().Str("provider", provider).Str("message_id", id).Msg("sms provider reused a message id")
+			s.log.WarnContext(ctx, "sms provider reused a message id",
+				slog.String("provider", provider), slog.String("message_id", id))
 			sent.ProviderMessageID = nil
 			err = s.q.MarkSMSSent(ctx, sent)
 		}
 		if err != nil {
-			s.log.Error().Err(err).Msg("mark sms sent")
+			s.log.ErrorContext(ctx, "mark sms sent", logger.Err(err))
 			return
 		}
 		// A report that came before this was saved is waiting for it.
 		if sent.ProviderMessageID != nil {
 			if _, err := s.q.ApplyEarlySMSReports(ctx); err != nil {
-				s.log.Error().Err(err).Msg("apply early sms reports")
+				s.log.ErrorContext(ctx, "apply early sms reports", logger.Err(err))
 			}
 		}
 		return
@@ -377,7 +380,7 @@ func (s *SMSService) deliver(ctx context.Context, m db.SmsMessage) {
 	msg := truncate(err.Error(), 300)
 	if errors.Is(err, ErrSMSRejected) || int(m.Attempts) > len(smsBackoff) {
 		metrics.Messages.WithLabelValues("sms", provider, "failed").Inc()
-		s.log.Warn().Err(err).Str("purpose", m.Purpose).Msg("sms failed permanently")
+		s.log.WarnContext(ctx, "sms failed permanently", logger.Err(err), slog.String("purpose", m.Purpose))
 		_ = s.q.MarkSMSFailed(ctx, db.MarkSMSFailedParams{ID: m.ID, LastError: &msg})
 		return
 	}
@@ -608,7 +611,7 @@ func (s *SMSService) Inbound(ctx context.Context, in InboundSMS) (InboundResult,
 	file := func(tenantID, shipmentID pgtype.UUID) {
 		// Logged without a company, so it is no company's until now.
 		if err := s.q.SetInboundSubject(database.ForEveryCompany(ctx), db.SetInboundSubjectParams{ID: logged.ID, TenantID: tenantID, ShipmentID: shipmentID}); err != nil {
-			s.log.Error().Err(err).Msg("file inbound sms")
+			s.log.ErrorContext(ctx, "file inbound sms", logger.Err(err))
 		}
 	}
 	cmd, parseErr := ParseSMSCommand(in.Body)
