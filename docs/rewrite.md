@@ -446,6 +446,10 @@ would carry over. Each is fixed in a pull request of its own, with a test:
    RabbitMQ for a company's live updates once its first dashboard has
    connected (`pkg/broker/live.go`), so one sent in between goes nowhere.
    The connection should open once updates reach it.
+6. **Lists change their order from one look to the next.** The reports'
+   customers and routes are sorted by a count only, and so are cut off after
+   twenty at a different one each time; texts and loads of the same instant
+   have no order either. Each needs a last column that settles it.
 
 The other errors dropped today are each looked at as their module moves.
 
