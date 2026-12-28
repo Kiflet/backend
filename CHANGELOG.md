@@ -94,6 +94,11 @@ What changed in each release, newest first.
 
 ### Fixed
 
+- **Old sessions end with the old password or PIN, or nothing changes.**
+  Changing a password, resetting a PIN and a driver's sign-in on another
+  phone each ended the person's other sessions as a separate step, whose
+  failure nobody was told of: the old sessions stayed signed in. Each is one
+  transaction now.
 - **The API's specification documents `Location`** on the answers to booking a
   load and adding a driver, a vehicle or a colleague, which have always sent
   it. The integration tests now fail on a `Location` or `ETag` an operation

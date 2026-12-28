@@ -431,7 +431,7 @@ in `architecture/` say how things are. This document is deleted.
 Reading the code for this plan turned up faults that a faithful rewrite
 would carry over. Each is fixed in a pull request of its own, with a test:
 
-1. **Old sessions can outlive a new password.** Changing a password,
+1. **Old sessions can outlive a new password** (fixed). Changing a password,
    resetting a PIN, and a driver's sign-in each end the person's other
    sessions in a separate step whose error is thrown away
    (`internal/service/auth.go:106`, `278`, `357`). If it fails, the old
