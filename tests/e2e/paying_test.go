@@ -16,38 +16,37 @@ import (
 // the payer back, and the receipt is emailed.
 func TestPayingWithTelebirr(t *testing.T) {
 	office := signUp(t, "Telebirr Paying Freight")
-	invoice := choosePlan(t, office, "starter")
-	number := invoiceNumberRe.FindString(office.get(invoice).Body)
-
-	p := office.mustPost(invoice+"/pay", url.Values{"provider": {"telebirr"}})
-	checkout := p.Location
-	if !strings.HasPrefix(checkout, sandboxURL+"/telebirr/checkout?") {
-		t.Fatalf("paying went to %q, want telebirr's checkout", checkout)
+	due := choosePlan(office, "starter")
+	var started struct {
+		CheckoutURL string `json:"checkout_url"`
+		PaymentID   string `json:"payment_id"`
 	}
-	// The checkout may receive the form: the browser would refuse the
-	// redirect otherwise.
-	if csp := office.get(invoice).Header.Get("Content-Security-Policy"); !strings.Contains(csp, "form-action 'self' "+sandboxURL) {
-		t.Errorf("the invoice page's form-action doesn't allow telebirr's checkout: %q", csp)
+	office.call(http.StatusCreated, http.MethodPost, invoices+due.ID+"/pay", map[string]any{"provider": "telebirr"}, &started)
+	if !strings.HasPrefix(started.CheckoutURL, sandboxURL+"/telebirr/checkout?") {
+		t.Fatalf("paying goes to %q, want telebirr's checkout", started.CheckoutURL)
 	}
 
 	payer := newBrowser(t)
-	page := payer.get(checkout)
+	page := payer.get(started.CheckoutURL)
 	form := checkoutFormRe.FindStringSubmatch(page.Body)
 	if page.Status != http.StatusOK || form == nil {
 		t.Fatalf("telebirr's checkout: status %d", page.Status)
 	}
 	before := phoneOf(t, office.phone).Telebirr
-	p = payer.post(sandboxURL+form[1], url.Values{"action": {"pay"}, "phone": {office.phone}, "pin": {walletPIN}})
-	if p.Status != http.StatusSeeOther || !strings.HasPrefix(p.Location, appURL+"/app/billing/payments/") {
-		t.Fatalf("paying at the checkout: status %d to %q, want the app's payment page", p.Status, p.Location)
+	p := payer.post(sandboxURL+form[1], url.Values{"action": {"pay"}, "phone": {office.phone}, "pin": {walletPIN}})
+	if p.Status != http.StatusSeeOther || p.Location != appURL+"/app/billing/payments/"+started.PaymentID {
+		t.Fatalf("paying at the checkout: status %d to %q, want the payment's page", p.Status, p.Location)
 	}
-	if page := office.get(p.Location); !strings.Contains(page.Body, "Paid. Thank you") {
-		t.Errorf("the payment page doesn't say it's paid: status %d", page.Status)
+	var payment struct {
+		Status struct{ Code string }
 	}
-	if !strings.Contains(office.get(invoice).Body, "Paid") {
-		t.Error("the invoice isn't paid")
+	if office.call(http.StatusOK, http.MethodGet, "/api/v1/payments/"+started.PaymentID, nil, &payment); payment.Status.Code != "paid" {
+		t.Errorf("the payment is %q, want paid", payment.Status.Code)
 	}
-	waitForEmail(t, office.email, "Receipt for invoice "+number)
+	if got := readInvoice(office, due.ID); got.Status.Code != "paid" {
+		t.Errorf("the invoice is %q, want paid", got.Status.Code)
+	}
+	waitForEmail(t, office.email, "Receipt for invoice "+due.Number)
 	if after := phoneOf(t, office.phone).Telebirr; after >= before {
 		t.Errorf("the payer's wallet went from %d to %d santim", before, after)
 	}
@@ -58,13 +57,11 @@ func TestPayingWithTelebirr(t *testing.T) {
 // amount and confirm the payment, each over HTTPS with their login.
 func TestPayingWithCBEBirr(t *testing.T) {
 	office := signUp(t, "Reference Paying Freight")
-	invoice := choosePlan(t, office, "starter")
-	page := office.get(invoice)
-	number := invoiceNumberRe.FindString(page.Body)
-	ref := referenceRe.FindStringSubmatch(page.Body)
-	if ref == nil {
-		t.Fatal("the invoice shows no reference to pay with CBE Birr")
+	due := choosePlan(office, "starter")
+	if len(due.Pay.ByPhone) != 1 || due.Pay.ByPhone[0].Reference == "" {
+		t.Fatalf("the invoice gives no reference to pay with CBE Birr: %+v", due)
 	}
+	bill := map[string]any{"phone": office.phone, "reference": due.Pay.ByPhone[0].Reference, "pin": walletPIN}
 
 	var res struct {
 		Error   string `json:"error"`
@@ -72,17 +69,17 @@ func TestPayingWithCBEBirr(t *testing.T) {
 			TransID string `json:"trans_id"`
 		} `json:"payment"`
 	}
-	if code := sandbox(t, http.MethodPost, "/api/cbebirr/payments", map[string]any{"phone": office.phone, "reference": ref[1], "pin": walletPIN}, &res); code != http.StatusOK || res.Payment.TransID == "" {
+	if code := sandbox(t, http.MethodPost, "/api/cbebirr/payments", bill, &res); code != http.StatusOK || res.Payment.TransID == "" {
 		t.Fatalf("paying by reference: status %d, %q", code, res.Error)
 	}
-	if !strings.Contains(office.get(invoice).Body, "Paid") {
-		t.Error("the invoice isn't paid")
+	if got := readInvoice(office, due.ID); got.Status.Code != "paid" {
+		t.Errorf("the invoice is %q, want paid", got.Status.Code)
 	}
-	waitForEmail(t, office.email, "Receipt for invoice "+number)
+	waitForEmail(t, office.email, "Receipt for invoice "+due.Number)
 
 	// Paid already: CBE Birr is told so, and takes nothing more.
 	before := phoneOf(t, office.phone).CBEBirr
-	if code := sandbox(t, http.MethodPost, "/api/cbebirr/payments", map[string]any{"phone": office.phone, "reference": ref[1], "pin": walletPIN}, &res); code == http.StatusOK {
+	if code := sandbox(t, http.MethodPost, "/api/cbebirr/payments", bill, &res); code == http.StatusOK {
 		t.Error("an invoice already paid was paid again")
 	}
 	if after := phoneOf(t, office.phone).CBEBirr; after != before {
@@ -90,19 +87,29 @@ func TestPayingWithCBEBirr(t *testing.T) {
 	}
 }
 
-var (
-	invoicePathRe   = regexp.MustCompile(`^/app/billing/invoices/[0-9a-f-]{36}$`)
-	invoiceNumberRe = regexp.MustCompile(`INV-\d{4}-\d+`)
-	checkoutFormRe  = regexp.MustCompile(`<form[^>]*action="(/telebirr/checkout/[^"]+)"`)
-	referenceRe     = regexp.MustCompile(`<dt>Reference</dt><dd class="mono">([^<]+)</dd>`)
-)
+var checkoutFormRe = regexp.MustCompile(`<form[^>]*action="(/telebirr/checkout/[^"]+)"`)
 
-// choosePlan moves a company onto a plan and returns its invoice's page.
-func choosePlan(t *testing.T, b *browser, plan string) string {
-	t.Helper()
-	p := b.mustPost("/app/billing/plan", url.Values{"plan": {plan}, "cycle": {"monthly"}})
-	if !invoicePathRe.MatchString(p.Location) {
-		t.Fatalf("choosing %s went to %q, want its invoice", plan, p.Location)
+const invoices = "/api/v1/invoices/"
+
+type invoice struct {
+	ID     string
+	Number string
+	Status struct{ Code string }
+	Pay    struct {
+		ByPhone []struct{ Reference string } `json:"by_phone"`
 	}
-	return p.Location
+}
+
+func readInvoice(b *browser, id string) (out invoice) {
+	b.t.Helper()
+	b.call(http.StatusOK, http.MethodGet, invoices+id, nil, &out)
+	return out
+}
+
+// choosePlan moves a company onto a plan and returns the invoice for it.
+func choosePlan(b *browser, plan string) invoice {
+	b.t.Helper()
+	var change struct{ Invoice struct{ ID string } }
+	b.call(http.StatusOK, http.MethodPost, "/api/v1/billing/plan", map[string]any{"plan": plan, "cycle": "monthly"}, &change)
+	return readInvoice(b, change.Invoice.ID)
 }

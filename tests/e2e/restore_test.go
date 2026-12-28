@@ -11,7 +11,6 @@ import (
 	"io"
 	"maps"
 	"net/http"
-	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -124,7 +123,7 @@ func TestBackupAndRestore(t *testing.T) {
 	if out, err := run(t, "restore.sh", []string{"CONFIRM=yes", "AGE_IDENTITY=" + other}, fetched["Database"], fetched["Files"], fetched["Objects"]); err == nil || !strings.Contains(out, "Nothing changed") {
 		t.Fatalf("restore.sh with the wrong key: %v, want it to refuse", err)
 	}
-	if p := after.get("/app"); p.Status != http.StatusOK {
+	if p := after.get("/api/v1/me"); p.Status != http.StatusOK {
 		t.Fatalf("after restore.sh refused, the app answers %d", p.Status)
 	}
 	if now := appFiles(t); !maps.Equal(now, changed) {
@@ -150,14 +149,14 @@ func TestBackupAndRestore(t *testing.T) {
 	// answer is asked again, any other is the result.
 	var p page
 	within(t, time.Minute, "the company from before the backup", func() bool {
-		p = before.get("/app")
+		p = before.get("/api/v1/me")
 		return p.Status != http.StatusBadGateway
 	})
 	if p.Status != http.StatusOK || !strings.Contains(p.Body, before.company) {
 		t.Errorf("the company from before the backup: status %d", p.Status)
 	}
 	within(t, time.Minute, "the company from after the backup signing in", func() bool {
-		p = newBrowser(t).post("/login", url.Values{"identifier": {after.email}, "password": {password}})
+		p = newBrowser(t).signIn(after.email)
 		return p.Status != http.StatusBadGateway
 	})
 	if p.Status != http.StatusUnauthorized {
@@ -221,14 +220,12 @@ func TestPointInTimeRestore(t *testing.T) {
 		return res.StatusCode == http.StatusOK
 	})
 
-	if p := kept.get("/app"); p.Status != http.StatusOK || !strings.Contains(p.Body, kept.company) {
+	if p := kept.get("/api/v1/me"); p.Status != http.StatusOK || !strings.Contains(p.Body, kept.company) {
 		t.Errorf("the company from before the moment: status %d", p.Status)
 	}
 	// Signing in writes a session: the database takes changes again.
-	if p := newBrowser(t).post("/login", url.Values{"identifier": {kept.email}, "password": {password}}); p.Status >= 400 {
-		t.Errorf("the company from before the moment signing in: status %d", p.Status)
-	}
-	if p := newBrowser(t).post("/login", url.Values{"identifier": {lost.email}, "password": {password}}); p.Status != http.StatusUnauthorized {
+	newBrowser(t).signIn(kept.email).want(t, http.StatusCreated, "the company from before the moment signing in")
+	if p := newBrowser(t).signIn(lost.email); p.Status != http.StatusUnauthorized {
 		t.Errorf("the company from after the moment signing in: status %d, want it unknown", p.Status)
 	}
 }

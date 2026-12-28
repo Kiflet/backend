@@ -218,29 +218,57 @@ func (b *browser) post(path string, form url.Values) page {
 	return b.do(req)
 }
 
-// mustPost posts a form and fails unless the app redirects, its answer to
-// every action that worked.
-func (b *browser) mustPost(path string, form url.Values) page {
+// ask calls the API as a page of the app's does, and returns the answer.
+// Like Kiflet/web's server, it passes on the cookies the browser keeps for
+// the page from alone.
+func (b *browser) ask(from, method, path string, body any) page {
 	b.t.Helper()
-	p := b.post(path, form)
-	if p.Status != http.StatusSeeOther {
-		b.t.Fatalf("POST %s: status %d, want 303\n%s", path, p.Status, errorText(p.Body))
+	var r io.Reader
+	if body != nil {
+		buf, _ := json.Marshal(body)
+		r = bytes.NewReader(buf)
+	}
+	req, _ := http.NewRequest(method, appURL+path, r)
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Origin", appURL)
+	req.Header.Set("Sec-Fetch-Site", "same-origin")
+	if u, err := url.Parse(appURL + from); err == nil && from != "" {
+		var kept []string
+		for _, c := range b.c.Jar.Cookies(u) {
+			kept = append(kept, c.Name+"="+c.Value)
+		}
+		req.Header.Set("Cookie", strings.Join(kept, "; "))
+	}
+	return b.do(req)
+}
+
+// call calls the API, fails unless it answers with this status, and decodes
+// the answer into out.
+func (b *browser) call(status int, method, path string, body, out any) page {
+	b.t.Helper()
+	p := b.ask("", method, path, body)
+	p.want(b.t, status, method+" "+path)
+	if out != nil {
+		if err := json.Unmarshal([]byte(p.Body), out); err != nil {
+			b.t.Fatalf("%s %s: decode %q: %v", method, path, p.Body, err)
+		}
 	}
 	return p
 }
 
-var flashRe = regexp.MustCompile(`(?s)class="(?:flash flash-error|field-error)"[^>]*>(.*?)<`)
+// want fails the test unless the answer has this status.
+func (p page) want(t *testing.T, status int, what string) {
+	t.Helper()
+	if p.Status != status {
+		t.Fatalf("%s: status %d, want %d\n%.400s", what, p.Status, status, p.Body)
+	}
+}
 
-// errorText pulls the error messages out of a page, for failure output.
-func errorText(body string) string {
-	var out []string
-	for _, m := range flashRe.FindAllStringSubmatch(body, -1) {
-		out = append(out, strings.TrimSpace(m[1]))
-	}
-	if len(out) == 0 && len(body) > 400 {
-		return body[:400]
-	}
-	return strings.Join(out, "; ")
+// signIn signs in with an email address or phone number, as every account
+// here does, and returns the answer.
+func (b *browser) signIn(identifier string) page {
+	b.t.Helper()
+	return b.ask("", http.MethodPost, "/api/v1/session", map[string]any{"identifier": identifier, "password": password})
 }
 
 var codeRe = regexp.MustCompile(`\b\d{6}\b`)
@@ -253,28 +281,74 @@ func signUp(t *testing.T, company string) *browser {
 	b.company = company
 	b.phone = phoneNumber()
 	b.email = fmt.Sprintf("e2e%d@example.et", rand.IntN(1e9))
-	p := b.mustPost("/signup", url.Values{
-		"company": {company}, "city": {"Addis Ababa"}, "name": {"Owner of " + company},
-		"email": {b.email}, "phone": {b.phone}, "password": {password},
-	})
-	if p.Location != "/signup/verify" {
-		t.Fatalf("signing up went to %q", p.Location)
-	}
+	b.call(http.StatusCreated, http.MethodPost, "/api/v1/signup", map[string]any{
+		"company": company, "city": "Addis Ababa", "full_name": "Owner of " + company,
+		"email": b.email, "phone": b.phone, "password": password,
+	}, nil)
 	text := waitForText(t, b.phone, "code")
-	if p = b.mustPost("/signup/verify", url.Values{"code": {codeRe.FindString(text)}}); p.Location != "/app" {
-		t.Fatalf("the code went to %q", p.Location)
-	}
-	link := verifyLinkRe.FindString(waitForEmail(t, b.email, "Confirm").Text)
-	if link == "" {
+	b.ask("/signup", http.MethodPost, "/api/v1/signup/verify", map[string]any{"code": codeRe.FindString(text)}).
+		want(t, http.StatusCreated, "the code")
+	link := verifyLinkRe.FindStringSubmatch(waitForEmail(t, b.email, "Confirm").Text)
+	if link == nil {
 		t.Fatal("no confirmation link in the email")
 	}
-	if p = b.get(link); p.Status != http.StatusSeeOther || p.Location != "/app/account" {
-		t.Fatalf("confirming the address: status %d to %q", p.Status, p.Location)
-	}
+	b.call(http.StatusOK, http.MethodPost, "/api/v1/email/verify/"+link[1], nil, nil)
 	return b
 }
 
-var verifyLinkRe = regexp.MustCompile(`https://\S+/verify-email/[A-Za-z0-9_-]+`)
+var verifyLinkRe = regexp.MustCompile(`https://\S+/verify-email/([A-Za-z0-9_-]+)`)
+
+// addDriver adds a driver to the company, and returns their ID and the PIN
+// they first sign in with.
+func (b *browser) addDriver(name, phone string) (id, pin string) {
+	b.t.Helper()
+	var added struct {
+		ID         string `json:"id"`
+		Credential struct {
+			Value string `json:"value"`
+		} `json:"credential"`
+	}
+	b.call(http.StatusCreated, http.MethodPost, "/api/v1/drivers", map[string]any{"full_name": name, "phone": phone}, &added)
+	return added.ID, added.Credential.Value
+}
+
+const shipments = "/api/v1/shipments/"
+
+// book books a load to Adama for a driver, and returns its ID and tracking
+// number.
+func (b *browser) book(driverID, customerPhone string) (id, tracking string) {
+	b.t.Helper()
+	var load struct {
+		ID             string `json:"id"`
+		TrackingNumber string `json:"tracking_number"`
+	}
+	b.call(http.StatusCreated, http.MethodPost, "/api/v1/shipments", map[string]any{
+		"origin":      map[string]any{"city": "Addis Ababa", "address": "Main depot"},
+		"destination": map[string]any{"city": "Adama", "address": "Customer warehouse"},
+		"customer":    map[string]any{"name": "Abyssinia Traders", "phone": customerPhone},
+		"cargo":       map[string]any{"description": "Cement, 200 bags", "weight_kg": 10000},
+		"driver_id":   driverID,
+	}, &load)
+	return load.ID, load.TrackingNumber
+}
+
+// proof is a delivery as the office is shown it.
+type proof struct {
+	ReceivedBy string `json:"received_by"`
+	Media      []struct {
+		URL string `json:"url"`
+	} `json:"media"`
+}
+
+// proofOf is a load's proof of delivery, or nil before there is one.
+func (b *browser) proofOf(shipmentID string) *proof {
+	b.t.Helper()
+	var load struct {
+		Proof *proof `json:"proof"`
+	}
+	b.call(http.StatusOK, http.MethodGet, shipments+shipmentID+"/overview", nil, &load)
+	return load.Proof
+}
 
 // ---------------------------------------------------------------------------
 // The provider sandbox: phones and wallets

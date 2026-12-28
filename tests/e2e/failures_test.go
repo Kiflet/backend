@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"math/rand/v2"
 	"net/http"
-	"net/url"
 	"strconv"
 	"strings"
 	"sync"
@@ -36,14 +35,10 @@ func newFleet(t *testing.T, company string, drivers int) *fleet {
 	f := &fleet{office: signUp(t, company)}
 	for i := range drivers {
 		d, name := &trucker{phone: phoneNumber()}, fmt.Sprintf("Driver %c", 'A'+i)
-		p := f.office.post("/app/drivers", url.Values{"full_name": {name}, "phone": {d.phone}})
-		pin := secretRe.FindStringSubmatch(p.Body)
-		if p.Status != http.StatusOK || pin == nil {
-			t.Fatalf("adding a driver: status %d %s", p.Status, errorText(p.Body))
-		}
-		d.id = optionFor(t, f.office.get("/app/shipments/new").Body, name)
-		d.load = f.book(t, d)
-		d.driverApp = driverSignIn(t, d.phone, pin[1])
+		var pin string
+		d.id, pin = f.office.addDriver(name, d.phone)
+		d.load = f.book(d)
+		d.driverApp = driverSignIn(t, d.phone, pin)
 		d.sync(t, map[string]any{"statuses": []map[string]any{{
 			"client_id": clientID(), "shipment_id": d.load, "status": "in_transit", "recorded_at": time.Now(),
 		}}})
@@ -53,15 +48,9 @@ func newFleet(t *testing.T, company string, drivers int) *fleet {
 }
 
 // book gives a driver a load, of which they are texted.
-func (f *fleet) book(t *testing.T, d *trucker) string {
-	t.Helper()
-	p := f.office.mustPost("/app/shipments", url.Values{
-		"priority": {"normal"}, "origin_city": {"Addis Ababa"}, "origin_address": {"Main depot"},
-		"destination_city": {"Adama"}, "destination_address": {"Customer warehouse"},
-		"customer_name": {"Abyssinia Traders"}, "customer_phone": {phoneNumber()},
-		"cargo_description": {"Cement, 200 bags"}, "cargo_weight": {"10000"}, "driver_id": {d.id},
-	})
-	return strings.TrimPrefix(p.Location, "/app/shipments/")
+func (f *fleet) book(d *trucker) string {
+	id, _ := f.office.book(d.id, phoneNumber())
+	return id
 }
 
 // drive sends n positions, as a phone does: what the app didn't say it has
@@ -152,11 +141,8 @@ func TestWithoutRedis(t *testing.T) {
 	d := f.drivers[0]
 	start := stop(t, "redis")
 
-	again := newBrowser(t)
-	if p := again.mustPost("/login", url.Values{"identifier": {f.office.email}, "password": {password}}); p.Location != "/app" {
-		t.Errorf("signing in went to %q", p.Location)
-	}
-	live := listen(t, f.office, "/ws")
+	newBrowser(t).signIn(f.office.email).want(t, http.StatusCreated, "signing in without Redis")
+	live := listen(t, f.office)
 	from := time.Now()
 	d.sync(t, map[string]any{"statuses": []map[string]any{{
 		"client_id": clientID(), "shipment_id": d.load, "status": "arrived", "recorded_at": time.Now(),
@@ -167,7 +153,7 @@ func TestWithoutRedis(t *testing.T) {
 	live.waitFor(t, "shipment", d.load, "arrived")
 	d.drive(t, 20)
 	f.arrived(t, 20*time.Second)
-	f.book(t, d)
+	f.book(d)
 	f.told(t, d, 2)
 	start()
 }
@@ -180,7 +166,7 @@ func TestWithoutRabbitMQ(t *testing.T) {
 	for _, d := range f.drivers {
 		f.told(t, d, 1)
 	}
-	live := listen(t, f.office, "/ws") // open all along
+	live := listen(t, f.office) // open all along
 	start := stop(t, "rabbitmq")
 
 	var slowest time.Duration
@@ -195,7 +181,7 @@ func TestWithoutRabbitMQ(t *testing.T) {
 	}
 	f.arrived(t, 5*time.Second)
 	for _, d := range f.drivers {
-		f.book(t, d)
+		f.book(d)
 		d.sync(t, map[string]any{"statuses": []map[string]any{{
 			"client_id": clientID(), "shipment_id": d.load, "status": "delayed", "reason": "road_conditions", "recorded_at": time.Now(),
 		}}})
@@ -214,7 +200,7 @@ func TestWithoutRabbitMQ(t *testing.T) {
 	// meanwhile, so one change alone may be too early.
 	load := f.drivers[0].load
 	within(t, time.Minute, "the open dashboard to hear of a change again", func() bool {
-		f.office.mustPost("/app/shipments/"+load+"/note", url.Values{"to": {"driver"}, "note": {"Are you on the way?"}})
+		f.office.call(http.StatusCreated, http.MethodPost, shipments+load+"/notes", map[string]any{"to": "driver", "text": "Are you on the way?"}, nil)
 		return live.heard(load, "message", 2*time.Second)
 	})
 }
@@ -249,7 +235,7 @@ func TestAWorkerKilled(t *testing.T) {
 	t.Cleanup(func() { slow(false) })
 	for i := range more {
 		for _, d := range f.drivers {
-			f.book(t, d)
+			f.book(d)
 		}
 		if i == 0 {
 			within(t, 10*time.Second, "a text being sent", func() bool {

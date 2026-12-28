@@ -5,7 +5,6 @@ package e2e
 import (
 	"fmt"
 	"net/http"
-	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -22,20 +21,9 @@ import (
 func TestDriverAppInABrowser(t *testing.T) {
 	office := signUp(t, "Lakeside Haulage")
 	driverPhone := phoneNumber()
-	p := office.post("/app/drivers", url.Values{"full_name": {"Tigist Haile"}, "phone": {driverPhone}})
-	pin := secretRe.FindStringSubmatch(p.Body)
-	if p.Status != http.StatusOK || pin == nil {
-		t.Fatalf("adding the driver: status %d %s", p.Status, errorText(p.Body))
-	}
-	driverID := optionFor(t, office.get("/app/shipments/new").Body, "Tigist Haile")
-	p = office.mustPost("/app/shipments", url.Values{
-		"priority": {"normal"}, "origin_city": {"Addis Ababa"}, "origin_address": {"Main depot"},
-		"destination_city": {"Adama"}, "destination_address": {"Customer warehouse"},
-		"customer_name": {"Rift Valley Traders"}, "customer_phone": {phoneNumber()},
-		"cargo_description": {"Flour, 300 sacks"}, "cargo_weight": {"15000"}, "driver_id": {driverID},
-	})
-	shipmentID := strings.TrimPrefix(p.Location, "/app/shipments/")
-	live := listen(t, office, "/app/live")
+	driverID, pin := office.addDriver("Tigist Haile", driverPhone)
+	shipmentID, _ := office.book(driverID, phoneNumber())
+	live := listen(t, office)
 
 	c := startChrome(t)
 	c.at(8.5400, 39.2700) // Adama, where the app places the drop-off
@@ -44,10 +32,10 @@ func TestDriverAppInABrowser(t *testing.T) {
 	// Signing in, and choosing a PIN.
 	c.waitFor("the sign-in form", `document.querySelector('input[name="pin"]')`)
 	c.fill(`input[name="phone"]`, driverPhone)
-	c.fill(`input[name="pin"]`, pin[1])
+	c.fill(`input[name="pin"]`, pin)
 	c.click(`form button[type="submit"]`)
 	c.waitFor("being asked to choose a PIN", `document.querySelectorAll('form input[type="password"]').length === 3`)
-	c.fill(`form input[type="password"]`, pin[1], "4826", "4826")
+	c.fill(`form input[type="password"]`, pin, "4826", "4826")
 	c.click(`form button[type="submit"]`)
 
 	// The load arrives with the first sync, and the trip starts.
@@ -70,8 +58,8 @@ func TestDriverAppInABrowser(t *testing.T) {
 	c.waitFor("the start and the message to be sent", outbox+` === 0`)
 	c.slow(0)
 	live.waitFor(t, "shipment", shipmentID, "in_transit")
-	if !strings.Contains(office.get("/app/shipments/"+shipmentID).Body, "Leaving the depot now") {
-		t.Error("the shipment page doesn't show the driver's message")
+	if !strings.Contains(office.get(shipments+shipmentID+"/timeline").Body, "Leaving the depot now") {
+		t.Error("the load's timeline doesn't show the driver's message")
 	}
 
 	// No signal from here. The service worker holds the app by now.
@@ -104,7 +92,7 @@ func TestDriverAppInABrowser(t *testing.T) {
 	c.waitFor("the delivery to be recorded on the phone", `document.querySelector(".detail-head .st-delivered") && document.querySelector(".pending")`)
 	c.waitFor("the delivery to wait in the outbox", outbox+` === 1`)
 	c.waitFor("the draft to go once the delivery is recorded", draft(shipmentID)+`.then((d) => !d)`)
-	if strings.Contains(office.get("/app/shipments/"+shipmentID).Body, "Meseret Tadesse") {
+	if office.proofOf(shipmentID) != nil {
 		t.Fatal("the office has the delivery, though the phone has no signal")
 	}
 
@@ -113,10 +101,11 @@ func TestDriverAppInABrowser(t *testing.T) {
 	live.waitFor(t, "shipment", shipmentID, "delivered")
 	c.waitFor("the outbox to empty", outbox+` === 0`)
 	c.waitFor("the app to say all is sent", `document.querySelector("[data-pill].ok")`)
-	if !strings.Contains(office.get("/app/shipments/"+shipmentID).Body, "Meseret Tadesse") {
-		t.Error("the shipment page doesn't show who received the load")
+	got := office.proofOf(shipmentID)
+	if got == nil || got.ReceivedBy != "Meseret Tadesse" || len(got.Media) != 1 {
+		t.Fatalf("the proof the office is shown: %+v", got)
 	}
-	if p := office.get("/app/shipments/" + shipmentID + "/media/0"); p.Status != http.StatusOK || !strings.HasPrefix(p.Body, "\x89PNG") {
+	if p := office.get(got.Media[0].URL); p.Status != http.StatusOK || !strings.HasPrefix(p.Body, "\x89PNG") {
 		t.Errorf("the signature drawn on the phone: status %d", p.Status)
 	}
 

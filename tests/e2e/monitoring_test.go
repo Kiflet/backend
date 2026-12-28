@@ -95,9 +95,7 @@ func TestTraces(t *testing.T) {
 	began := time.Now().UnixNano()
 	outsider := newBrowser(t)
 	outsider.header = http.Header{"Traceparent": {"00-" + claimed + "-00f067aa0ba902b7-01"}}
-	if p := outsider.get("/login"); p.Status != http.StatusOK {
-		t.Fatalf("the sign-in page: status %d", p.Status)
-	}
+	outsider.call(http.StatusOK, http.MethodGet, "/api/v1/plans", nil, nil)
 	signUp(t, "Traced Transport")
 
 	var found struct {
@@ -107,9 +105,9 @@ func TestTraces(t *testing.T) {
 	}
 	for _, q := range []string{
 		// The outsider's, which has arrived by the time it is looked for below.
-		`{ name = "GET /login" }`,
-		`{ name = "POST /signup" } >> { name =~ "query .+" }`,
-		`{ name = "POST /signup" } >> { name = "handle notify.code" } >> { name = "send a text" }`,
+		`{ name = "GET /api/v1/plans" }`,
+		`{ name = "POST /api/v1/signup" } >> { name =~ "query .+" }`,
+		`{ name = "POST /api/v1/signup" } >> { name = "handle notify.code" } >> { name = "send a text" }`,
 	} {
 		within(t, 90*time.Second, "Tempo to have "+q, func() bool {
 			found.Traces = nil
