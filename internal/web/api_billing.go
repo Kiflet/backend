@@ -1,7 +1,9 @@
 package web
 
 import (
+	"errors"
 	"net/http"
+	"net/url"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -12,6 +14,7 @@ import (
 	"github.com/kiflet/backend/internal/platform/phone"
 	"github.com/kiflet/backend/internal/platform/text"
 	"github.com/kiflet/backend/internal/service"
+	"github.com/kiflet/backend/pkg/payments"
 )
 
 // The operations of a company's billing, its invoices and its payments,
@@ -265,4 +268,59 @@ func (s *Server) apiPayment(w http.ResponseWriter, r *http.Request) {
 		Id: p.ID.Bytes, Invoice: api.PaymentInvoice{Id: p.InvoiceID.Bytes, Number: p.InvoiceNumber}, Provider: s.providerCode(p.Provider), Status: officeCode(text.KindPayment, p.Status),
 		AmountSantim: int(p.AmountSantim), At: p.CreatedAt.Time.UTC(), Note: p.Note, RefundDue: p.RefundDue, Simulated: s.paymentsSimulated(),
 	})
+}
+
+// payOption is a way to pay an invoice, as its page offers it.
+type payOption struct {
+	Code, Label string
+	// Checkout providers take the payer to their page.
+	Checkout bool
+	// Otherwise the payer pays MerchantID from their phone, quoting the
+	// invoice's reference.
+	MerchantID string
+	// Simulated is the page that plays the payer's side, when it is played.
+	Simulated string
+}
+
+func (s *Server) payOptions(r *http.Request, d *service.InvoiceDetail) []payOption {
+	var out []payOption
+	for _, p := range s.svc.Billing.Providers() {
+		o := payOption{Code: p.Code(), Label: p.Label()}
+		switch prov := p.(type) {
+		case payments.Starter:
+			o.Checkout = true
+		case payments.Referenced:
+			o.MerchantID = prov.MerchantID()
+			ref := url.Values{"merchant": {o.MerchantID}, "ref": {d.PayReference()}}
+			switch {
+			case p.Mock():
+				o.Simulated = "/dev/" + p.Code() + "?" + ref.Encode()
+			case s.cfg.SandboxURL != "":
+				msisdn := "0911000000"
+				if me := principal(r); me != nil && me.Phone != "" {
+					msisdn = me.Phone
+				}
+				o.Simulated = s.cfg.SandboxURL + "/phones/" + url.PathEscape(msisdn) + "?" + ref.Encode()
+			}
+		default:
+			continue
+		}
+		out = append(out, o)
+	}
+	return out
+}
+
+// paymentFail answers a payment provider's call that failed: one that isn't
+// signed or logged in gets 401, one that can't be read 400, and billing's
+// refusals their usual status.
+func (s *Server) paymentFail(w http.ResponseWriter, r *http.Request, err error) {
+	switch {
+	case errors.Is(err, payments.ErrBadSignature), errors.Is(err, payments.ErrUnauthorized):
+		s.log.Warn().Err(err).Str("path", r.RequestURI).Msg("payment provider call refused")
+		writeJSONError(w, r, http.StatusUnauthorized, "unauthorized", "The call could not be verified.")
+	case errors.Is(err, payments.ErrMalformed):
+		writeJSONError(w, r, http.StatusBadRequest, "validation_error", "The call could not be read.")
+	default:
+		s.apiError(w, r, err)
+	}
 }

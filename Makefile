@@ -1,4 +1,4 @@
-.PHONY: help db db-stop run dev build migrate seed test test-integration cover coverage-floor requirements api api-breaking test-e2e vet lint sqlc docker-build clean \
+.PHONY: help db db-stop run dev build migrate seed test test-integration parity cover coverage-floor requirements api api-breaking test-e2e vet lint sqlc docker-build clean \
 	sandbox sandbox-keys run-sandbox \
 	staging-up staging-down staging-ca staging-logs load-seed test-load \
 	clients-up clients-down clients-logs
@@ -48,6 +48,7 @@ help:
 	@echo "  make run-sandbox        run the app with its providers pointed at the sandbox"
 	@echo "  make test               unit tests"
 	@echo "  make test-integration   end-to-end tests against the database"
+	@echo "  make parity             the app beside itself as it was before the rewrite: every answer and row compared"
 	@echo "  make cover              both, with what they cover of each package, checked against its floor"
 	@echo "  make coverage-floor     raise each package's floor to what make cover measured"
 	@echo "  make requirements       write docs/requirements.md, which tests cover each requirement"
@@ -106,6 +107,12 @@ test:
 
 test-integration:
 	TEST_DATABASE_URL=$(TEST_DATABASE_URL) go test -tags integration -count=1 ./tests/integration/
+
+# The app beside itself as it was before the rewrite (docs/rewrite.md), on
+# two copies of the same data: the same requests to both, and every answer
+# and stored row compared. PARITY_BASE names another commit to compare with.
+parity:
+	TEST_DATABASE_URL=$(TEST_DATABASE_URL) go test -tags parity -count=1 -v ./tests/parity/
 
 # The unit and integration tests together, measuring what they cover of
 # every package: coverage.out, a table by package, and a check against

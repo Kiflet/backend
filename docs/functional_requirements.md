@@ -998,6 +998,10 @@ the requirement, what Kiflet does instead, and why.
 
 ### Not built
 
+- **AC-028.7, the satellite view**: the Go pages had one, with imagery whose
+  licence doesn't cover commercial use. It went with them on 2026-12-28.
+  Kiflet/web offers one again if a licensed provider is chosen (its
+  `docs/migration.md`).
 - **FR-013 (P3)**: bulk status updates and the progress indicator
   (AC-013.3, AC-013.5) are not built. An import (AC-013.1) is at most 200
   shipments, checked and booked within one request, all of them or none,

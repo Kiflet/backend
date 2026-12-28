@@ -119,14 +119,6 @@ func (s *ShipmentService) Charges(ctx context.Context, tenantID, shipmentID pgty
 	return rows, total, err
 }
 
-// ParseCharge reads a charge's amount in birr as typed (ParseBirr).
-func ParseCharge(amount string) (santim int64, err error) {
-	if santim, err = ParseBirr(amount); err != nil {
-		return 0, invalid("amount", "Enter an amount in birr, with at most two decimals; a discount is negative.")
-	}
-	return santim, nil
-}
-
 // AddCharge adds a line to what the customer is charged for a load. A
 // negative amount is a discount.
 func (s *ShipmentService) AddCharge(ctx context.Context, a Actor, shipmentID pgtype.UUID, description string, santim int64) error {

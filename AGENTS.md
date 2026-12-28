@@ -9,8 +9,8 @@ This is **Kiflet/backend**, one of three repositories in the
 [Kiflet](https://github.com/Kiflet) organization, with
 [Kiflet/web](https://github.com/Kiflet/web) (Next.js) and
 [Kiflet/mobile](https://github.com/Kiflet/mobile) (the Expo driver app).
-Until `docs/migration.md` has moved them, this repository still renders
-the dashboard, the public pages and the driver PWA. The Go module is
+Kiflet/web has every page people see; this repository serves the API and,
+until Kiflet/mobile replaces it, the driver PWA. The Go module is
 `github.com/kiflet/backend`.
 
 - `docs/functional_requirements.md`: the original requirements (FR numbers
@@ -50,26 +50,27 @@ the dashboard, the public pages and the driver PWA. The Go module is
 
 ## Architecture
 
-One Go application. It serves the dispatcher dashboard
-(server-rendered `html/template`), the public tracking pages, the driver PWA
-(`internal/web/static/driver`) and its JSON API, and runs the background jobs.
+One Go application. It serves the API (`/api/v1`), the live socket (`/ws`)
+and the driver PWA (`internal/web/static/driver`), and runs the background
+jobs.
 A process may run only some of that (`config.Roles`: web, worker,
 scheduler, relay; `internal/app` wires each), so background work must not
 assume it shares a process with the request that queued it: wake it
 through `core.wakeWorkers` or a queue.
-Kiflet/web and Kiflet/mobile will take over the pages and the driver app
-(`docs/migration.md`, phases 3 and 4). Until then the pages and the PWA
-are **frozen**: they get fixes, and only what the pilot needs. A new
-feature is an operation of the API (`/api/v1`, `docs/architecture.md`,
-section 11), not a page. Earlier Next.js and Expo apps were retired
+It renders no pages: Kiflet/web has them, and took over from the Go ones,
+deleted in December 2026. The PWA goes once Kiflet/mobile has taken its
+place (`docs/migration.md`, phase 3); until then it is **frozen**: fixes,
+and only what the pilot needs. A new feature is an operation of the API
+(`docs/architecture.md`, section 11). Earlier Next.js and Expo apps were retired
 before November 2026 and live only in git history; the new ones start from
 the plan, not from those.
 
 - `internal/app`: builds the app from its settings (providers, services, web
   server, background workers). `cmd/server` and the integration tests both
   use it, so new wiring goes here, not in `main.go`.
-- `internal/web`: routes (`server.go`), middleware, handlers (`app_*.go`,
-  `public.go`, `api_driver.go`, `api_public.go`), templates and static files
+- `internal/web`: routes (`server.go`), middleware, the API's handlers
+  (`api_*.go`) and what they share, the PWA's files, and the pages that play
+  a payment provider while payments are simulated (`dev_payments.go`)
 - `internal/modules/<name>`: the modules of `docs/architecture.md`
   (section 4), moving out of `internal/service` one at a time, each as its
   part of the API is built (`docs/migration.md`, section 5). A module owns its tables: `<name>.go`
@@ -131,16 +132,14 @@ Run commands from the repository root.
 make db && make seed && make run   # http://localhost:8080, demo logins in README
 make test                          # unit tests
 make test-integration              # HTTP-level tests against PostGIS
+make parity                        # the app answers and stores as before the rewrite
 make staging-up && make test-e2e   # production's images and compose file, over HTTPS
 make vet
 make lint                          # golangci-lint, node --check, gitleaks over the history
 ```
 
-- Templates are reloaded from disk with `DEV_RELOAD=true` (`make run` sets it),
-  but template errors only show at render time. `go test ./internal/web/`
-  parses every page.
-- The CSP is `script-src 'self'`, so no inline scripts. Pass data to JS through
-  `<script type="application/json">` blocks or `data-` attributes.
+- The PWA's files are reloaded from disk with `DEV_RELOAD=true` (`make run`
+  sets it). Its CSP is `script-src 'self'`, so no inline scripts.
 - Every query is scoped by tenant. Keep it that way in new queries; one
   that is global on purpose says why on the line after its name
   (`-- tenant: none, <reason>`); `TestEveryQueryIsScopedByTenant`
@@ -165,18 +164,18 @@ make lint                          # golangci-lint, node --check, gitleaks over 
   joins, not only the first: the plan is worse without. A new table with a
   `tenant_id` needs `SELECT wall_off('<table>')` in its migration; one
   without is listed in `noCompany` (`tests/integration/company_wall_test.go`).
-- A Go page, or the PWA, is deleted only once the flows its tests cover
+- The PWA is deleted only once the flows its tests cover
   are tested through the modules and the API (`docs/migration.md`,
   section 8): a module's rules by unit tests, its queries by store tests
   with another company's IDs, each operation by API tests.
-- What a customer reads (their texts, the tracking and confirmation pages)
-  comes from `internal/platform/text`, in English and Amharic: add the words to
-  `en.go` and `am.go`, and use `{{.T "key"}}` in the template. So do the
+- What a customer reads of ours (their texts, a load's steps, what went
+  wrong) comes from `internal/platform/text`, in English and Amharic: add the
+  words to `en.go` and `am.go`. The pages' own words are Kiflet/web's. So do the
   words for every code (statuses, reasons, roles, alerts, invoice and
   payment states, the driver's moves and refusals), for the office, the
   customer and the driver: `text.Label`. A new code fails
-  `TestEveryCodeHasWords` until it has words in both languages. Tests check
-  that the two files match and that templates name only keys that exist.
+  `TestEveryCodeHasWords` until it has words in both languages. A test checks
+  that the two files match.
 - Metrics live in `pkg/metrics`. Label them by route pattern or another short
   fixed list, never by company, user or shipment ID.
 - Traces live in `pkg/tracing` (`docs/deploy.md`, "Traces"). A span is named
@@ -236,25 +235,12 @@ make lint                          # golangci-lint, node --check, gitleaks over 
   or, without it, `LISTEN`/`NOTIFY` (`internal/app/live.go`), and the
   rate limits are counted in Redis (`internal/web/limits.go`) or, without
   it, hold because Caddy keeps a client address on one instance.
-- Live updates: an element with `data-live-region` and an `id` is fetched
-  again and swapped in when a WebSocket message says something changed
-  (`static/app.js`). Mark new live parts of a page that way instead of
-  rendering them in JS. An update only some roles may see is sent with
+- Live updates (`/ws`, `api/asyncapi/live.yaml`) say that something
+  changed; Kiflet/web fetches it again. One only some roles may see is sent with
   `publishTo` and those roles (billing's go to `model.CompanyRoles`); the
   hub gives it to no one else.
-- The look, by day and night, is Kiflet/web's (its `docs/design.md`,
-  section 16): number plates, road signs, and yellow only for what is late
-  or due. Colours are tokens at the top of `static/app.css`, with the
-  values of Kiflet/web's `packages/tokens/tokens.json`: change them there
-  first. Headings, figures, plates and tracking numbers are Barlow
-  Condensed (`--head`, `.mono`), the rest Barlow. A status has an icon,
-  words and a shape, never its colour alone. The driver PWA keeps its own
-  older look (`static/driver/app.css`). Icons are lucide's:
-  `{{icon "truck"}}`, from the names in `internal/web/icons.go` (copy a
-  new one in from lucide-static). Fonts live in `static/fonts`, named with
-  their version because they are cached for good.
-- Page stylesheets (the `head` block, e.g. Leaflet's) load before `app.css`,
-  so `app.css` can restyle vendor widgets.
+- The look is Kiflet/web's (its `docs/design.md`, section 16). The driver PWA
+  keeps its own older one (`static/driver/app.css`).
 - The sandbox imports only the standard library and `pkg/console` (a test
   enforces it): it implements the providers' side of each contract on its
   own. When a contract changes or is confirmed with a provider, change the

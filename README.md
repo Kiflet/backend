@@ -24,7 +24,7 @@ perfect coverage. Drivers with feature phones report by SMS instead
 
 | For | Where | What they get |
 |---|---|---|
-| Dispatchers, fleet managers, admins | `/app` | A live fleet map (positions come while the driver app is open) with filters, route lines and a satellite view; a shipment board that updates as drivers report, with tabs, filters, saved views, sortable columns and bulk assignment; booking with a town list or a dropped pin, with the load's weight and pieces, or many at once from a CSV file; each shipment's documents (waybills, customs papers, invoices) and charges; status overrides; messages to one driver or to every driver on the road; alerts (late, not collected, problem reported, driver quiet with cargo, a long stop outside a town, moving away from the destination, delivered, papers running out) under rules the company sets, resolved with a note, with browser notifications and copies by email or SMS to whoever the company chooses; each trip's GPS history; reports by period, driver and route, with CSV and PDF; printable waybills; team, driver and vehicle management, with driving licences, insurance and annual inspections (ቦሎ) reminded before they run out; an audit log; company settings and SMS preferences; a download of all the company's data; answers and questions to the Kiflet team on the Help page, with support by phone, Telegram or email; a light and a dark theme |
+| Dispatchers, fleet managers, admins | `/app` | A live fleet map (positions come while the driver app is open) with filters and route lines; a shipment board that updates as drivers report, with tabs, filters, saved views, sortable columns and bulk assignment; booking with a town list or a dropped pin, with the load's weight and pieces, or many at once from a CSV file; each shipment's documents (waybills, customs papers, invoices) and charges; status overrides; messages to one driver or to every driver on the road; alerts (late, not collected, problem reported, driver quiet with cargo, a long stop outside a town, moving away from the destination, delivered, papers running out) under rules the company sets, resolved with a note, with browser notifications and copies by email or SMS to whoever the company chooses; each trip's GPS history; reports by period, driver and route, with CSV and PDF; printable waybills; team, driver and vehicle management, with driving licences, insurance and annual inspections (ቦሎ) reminded before they run out; an audit log; company settings and SMS preferences; a download of all the company's data; answers and questions to the Kiflet team on the Help page, with support by phone, Telegram or email; a light and a dark theme |
 | Drivers | `/driver/` | An installable, offline-first web app in English or Amharic: today's loads, one-tap status updates, delay and problem reports with reasons, messages to the office, delivery capture (name, signature, photos, GPS) with a warning away from the drop-off, distance and direction to the drop-off, battery saver, settings that follow the driver to a new phone, and a sync indicator that shows what is still waiting to send and when the signal is weak |
 | Drivers on feature phones | SMS | `ET <last 4> <code> [note]`, codes 1 departed, 2 delayed, 3 arrived, 4 delivered, 5 problem |
 | Customers and receivers | `/track`, SMS links | Texts and pages in English or Amharic, as the company chooses and the reader can switch: tracking by number or by phone (one-time SMS code), a coarse last-known position and the distance left, and a confirm-or-report-a-problem page after delivery, which goes to whoever took delivery when a shipment names a receiver apart from its customer |
@@ -98,29 +98,26 @@ Kiflet is three repositories in the [Kiflet](https://github.com/Kiflet)
 organization: this one, **Kiflet/backend**, with
 [Kiflet/web](https://github.com/Kiflet/web) (Next.js) and
 [Kiflet/mobile](https://github.com/Kiflet/mobile) (the Expo driver app).
-The two clients are being built from the plan in
-[`docs/architecture.md`](docs/architecture.md) and
-[`docs/migration.md`](docs/migration.md); until they take over, one Go
-binary in this repository serves everything:
+Kiflet/web has every page people see. Kiflet/mobile is being built, and
+until it takes over, drivers use the web app in this repository. The plans
+are in [`docs/architecture.md`](docs/architecture.md) and
+[`docs/migration.md`](docs/migration.md).
 
 ```
-          browsers (dashboard, tracking)        driver phones (PWA)        SMS provider
-                      │  HTML + WebSocket              │  JSON sync              │  webhook
-                      └───────────────┬────────────────┴─────────────┬──────────┘
-                                ┌─────▼──────────────────────────────▼───────┐
-                                │  kiflet (cmd/server)                       │
-                                │  internal/web      routes, templates, API  │
-                                │  internal/service  business rules          │
+     browsers                 driver phones (PWA)       companies' systems, providers
+        │  pages                      │  JSON sync              │  API, callbacks
+  ┌─────▼──────┐ API, WebSocket ┌─────▼─────────────────────────▼────────────┐
+  │ Kiflet/web ├───────────────▶│  kiflet (cmd/server)                       │
+  │ (Next.js)  │                │  internal/web      the API, live updates   │
+  └────────────┘                │  internal/service  business rules          │
                                 │  jobs: outboxes, alerts, billing, cleanup  │
                                 └─────────────────────┬──────────────────────┘
                                               PostgreSQL + PostGIS
 ```
 
-- **Server-rendered dashboard.** `html/template` with a little vanilla JS for
-  live updates, maps (Leaflet, vendored) and charts (inline SVG). No build step,
-  and a strict CSP (`script-src 'self'`). When the WebSocket reports a change,
-  a page fetches itself again and swaps in its live parts, so the server
-  renders everything.
+- **One API** (`/api/v1`, specified in `api/openapi/v1.yaml`) for the pages,
+  the driver apps and companies' own systems. When something changes, a
+  WebSocket tells the pages open on it, which ask again.
 - **Driver app as a PWA** (`internal/web/static/driver`), in ES modules
   that run as written: `app.js` starts it, and each screen has its own
   module in `screens/`. A service worker keeps the app's files, one version
@@ -144,7 +141,7 @@ binary in this repository serves everything:
 - **A provider sandbox** (`cmd/sandbox`) plays Ethio telecom's SMS gateway,
   telebirr and CBE Birr as a separate service, so the real adapters can be
   run against something that answers like the providers, faults included.
-- **Everything is embedded**: templates, static files and migrations are in the
+- **Everything is embedded**: the driver app and the migrations are in the
   binary, which migrates the database on start.
 
 Tradeoff: a web app records GPS only while it is open on screen. When the
@@ -161,7 +158,7 @@ with the screen off needs a native wrapper with background location.
 cmd/server/          main: serve, migrate, seed
 cmd/sandbox/         the provider sandbox: serve, keys
 internal/app/        builds the app from its settings: providers, services, web, workers
-internal/web/        HTTP: routes, middleware, handlers, templates/, static/
+internal/web/        HTTP: routes, middleware, the API's handlers, the driver app (static/driver)
 internal/service/    shipments, status rules, sync, auth, SMS, email, billing, alerts, reports, jobs
 internal/model/      statuses, transitions, reasons, roles, plans and prices
 internal/db/         sqlc-generated queries (from sqlc/queries)
@@ -187,7 +184,14 @@ You need Go 1.26+ and Docker.
 ```bash
 make db      # PostGIS on 5434, RabbitMQ on 5673, Redis on 6380 (DB_PORT=… and so on to change)
 make seed    # migrate and load a demo company
-make run     # http://localhost:8080
+make run     # http://localhost:8080: the API, and the driver app at /driver/
+```
+
+The pages are [Kiflet/web](https://github.com/Kiflet/web)'s. From a clone of
+it, with this running (its README says what it needs first):
+
+```bash
+API_INTERNAL_URL=http://localhost:8080 pnpm dev   # http://localhost:3000
 ```
 
 The demo company, Abay Freight PLC, has six weeks of delivered loads, a few
@@ -195,9 +199,9 @@ trucks on the road and two alerts:
 
 | Sign in as | At | With |
 |---|---|---|
-| Administrator | `/login` | `demo@kiflet.et` / `kiflet-demo` |
-| Dispatcher | `/login` | `dispatch@kiflet.et` / `kiflet-demo` |
-| Platform admin | `/login` | `admin@kiflet.et` / `kiflet-admin` |
+| Administrator | `/login`, on Kiflet/web | `demo@kiflet.et` / `kiflet-demo` |
+| Dispatcher | `/login`, on Kiflet/web | `dispatch@kiflet.et` / `kiflet-demo` |
+| Platform admin | `/login`, on Kiflet/web | `admin@kiflet.et` / `kiflet-admin` |
 | Driver | `/driver/` | `0912345601` … `0912345605`, PIN `2580` |
 
 SMS, email and payments are simulated by default: codes, links and payment
@@ -207,7 +211,7 @@ feature-phone driver, open Settings → Text messages and send
 `go run ./cmd/server sms-in 0912345601 "ET 7K3M 3"`.
 
 `make dev` rebuilds on Go changes (with [air](https://github.com/air-verse/air)).
-Templates and static files are reloaded from disk on every request either way.
+The driver app's files are reloaded from disk on every request either way.
 
 ### The provider sandbox
 

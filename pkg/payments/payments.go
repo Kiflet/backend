@@ -93,9 +93,6 @@ type Provider interface {
 type Starter interface {
 	Provider
 	Start(ctx context.Context, c Charge) (Checkout, error)
-	// CheckoutOrigin is the scheme and host payers are sent to, which the
-	// pay form must be allowed to redirect to. Empty when it is this app.
-	CheckoutOrigin() string
 }
 
 // Querier can say how a payment ended, for when its notification is lost.

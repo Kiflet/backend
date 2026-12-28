@@ -28,7 +28,7 @@ import (
 // touches. The office books it on the dashboard, the driver is texted it and
 // texts back from the road, the driver app delivers it with a signature and
 // a photo, which the app keeps in S3, the dashboard is told as it happens,
-// and the customer's tracking page says it's delivered. The phone puts both
+// and the customer, following it, is told it's delivered. The phone puts both
 // files straight into storage, at the public address it is given, before it
 // sends the delivery that names them.
 func TestDelivery(t *testing.T) {
@@ -40,10 +40,8 @@ func TestDelivery(t *testing.T) {
 	again := newBrowser(t)
 	claimed := []string{"203.0.113.7", "198.51.100.7"}
 	again.header = http.Header{"X-Real-IP": {claimed[0]}, "X-Forwarded-For": {claimed[1]}}
-	p := again.mustPost("/login", url.Values{"identifier": {office.email}, "password": {password}})
-	if p.Location != "/app" {
-		t.Fatalf("signing in went to %q", p.Location)
-	}
+	p := again.signIn(office.email)
+	p.want(t, http.StatusCreated, "signing in")
 	cookies := p.Header.Values("Set-Cookie")
 	if len(cookies) == 0 {
 		t.Fatal("signing in set no cookie")
@@ -61,33 +59,10 @@ func TestDelivery(t *testing.T) {
 
 	// A driver, and a load for them.
 	driverPhone := phoneNumber()
-	p = office.post("/app/drivers", url.Values{"full_name": {"Almaz Bekele"}, "phone": {driverPhone}})
-	pin := secretRe.FindStringSubmatch(p.Body)
-	if p.Status != http.StatusOK || pin == nil {
-		t.Fatalf("adding the driver: status %d %s", p.Status, errorText(p.Body))
-	}
-	driverID := optionFor(t, office.get("/app/shipments/new").Body, "Almaz Bekele")
+	driverID, pin := office.addDriver("Almaz Bekele", driverPhone)
 	customerPhone := phoneNumber()
-	p = office.mustPost("/app/shipments", url.Values{
-		"priority": {"normal"}, "origin_city": {"Addis Ababa"}, "origin_address": {"Main depot"},
-		"destination_city": {"Adama"}, "destination_address": {"Customer warehouse"},
-		"customer_name": {"Abyssinia Traders"}, "customer_phone": {customerPhone},
-		"cargo_description": {"Cement, 200 bags"}, "cargo_weight": {"10000"}, "driver_id": {driverID},
-	})
-	shipmentID := strings.TrimPrefix(p.Location, "/app/shipments/")
-	tracking := trackingRe.FindString(office.get(p.Location).Body)
-	if tracking == "" {
-		t.Fatal("the shipment page shows no tracking number")
-	}
-
-	live := listen(t, office, "/app/live")
-
-	// The same session through the API, and Kiflet/web's address of the
-	// live updates.
-	if p := office.get("/api/v1/me"); p.Status != http.StatusOK || !strings.Contains(p.Body, `"book_shipment"`) {
-		t.Errorf("GET /api/v1/me: status %d %s", p.Status, p.Body)
-	}
-	listen(t, office, "/ws")
+	shipmentID, tracking := office.book(driverID, customerPhone)
+	live := listen(t, office)
 
 	// The driver is texted the load, and texts back from the road.
 	assigned := waitForText(t, driverPhone, "new shipment")
@@ -103,7 +78,7 @@ func TestDelivery(t *testing.T) {
 
 	// The driver app: signing in on the phone, choosing a PIN, arriving,
 	// and the proof of delivery.
-	d := driverSignIn(t, driverPhone, pin[1])
+	d := driverSignIn(t, driverPhone, pin)
 	d.sync(t, map[string]any{"statuses": []map[string]any{{
 		"client_id": clientID(), "shipment_id": shipmentID, "status": "arrived", "recorded_at": time.Now(),
 	}}})
@@ -121,32 +96,27 @@ func TestDelivery(t *testing.T) {
 
 	// The office sees the proof. The signature and the photo come from the
 	// bucket through the app.
-	p = office.get("/app/shipments/" + shipmentID)
-	if !strings.Contains(p.Body, "Meseret Tadesse") {
-		t.Error("the shipment page doesn't show who received the load")
+	got := office.proofOf(shipmentID)
+	if got == nil || got.ReceivedBy != "Meseret Tadesse" || len(got.Media) != 2 {
+		t.Fatalf("the proof the office is shown: %+v", got)
 	}
-	if p := office.get("/app/shipments/" + shipmentID + "/media/0"); p.Status != http.StatusOK || !strings.HasPrefix(p.Body, "\x89PNG") {
+	if p := office.get(got.Media[0].URL); p.Status != http.StatusOK || !strings.HasPrefix(p.Body, "\x89PNG") {
 		t.Errorf("the signature: status %d", p.Status)
 	}
-	if p := office.get("/app/shipments/" + shipmentID + "/media/1"); p.Status != http.StatusOK || !strings.HasPrefix(p.Body, "\xff\xd8") {
+	if p := office.get(got.Media[1].URL); p.Status != http.StatusOK || !strings.HasPrefix(p.Body, "\xff\xd8") {
 		t.Errorf("the photo: status %d", p.Status)
 	}
-	if p := newBrowser(t).get("/app/shipments/" + shipmentID + "/media/1"); p.Status != http.StatusSeeOther {
-		t.Errorf("the photo without signing in: status %d, want a redirect to sign in", p.Status)
+	if p := newBrowser(t).get(got.Media[1].URL); p.Status != http.StatusUnauthorized {
+		t.Errorf("the photo without signing in: status %d, want 401", p.Status)
 	}
 
-	// Anyone with the number sees the outcome.
-	if p := newBrowser(t).get("/track/" + tracking); p.Status != http.StatusOK || !strings.Contains(p.Body, "Delivered") {
-		t.Errorf("the tracking page: status %d, not delivered", p.Status)
-	}
-
-	// So does Kiflet/web, through the API; and with the link texted to the
-	// customer it shows the photo and takes their answer.
+	// Anyone with the number sees the outcome, and with the link texted to
+	// the customer, the photo; it takes their answer.
 	var tracked struct {
 		Status struct{ Code string }
 	}
-	if p := newBrowser(t).get("/api/v1/track/" + tracking); p.Status != http.StatusOK || json.Unmarshal([]byte(p.Body), &tracked) != nil || tracked.Status.Code != "delivered" {
-		t.Errorf("tracking through the API: status %d, %q", p.Status, p.Body)
+	if newBrowser(t).call(http.StatusOK, http.MethodGet, "/api/v1/track/"+tracking, nil, &tracked); tracked.Status.Code != "delivered" {
+		t.Errorf("tracking says %q, want delivered", tracked.Status.Code)
 	}
 	link := linkRe.FindStringSubmatch(waitForText(t, customerPhone, "/c/"))
 	if link == nil {
@@ -194,37 +164,28 @@ func TestDriverApp(t *testing.T) {
 }
 
 var (
-	secretRe   = regexp.MustCompile(`data-secret>([^<]+)<`)
-	trackingRe = regexp.MustCompile(`ET-\d{8}-[0-9A-Z]{10}`)
-	linkRe     = regexp.MustCompile(`/c/([A-Za-z0-9_-]+)`)
-	reportRe   = regexp.MustCompile(`text ET (\w+) 1 to \d+`)
-	auditIPRe  = regexp.MustCompile(`<td class="small muted mono">([^<]*)</td>`)
+	linkRe   = regexp.MustCompile(`/c/([A-Za-z0-9_-]+)`)
+	reportRe = regexp.MustCompile(`text ET (\w+) 1 to \d+`)
 )
 
 // lastSignIn is the address the company's audit log, newest first, records
 // its latest sign-in from.
 func lastSignIn(t *testing.T, admin *browser) string {
 	t.Helper()
-	for _, row := range strings.Split(admin.get("/app/audit").Body, "<tr>") {
-		if strings.Contains(row, "Signed in") {
-			if m := auditIPRe.FindStringSubmatch(row); m != nil {
-				return m[1]
-			}
-			return ""
+	var log struct {
+		Entries []struct {
+			Action struct{ Code string }
+			IP     string
+		}
+	}
+	admin.call(http.StatusOK, http.MethodGet, "/api/v1/audit", nil, &log)
+	for _, entry := range log.Entries {
+		if entry.Action.Code == "login" {
+			return entry.IP
 		}
 	}
 	t.Fatal("the audit log shows no sign-in")
 	return ""
-}
-
-// optionFor finds a driver's ID among the choices on the booking form.
-func optionFor(t *testing.T, form, name string) string {
-	t.Helper()
-	m := regexp.MustCompile(`<option value="([0-9a-f-]{36})"[^>]*>` + regexp.QuoteMeta(name) + ` —`).FindStringSubmatch(form)
-	if m == nil {
-		t.Fatalf("%s isn't on the booking form", name)
-	}
-	return m[1]
 }
 
 // ---------------------------------------------------------------------------
@@ -245,9 +206,8 @@ type liveMessage struct {
 	} `json:"data"`
 }
 
-// listen opens the dashboard's WebSocket, as app.js does (/app/live) or
-// Kiflet/web (/ws), over wss.
-func listen(t *testing.T, b *browser, path string) *liveUpdates {
+// listen opens the dashboard's WebSocket, over wss.
+func listen(t *testing.T, b *browser) *liveUpdates {
 	t.Helper()
 	// The HTTP client's TLS settings offer HTTP/2, which WebSockets don't
 	// speak.
@@ -255,7 +215,7 @@ func listen(t *testing.T, b *browser, path string) *liveUpdates {
 	tlsConfig.NextProtos = nil
 	dialer := websocket.Dialer{NetDialContext: dial, TLSClientConfig: tlsConfig, Jar: b.c.Jar, HandshakeTimeout: 10 * time.Second}
 	u, _ := url.Parse(appURL)
-	conn, res, err := dialer.Dial("wss://"+u.Host+path, http.Header{"Origin": {appURL}})
+	conn, res, err := dialer.Dial("wss://"+u.Host+"/ws", http.Header{"Origin": {appURL}})
 	if err != nil {
 		status := 0
 		if res != nil {

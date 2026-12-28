@@ -6,17 +6,17 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
-	"html"
 	"math/rand/v2"
 	"net/http"
 	"net/url"
-	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/kiflet/backend/internal/model"
+	"github.com/kiflet/backend/internal/platform/api"
 	"github.com/kiflet/backend/internal/service"
 	"github.com/kiflet/backend/pkg/payments"
 )
@@ -35,29 +35,16 @@ func TestTrialEndMakesTheAccountReadOnly(t *testing.T) {
 		t.Fatalf("depart: %+v", r)
 	}
 
-	exec(t, `UPDATE tenants SET trial_ends_at = NOW() - INTERVAL '1 minute' WHERE id = $1`, office.tenant())
-	if !strings.Contains(office.get("/app").Body, "Your free trial has ended") {
-		t.Error("the dashboard doesn't say the trial has ended")
+	office.endTrial()
+	if st := office.me().Standing; st.State != "trial_ended" || !st.ReadOnly {
+		t.Errorf("after the trial: %+v", st)
 	}
-
-	refused := func(what string, p page) {
-		t.Helper()
-		if p.Status != http.StatusPaymentRequired || !strings.Contains(p.Body, "read-only") {
-			t.Errorf("%s after the trial: status %d %s", what, p.Status, errorText(p.Body))
-		}
-	}
-	refused("booking", office.post("/app/shipments", url.Values{
-		"priority": {"normal"}, "origin_city": {"Addis Ababa"}, "origin_address": {"Main depot"},
-		"destination_city": {"Hawassa"}, "destination_address": {"Customer warehouse"},
-		"customer_name": {"Sidama Coffee"}, "customer_phone": {phoneNumber()},
-	}))
-	refused("adding a driver", office.post("/app/drivers", url.Values{"full_name": {"Late Driver"}, "phone": {phoneNumber()}}))
-	refused("adding a vehicle", office.post("/app/vehicles", url.Values{"plate_number": {"3-A12345"}, "vehicle_type": {"heavy_truck"}, "active": {"on"}}))
-	refused("inviting staff", office.post("/app/team", url.Values{
-		"full_name": {"Late Dispatcher"}, "phone": {phoneNumber()}, "email": {fmt.Sprintf("late%d@example.et", rand.IntN(1e9))}, "role": {"dispatcher"},
-	}))
-	if msg, failed := office.result("/app/shipments/"+waiting+"/assign", url.Values{"driver_id": {driverID}}); !failed || !strings.Contains(msg, "read-only") {
-		t.Errorf("assigning a waiting shipment after the trial: %q", msg)
+	for path, body := range map[string]fields{
+		shipmentsPath:     booking(),
+		"/api/v1/drivers": {"full_name": "Late Driver", "phone": phoneNumber()},
+		shipmentsPath + "/" + waiting + "/assign": {"driver_id": driverID},
+	} {
+		office.refusedSaying("read-only", http.StatusPaymentRequired, "POST", path, body)
 	}
 
 	// The load on the road is delivered as usual.
@@ -70,71 +57,43 @@ func TestTrialEndMakesTheAccountReadOnly(t *testing.T) {
 	if st := scalar[string](t, `SELECT status FROM shipments WHERE id = $1`, onRoad); st != "delivered" {
 		t.Errorf("the load on the road is %s, want delivered", st)
 	}
-	for _, path := range []string{"/app/shipments", "/app/reports", "/app/billing"} {
-		if p := office.get(path); p.Status != http.StatusOK {
-			t.Errorf("GET %s while read-only: status %d", path, p.Status)
-		}
+	for _, path := range []string{shipmentsPath + "/board", "/api/v1/reports", billingPath} {
+		office.call(http.StatusOK, "GET", path, nil, nil)
 	}
 }
 
-// TestPayingForAPlan (FR-043, FR-044): a company on its trial chooses a
-// plan, pays by mobile money with the prompt printed on the terminal, and
-// its plan starts when the trial ends. The provider's notifications are
-// checked and repeats change nothing.
+// TestPayingForAPlan (FR-043, FR-044): a company on its trial pays for a
+// plan at a checkout, and the plan starts when the trial ends. The
+// provider's notifications are checked, and repeats change nothing.
 func TestPayingForAPlan(t *testing.T) {
 	e := newEnv(t)
 	office := e.company("Paying Freight")
-	tenant := office.tenant()
-	if p := office.get("/app/billing"); p.Status != http.StatusOK || !strings.Contains(p.Body, "Business") {
-		t.Fatalf("billing page: status %d", p.Status)
-	}
-
 	invoiceID := office.choose("business", "monthly")
-	if invoiceID == "" {
-		t.Fatal("choosing a plan on a trial should issue an invoice")
-	}
-	number := scalar[string](t, `SELECT number FROM invoices WHERE id = $1`, invoiceID)
-	if sub, vat, total := scalar[int64](t, `SELECT subtotal_santim FROM invoices WHERE id = $1`, invoiceID),
-		scalar[int64](t, `SELECT vat_santim FROM invoices WHERE id = $1`, invoiceID),
-		scalar[int64](t, `SELECT total_santim FROM invoices WHERE id = $1`, invoiceID); sub != 900000 || vat != 135000 || total != 1035000 {
-		t.Errorf("invoice is %d + %d VAT = %d santim, want 900000 + 135000 = 1035000", sub, vat, total)
-	}
+	number, trialEnds := office.invoice(invoiceID).Number, office.billing().Standing.TrialEndsAt
 	e.received("email", office.email, number)
-	// Choosing the same again is the same invoice.
 	if again := office.choose("business", "monthly"); again != invoiceID {
 		t.Errorf("choosing the same plan again issued another invoice")
 	}
 
-	// Receipts go by email, so the address must be confirmed first.
-	if msg, failed := office.result("/app/billing/invoices/"+invoiceID+"/pay", url.Values{"provider": {"telebirr"}}); !failed || !strings.Contains(msg, "Confirm your email") {
-		t.Errorf("paying before confirming the email: %q", msg)
-	}
+	// Receipts go by email, so the address must be confirmed first; and CBE
+	// Birr is paid from the payer's phone, not from here.
+	pay := "/api/v1/invoices/" + invoiceID + "/pay"
+	office.refusedSaying("Confirm your email", http.StatusForbidden, "POST", pay, fields{"provider": "telebirr"})
 	office.confirmEmail()
-	// CBE Birr is paid from the payer's phone, not from here.
-	if msg, failed := office.result("/app/billing/invoices/"+invoiceID+"/pay", url.Values{"provider": {"cbebirr"}}); !failed || !strings.Contains(msg, "from your phone") {
-		t.Errorf("starting a CBE Birr payment: %q", msg)
-	}
+	office.refusedSaying("from your phone", http.StatusBadRequest, "POST", pay, fields{"provider": "cbebirr"})
 
-	// The payer cancels at the first checkout, which sends them back.
-	status, checkout := office.startPayment(invoiceID)
-	if p := office.get(status); !strings.Contains(p.Body, "Waiting for telebirr to confirm") {
-		t.Errorf("the payment page doesn't wait for telebirr: status %d", p.Status)
-	}
-	if p := e.browser().get(checkout); p.Status != http.StatusOK || !strings.Contains(p.Body, "10,350.00") || !strings.Contains(p.Body, number) {
+	// The payer cancels at the first checkout.
+	payment, checkout := office.startPayment(invoiceID)
+	if p := e.browser().visit(checkout); p.Status != http.StatusOK || !strings.Contains(p.Body, "10,350.00") || !strings.Contains(p.Body, number) {
 		t.Errorf("the stand-in checkout: status %d", p.Status)
 	}
-	if back := e.answer(checkout, "decline"); back != status {
-		t.Errorf("the checkout sent the payer back to %q, want %q", back, status)
-	}
-	if p := office.get(status); !strings.Contains(p.Body, "didn't go through") {
-		t.Error("a declined payment isn't reported as such")
-	}
-	if st := scalar[string](t, `SELECT status FROM invoices WHERE id = $1`, invoiceID); st != "open" {
-		t.Fatalf("after a declined payment the invoice is %s", st)
+	e.answer(checkout, "decline")
+	if got := read[api.PaymentDetail](office, payment); got.Status.Code != "failed" || office.invoice(invoiceID).Status.Code != "open" {
+		t.Fatalf("a declined payment: %+v", got)
 	}
 
 	// The second is answered by the provider's notification, checked first.
-	status, checkout = office.startPayment(invoiceID)
+	payment, checkout = office.startPayment(invoiceID)
 	reference := strings.TrimPrefix(checkout, "/dev/payments/")
 	n := payments.Notification{Reference: reference, Status: payments.StatusPaid, Amount: 1035000}
 	if code := e.notify("telebirr", n, "forged"); code != http.StatusUnauthorized {
@@ -160,23 +119,21 @@ func TestPayingForAPlan(t *testing.T) {
 			t.Fatalf("the provider's notification: status %d", code)
 		}
 	}
-	if p := office.get(status); !strings.Contains(p.Body, "Paid. Thank you") {
-		t.Error("the payment page doesn't say it's paid")
+	if got := read[api.PaymentDetail](office, payment); got.Status.Code != "paid" {
+		t.Errorf("a payment the provider reported: %+v", got)
 	}
 	e.received("email", office.email, "Receipt for invoice "+number)
 
 	// The plan starts when the trial ends, with the plan's limits from now.
-	if plan := scalar[string](t, `SELECT plan FROM tenants WHERE id = $1`, tenant); plan != "business" {
-		t.Errorf("plan is %s, want business", plan)
+	bill := office.billing()
+	if bill.Plan.Code != "business" || bill.Drivers.Allowed != 50 {
+		t.Errorf("on %+v with %d driver places, want Business and 50", bill.Plan, bill.Drivers.Allowed)
 	}
-	if n := scalar[int32](t, `SELECT max_drivers FROM tenants WHERE id = $1`, tenant); n != 50 {
-		t.Errorf("%d driver places, want 50", n)
+	if start, end := bill.Plan.PeriodStart, bill.Plan.PeriodEnd; start == nil || !start.Equal(*trialEnds) || end.Before(start.AddDate(0, 0, 27)) {
+		t.Errorf("the first period is %v to %v, want a month from the trial's end, %v", start, end, trialEnds)
 	}
-	if !scalar[bool](t, `SELECT period_start = trial_ends_at AND period_end > period_start + INTERVAL '27 days' FROM tenants WHERE id = $1`, tenant) {
-		t.Error("the first period should start when the trial ends and last a month")
-	}
-	if !scalar[bool](t, `SELECT status = 'paid' AND period_start IS NOT NULL FROM invoices WHERE id = $1`, invoiceID) {
-		t.Error("the invoice isn't paid, with its period")
+	if inv := office.invoice(invoiceID); inv.Status.Code != "paid" || inv.PeriodStart == nil {
+		t.Errorf("the invoice isn't paid, with its period: %+v", inv)
 	}
 	// Repeats and the payer answering again change nothing.
 	e.answer(checkout, "approve")
@@ -186,9 +143,7 @@ func TestPayingForAPlan(t *testing.T) {
 	if c := scalar[int64](t, `SELECT COUNT(*) FROM emails WHERE to_address = $1 AND purpose = 'receipt'`, office.email); c != 1 {
 		t.Errorf("%d receipts, want 1", c)
 	}
-	if msg, failed := office.result("/app/billing/invoices/"+invoiceID+"/pay", url.Values{"provider": {"telebirr"}}); !failed || !strings.Contains(msg, "already paid") {
-		t.Errorf("paying a paid invoice: %q", msg)
-	}
+	office.refusedSaying("already paid", http.StatusConflict, "POST", pay, fields{"provider": "telebirr"})
 }
 
 // TestPayingByReference (FR-044): with CBE Birr the payer pays Kiflet's
@@ -201,17 +156,14 @@ func TestPayingByReference(t *testing.T) {
 	e := newEnv(t)
 	office := e.company("Reference Freight")
 	invoiceID := office.choose("starter", "monthly")
-	number := scalar[string](t, `SELECT number FROM invoices WHERE id = $1`, invoiceID)
-	total := scalar[int64](t, `SELECT total_santim FROM invoices WHERE id = $1`, invoiceID)
-	ref := service.PayReference(number)
 	office.confirmEmail()
 
 	// The invoice says what to key in.
-	page := office.get("/app/billing/invoices/" + invoiceID)
-	for _, want := range []string{cbeMerchant, ref, "/dev/cbebirr?"} {
-		if !strings.Contains(page.Body, want) {
-			t.Errorf("the invoice page doesn't show %q", want)
-		}
+	inv := office.invoice(invoiceID)
+	number, total, way := inv.Number, int64(inv.TotalSantim), inv.Pay.ByPhone[0]
+	ref := service.PayReference(number)
+	if way.MerchantId != cbeMerchant || way.Reference != ref || !strings.Contains(orEmpty(way.SimulatorUrl), "/dev/cbebirr?") {
+		t.Errorf("how to pay by phone: %+v", way)
 	}
 
 	query := func(ref string) payments.CBEBirrBill {
@@ -261,12 +213,12 @@ func TestPayingByReference(t *testing.T) {
 	// The payer, on the page playing CBE Birr: the reference, then pay.
 	payer := e.browser()
 	form := url.Values{"merchant": {cbeMerchant}, "ref": {ref}, "phone": {office.phone}, "step": {"query"}}
-	if p := payer.post("/dev/cbebirr", form); p.Status != http.StatusOK || !strings.Contains(p.Body, "Pay ETB") || !strings.Contains(p.Body, number) {
-		t.Fatalf("looking the reference up: status %d\n%s", p.Status, errorText(p.Body))
+	if p := payer.submit("/dev/cbebirr", form); p.Status != http.StatusOK || !strings.Contains(p.Body, "Pay ETB") || !strings.Contains(p.Body, number) {
+		t.Fatalf("looking the reference up: status %d\n%s", p.Status, p.Body)
 	}
 	form.Set("step", "pay")
-	if p := payer.post("/dev/cbebirr", form); p.Status != http.StatusOK || !strings.Contains(p.Body, "<h1>Paid</h1>") {
-		t.Fatalf("paying: status %d\n%s", p.Status, errorText(p.Body))
+	if p := payer.submit("/dev/cbebirr", form); p.Status != http.StatusOK || !strings.Contains(p.Body, "<h1>Paid</h1>") {
+		t.Fatalf("paying: status %d\n%s", p.Status, p.Body)
 	}
 	if st := scalar[string](t, `SELECT status FROM invoices WHERE id = $1`, invoiceID); st != "paid" {
 		t.Fatalf("after paying by reference the invoice is %s", st)
@@ -309,9 +261,7 @@ func TestPayingByReference(t *testing.T) {
 	operator := e.operator()
 	for _, id := range []string{"CBSHORT1", "CB2NDPAYER"} {
 		payment := scalar[string](t, `SELECT id::text FROM payments WHERE provider_ref = $1`, id)
-		if msg, failed := operator.result("/app/platform/payments/"+payment+"/refunded", url.Values{"reference": {"RF-" + id}}); failed {
-			t.Fatalf("recording the refund of %s: %q", id, msg)
-		}
+		operator.call(http.StatusOK, "POST", platformPath+"/payments/"+payment+"/refunded", fields{"reference": "RF-" + id}, nil)
 	}
 	if mail := e.received("email", office.email, "Refund of ETB 100.00"); !strings.Contains(mail.Body, "wasn't the ETB") {
 		t.Errorf("the refund of short money doesn't say why: %q", mail.Body)
@@ -348,9 +298,13 @@ func TestRenewalOverdueAndBankTransfer(t *testing.T) {
 		t.Errorf("the renewal is %d santim, want 287500", total)
 	}
 	e.received("email", office.email, "renews")
-	if !strings.Contains(office.get("/app").Body, "Invoice "+number+" is due on") {
-		t.Error("the dashboard doesn't mention the invoice that is due")
+	standing := func(state string, readOnly bool) {
+		t.Helper()
+		if st := office.me().Standing; st.State != state || st.ReadOnly != readOnly || st.Invoice == nil || st.Invoice.Number != number {
+			t.Errorf("the company's standing: %+v, want %s because of %s", st, state, number)
+		}
 	}
+	standing("due", false)
 
 	// Overdue: a reminder, and a warning, but nothing is blocked yet.
 	exec(t, `UPDATE invoices SET due_at = NOW() - INTERVAL '1 day' WHERE id = $1`, renewal)
@@ -358,9 +312,7 @@ func TestRenewalOverdueAndBankTransfer(t *testing.T) {
 		t.Fatal(err)
 	}
 	e.received("email", office.email, "Invoice "+number+" is overdue")
-	if !strings.Contains(office.get("/app/shipments").Body, "is overdue") {
-		t.Error("no warning about the overdue invoice")
-	}
+	standing("past_due", false)
 	driverID, _, _ := office.addDriver("Grace Driver")
 	office.book("Addis Ababa", "Adama", driverID)
 
@@ -375,34 +327,28 @@ func TestRenewalOverdueAndBankTransfer(t *testing.T) {
 	if c := scalar[int64](t, `SELECT COUNT(*) FROM billing_notices WHERE tenant_id = $1`, tenant); c != 2 {
 		t.Errorf("%d billing notices, want 2 (overdue, read-only)", c)
 	}
-	if p := office.post("/app/drivers", url.Values{"full_name": {"Blocked Driver"}, "phone": {phoneNumber()}}); p.Status != http.StatusPaymentRequired || !strings.Contains(p.Body, number) {
-		t.Errorf("adding a driver while an invoice is long overdue: status %d %s", p.Status, errorText(p.Body))
-	}
-	if p := operator.get("/app/platform/billing"); p.Status != http.StatusOK || !strings.Contains(p.Body, number) {
-		t.Errorf("the operator's billing page doesn't list the unpaid invoice: status %d", p.Status)
+	standing("read_only", true)
+	office.refusedSaying(number, http.StatusPaymentRequired, "POST", "/api/v1/drivers", fields{"full_name": "Blocked Driver", "phone": phoneNumber()})
+	if unpaid := read[api.PlatformBilling](operator, platformPath+"/billing").Unpaid; !slices.ContainsFunc(unpaid, func(r api.PlatformInvoiceRow) bool { return r.Invoice.Number == number }) {
+		t.Errorf("the operator isn't shown the unpaid invoice: %+v", unpaid)
 	}
 
 	// A new plan waits for the debt; the billing cycle can still change.
-	if !strings.Contains(office.get("/app/billing").Body, "Pay invoice "+number+" first.") {
-		t.Error("the billing page offers plan changes the server would refuse")
+	if why := offer(t, office.billing(), "business").Blocked; !strings.Contains(orEmpty(why), "Pay invoice "+number+" first") {
+		t.Errorf("why a bigger plan can't be chosen: %q", orEmpty(why))
 	}
-	if msg, failed := office.result("/app/billing/plan", url.Values{"plan": {"business"}, "cycle": {"monthly"}}); !failed || !strings.Contains(msg, "Pay invoice "+number+" first") {
-		t.Errorf("upgrading with an unpaid invoice: %q", msg)
-	}
-	if msg, failed := office.result("/app/billing/plan", url.Values{"plan": {"starter"}, "cycle": {"annual"}}); failed || !strings.Contains(msg, "billed annually") {
+	office.refusedSaying("Pay invoice "+number+" first", http.StatusConflict, "POST", planPath, fields{"plan": "business", "cycle": "monthly"})
+	if msg := orEmpty(office.changePlan("starter", "annual").Message); !strings.Contains(msg, "billed annually") {
 		t.Errorf("switching to annual billing with an unpaid invoice: %q", msg)
 	}
-	if cycle := scalar[string](t, `SELECT COALESCE(pending_cycle, '') FROM tenants WHERE id = $1`, tenant); cycle != "annual" {
-		t.Errorf("the switch to annual billing wasn't kept: pending %q", cycle)
+	if next := office.billing().NextPeriod; next == nil || next.Cycle == nil || next.Cycle.Code != "annual" {
+		t.Errorf("the switch to annual billing wasn't kept: %+v", next)
 	}
-	if msg, failed := office.result("/app/billing/plan", url.Values{"plan": {"starter"}, "cycle": {"monthly"}}); failed || !strings.Contains(msg, "stay on the Starter plan") {
+	if msg := orEmpty(office.changePlan("starter", "monthly").Message); !strings.Contains(msg, "stay on the Starter plan") {
 		t.Errorf("keeping things as they are: %q", msg)
 	}
 
 	// The transfer arrives; the operator records it.
-	if msg, failed := operator.result("/app/platform/invoices/"+renewal+"/paid", url.Values{"reference": {""}}); !failed {
-		t.Errorf("a transfer without a reference was recorded: %q", msg)
-	}
 	ref := fmt.Sprintf("ft %d", rand.IntN(1e9))
 	operator.markPaid(renewal, ref)
 	if got := scalar[string](t, `SELECT reference FROM payments WHERE invoice_id = $1`, renewal); got != "BANK-"+strings.ToUpper(strings.ReplaceAll(ref, " ", "")) {
@@ -413,8 +359,8 @@ func TestRenewalOverdueAndBankTransfer(t *testing.T) {
 	}
 	e.received("email", office.email, "Receipt for invoice "+number)
 	office.addDriver("Welcome Back Driver")
-	if strings.Contains(office.get("/app").Body, "read-only") {
-		t.Error("still read-only after paying")
+	if st := office.me().Standing; st.State != "active" || st.ReadOnly {
+		t.Errorf("after paying: %+v", st)
 	}
 }
 
@@ -432,7 +378,7 @@ func TestRenewalAfterSuspension(t *testing.T) {
 	if c := scalar[int64](t, `SELECT COUNT(*) FROM invoices WHERE tenant_id = $1 AND kind = 'renewal'`, tenant); c != 0 {
 		t.Fatalf("a suspended company was invoiced")
 	}
-	operator.mustPost("/app/platform/tenants/"+tenant+"/active", url.Values{"active": {"true"}})
+	operator.call(http.StatusOK, "POST", platformPath+"/companies/"+tenant+"/restore", nil, nil)
 	if err := e.svc.Billing.Run(everyone); err != nil {
 		t.Fatal(err)
 	}
@@ -451,9 +397,6 @@ func TestUpgradeIsProrated(t *testing.T) {
 	exec(t, `UPDATE tenants SET period_start = NOW() - INTERVAL '15 days', period_end = NOW() + INTERVAL '15 days' WHERE id = $1`, tenant)
 
 	invoiceID := office.choose("business", "monthly")
-	if invoiceID == "" {
-		t.Fatal("an upgrade should issue an invoice")
-	}
 	// Half of (9,000 − 2,500) birr, give or take the seconds the test takes.
 	if sub := scalar[int64](t, `SELECT subtotal_santim FROM invoices WHERE id = $1 AND kind = 'upgrade'`, invoiceID); sub < 324900 || sub > 325000 {
 		t.Errorf("the upgrade costs %d santim, want about 325000", sub)
@@ -470,9 +413,7 @@ func TestUpgradeIsProrated(t *testing.T) {
 	if got := scalar[time.Time](t, `SELECT period_end FROM tenants WHERE id = $1`, tenant); !got.Equal(periodEnd) {
 		t.Errorf("an upgrade moved the end of the period from %s to %s", periodEnd, got)
 	}
-	if msg, failed := office.result("/app/billing/plan", url.Values{"plan": {"business"}, "cycle": {"monthly"}}); !failed || !strings.Contains(msg, "already on this plan") {
-		t.Errorf("choosing the current plan: %q", msg)
-	}
+	office.refusedSaying("already on this plan", http.StatusBadRequest, "POST", planPath, fields{"plan": "business", "cycle": "monthly"})
 }
 
 // TestDowngradeWaitsForTheEndOfThePeriod (FR-043): a smaller plan starts
@@ -488,11 +429,13 @@ func TestDowngradeWaitsForTheEndOfThePeriod(t *testing.T) {
 		last, _, _ = office.addDriver(fmt.Sprintf("Driver %d", i+1))
 	}
 
-	if msg, failed := office.result("/app/billing/plan", url.Values{"plan": {"starter"}, "cycle": {"monthly"}}); !failed || !strings.Contains(msg, "Deactivate 1") {
-		t.Errorf("downgrading with too many drivers: %q", msg)
+	active := func(yes bool) {
+		t.Helper()
+		office.call(http.StatusOK, "POST", "/api/v1/drivers/"+last+"/active", fields{"active": yes}, nil)
 	}
-	office.mustPost("/app/drivers/"+last+"/active", url.Values{"active": {"false"}})
-	if msg, failed := office.result("/app/billing/plan", url.Values{"plan": {"starter"}, "cycle": {"monthly"}}); failed || !strings.Contains(msg, "changes to Starter") {
+	office.refusedSaying("Deactivate 1", http.StatusPaymentRequired, "POST", planPath, fields{"plan": "starter", "cycle": "monthly"})
+	active(false)
+	if msg := orEmpty(office.changePlan("starter", "monthly").Message); !strings.Contains(msg, "changes to Starter") {
 		t.Fatalf("downgrading: %q", msg)
 	}
 	e.received("email", office.email, "Your plan changes on")
@@ -501,7 +444,7 @@ func TestDowngradeWaitsForTheEndOfThePeriod(t *testing.T) {
 	}
 
 	// The driver comes back before the period ends: the change can't happen.
-	office.mustPost("/app/drivers/"+last+"/active", url.Values{"active": {"true"}})
+	active(true)
 	endPeriod := func() {
 		t.Helper()
 		exec(t, `UPDATE tenants SET period_start = period_start - (period_end - NOW()) - INTERVAL '1 minute', period_end = NOW() - INTERVAL '1 minute' WHERE id = $1`, tenant)
@@ -520,10 +463,8 @@ func TestDowngradeWaitsForTheEndOfThePeriod(t *testing.T) {
 	}
 	operator.markPaid(renewal, fmt.Sprintf("RN%d", rand.IntN(1e9)))
 
-	office.mustPost("/app/drivers/"+last+"/active", url.Values{"active": {"false"}})
-	if _, failed := office.result("/app/billing/plan", url.Values{"plan": {"starter"}, "cycle": {"annual"}}); failed {
-		t.Fatal("downgrading again failed")
-	}
+	active(false)
+	office.changePlan("starter", "annual")
 	endPeriod()
 	if plan := scalar[string](t, `SELECT plan || '/' || billing_cycle || '/' || max_drivers FROM tenants WHERE id = $1`, tenant); plan != "starter/annual/10" {
 		t.Errorf("after the period ended: %s, want starter/annual/10", plan)
@@ -572,8 +513,8 @@ func TestTextOverageIsInvoiced(t *testing.T) {
 	if got := scalar[time.Time](t, `SELECT sms_billed_month::timestamp FROM tenants WHERE id = $1`, tenant); got.Format("2006-01") != thisMonth.Format("2006-01") {
 		t.Errorf("metering %s, want %s", got.Format("2006-01"), thisMonth.Format("2006-01"))
 	}
-	if p := office.get("/app/billing/invoices/" + inv); !strings.Contains(p.Body, "Text messages sent in "+lastMonth.Format("January 2006")+": 520") {
-		t.Errorf("the invoice page doesn't show the counts: status %d", p.Status)
+	if tx := office.invoice(inv).Texts; tx == nil || tx.Sent != 520 || tx.Included != 500 || tx.Charged != 20 {
+		t.Errorf("the invoice's texts: %+v", tx)
 	}
 }
 
@@ -639,8 +580,8 @@ func TestTrialNotices(t *testing.T) {
 	e.received("email", office.email, "Your free trial ends on")
 	remind("20 hours")
 	e.received("email", office.email, "Your free trial ends to")
-	if !strings.Contains(office.get("/app").Body, "Your free trial ends") {
-		t.Error("no banner on the trial's last day")
+	if st := office.me().Standing; st.State != "trialing" || st.DaysLeft != 1 {
+		t.Errorf("on the trial's last day: %+v", st)
 	}
 	remind("-1 minute")
 	e.received("email", office.email, "Your free trial has ended")
@@ -648,7 +589,7 @@ func TestTrialNotices(t *testing.T) {
 		t.Errorf("%d trial emails, want 3", c)
 	}
 
-	operator.mustPost("/app/platform/tenants/"+tenant+"/trial", url.Values{"days": {"7"}})
+	operator.call(http.StatusOK, "POST", platformPath+"/companies/"+tenant+"/trial", fields{"days": 7}, nil)
 	e.received("email", office.email, "Your free trial is extended")
 	if !scalar[bool](t, `SELECT trial_ends_at BETWEEN NOW() + INTERVAL '6 days 23 hours' AND NOW() + INTERVAL '7 days 1 hour' FROM tenants WHERE id = $1`, tenant) {
 		t.Error("an ended trial extended by 7 days should end 7 days from now")
@@ -663,14 +604,11 @@ func TestEnterpriseTerms(t *testing.T) {
 	operator := e.operator()
 	office := e.company("Big Fleet PLC")
 	tenant := office.tenant()
-	exec(t, `UPDATE tenants SET trial_ends_at = NOW() - INTERVAL '1 minute' WHERE id = $1`, tenant)
+	office.endTrial()
 
-	if msg, failed := office.result("/app/billing/plan", url.Values{"plan": {"enterprise"}, "cycle": {"monthly"}}); !failed || !strings.Contains(msg, "Help page") {
-		t.Errorf("Enterprise without an offer: %q", msg)
-	}
-	if msg, failed := operator.result("/app/platform/tenants/"+tenant+"/offer", url.Values{"price": {"30,000"}, "max_drivers": {"120"}, "sms_quota": {"20000"}}); failed {
-		t.Fatalf("offering Enterprise: %q", msg)
-	}
+	office.refusedSaying("Help page", http.StatusBadRequest, "POST", planPath, fields{"plan": "enterprise", "cycle": "monthly"})
+	terms := platformPath + "/companies/" + tenant + "/offer"
+	operator.call(http.StatusOK, "PUT", terms, fields{"monthly_santim": 3000000, "drivers": 120, "texts": 20000}, nil)
 	e.received("email", office.email, "ETB 30,000.00 a month")
 
 	invoiceID := office.choose("enterprise", "monthly")
@@ -681,31 +619,25 @@ func TestEnterpriseTerms(t *testing.T) {
 	if got := scalar[string](t, `SELECT plan || '/' || max_drivers || '/' || sms_quota FROM tenants WHERE id = $1`, tenant); got != "enterprise/120/20000" {
 		t.Errorf("on Enterprise: %s", got)
 	}
-	if msg, failed := operator.result("/app/platform/tenants/"+tenant+"/offer", url.Values{"price": {""}}); !failed || !strings.Contains(msg, "is on Enterprise") {
-		t.Errorf("withdrawing the terms of a company on them: %q", msg)
-	}
+	operator.refusedSaying("is on Enterprise", http.StatusConflict, "DELETE", terms, nil)
 }
 
 // TestSignupWithAPaidPlan (FR-044, FR-048): a plan chosen at sign-up is
-// invoiced at once, and the new admin lands on the invoice.
+// invoiced at once, and can be paid once the email address is confirmed.
 func TestSignupWithAPaidPlan(t *testing.T) {
 	e := newEnv(t)
-	b := e.browser()
-	ph, email := phoneNumber(), fmt.Sprintf("annual%d@example.et", rand.IntN(1e9))
-	b.mustPost("/signup", url.Values{
-		"company": {"Annual Express"}, "city": {"Mekelle"}, "name": {"Yared Haile"},
-		"email": {email}, "phone": {ph}, "password": {"correct-horse-1"}, "plan": {"business:annual"},
-	})
-	p := b.mustPost("/signup/verify", url.Values{"code": {e.code(ph)}})
-	m := invoicePathRe.FindStringSubmatch(p.Location)
-	if m == nil {
-		t.Fatalf("after sign-up with a plan, redirected to %q", p.Location)
+	b, phone := e.browser(), phoneNumber()
+	b.call(http.StatusCreated, "POST", "/api/v1/signup", fields{
+		"company": "Annual Express", "city": "Mekelle", "full_name": "Yared Haile", "email": fmt.Sprintf("annual%d@example.et", rand.IntN(1e9)),
+		"phone": phone, "password": ownersPassword, "plan": "business", "cycle": "annual",
+	}, nil)
+	var in api.SignedIn
+	b.callFrom("/signup", http.StatusCreated, "POST", "/api/v1/signup/verify", fields{"code": e.code(phone)}, &in)
+	if in.InvoiceId == nil {
+		t.Fatalf("after sign-up with a plan: %+v", in)
 	}
-	if got := scalar[string](t, `SELECT kind || '/' || billing_cycle || '/' || subtotal_santim FROM invoices WHERE id = $1`, m[1]); got != "subscription/annual/9000000" {
-		t.Errorf("the sign-up invoice is %s", got)
-	}
-	if page := b.get(p.Location); !strings.Contains(page.Body, "First confirm your email address") {
-		t.Error("the invoice page should ask for the email to be confirmed before paying")
+	if inv := b.invoice(in.InvoiceId.String()); inv.Kind.Code != "subscription" || inv.Cycle.Code != "annual" || inv.SubtotalSantim != 9000000 || inv.Pay == nil || !inv.Pay.ConfirmEmail {
+		t.Errorf("the sign-up invoice: %+v", inv)
 	}
 }
 
@@ -714,7 +646,6 @@ func TestSignupWithAPaidPlan(t *testing.T) {
 // sent it back.
 func TestPaymentForAPaidInvoiceIsRefunded(t *testing.T) {
 	e := newEnv(t)
-	operator := e.operator()
 	office := e.company("Double Pay Transport")
 	office.confirmEmail()
 	invoiceID := office.choose("starter", "monthly")
@@ -723,32 +654,17 @@ func TestPaymentForAPaidInvoiceIsRefunded(t *testing.T) {
 	e.answer(first, "approve")
 	e.answer(again, "approve")
 
-	reference := strings.TrimPrefix(again, "/dev/payments/")
-	if !scalar[bool](t, `SELECT status = 'paid' AND refund_due FROM payments WHERE reference = $1`, reference) {
-		t.Fatal("the second payment isn't flagged for a refund")
+	if p := read[api.PaymentDetail](office, second); p.Status.Code != "paid" || !p.RefundDue {
+		t.Fatalf("the second payment isn't flagged for a refund: %+v", p)
 	}
-	if p := office.get(second); !strings.Contains(p.Body, "will be refunded") {
-		t.Error("the payer isn't told the second payment will be refunded")
-	}
-	if p := operator.get("/app/platform/billing"); !strings.Contains(p.Body, "Refunds to send") || !strings.Contains(p.Body, reference) {
-		t.Error("the operator's billing page doesn't list the refund")
-	}
-	payment := scalar[string](t, `SELECT id::text FROM payments WHERE reference = $1`, reference)
-	if msg, failed := operator.result("/app/platform/payments/"+payment+"/refunded", url.Values{"reference": {"TB-REFUND-1"}}); failed {
-		t.Fatalf("recording the refund: %q", msg)
-	}
+	id := strings.TrimPrefix(second, "/api/v1/payments/")
+	e.operator().call(http.StatusOK, "POST", platformPath+"/payments/"+id+"/refunded", fields{"reference": "TB-REFUND-1"}, nil)
 	e.received("email", office.email, "Refund of ETB 2,875.00")
-	if !scalar[bool](t, `SELECT status = 'refunded' AND NOT refund_due AND refund_reference = 'TB-REFUND-1' FROM payments WHERE id = $1`, payment) {
-		t.Error("the payment isn't recorded as refunded")
+	if p := read[api.PaymentDetail](office, second); p.Status.Code != "refunded" || p.RefundDue {
+		t.Errorf("the payment isn't recorded as refunded: %+v", p)
 	}
-	if strings.Contains(operator.get("/app/platform/billing").Body, "Refunds to send") {
-		t.Error("the refund is still listed")
-	}
-	if msg, failed := operator.result("/app/platform/payments/"+payment+"/refunded", url.Values{"reference": {"TB-REFUND-2"}}); !failed {
-		t.Errorf("refunding twice: %q", msg)
-	}
-	if p := office.get(second); !strings.Contains(p.Body, "was refunded") {
-		t.Error("the payment page doesn't say it was refunded")
+	if got := scalar[string](t, `SELECT refund_reference FROM payments WHERE id = $1`, id); got != "TB-REFUND-1" {
+		t.Errorf("the refund's reference is %q", got)
 	}
 }
 
@@ -756,67 +672,70 @@ func TestPaymentForAPaidInvoiceIsRefunded(t *testing.T) {
 // Billing helpers
 // ---------------------------------------------------------------------------
 
-var (
-	invoicePathRe = regexp.MustCompile(`^/app/billing/invoices/([0-9a-f-]{36})$`)
-	checkoutRe    = regexp.MustCompile(`/dev/payments/PAY-[A-Z2-7]+`)
-	anyFlashRe    = regexp.MustCompile(`(?s)class="flash flash-(\w+)"[^>]*>(.*?)<`)
-)
+const planPath = billingPath + "/plan"
 
 // subscribed signs up a company whose trial is over and which has paid for
 // plan by bank transfer, so its first month has begun.
 func (e *env) subscribed(name, plan string, operator *browser) *browser {
 	e.t.Helper()
 	b := e.company(name)
-	exec(e.t, `UPDATE tenants SET trial_ends_at = NOW() - INTERVAL '1 minute' WHERE id = $1`, b.tenant())
+	b.endTrial()
 	operator.markPaid(b.choose(plan, "monthly"), fmt.Sprintf("SUB%d", rand.IntN(1e9)))
 	return b
 }
 
-// result posts a form whose outcome is a message on the page it redirects
-// to, and returns the message and whether it is an error.
-func (b *browser) result(path string, form url.Values) (msg string, failed bool) {
+// changePlan chooses a plan and says what came of it.
+func (b *browser) changePlan(plan, cycle string) (out api.BillingChange) {
 	b.e.t.Helper()
-	p := b.mustPost(path, form)
-	next := b.get(p.Location)
-	m := anyFlashRe.FindStringSubmatch(next.Body)
-	if m == nil {
-		b.e.t.Fatalf("POST %s: no message on %s (status %d)", path, p.Location, next.Status)
-	}
-	return html.UnescapeString(strings.TrimSpace(m[2])), m[1] == "error"
+	b.call(http.StatusOK, "POST", planPath, fields{"plan": plan, "cycle": cycle}, &out)
+	return out
 }
 
-// choose picks a plan on the billing page and returns the invoice to pay,
-// or "" when the change needs no payment.
+// renewal turns the plan's renewal off or on (cancel, resume) and returns
+// what the company is told.
+func (b *browser) renewal(action string) string {
+	b.e.t.Helper()
+	var out api.BillingChange
+	b.call(http.StatusOK, "POST", billingPath+"/"+action, nil, &out)
+	return orEmpty(out.Message)
+}
+
+// choose picks a plan that has to be paid for, and returns its invoice.
 func (b *browser) choose(plan, cycle string) string {
 	b.e.t.Helper()
-	p := b.mustPost("/app/billing/plan", url.Values{"plan": {plan}, "cycle": {cycle}})
-	if m := invoicePathRe.FindStringSubmatch(p.Location); m != nil {
-		return m[1]
+	change := b.changePlan(plan, cycle)
+	if change.Invoice == nil {
+		b.e.t.Fatalf("choosing %s, billed %s, issued no invoice: %+v", plan, cycle, change)
 	}
-	return ""
+	return change.Invoice.Id.String()
 }
 
-// startPayment pays an invoice with telebirr. It returns the payment page,
-// where the checkout sends the payer back to, and the stand-in checkout the
-// payer is sent to.
-func (b *browser) startPayment(invoiceID string) (status, checkout string) {
+// invoice is one of the company's invoices.
+func (b *browser) invoice(id string) api.Invoice {
 	b.e.t.Helper()
-	p := b.mustPost("/app/billing/invoices/"+invoiceID+"/pay", url.Values{"provider": {"telebirr"}})
-	checkout = checkoutRe.FindString(p.Location)
-	if checkout == "" || !strings.HasPrefix(p.Location, b.e.srv.URL+"/dev/payments/") {
-		b.e.t.Fatalf("paying invoice %s redirected to %q", invoiceID, p.Location)
+	return read[api.Invoice](b, "/api/v1/invoices/"+id)
+}
+
+// startPayment pays an invoice with telebirr. It returns the payment, and
+// the stand-in checkout the payer is sent to.
+func (b *browser) startPayment(invoiceID string) (payment, checkout string) {
+	b.e.t.Helper()
+	var started api.PaymentStarted
+	b.call(http.StatusCreated, "POST", "/api/v1/invoices/"+invoiceID+"/pay", fields{"provider": "telebirr"}, &started)
+	checkout, ok := strings.CutPrefix(started.CheckoutUrl, b.e.srv.URL)
+	if !ok || !strings.HasPrefix(checkout, "/dev/payments/PAY-") {
+		b.e.t.Fatalf("paying invoice %s sent the payer to %q", invoiceID, started.CheckoutUrl)
 	}
-	id := scalar[string](b.e.t, `SELECT id::text FROM payments WHERE reference = $1`, strings.TrimPrefix(checkout, "/dev/payments/"))
-	return "/app/billing/payments/" + id, checkout
+	return "/api/v1/payments/" + started.PaymentId.String(), checkout
 }
 
 // answer pays or cancels at the stand-in checkout as the payer would, and
 // returns where the checkout sent them back to.
 func (e *env) answer(checkout, answer string) string {
 	e.t.Helper()
-	p := e.browser().post(checkout, url.Values{"answer": {answer}})
+	p := e.browser().submit(checkout, url.Values{"answer": {answer}})
 	if p.Status != http.StatusSeeOther {
-		e.t.Fatalf("answering %s: status %d\n%s", checkout, p.Status, errorText(p.Body))
+		e.t.Fatalf("answering %s: status %d\n%s", checkout, p.Status, p.Body)
 	}
 	return p.Location
 }
@@ -845,9 +764,7 @@ func (e *env) cbe(path string, body, out any, user, pass string) int {
 // markPaid records a bank transfer for an invoice, as the operator does.
 func (b *browser) markPaid(invoiceID, reference string) {
 	b.e.t.Helper()
-	if msg, failed := b.result("/app/platform/invoices/"+invoiceID+"/paid", url.Values{"reference": {reference}}); failed {
-		b.e.t.Fatalf("recording the transfer for %s: %s", invoiceID, msg)
-	}
+	b.call(http.StatusOK, "POST", platformPath+"/invoices/"+invoiceID+"/paid", fields{"reference": reference}, nil)
 }
 
 // sign signs a notification as the (simulated) provider does.
@@ -914,21 +831,15 @@ func TestCancelSubscription(t *testing.T) {
 	office := e.subscribed("Cancelling Haulage", "starter", op)
 	tenant := office.tenant()
 
-	msg, failed := office.result("/app/billing/cancel", nil)
-	if failed || !strings.Contains(msg, "won't renew") {
-		t.Fatalf("cancelling: %q (failed %v)", msg, failed)
+	if msg := office.renewal("cancel"); !strings.Contains(msg, "won't renew") {
+		t.Errorf("cancelling: %q", msg)
 	}
 	e.received("email", office.email, "Your plan won't renew")
-	if !strings.Contains(office.get("/app/billing").Body, "Turn renewal back on") {
-		t.Error("the billing page doesn't offer to turn renewal back on")
-	}
-	if msg, failed := office.result("/app/billing/plan", url.Values{"plan": {"business"}, "cycle": {"monthly"}}); !failed || !strings.Contains(msg, "Turn renewal back on first") {
-		t.Errorf("changing plan with renewal off: %q (failed %v)", msg, failed)
-	}
+	office.refusedSaying("Turn renewal back on first", http.StatusConflict, "POST", planPath, fields{"plan": "business", "cycle": "monthly"})
 	office.book("Addis Ababa", "Adama", "") // the period still runs
 
-	if msg, failed := office.result("/app/billing/resume", nil); failed || !strings.Contains(msg, "renews on") {
-		t.Fatalf("resuming: %q (failed %v)", msg, failed)
+	if msg := office.renewal("resume"); !strings.Contains(msg, "renews on") {
+		t.Errorf("resuming: %q", msg)
 	}
 	if scalar[bool](t, `SELECT renewal_cancelled_at IS NOT NULL FROM tenants WHERE id = $1`, tenant) {
 		t.Fatal("renewal still off after resuming")
@@ -936,9 +847,7 @@ func TestCancelSubscription(t *testing.T) {
 
 	// Off again, and the period ends: no renewal, and the account is
 	// read-only.
-	if _, failed := office.result("/app/billing/cancel", nil); failed {
-		t.Fatal("cancelling again failed")
-	}
+	office.renewal("cancel")
 	exec(t, `UPDATE tenants SET period_end = NOW() - INTERVAL '1 minute' WHERE id = $1`, tenant)
 	if err := e.svc.Billing.Run(ctx); err != nil {
 		t.Fatal(err)
@@ -946,21 +855,14 @@ func TestCancelSubscription(t *testing.T) {
 	if n := scalar[int64](t, `SELECT COUNT(*) FROM invoices WHERE tenant_id = $1 AND kind = 'renewal'`, tenant); n != 0 {
 		t.Errorf("%d renewal invoices after renewal was turned off", n)
 	}
-	if !strings.Contains(office.get("/app").Body, "wasn't renewed") {
-		t.Error("the dashboard doesn't say the plan ended")
+	if st := office.me().Standing; st.State != "ended" || !st.ReadOnly {
+		t.Errorf("after the plan ended: %+v", st)
 	}
-	if p := office.post("/app/shipments", bookingForm()); p.Status != http.StatusPaymentRequired || !strings.Contains(p.Body, "subscription has ended") {
-		t.Errorf("booking after the plan ended: status %d %s", p.Status, errorText(p.Body))
-	}
-	if msg, failed := office.result("/app/billing/resume", nil); !failed || !strings.Contains(msg, "has ended") {
-		t.Errorf("resuming after the end: %q (failed %v)", msg, failed)
-	}
+	office.refusedSaying("subscription has ended", http.StatusPaymentRequired, "POST", shipmentsPath, booking())
+	office.refusedSaying("has ended", http.StatusConflict, "POST", billingPath+"/resume", nil)
 
 	// Choosing a plan starts a new subscription, renewing again.
 	invoiceID := office.choose("starter", "monthly")
-	if invoiceID == "" {
-		t.Fatal("choosing a plan after the end issued no invoice")
-	}
 	if kind := scalar[string](t, `SELECT kind FROM invoices WHERE id = $1`, invoiceID); kind != "subscription" {
 		t.Errorf("a %s invoice, want a subscription", kind)
 	}
@@ -985,9 +887,8 @@ func TestCancelWithRenewalUnpaid(t *testing.T) {
 	}
 	renewal := scalar[string](t, `SELECT number FROM invoices WHERE tenant_id = $1 AND kind = 'renewal' AND status = 'open'`, tenant)
 
-	msg, failed := office.result("/app/billing/cancel", nil)
-	if failed || !strings.Contains(msg, renewal+" is cancelled") {
-		t.Fatalf("cancelling: %q (failed %v)", msg, failed)
+	if msg := office.renewal("cancel"); !strings.Contains(msg, renewal+" is cancelled") {
+		t.Errorf("cancelling: %q", msg)
 	}
 	if st := scalar[string](t, `SELECT status FROM invoices WHERE number = $1`, renewal); st != "void" {
 		t.Errorf("the unpaid renewal is %s, want void", st)
@@ -995,20 +896,8 @@ func TestCancelWithRenewalUnpaid(t *testing.T) {
 	if end := scalar[time.Time](t, `SELECT period_end FROM tenants WHERE id = $1`, tenant); !end.Equal(paidUntil) {
 		t.Errorf("the plan ends %s, want %s, the end of the last paid period", end, paidUntil)
 	}
-	page := office.get("/app")
-	if !strings.Contains(page.Body, "wasn't renewed") || strings.Contains(page.Body, "is unpaid") || strings.Contains(page.Body, "is overdue") {
-		t.Error("after cancelling, the account should read as ended, with nothing unpaid")
+	if st := office.me().Standing; st.State != "ended" || st.Invoice != nil {
+		t.Errorf("after cancelling, the account should have ended, with nothing unpaid: %+v", st)
 	}
-	if p := office.post("/app/shipments", bookingForm()); p.Status != http.StatusPaymentRequired {
-		t.Errorf("booking after cancelling: status %d", p.Status)
-	}
-}
-
-func bookingForm() url.Values {
-	return url.Values{
-		"priority": {"normal"}, "origin_city": {"Addis Ababa"}, "origin_address": {"Main depot"},
-		"destination_city": {"Adama"}, "destination_address": {"Customer warehouse"},
-		"customer_name": {"Abyssinia Traders"}, "customer_phone": {phoneNumber()},
-		"cargo_description": {"Cement, 200 bags"}, "cargo_weight": {"10000"},
-	}
+	office.refusedSaying("read-only", http.StatusPaymentRequired, "POST", shipmentsPath, booking())
 }

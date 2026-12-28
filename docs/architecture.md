@@ -203,8 +203,8 @@ flowchart TB
 
 All the Go processes are one program, `cmd/server`, started with
 different roles (`serve --roles=…`). Today's roles are `web`, `worker`,
-`scheduler` and `relay`; `web` splits into `api` and `realtime` once the
-Go pages are gone (`docs/migration.md`, phase 5). They share modules, but
+`scheduler` and `relay`; `web` can now split into `api` and `realtime`,
+the Go pages being gone (`docs/migration.md`, phase 5). They share modules, but
 each process only starts what it needs. This keeps the business rules in one place while letting the parts
 under load (positions, notifications) scale on their own.
 
@@ -875,8 +875,7 @@ flowchart LR
 - **The design:** number plates, road signs and the road, by day and by
   night (Kiflet/web's `docs/design.md`, section 16). The tokens are
   `@kiflet/tokens`; the fonts are Barlow, Barlow Condensed and Noto Sans
-  Ethiopic, the icons lucide's. The Go pages took the same colours and
-  lettering on 2026-12-24, so that the two look alike while pages move.
+  Ethiopic, the icons lucide's.
 - **Text:** next-intl with `en` and `am` message files. Public pages and
   everything a customer reads are in both languages from the first
   release, as now; the dashboard's Amharic waits for review (W1).

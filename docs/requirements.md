@@ -55,14 +55,14 @@ end-to-end test names one; unit tests may.
 | FR-039 Automatic Sync Protocol | TestDriverConfig, TestFeedBroadcasts, TestFeedDeliversLateCommits, TestFeedFullDownloads, TestFeedPageOfExactlyTheLimit, TestFeedRemovesWithReasons, TestManyMessagesArriveInPages, TestPositionsSentAgain, TestSlowPhoneClock, TestSyncRefusals, TestSyncReplayIsIdempotent |  |  |
 | FR-040 Conflict Resolution | TestEveryMoveTexted, TestHeldDeliveryAPI, TestHeldPODAfterReassignment, TestHeldPODOnCancelledShipment, TestOfficeDecisionWinsOverStaleDriverUpdate, TestOfficeStillWinsOverATextedMove, TestResentSyncIsNotAConflict, TestSyncRefusals, TestTextOvertakesAnUnsentMove, TestTextedMovesAreNotConflicts, TestTextedStartKeepsTheArrival, TestVersionsRaisedByEdits |  |  |
 | FR-041 Data Retention | TestDocumentsExportedAndRemoved, TestExportAPI, TestExportHoldsEverything, TestRemovePersonDetails, TestRetentionClearsAccountLinks, TestRetentionRemovesOldCustomerDetails |  |  |
-| FR-042 Audit Logging | TestAuditAPI, TestHistoryIsAppendOnly, TestPlatformAuditAPI, TestPlatformAuditAndHealth |  |  |
+| FR-042 Audit Logging | TestAuditAPI, TestHistoryIsAppendOnly, TestPlatformAuditAPI |  |  |
 | FR-043 Subscription Plans | TestBillingAPI, TestCancelSubscription, TestCancelWithRenewalUnpaid, TestDowngradeWaitsForTheEndOfThePeriod, TestEnterpriseTerms, TestPayingForAPlan, TestPlansAPI, TestTrialEndMakesTheAccountReadOnly, TestTrialNotices, TestUpgradeIsProrated |  |  |
 | FR-044 Billing Management | TestBillingAPI, TestCancelWithRenewalUnpaid, TestMe, TestPayingByReference, TestPayingByReferenceThroughCBEBirr, TestPayingForAPlan, TestPayingThroughTelebirr, TestPaymentForAPaidInvoiceIsRefunded, TestPlanChangesAPI, TestPlatformBillingAPI, TestRenewalAfterSuspension, TestRenewalKeepsTheBillingDay, TestRenewalOverdueAndBankTransfer, TestSignupWithAPaidPlan, TestTelebirrNotificationFaults, TestTextOverageIsInvoiced, TestUpgradeIsProrated | TestPayingWithCBEBirr, TestPayingWithTelebirr |  |
 | FR-045 Usage Tracking | TestTextOverageIsInvoiced, TestTrialTextsStopAtTheAllowance, TestUsageAlerts |  |  |
 | FR-046 Public API (in part not built: Appendix D) | TestAPIKeysAPI, TestAPIKeysAreTheAdminsAlone, TestCreateWithIdempotencyKey, TestIdempotencyKeys, TestPublicAPI, TestShipmentCodesAndActions, TestShipmentVersions, TestSpecificationMatchesTheAPI |  |  |
 | FR-047 Webhooks (in part not built: Appendix D) | TestWebhooks, TestWebhooksAPI, TestWebhooksStayOnTheInternet |  |  |
 | FR-048 Company Onboarding | TestOverviewAPI, TestSignupAPI, TestSignupWithAPaidPlan |  |  |
-| FR-049 Platform Admin Dashboard | TestDeleteCompany, TestPlatformAdminStaysOnPlatform, TestPlatformAuditAPI, TestPlatformAuditAndHealth, TestPlatformBillingAPI, TestPlatformCompaniesAPI, TestPlatformHealthAPI, TestPlatformTicketsAPI, TestSupportTickets, TestTicketsAPI |  |  |
+| FR-049 Platform Admin Dashboard | TestDeleteCompany, TestPlatformAuditAPI, TestPlatformBillingAPI, TestPlatformCompaniesAPI, TestPlatformHealthAPI, TestPlatformTicketsAPI, TestTicketsAPI |  |  |
 
 ## Requirements no test names
 
@@ -92,7 +92,7 @@ None.
 | TestMonitoring | end to end |
 | TestNoCopyToRead | integration |
 | TestOneSchedulerLeadsBehindPgBouncer | integration |
-| TestPagesOpen | integration |
+| TestParity | unit |
 | TestParkedMessages | integration |
 | TestPointInTimeRestore | end to end |
 | TestProvidersWithOtherSettings | integration |

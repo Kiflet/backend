@@ -25,10 +25,10 @@ repository and run beside it.
   code. Audit, tenancy, identity and fleet have moved to
   `internal/modules`, and shipments in part; the events bus, the queues,
   Redis and Garage are in place.
-- It still renders the dashboard (53 templates) and the driver PWA (ES
-  modules, no build step). Both are **frozen since 2026-11-19**: fixes,
-  and what the pilot needs. Kiflet/web and Kiflet/mobile replace them;
-  both have their plans and no code yet.
+- Kiflet/web has every page people see; the Go ones were deleted on
+  2026-12-28. The driver PWA (ES modules, no build step) is still here,
+  **frozen since 2026-11-19** (fixes, and what the pilot needs), until
+  Kiflet/mobile replaces it.
 - CI runs four jobs: vet, golangci-lint, unit tests, gofmt, `sqlc diff`,
   govulncheck, shellcheck, `node --check`, a secret scan of the whole
   history and the former-name check; the integration tests, with and
@@ -160,8 +160,8 @@ driversync, proof, tracking, messaging, notify and the rest of identity.
 - [x] Wave 8: the operator's pages.
 - [x] Wave 9: landing and plans.
 
-The Go pages go before the modules are rewritten (`docs/rewrite.md`, step 4;
-decided 2026-12-28), and their tests only once their flows are tested
+The Go pages were deleted before the modules are rewritten
+(`docs/rewrite.md`, step 4; 2026-12-28), once their flows were tested
 through the API (T1).
 
 ### Phase 5: production readiness
@@ -195,7 +195,7 @@ How, and in what order, is in `docs/rewrite.md`: the plan for rewriting
 the Go code as the modules move (approved 2026-12-28).
 
 - [ ] The PWA, once no driver has used it for 30 days.
-- [ ] `/app/live`, `/app/api/*` and what is left of the pages.
+- [x] The pages, with `/app/live` and `/app/api/*`.
 - [ ] `internal/web` becomes `internal/http`; `internal/service`,
       `internal/model` and `internal/db` are gone.
 - [ ] The documents.
@@ -347,10 +347,12 @@ for the migration.
   opaque cursor and full downloads, because the phone holds the driver's
   work in SQLite and the timestamp cursor could miss changes (audit D1).
   Revisit if the feed outgrows a month's entries.
-- **The Go pages and the PWA are frozen** (2026-11-19): fixes, and what the
-  pilot needs. New features are operations of the API, shown by Kiflet/web
-  and Kiflet/mobile. One exception: the Go pages took Kiflet/web's look
-  (2026-12-24), so that people see one while the pages move. Revisit if a client slips a month behind the pilot.
+- **The PWA is frozen** (2026-11-19): fixes, and what the pilot needs. New
+  features are operations of the API, shown by Kiflet/web and
+  Kiflet/mobile. Revisit if Kiflet/mobile slips a month behind the pilot.
+- **The Go pages deleted before anyone moved to Kiflet/web** (2026-12-28):
+  nobody uses them yet, and the rewrite would have carried 7,000 lines to
+  throw away. Production and staging need Kiflet/web to have any page.
 - **No CSRF tokens; numbered pages** (2026-11-19). Every request the
   session cookie authenticates passes Go's cross-origin check, as both the
   backend's and the web's plans now say. Lists are numbered pages with a

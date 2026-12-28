@@ -67,9 +67,9 @@ func (s *Server) requireCaller(perKey func(http.Handler) http.Handler) func(http
 	}
 }
 
-// askedShipments is the list a request asks for. Where the Go page passes
-// over a filter it can't read, the API refuses it: everyone's shipments
-// would pass for the ones asked for.
+// askedShipments is the list a request asks for. A filter it can't read is
+// refused, not passed over: everyone's shipments would pass for the ones
+// asked for.
 func (s *Server) askedShipments(r *http.Request) (service.ShipmentFilter, error) {
 	q := r.URL.Query()
 	bad := func(field, message string) (service.ShipmentFilter, error) {
@@ -468,4 +468,10 @@ func (s *Server) apiDeleteView(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+}
+
+func (s *Server) shipmentImportTemplate(w http.ResponseWriter, _ *http.Request) {
+	w.Header().Set("Content-Type", "text/csv; charset=utf-8")
+	w.Header().Set("Content-Disposition", `attachment; filename="shipments-import.csv"`)
+	_, _ = w.Write(service.ImportTemplate())
 }

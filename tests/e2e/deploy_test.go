@@ -28,7 +28,7 @@ func TestDeployLeavesNoGap(t *testing.T) {
 		want               int
 	}{
 		{"GET", "/readyz", "", http.StatusOK},
-		{"GET", "/static/app.css", "", http.StatusOK},
+		{"GET", "/driver/app.css", "", http.StatusOK},
 		// Something sent, which Caddy may not send twice: only a connection
 		// that was refused lets it try another instance.
 		{"POST", "/readyz", `{"note":"` + strings.Repeat("x", 20_000) + `"}`, http.StatusMethodNotAllowed},

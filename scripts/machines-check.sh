@@ -262,7 +262,7 @@ web() {
   curl -fsS --max-time 30 --cacert "$CHECK_DIR/root.pem" --resolve "kiflet.test:443:$CHECK_NET.2.1" \
     --cookie "$CHECK_DIR/jar" --cookie-jar "$CHECK_DIR/jar" --header "Origin: https://kiflet.test" "$@"
 }
-report() { web --output "$1" "https://kiflet.test/app/reports?format=csv&section=drivers"; }
+report() { web --output "$1" "https://kiflet.test/api/v1/reports.csv?section=drivers"; }
 # reads <copy|main>: how many reads for reports it has answered.
 reads() {
   local n
@@ -286,7 +286,7 @@ reported() {
 }
 on 4 stop postgres
 on 2 exec -T app kiflet seed >/dev/null
-web --output /dev/null --data-urlencode "identifier=demo@kiflet.et" --data-urlencode "password=kiflet-demo" https://kiflet.test/login
+web --output /dev/null --json '{"identifier": "demo@kiflet.et", "password": "kiflet-demo"}' https://kiflet.test/api/v1/session
 report "$CHECK_DIR/report-main"
 [ "$(wc -l <"$CHECK_DIR/report-main")" -gt 3 ] || fail "the report has no drivers"
 reported "without a copy of the database, the main one answers a report" main

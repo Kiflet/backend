@@ -137,6 +137,9 @@ func TestTicketsAPI(t *testing.T) {
 		t.Errorf("the question sent twice is asked twice: %s and %s", asked.Id, again.Id)
 	}
 	path := tickets + "/" + asked.Id.String()
+	if body := e.received("email", operator.email, "a truck's plate?").Body; !strings.Contains(body, "/app/platform/support/"+asked.Id.String()) {
+		t.Errorf("the operator's email has no link to the question:\n%s", body)
+	}
 	other.refused("another company's question", http.StatusNotFound, "not_found", "GET", path, nil, nil)
 	other.refused("a reply to another company's question", http.StatusNotFound, "not_found", "POST", path+"/reply", nil, map[string]any{"body": "Hello"})
 	other.refused("closing another company's question", http.StatusNotFound, "not_found", "POST", path+"/close", nil, nil)
@@ -149,7 +152,9 @@ func TestTicketsAPI(t *testing.T) {
 	if ticket.Status.Code != "answered" || ticket.Company != "Asking Freight" || len(ticket.Messages) != 2 || !ticket.Messages[1].FromKiflet {
 		t.Errorf("answered: %+v", ticket)
 	}
-	e.received("email", office.email, "On the truck's page.")
+	if body := e.received("email", office.email, "On the truck's page.").Body; !strings.Contains(body, "/app/help/"+asked.Id.String()) {
+		t.Errorf("the company's email has no link to the question:\n%s", body)
+	}
 	office.call(http.StatusOK, "POST", path+"/close", nil, &ticket)
 	if ticket.Status.Code != "closed" || !slices.Equal(ticket.Actions, []string{"reply"}) {
 		t.Errorf("closed: %+v", ticket)

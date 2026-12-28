@@ -5,7 +5,6 @@ package e2e
 import (
 	"crypto/tls"
 	"net/http"
-	"regexp"
 	"strconv"
 	"strings"
 	"testing"
@@ -23,9 +22,9 @@ func TestEdge(t *testing.T) {
 		t.Errorf("plain HTTP: status %d to %q, want a permanent redirect to the same page over HTTPS", p.Status, p.Location)
 	}
 
-	p = visitor.get("/login")
+	p = visitor.get("/driver/")
 	if p.Status != http.StatusOK {
-		t.Fatalf("the sign-in page: status %d", p.Status)
+		t.Fatalf("the driver app's page: status %d", p.Status)
 	}
 	if p.TLS == nil || p.TLS.Version < tls.VersionTLS12 || p.Proto != 2 {
 		t.Errorf("connection: TLS %v, HTTP/%d, want TLS 1.2 or newer and HTTP/2", p.TLS, p.Proto)
@@ -62,13 +61,8 @@ func TestEdge(t *testing.T) {
 		}
 	}
 
-	// Static files are compressed, and kept by browsers for good under the
-	// versioned names the pages use.
-	css := cssRe.FindStringSubmatch(p.Body)
-	if css == nil {
-		t.Fatal("the sign-in page links no stylesheet")
-	}
-	req, _ := http.NewRequest(http.MethodGet, appURL+css[1], nil)
+	// Static files are compressed.
+	req, _ := http.NewRequest(http.MethodGet, appURL+"/driver/app.css", nil)
 	req.Header.Set("Accept-Encoding", "gzip")
 	res, err := newClient(nil).Do(req)
 	if err != nil {
@@ -77,9 +71,6 @@ func TestEdge(t *testing.T) {
 	res.Body.Close()
 	if res.StatusCode != http.StatusOK || res.Header.Get("Content-Encoding") != "gzip" {
 		t.Errorf("app.css: status %d, encoding %q, want gzip", res.StatusCode, res.Header.Get("Content-Encoding"))
-	}
-	if cc := res.Header.Get("Cache-Control"); !strings.Contains(cc, "immutable") {
-		t.Errorf("app.css: Cache-Control %q, want it kept", cc)
 	}
 }
 
@@ -116,5 +107,3 @@ func TestMap(t *testing.T) {
 		}
 	}
 }
-
-var cssRe = regexp.MustCompile(`href="(/static/app\.css\?v=[^"]+)"`)

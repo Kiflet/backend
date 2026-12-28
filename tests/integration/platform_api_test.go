@@ -38,6 +38,11 @@ func TestPlatformCompaniesAPI(t *testing.T) {
 	}
 	op.refused("the operator's own account", http.StatusNotFound, "not_found", "GET", platformPath+"/companies/"+op.tenant(), nil, nil)
 
+	// Nor does it have any of a company's own pages.
+	for _, own := range []string{shipmentsPath + "/board", "/api/v1/drivers/roster", "/api/v1/settings", billingPath} {
+		op.refused("the operator at "+own, http.StatusForbidden, "forbidden", "GET", own, nil, nil)
+	}
+
 	var c api.PlatformCompany
 	op.call(http.StatusOK, "GET", path, nil, &c)
 	if c.Plan.Code != "trial" || c.Offer != nil || !slices.Equal(c.Actions, []string{"extend_trial", "offer", "suspend", "delete"}) {
@@ -213,6 +218,10 @@ func TestPlatformAuditAPI(t *testing.T) {
 		t.Fatalf("what the operator did to it: %+v", p.Entries)
 	}
 
+	e.browser().refused("a wrong password", http.StatusUnauthorized, "unauthorized", "POST", "/api/v1/session", nil, fields{"identifier": office.email, "password": "not-the-password"})
+	if p := read("&action=login_failed&ip=127.0.0.1"); len(p.Entries) != 1 || p.Entries[0].Entry.Action.Label != "Failed sign-in" {
+		t.Errorf("a failed sign-in: %+v", p.Entries)
+	}
 	// More than a page of the company's own, some at the same moment.
 	exec(t, `INSERT INTO audit_logs (tenant_id, action, entity_type, ip_address, created_at)
 		SELECT $1, 'login_failed', 'user', '10.1.2.3', NOW() - (n / 3) * INTERVAL '1 minute' FROM generate_series(1, 70) n`, tenant)

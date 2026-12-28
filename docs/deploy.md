@@ -45,11 +45,9 @@ put the same value in `deployments/prometheus/metrics_token`. Grafana listens
 on `127.0.0.1:3000` (reach it over an SSH tunnel) and comes with a **Kiflet**
 dashboard: requests, errors and response times by route, driver sync, texts
 and emails sent and waiting, background jobs, and memory. `/metrics` labels
-requests by route pattern (`/app/shipments/{id}`), never by company or ID.
+requests by route pattern (`/api/v1/shipments/{ref}`), never by company or ID.
 
-The maps' satellite view uses Esri World Imagery, which needs an ArcGIS
-licence for commercial use. Point `MAP_SATELLITE_URL` at your own imagery
-provider, or set it to `off`. The driver app's map is drawn in the
+The driver app's map is drawn in the
 MapLibre styles `MAP_STYLE_URL` (day) and `MAP_STYLE_DARK_URL` (night)
 name; until the platform serves its own tiles they are unset, and the app
 shows distance and direction only.
@@ -386,39 +384,34 @@ way there.
 
 ## The web app
 
-[Kiflet/web](https://github.com/Kiflet/web) has every page of the dashboard, the
-operator's pages, tracking, confirming and the front page. It runs beside the app
-with the `web` profile, and people keep getting the app's own pages until
-`WEB_PAGES` is on. In `.env`:
+[Kiflet/web](https://github.com/Kiflet/web) has every page: the dashboard, the
+operator's pages, tracking, confirming, signing in and up, and the front page. It
+runs beside the app with the `web` profile, which production needs: without it, the
+API and the driver app answer, and every page is an error. In `.env`:
 
 1. Sign Docker in to `ghcr.io` with a token that may read the organization's
    packages: the image is private.
 2. Add `web` to `COMPOSE_PROFILES`, and set `WEB_TAG` to the commit of Kiflet/web's
    `main` to run (its CI publishes `ghcr.io/kiflet/web:<commit>`).
-3. `docker compose … up -d --wait`. Nothing changes for anyone yet.
-4. `WEB_PAGES=on`, and `up -d` again: Caddy sends the pages named in
-   `deployments/Caddyfile` to it. The API, the live sockets, the driver app and the
-   providers' callbacks stay the app's.
+3. `docker compose … up -d --wait`.
 
-`WEB_PAGES=off` and `up -d` take it back at once: the session is the same cookie for
-both, so nobody signs in again either way. A page left open keeps working, since the
-app still answers what its own pages ask for (`/app/live`, `/app/api/*`), but a form
-sent from an old page to an address that has moved is refused, so turn it on when few
-people are working.
+Caddy leads the API, the live socket, the driver app and the providers' callbacks to
+the app, and everything else to the web app (`deployments/Caddyfile`). With more than
+one instance of the app, Redis must count the limits, since the web app's calls reach
+any of them.
 
-Before it is on in production: the platform's own map is on (below), since
-OpenStreetMap's own servers may not be used there, the pages have been walked through on staging
-(Kiflet/web's `docs/migration.md`, section 9), and with more than one instance of the
-app, Redis counts the limits, since the web app's calls reach any of them.
+Before the first customer: the platform's own map is on (below), since
+OpenStreetMap's own servers may not be used there, and the pages have been walked
+through on staging (Kiflet/web's `docs/migration.md`, section 9).
 
-Staging starts it the same way, with the profiles it has:
+Staging has the pages when it is started with them, with the profiles it has:
 
 ```bash
 COMPOSE_PROFILES="$(sed -n 's/^COMPOSE_PROFILES=//p' deployments/staging/staging.env),web" \
-  WEB_TAG=<commit> WEB_PAGES=on make staging-up
+  WEB_TAG=<commit> make staging-up
 ```
 
-The end-to-end tests still use the app's own pages, so they run with it off.
+The end-to-end tests here ask the API and the driver app, so they run without it.
 
 ## The map
 
@@ -445,8 +438,8 @@ service runs; if anything fails it keeps the old one, and says so. Browsers
 keep a piece for a day. The backups leave the map out, since it can be fetched
 again. With two app machines, each has its own: do this on both.
 
-`MAP_TILES=off` and `up -d` go back to `MAP_TILE_URL`. The app's own pages and
-the driver PWA use that one either way: they can't draw this kind of map.
+`MAP_TILES=off` and `up -d` go back to `MAP_TILE_URL`. The driver PWA uses that
+one either way: it can't draw this kind of map.
 
 ## Traces
 
@@ -490,7 +483,7 @@ begin one trace in ten, and then only one failure in ten is kept.
 By default each instance of the app does everything. The same program can
 run only some of it, `kiflet serve --roles=…` (or `ROLES`):
 
-- `web`: the pages, the APIs, and live updates to the dashboards open on it
+- `web`: the API, the driver app, and live updates to the dashboards open on it
 - `worker`: texts, email and webhooks, and GPS fixes from RabbitMQ
 - `scheduler`: the timed jobs. Without RabbitMQ one scheduler runs them
   all at a time; with it, one scheduler (holding a lock) names each job

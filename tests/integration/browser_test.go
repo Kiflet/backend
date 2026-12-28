@@ -9,7 +9,6 @@ import (
 	"net/http"
 	"net/http/cookiejar"
 	"net/url"
-	"regexp"
 	"strings"
 	"time"
 
@@ -163,6 +162,16 @@ func (b *browser) invalid(what, field, method, path string, body any) string {
 	return f.Error.Fields[field]
 }
 
+// refusedSaying checks that a call is refused with this status, in words
+// that include says.
+func (b *browser) refusedSaying(says string, status int, method, path string, body any) {
+	b.e.t.Helper()
+	var fault apiFault
+	if got, _ := b.api(method, path, nil, body, &fault); got != status || !strings.Contains(fault.Error.Message, says) {
+		b.e.t.Errorf("%s %s: status %d %+v, want %d saying %q", method, path, got, fault.Error, status, says)
+	}
+}
+
 // fetch GETs a path and returns the response with its body read.
 func (b *browser) fetch(path string) (*http.Response, []byte) {
 	b.e.t.Helper()
@@ -244,7 +253,7 @@ func (b *browser) on(e *env) *browser {
 }
 
 // ---------------------------------------------------------------------------
-// The Go pages, until the tests have left them (docs/rewrite.md, step 2)
+// The pages of the providers' stand-ins (/dev)
 // ---------------------------------------------------------------------------
 
 // page is a page as it was served.
@@ -254,49 +263,21 @@ type page struct {
 	Body     string
 }
 
-func (b *browser) do(req *http.Request) page {
+// visit opens a page.
+func (b *browser) visit(path string) page {
 	b.e.t.Helper()
-	res, err := b.c.Do(req)
+	res, body := b.fetch(path)
+	return page{Status: res.StatusCode, Location: res.Header.Get("Location"), Body: string(body)}
+}
+
+// submit sends a page's form.
+func (b *browser) submit(path string, form url.Values) page {
+	b.e.t.Helper()
+	res, err := b.c.PostForm(b.e.srv.URL+path, form)
 	if err != nil {
-		b.e.t.Fatalf("%s %s: %v", req.Method, req.URL.Path, err)
+		b.e.t.Fatalf("POST %s: %v", path, err)
 	}
 	defer res.Body.Close()
 	body, _ := io.ReadAll(res.Body)
 	return page{Status: res.StatusCode, Location: res.Header.Get("Location"), Body: string(body)}
-}
-
-func (b *browser) get(path string) page {
-	req, _ := http.NewRequest(http.MethodGet, b.e.srv.URL+path, nil)
-	return b.do(req)
-}
-
-func (b *browser) post(path string, form url.Values) page {
-	req, _ := http.NewRequest(http.MethodPost, b.e.srv.URL+path, strings.NewReader(form.Encode()))
-	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	return b.do(req)
-}
-
-// mustPost posts a form and fails unless the app redirects (its success
-// response for every action).
-func (b *browser) mustPost(path string, form url.Values) page {
-	b.e.t.Helper()
-	p := b.post(path, form)
-	if p.Status != http.StatusSeeOther {
-		b.e.t.Fatalf("POST %s: status %d, want 303\n%s", path, p.Status, errorText(p.Body))
-	}
-	return p
-}
-
-var flashRe = regexp.MustCompile(`(?s)class="(?:flash flash-error|field-error)"[^>]*>(.*?)<`)
-
-// errorText pulls the error messages out of a page, for failure output.
-func errorText(body string) string {
-	var out []string
-	for _, m := range flashRe.FindAllStringSubmatch(body, -1) {
-		out = append(out, strings.TrimSpace(m[1]))
-	}
-	if len(out) == 0 && len(body) > 400 {
-		return body[:400]
-	}
-	return strings.Join(out, "; ")
 }

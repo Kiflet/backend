@@ -117,3 +117,15 @@ func TestProrate(t *testing.T) {
 		t.Errorf("an empty period should prorate to nothing, got %d", got)
 	}
 }
+
+func TestPlanNames(t *testing.T) {
+	// A plan no longer sold keeps its code as its name.
+	for code, want := range map[string]string{PlanBusiness: "Business", "legacy": "legacy"} {
+		if got := PlanName(code); got != want {
+			t.Errorf("PlanName(%q) = %q, want %q", code, got, want)
+		}
+	}
+	if !ValidCycle(CycleMonthly) || ValidCycle("weekly") {
+		t.Error("only monthly and annual are billing cycles")
+	}
+}

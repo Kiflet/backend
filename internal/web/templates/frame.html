@@ -1,0 +1,21 @@
+{{define "top"}}<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{.Label}} payment · simulated</title>
+<style>
+  body { font: 16px/1.5 system-ui, sans-serif; max-width: 26rem; margin: 2rem auto; padding: 0 1rem; }
+  dt, .hint { color: #555; }
+  dd { margin: 0 0 .5rem; }
+  form { display: grid; gap: .75rem; }
+  input, button { font: inherit; padding: .5rem; width: 100%; box-sizing: border-box; }
+  .bad { color: #b00020; }
+</style>
+</head>
+<body>
+<p><strong>{{.Label}} · simulated</strong></p>
+{{end}}
+{{define "bottom"}}</body>
+</html>
+{{end}}

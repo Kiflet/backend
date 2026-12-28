@@ -4,6 +4,19 @@ What changed in each release, newest first.
 
 ## Unreleased
 
+### Removed
+
+- **The Go pages** (`docs/rewrite.md`, step 4): the dashboard, the operator's
+  pages, tracking, confirming, signing in and up and the front page, with
+  their templates, styles and scripts. [Kiflet/web](https://github.com/Kiflet/web)
+  has them all, on the same addresses and the same session. **A deployment
+  now needs it**: `web` in `COMPOSE_PROFILES` and `WEB_TAG` (`docs/deploy.md`,
+  "The web app"). `WEB_PAGES` is gone, and so are `/app/live` (`/ws` replaces
+  it), `/app/api/*`, `MAP_SATELLITE_URL` and `MAP_SATELLITE_ATTRIBUTION`: the
+  satellite view went with the pages, and whether it returns is a decision in
+  Kiflet/web's plan. The API, the driver app and the callbacks are as they
+  were, which `make parity` checks.
+
 ### Moved
 
 - **The platform packages** (`docs/migration.md`, phase 1, step 1):
@@ -81,6 +94,9 @@ What changed in each release, newest first.
 
 ### Fixed
 
+- The API's specification says that adding a vehicle, inviting a colleague
+  and bringing one back can be refused with a 402, which is what they answer
+  while the company is read-only (its trial over, or an invoice long unpaid).
 - The load test gives its phones five minutes to download their first loads: on a
   database that had just started, 12,000 took longer than the minute k6 allows,
   and the test stopped before it began.
@@ -231,13 +247,16 @@ What changed in each release, newest first.
   lost, and the steps. Its first step is in: the rules
   (`CONTRIBUTING.md`, "How the Go is written") and the linters that check
   them, with the folders not rewritten yet excused by name.
-- **The integration tests leave the Go pages** (`docs/rewrite.md`, step 2):
-  what a test needs of a company (its sign-up, drivers, loads, staff) is now
-  done through the API, and so are the tests of booking, dispatch, alerts,
-  papers, documents, import, texts, webhooks, proof, accounts, sessions
-  and Amharic. Tests that said again what an API test already checks are
-  gone. The pages, until they are deleted, have one test that opens each
-  of them.
+- **The tests leave the Go pages** (`docs/rewrite.md`, step 2):
+  what a test needs of a company (its sign-up, drivers, loads, staff) is
+  done through the API, and so is every flow they check, end to end too.
+  Tests that said again what an API test already checks are gone. The pages,
+  until they are deleted, have two tests of their own: every one opens, and
+  the public ones work.
+- **`make parity`** (`docs/rewrite.md`, section 8): the app beside itself as
+  it was before the rewrite, on two copies of the same data. Both are sent
+  the same 5,800 requests, and every answer and every stored row is
+  compared. CI runs it on every pull request until the rewrite is done.
 - **Traces** (`docs/deploy.md`, "Traces"): with the `traces` profile, Grafana
   shows where the time of a request went, through its queries and RabbitMQ to
   the worker that sent the text it caused. Every trace that failed or took over

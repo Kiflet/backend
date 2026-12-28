@@ -64,11 +64,10 @@ Contents:
    Kiflet/web with its session, Kiflet/mobile with its driver token,
    companies' systems with API keys. An operation is built once, with one
    shape and one set of tests (`docs/architecture.md`, section 11).
-5. **The backend serves no pages in the end.** The Go pages and the driver
-   PWA are frozen from 2026-11-19: fixes, and only what the pilot needs.
-   One exception was agreed on 2026-12-24: the Go pages took Kiflet/web's
-   colours and lettering, so that nobody sees two looks while pages move.
-   New features are operations of the API, shown by the clients.
+5. **The backend serves no pages.** The Go pages were deleted on
+   2026-12-28. The driver PWA is frozen from 2026-11-19: fixes, and only
+   what the pilot needs. New features are operations of the API, shown by
+   the clients.
 6. **Parity before removal, tests before deletion.** A page or the PWA is
    removed only when its replacement does everything it did (checked
    against `docs/E2E_TEST_GUIDE.md`), and only once the flows its tests
@@ -529,21 +528,19 @@ the pages do.
 
 What else this repository does in phase 4:
 
-1. **Routing in Caddy** (done 2026-12-27, off). `deployments/Caddyfile` sends
-   the pages to Kiflet/web when `WEB_PAGES` is on, and everything else to the
-   Go app (`docs/deploy.md`, "The web app"). The plan was a pull request for
-   each wave. All nine were built before any was served, so one switch moves
-   them together, and back without a deploy.
-2. **One session for both.** The cookie the backend sets works on the Go
-   pages and Kiflet/web's alike; a test here checks it.
-3. **Each Go page deleted** a week after Kiflet/web serves it with no
-   regression: its template, its handler and its page tests, once its flows
-   are tested through the API (section 8). One pull request each.
+1. **Routing in Caddy** (done). `deployments/Caddyfile` leads the API, the
+   live socket, the driver app and the callbacks to the Go app, and every
+   page to Kiflet/web. The plan was a pull request for each wave. All nine
+   were built before any was served, so they moved together.
+2. **One session for both** (done): the cookie the backend sets.
+3. **The Go pages deleted** (done 2026-12-28), all at once and not a week
+   after each had moved: nobody uses them yet, and their flows are tested
+   through the API (section 8).
 
 Done when: Caddy sends every page to Kiflet/web; the Go app serves no HTML;
 `internal/service`, `internal/model` and `internal/db` are gone.
 
-Roll back: per wave, in Caddy, until the templates are deleted.
+Roll back: the release before, `scripts/deploy.sh` with its `KIFLET_TAG`.
 
 ### Phase 5: production readiness
 
@@ -596,13 +593,13 @@ month.
 
 ### Phase 6: removing the old
 
-1. **The Go pages,** one by one through phase 4, then what is left of them:
-   `internal/web/templates`, the HTML handlers, the dashboard's CSS and
-   JavaScript in `static/`, and the tests that rendered pages.
+1. **The Go pages** (done 2026-12-28, `docs/rewrite.md`, step 4): the
+   templates, the HTML handlers, the dashboard's CSS and JavaScript, the
+   tests that rendered pages, `/app/live` and `/app/api/*`.
 2. **The PWA,** once no active driver has used it for 30 days:
    `static/driver`, `internal/web/driver.go`, `TestDriverBuild`, inline
    delivery data in the sync, timestamp cursors.
-3. **What only the old code used:** `/app/live` and `/app/api/*`; the
+3. **What only the old code used:** the
    `LISTEN`/`NOTIFY` relay if nothing else needs it; the columns of
    `sync_metadata` that `driver_devices` replaced.
 4. **`internal/web` becomes `internal/http`:** the router and the
@@ -714,8 +711,8 @@ commitments.
 `ROADMAP.md`'s "Toward the first paying customer" does not wait for this:
 provider onboarding, the Amharic review and finding the pilot company
 start on today's app. The pilot itself runs with Kiflet/mobile's app,
-which records with the screen off, and today's Go dashboard, frozen but
-working, with the driver's page showing the app's health.
+which records with the screen off, and Kiflet/web's dashboard, with the
+driver's page showing the app's health.
 
 ---
 
@@ -727,7 +724,6 @@ working, with the driver's page showing the app's health.
 | The new sync breaking phones | a driver's work not reaching the office | the write side unchanged; an old cursor gets a full download; the protocol tests; the PWA's end-to-end test on staging |
 | An `app` operation reached by an API key, then relied on by an integration | the web can't change it | operations tagged by audience; API keys reach only `public` ones; oasdiff in CI |
 | The API late for a wave or a milestone | a client waits | phases 1 and 2 before the clients need anything; the API a step ahead after that |
-| Two dashboards to maintain | features land twice or wait | the Go pages frozen; new features only through the API and Kiflet/web |
 | Rules drift into TypeScript | a role or transition behaves differently in a client | the API returns allowed actions and the words for codes; a review checklist item |
 | Background GPS policies (Play, Android makers killing services) | gaps in trails | a foreground service; tests on the cheap phones drivers use; gaps drawn honestly; the device block says why |
 | RabbitMQ or Redis misconfigured in production | lost or duplicated messages, slow pages | quorum queues, confirms, idempotent consumers; the failure drills; staging identical to production |

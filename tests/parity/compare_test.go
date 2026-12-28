@@ -1,0 +1,81 @@
+package parity
+
+import (
+	"strings"
+	"testing"
+)
+
+// TestPairs: what the two apps make up may differ, the same way
+// everywhere, and nothing else may.
+func TestPairs(t *testing.T) {
+	const (
+		oldID, newID     = "0a1b2c3d-0000-4000-8000-00000000000a", "0a1b2c3d-0000-4000-8000-00000000000b"
+		otherID          = "0a1b2c3d-0000-4000-8000-00000000000c"
+		oldLoad, newLoad = "ET-20261228-ABCDEFGH23", "ET-20261228-23ABCDEFGH"
+	)
+	t.Run("a difference teaches nothing", func(t *testing.T) {
+		p := newPairs()
+		compare := func(older, newer string) []string {
+			return p.unless(func() []string { return p.json([]byte(older), []byte(newer)) })
+		}
+		if got := compare(`{"id":"`+oldID+`","n":1}`, `{"id":"`+newID+`","n":2}`); len(got) != 1 {
+			t.Errorf("differences: %q, want one", got)
+		}
+		if got := compare(`["`+oldID+`"]`, `["`+otherID+`"]`); len(got) > 0 {
+			t.Errorf("differences: %q, want none", got)
+		}
+	})
+	for _, tt := range []struct {
+		name, older, newer string
+		want               string // part of the one difference, or "" for none
+	}{
+		{"the same", `{"a":1,"b":[true,null]}`, `{"b":[true,null],"a":1}`, ""},
+		{"an ID each", `{"id":"` + oldID + `","again":"` + oldID + `"}`, `{"id":"` + newID + `","again":"` + newID + `"}`, ""},
+		{"an ID that changes", `{"id":"` + oldID + `","z":"` + oldID + `"}`, `{"id":"` + newID + `","z":"` + otherID + `"}`, "z:"},
+		{"two IDs become one", `["` + oldID + `","` + newID + `"]`, `["` + otherID + `","` + otherID + `"]`, "[1]:"},
+		{"an ID in a text", `{"t":"Load ` + oldLoad + ` is late"}`, `{"t":"Load ` + newLoad + ` is late"}`, ""},
+		{"words around an ID", `{"t":"Load ` + oldLoad + ` is late"}`, `{"t":"Load ` + newLoad + ` was late"}`, "t:"},
+		{"the end of a load's number", `["` + oldLoad + `","new shipment GH23"]`, `["` + newLoad + `","new shipment EFGH"]`, ""},
+		{"another end", `["` + oldLoad + `","new shipment GH23"]`, `["` + newLoad + `","new shipment ABCD"]`, "[1]:"},
+		{"times a moment apart", `{"at":"2026-12-28T10:00:00Z"}`, `{"at":"2026-12-28T10:00:01.5Z"}`, ""},
+		{"times in two zones", `{"at":"2026-12-28T10:00:00Z"}`, `{"at":"2026-12-28T13:00:00+03:00"}`, ""},
+		{"times apart", `{"at":"2026-12-28T10:00:00Z"}`, `{"at":"2026-12-28T10:05:00Z"}`, "at:"},
+		{"how long it took", `{"transit_hours":0.0071}`, `{"transit_hours":0.0072}`, ""},
+		{"a place", `{"lat":9.0071}`, `{"lat":9.0072}`, "lat:"},
+		{"a missing field", `{"a":1,"b":null}`, `{"a":1}`, "b: gone"},
+		{"a new field", `{"a":1}`, `{"a":1,"b":null}`, "b: new"},
+		{"null for a list", `{"a":[]}`, `{"a":null}`, "a: null"},
+		{"a number's last digit", `{"a":1.0}`, `{"a":1}`, "a: 1"},
+		{"a shorter list", `{"a":[1,2]}`, `{"a":[1]}`, "a: 1 items, was 2"},
+		{"a new driver's PIN", `{"credential":{"value":"1234"}}`, `{"credential":{"value":"9876"}}`, ""},
+		{"a PIN elsewhere", `{"pin":{"value":"1234"}}`, `{"pin":{"value":"9876"}}`, "pin.value:"},
+		{
+			"customers with as many shipments", `{"customers":[{"name":"B","shipments":2},{"name":"A","shipments":2},{"name":"C","shipments":1}]}`,
+			`{"customers":[{"name":"A","shipments":2},{"name":"B","shipments":2},{"name":"C","shipments":1}]}`, "",
+		},
+		{
+			"another customer with as many", `{"customers":[{"name":"B","shipments":2},{"name":"A","shipments":2}]}`,
+			`{"customers":[{"name":"A","shipments":2},{"name":"C","shipments":2}]}`, "customers[1].name:",
+		},
+		{"not JSON", "a,b\n1,2\n", "a,b\n1,3\n", "line 2:"},
+		{
+			"customers with as many shipments, as a file", "\ufeffCustomer,Phone,Shipments,Delivered\nB,1,2,1\n\"A, sons\",2,2,1\nC,3,1,1\n",
+			"\ufeffCustomer,Phone,Shipments,Delivered\n\"A, sons\",2,2,1\nB,1,2,1\nC,3,1,1\n", "",
+		},
+		{
+			"another customer with as many, as a file", "Customer,Phone,Shipments,Delivered\nB,1,2,1\nA,2,2,1\n",
+			"Customer,Phone,Shipments,Delivered\nA,2,2,1\nC,1,2,1\n", "line 3:",
+		},
+		{"a longer file", "a\n1", "a\n1\n2", "lines, was"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			got := newPairs().json([]byte(tt.older), []byte(tt.newer))
+			switch {
+			case tt.want == "" && len(got) > 0:
+				t.Errorf("differences: %q, want none", got)
+			case tt.want != "" && (len(got) != 1 || !strings.Contains(got[0], tt.want)):
+				t.Errorf("differences: %q, want one with %q", got, tt.want)
+			}
+		})
+	}
+}

@@ -222,9 +222,6 @@ func TestTelebirrStartsAnOrder(t *testing.T) {
 	if err := verifyFields(&merchant.PublicKey, raw, q.Get("sign")); err != nil || q.Get("prepay_id") != "prepay-1" {
 		t.Errorf("the checkout link's signature doesn't verify: %v", err)
 	}
-	if tb.CheckoutOrigin() != "https://checkout.telebirr.test" {
-		t.Errorf("checkout origin = %q", tb.CheckoutOrigin())
-	}
 
 	// The token is reused, and replaced once when telebirr refuses it.
 	if _, err := tb.Start(context.Background(), charge); err != nil || fake.tokens != 1 {

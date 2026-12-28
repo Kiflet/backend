@@ -327,6 +327,8 @@ func TestVehiclesAPI(t *testing.T) {
 	dispatcher.refused("a dispatcher adding one", http.StatusForbidden, "forbidden", "POST", vehicles, nil, truck)
 	other.refused("another company's vehicle", http.StatusNotFound, "not_found", "GET", path, nil, nil)
 	other.refused("a change to another company's", http.StatusNotFound, "not_found", "PATCH", path, nil, map[string]any{"in_service": true})
+	office.endTrial()
+	office.refused("a vehicle, read-only", http.StatusPaymentRequired, "plan_limit", "POST", vehicles, nil, fields{"plate": "3-A12345", "type": "heavy_truck"})
 }
 
 // TestTeamAPI (FR-004): inviting someone to the office, changing their role,
@@ -417,6 +419,9 @@ func TestTeamAPI(t *testing.T) {
 	if person.Active || !slices.Contains(person.Actions, "anonymise") {
 		t.Errorf("deactivated: %+v", person)
 	}
+	office.endTrial()
+	office.refused("inviting someone, read-only", http.StatusPaymentRequired, "plan_limit", "POST", team, nil, fields{"full_name": "Late Colleague", "phone": phoneNumber(), "role": "dispatcher"})
+	office.refused("someone's return, read-only", http.StatusPaymentRequired, "plan_limit", "POST", path+"/active", nil, fields{"active": true})
 	person = api.TeamMember{}
 	office.call(http.StatusOK, "POST", path+"/anonymise", nil, &person)
 	if person.Name != "Former staff member" || person.Email != nil || person.DetailsRemovedAt == nil || len(person.Actions) != 0 {

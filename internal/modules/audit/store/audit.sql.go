@@ -112,51 +112,6 @@ func (q *Queries) ListAuditLogsAfter(ctx context.Context, arg ListAuditLogsAfter
 	return items, nil
 }
 
-const listAuditLogsByTenant = `-- name: ListAuditLogsByTenant :many
-SELECT id, tenant_id, user_id, action, entity_type, entity_id, old_value, new_value, ip_address, user_agent, created_at FROM audit_logs
-WHERE tenant_id = $1
-ORDER BY created_at DESC
-LIMIT $2 OFFSET $3
-`
-
-type ListAuditLogsByTenantParams struct {
-	TenantID pgtype.UUID `db:"tenant_id" json:"tenant_id"`
-	Limit    int32       `db:"limit" json:"limit"`
-	Offset   int32       `db:"offset" json:"offset"`
-}
-
-func (q *Queries) ListAuditLogsByTenant(ctx context.Context, arg ListAuditLogsByTenantParams) ([]AuditLog, error) {
-	rows, err := q.db.Query(ctx, listAuditLogsByTenant, arg.TenantID, arg.Limit, arg.Offset)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []AuditLog{}
-	for rows.Next() {
-		var i AuditLog
-		if err := rows.Scan(
-			&i.ID,
-			&i.TenantID,
-			&i.UserID,
-			&i.Action,
-			&i.EntityType,
-			&i.EntityID,
-			&i.OldValue,
-			&i.NewValue,
-			&i.IpAddress,
-			&i.UserAgent,
-			&i.CreatedAt,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const searchAuditLogs = `-- name: SearchAuditLogs :many
 SELECT id, tenant_id, user_id, action, entity_type, entity_id, old_value, new_value, ip_address, user_agent, created_at FROM audit_logs a
 WHERE ($1::uuid IS NULL OR a.tenant_id = $1 OR a.entity_id = $1)

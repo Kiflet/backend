@@ -7,7 +7,6 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -689,13 +688,4 @@ func WebhookState(status string, attempts int32, active bool) string {
 		return WebhookRetrying
 	}
 	return WebhookWaiting
-}
-
-// WebhookPayload pretty-prints a message's body for its page.
-func WebhookPayload(raw []byte) string {
-	var out bytes.Buffer
-	if err := json.Indent(&out, raw, "", "  "); err != nil {
-		return string(raw)
-	}
-	return out.String()
 }

@@ -212,7 +212,7 @@ faster), sessions in Redis, and one write for the device.
 web process receives every company's. A load's change makes each open Go
 page fetch itself whole: 20 queries and 225 KB.
 *Change:* one message for a company every five seconds, and processes that
-subscribe only to the companies connected to them. The Go pages are frozen;
+subscribe only to the companies connected to them. The Go pages are gone;
 Kiflet/web must fetch only the part that changed.
 
 **9. Stops and routes are worked out again from history every minute.** It
@@ -359,7 +359,7 @@ updates' changes to it.
   backups cover a pilot; a day's outage there is survivable.
 - **Don't raise worker counts instead of batching.** It works, and spends
   the connections that everything else needs.
-- **Don't add to the Go pages or the old driver app.**
+- **Don't add to the old driver app.**
 
 ## 8. Decisions to make
 
