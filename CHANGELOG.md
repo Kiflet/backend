@@ -99,6 +99,10 @@ What changed in each release, newest first.
   phone each ended the person's other sessions as a separate step, whose
   failure nobody was told of: the old sessions stayed signed in. Each is one
   transaction now.
+- **The shipments' spreadsheet has every shipment.** It stopped at 10,000
+  without saying so in the file, and those alike in what they were sorted by (a
+  status, a customer) could be in it twice or not at all. The shipments' list
+  has the same settled order, so that none is on two pages.
 - **A setting that must be true or false is refused when it is neither.**
   `TRUST_PROXY=yes` counted as its default, false, so that every request seemed
   to come from the proxy, and nothing said so. The app now doesn't start, and

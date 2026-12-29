@@ -72,36 +72,29 @@ func (s *Server) shipmentCSV(w http.ResponseWriter, r *http.Request, f service.S
 		}
 		return t.In(loc).Format("2006-01-02 15:04")
 	}
-	f.PerPage = 200
-	for f.Page = 1; f.Page <= 50; f.Page++ {
-		rows, err := s.svc.Shipments.Exported(r.Context(), p.TenantID, f)
+	for row, err := range s.svc.Shipments.Exported(r.Context(), p.TenantID, f) {
 		if err != nil {
 			// The download has started: cut off, it fails in the browser
 			// rather than passing for every shipment.
 			s.log.ErrorContext(r.Context(), "csv export", logger.Err(err))
 			panic(http.ErrAbortHandler)
 		}
-		for _, row := range rows {
-			sh := row.Shipment
-			onTime := ""
-			if sh.ActualDelivery != nil && sh.EstimatedDelivery != nil {
-				onTime = "no"
-				if !sh.ActualDelivery.After(*sh.EstimatedDelivery) {
-					onTime = "yes"
-				}
+		sh := row.Shipment
+		onTime := ""
+		if sh.ActualDelivery != nil && sh.EstimatedDelivery != nil {
+			onTime = "no"
+			if !sh.ActualDelivery.After(*sh.EstimatedDelivery) {
+				onTime = "yes"
 			}
-			_ = cw.Write([]string{
-				sh.TrackingNumber, model.StatusLabel(sh.Status), sh.Priority, ts(sh.CreatedAt),
-				csvSafe(sh.CustomerName), sh.CustomerPhone, csvSafe(deref(sh.ConsigneeName)), deref(sh.ConsigneePhone),
-				deref(sh.OriginCity), csvSafe(sh.OriginAddress), deref(sh.DestinationCity), csvSafe(sh.DestinationAddress),
-				csvSafe(deref(row.DriverName)), deref(row.VehiclePlate),
-				csvSafe(deref(sh.CargoDescription)), csvSafe(service.FormatPieces(sh.CargoPieces, sh.CargoUnit)), numStr(toFloat(sh.CargoWeight)), numStr(toFloat(sh.CargoValue)),
-				ts(sh.EstimatedDelivery), ts(sh.PickedUpAt), ts(sh.ActualDelivery), onTime,
-			})
 		}
-		if len(rows) < f.PerPage {
-			break
-		}
+		_ = cw.Write([]string{
+			sh.TrackingNumber, model.StatusLabel(sh.Status), sh.Priority, ts(sh.CreatedAt),
+			csvSafe(sh.CustomerName), sh.CustomerPhone, csvSafe(deref(sh.ConsigneeName)), deref(sh.ConsigneePhone),
+			deref(sh.OriginCity), csvSafe(sh.OriginAddress), deref(sh.DestinationCity), csvSafe(sh.DestinationAddress),
+			csvSafe(deref(row.DriverName)), deref(row.VehiclePlate),
+			csvSafe(deref(sh.CargoDescription)), csvSafe(service.FormatPieces(sh.CargoPieces, sh.CargoUnit)), numStr(toFloat(sh.CargoWeight)), numStr(toFloat(sh.CargoValue)),
+			ts(sh.EstimatedDelivery), ts(sh.PickedUpAt), ts(sh.ActualDelivery), onTime,
+		})
 	}
 	cw.Flush()
 }

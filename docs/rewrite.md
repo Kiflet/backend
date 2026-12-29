@@ -454,7 +454,7 @@ would carry over. Each is fixed in a pull request of its own, with a test:
    (`internal/service/auth.go:106`, `278`, `357`). If it fails, the old
    sessions stay signed in and nobody is told. The new password or PIN and
    the end of the old sessions belong in one transaction.
-2. **The shipments CSV stops at 10,000 rows without saying so**
+2. **The shipments CSV stops at 10,000 rows without saying so** (fixed)
    (`internal/web/app_shipments.go`, `shipmentCSV`). It should export every
    row.
 3. **A failure to close a load's alerts hides its cause**
@@ -470,8 +470,9 @@ would carry over. Each is fixed in a pull request of its own, with a test:
    The connection should open once updates reach it.
 6. **Lists change their order from one look to the next.** The reports'
    customers and routes are sorted by a count only, and so are cut off after
-   twenty at a different one each time; texts and loads of the same instant
-   have no order either. Each needs a last column that settles it.
+   twenty at a different one each time; texts of the same instant have no
+   order either, nor had loads (fixed). Each needs a last column that settles
+   it.
 7. **A setting that is neither true nor false counts as its default** (fixed).
    `TRUST_PROXY=yes` leaves the proxy untrusted, so every request seems to
    come from it, and nothing says so (`internal/platform/config/env.go`,
