@@ -399,6 +399,9 @@ func TestGetEstimate(t *testing.T) {
 	if o.trip != [3]string{"Adama", "Hawassa", "2026-12-30T08:00:00+03:00"} || got.RoadKm != 99 || !got.LeavesAt.Equal(morning) {
 		t.Errorf("asked %q, answered %+v", o.trip, got)
 	}
+	if w := o.call(t, http.MethodGet, "/estimate?from=Adama&from=Mojo&to=Hawassa", "", nil); w.Code != http.StatusBadRequest {
+		t.Errorf("from two towns: %d %s", w.Code, w.Body)
+	}
 }
 
 func TestImport(t *testing.T) {

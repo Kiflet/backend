@@ -826,6 +826,18 @@ What changed in each release, newest first.
   driver whose position or phone can't be read is an error, where the page left
   it out in silence; and a change of both the vehicle and the licence raises
   the driver's version by one less.
+- **What the office does with a load is in the shipments module**
+  (`docs/rewrite.md`, step 5), the first of its three parts: booking one, from
+  a form or a file, changing what was booked, the estimate, giving loads to
+  drivers and taking them back, and reopening one that was cancelled. What
+  makes a booking right, and who and what may carry a load, are rules of their
+  own, apart from the database. Amounts are read and written in one place
+  (`internal/platform/money`). What clients see and the database keeps is the
+  same, but for this: a parameter of the estimate or of the booking form's
+  options sent twice is refused, where the first was taken; a body that isn't
+  JSON is refused before anyone looks for the load it is about (400, where a
+  load that isn't there was 404); and a vehicle whose ID is all zeroes is
+  refused, where the load went without one.
 - **Texts and email are in the notify module** (`docs/rewrite.md`, step 5):
   queueing them within a company's limits, sending and trying again, the
   provider's reports, the texts drivers send, and the page that lists them
