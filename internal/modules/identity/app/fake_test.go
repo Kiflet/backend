@@ -270,7 +270,6 @@ func created(args []any) store.User {
 	u.PasswordHash, _ = args[5].(*string)
 	u.PinHash, _ = args[6].(*string)
 	u.PasswordResetRequired, _ = args[7].(bool)
-	u.VehicleID, _ = args[8].(*uuid.UUID)
 	return u
 }
 

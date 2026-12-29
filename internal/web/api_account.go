@@ -70,12 +70,12 @@ func (s *Server) done(w http.ResponseWriter, r *http.Request, err error) {
 
 func (s *Server) apiAlertEmails(w http.ResponseWriter, r *http.Request) {
 	p := principal(r)
-	u, err := s.svc.Users.Get(r.Context(), p.TenantID, p.UserID)
+	chosen, err := s.svc.Alerts.AlertEmails(r.Context(), p)
 	if err != nil {
 		s.apiError(w, r, err)
 		return
 	}
-	s.writeAlertEmails(w, u.AlertEmails)
+	s.writeAlertEmails(w, chosen)
 }
 
 func (s *Server) writeAlertEmails(w http.ResponseWriter, chosen []string) {

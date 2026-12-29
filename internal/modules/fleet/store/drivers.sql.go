@@ -26,6 +26,147 @@ func (q *Queries) ClearVehicleFromDrivers(ctx context.Context, arg ClearVehicleF
 	return err
 }
 
+const listDrivers = `-- name: ListDrivers :many
+
+SELECT u.id, u.full_name, u.phone, u.is_active, u.language, u.licence_expires_on,
+       u.vehicle_id, v.plate_number AS vehicle_plate,
+       -- What the app last said of the phone. A driver who never signed in has
+       -- no such row, hence the COALESCEs.
+       sm.last_sync_at, sm.battery_level, sm.storage_used_kb,
+       COALESCE(sm.tracking_paused, false)::bool AS location_off,
+       COALESCE(sm.power_saving, false)::bool AS power_saving,
+       COALESCE(sm.pending_sync_count, 0)::int AS waiting,
+       COALESCE(sm.clock_offset_seconds, 0)::int AS clock_off_seconds,
+       -- On duty (FR-031): carrying a load that has left, or with the app
+       -- open and sharing location in the last half hour.
+       COALESCE(u.is_active AND (
+           EXISTS (SELECT 1 FROM shipments s
+                   WHERE s.driver_id = u.id AND s.tenant_id = u.tenant_id
+                     AND s.status IN ('in_transit', 'delayed', 'arrived', 'issue'))
+           OR (COALESCE(sm.last_sync_at > NOW() - INTERVAL '30 minutes', false) AND NOT COALESCE(sm.tracking_paused, false))
+       ), false)::bool AS on_duty,
+       (SELECT COUNT(*) FROM shipments s
+        WHERE s.driver_id = u.id AND s.tenant_id = u.tenant_id
+          AND s.status IN ('assigned', 'in_transit', 'delayed', 'arrived', 'issue'))::bigint AS loads,
+       -- The load they carry now: one on the road before one waiting. Without
+       -- one, the ID of nothing (uuid.Nil).
+       COALESCE(cur.id, '00000000-0000-0000-0000-000000000000')::uuid AS load_id,
+       COALESCE(cur.tracking_number, '')::text AS load_tracking,
+       COALESCE(cur.status, '')::text AS load_status,
+       COALESCE(ST_Y(dp.coordinates), 0)::float8 AS position_lat,
+       COALESCE(ST_X(dp.coordinates), 0)::float8 AS position_lng,
+       dp.recorded_at AS position_at
+FROM users u
+LEFT JOIN vehicles v ON v.id = u.vehicle_id AND v.tenant_id = u.tenant_id
+LEFT JOIN sync_metadata sm ON sm.driver_id = u.id
+LEFT JOIN driver_positions dp ON dp.driver_id = u.id AND dp.tenant_id = u.tenant_id
+LEFT JOIN LATERAL (
+    SELECT s.id, s.tracking_number, s.status FROM shipments s
+    WHERE s.driver_id = u.id AND s.tenant_id = u.tenant_id
+      AND s.status IN ('assigned', 'in_transit', 'delayed', 'arrived', 'issue')
+    ORDER BY s.status = 'assigned', s.updated_at DESC
+    LIMIT 1
+) cur ON true
+WHERE u.tenant_id = $1
+  AND u.role = 'driver'
+  AND (NOT $2::bool OR u.is_active)
+  AND ($3::uuid IS NULL OR u.id = $3::uuid)
+  AND ($4::text IS NULL
+       OR u.full_name ILIKE '%' || $4::text || '%'
+       OR u.phone ILIKE '%' || $4::text || '%')
+ORDER BY u.is_active DESC, u.full_name
+`
+
+type ListDriversParams struct {
+	TenantID   uuid.UUID  `db:"tenant_id" json:"tenant_id"`
+	ActiveOnly bool       `db:"active_only" json:"active_only"`
+	DriverID   *uuid.UUID `db:"driver_id" json:"driver_id"`
+	Search     *string    `db:"search" json:"search"`
+}
+
+type ListDriversRow struct {
+	ID               uuid.UUID  `db:"id" json:"id"`
+	FullName         string     `db:"full_name" json:"full_name"`
+	Phone            *string    `db:"phone" json:"phone"`
+	IsActive         bool       `db:"is_active" json:"is_active"`
+	Language         *string    `db:"language" json:"language"`
+	LicenceExpiresOn *time.Time `db:"licence_expires_on" json:"licence_expires_on"`
+	VehicleID        *uuid.UUID `db:"vehicle_id" json:"vehicle_id"`
+	VehiclePlate     *string    `db:"vehicle_plate" json:"vehicle_plate"`
+	LastSyncAt       *time.Time `db:"last_sync_at" json:"last_sync_at"`
+	BatteryLevel     *int32     `db:"battery_level" json:"battery_level"`
+	StorageUsedKb    *int32     `db:"storage_used_kb" json:"storage_used_kb"`
+	LocationOff      bool       `db:"location_off" json:"location_off"`
+	PowerSaving      bool       `db:"power_saving" json:"power_saving"`
+	Waiting          int32      `db:"waiting" json:"waiting"`
+	ClockOffSeconds  int32      `db:"clock_off_seconds" json:"clock_off_seconds"`
+	OnDuty           bool       `db:"on_duty" json:"on_duty"`
+	Loads            int64      `db:"loads" json:"loads"`
+	LoadID           uuid.UUID  `db:"load_id" json:"load_id"`
+	LoadTracking     string     `db:"load_tracking" json:"load_tracking"`
+	LoadStatus       string     `db:"load_status" json:"load_status"`
+	PositionLat      float64    `db:"position_lat" json:"position_lat"`
+	PositionLng      float64    `db:"position_lng" json:"position_lng"`
+	PositionAt       *time.Time `db:"position_at" json:"position_at"`
+}
+
+// The drivers' profile: the fleet module's columns of users (vehicle_id,
+// licence_expires_on and the app settings). The rest of users is the
+// identity module's, and ListDrivers and ListPapersDue read it on purpose:
+// the two share the row.
+// The drivers page, and the choice of one for a load: each driver with what
+// they carry, whether they are on duty, and where and when their phone was
+// last heard from, read from shipments', driversync's and tracking's tables,
+// since the page is of the fleet.
+func (q *Queries) ListDrivers(ctx context.Context, arg ListDriversParams) ([]ListDriversRow, error) {
+	rows, err := q.db.Query(ctx, listDrivers,
+		arg.TenantID,
+		arg.ActiveOnly,
+		arg.DriverID,
+		arg.Search,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListDriversRow{}
+	for rows.Next() {
+		var i ListDriversRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.FullName,
+			&i.Phone,
+			&i.IsActive,
+			&i.Language,
+			&i.LicenceExpiresOn,
+			&i.VehicleID,
+			&i.VehiclePlate,
+			&i.LastSyncAt,
+			&i.BatteryLevel,
+			&i.StorageUsedKb,
+			&i.LocationOff,
+			&i.PowerSaving,
+			&i.Waiting,
+			&i.ClockOffSeconds,
+			&i.OnDuty,
+			&i.Loads,
+			&i.LoadID,
+			&i.LoadTracking,
+			&i.LoadStatus,
+			&i.PositionLat,
+			&i.PositionLng,
+			&i.PositionAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listPapersDue = `-- name: ListPapersDue :many
 SELECT 'licence'::text AS kind, u.tenant_id, u.id AS subject_id, u.full_name AS name, u.licence_expires_on AS due_on
 FROM users u
@@ -129,39 +270,26 @@ func (q *Queries) SetDriverAppSettings(ctx context.Context, arg SetDriverAppSett
 	return err
 }
 
-const setDriverLicence = `-- name: SetDriverLicence :exec
-UPDATE users SET licence_expires_on = $1
-WHERE id = $2 AND tenant_id = $3 AND role = 'driver'
+const setDriverProfile = `-- name: SetDriverProfile :exec
+UPDATE users
+SET vehicle_id = $1, licence_expires_on = $2
+WHERE id = $3 AND tenant_id = $4 AND role = 'driver'
 `
 
-type SetDriverLicenceParams struct {
+type SetDriverProfileParams struct {
+	VehicleID        *uuid.UUID `db:"vehicle_id" json:"vehicle_id"`
 	LicenceExpiresOn *time.Time `db:"licence_expires_on" json:"licence_expires_on"`
 	ID               uuid.UUID  `db:"id" json:"id"`
 	TenantID         uuid.UUID  `db:"tenant_id" json:"tenant_id"`
 }
 
-func (q *Queries) SetDriverLicence(ctx context.Context, arg SetDriverLicenceParams) error {
-	_, err := q.db.Exec(ctx, setDriverLicence, arg.LicenceExpiresOn, arg.ID, arg.TenantID)
-	return err
-}
-
-const setDriverVehicle = `-- name: SetDriverVehicle :exec
-
-UPDATE users SET vehicle_id = $3 WHERE id = $1 AND tenant_id = $2 AND role = 'driver'
-`
-
-type SetDriverVehicleParams struct {
-	ID        uuid.UUID  `db:"id" json:"id"`
-	TenantID  uuid.UUID  `db:"tenant_id" json:"tenant_id"`
-	VehicleID *uuid.UUID `db:"vehicle_id" json:"vehicle_id"`
-}
-
-// The drivers' profile: the fleet module's columns of users (vehicle_id,
-// licence_expires_on and the app settings). The rest of users is the
-// identity module's. ListPapersDue reads its role and standing to leave
-// out drivers who have gone, a read of identity's columns kept on purpose:
-// the two share the row.
-func (q *Queries) SetDriverVehicle(ctx context.Context, arg SetDriverVehicleParams) error {
-	_, err := q.db.Exec(ctx, setDriverVehicle, arg.ID, arg.TenantID, arg.VehicleID)
+// A driver's usual vehicle, and the last day their licence holds; null is none.
+func (q *Queries) SetDriverProfile(ctx context.Context, arg SetDriverProfileParams) error {
+	_, err := q.db.Exec(ctx, setDriverProfile,
+		arg.VehicleID,
+		arg.LicenceExpiresOn,
+		arg.ID,
+		arg.TenantID,
+	)
 	return err
 }

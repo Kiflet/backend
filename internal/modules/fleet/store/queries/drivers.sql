@@ -1,11 +1,66 @@
 -- The drivers' profile: the fleet module's columns of users (vehicle_id,
 -- licence_expires_on and the app settings). The rest of users is the
--- identity module's. ListPapersDue reads its role and standing to leave
--- out drivers who have gone, a read of identity's columns kept on purpose:
+-- identity module's, and ListDrivers and ListPapersDue read it on purpose:
 -- the two share the row.
 
--- name: SetDriverVehicle :exec
-UPDATE users SET vehicle_id = $3 WHERE id = $1 AND tenant_id = $2 AND role = 'driver';
+-- name: ListDrivers :many
+-- The drivers page, and the choice of one for a load: each driver with what
+-- they carry, whether they are on duty, and where and when their phone was
+-- last heard from, read from shipments', driversync's and tracking's tables,
+-- since the page is of the fleet.
+SELECT u.id, u.full_name, u.phone, u.is_active, u.language, u.licence_expires_on,
+       u.vehicle_id, v.plate_number AS vehicle_plate,
+       -- What the app last said of the phone. A driver who never signed in has
+       -- no such row, hence the COALESCEs.
+       sm.last_sync_at, sm.battery_level, sm.storage_used_kb,
+       COALESCE(sm.tracking_paused, false)::bool AS location_off,
+       COALESCE(sm.power_saving, false)::bool AS power_saving,
+       COALESCE(sm.pending_sync_count, 0)::int AS waiting,
+       COALESCE(sm.clock_offset_seconds, 0)::int AS clock_off_seconds,
+       -- On duty (FR-031): carrying a load that has left, or with the app
+       -- open and sharing location in the last half hour.
+       COALESCE(u.is_active AND (
+           EXISTS (SELECT 1 FROM shipments s
+                   WHERE s.driver_id = u.id AND s.tenant_id = u.tenant_id
+                     AND s.status IN ('in_transit', 'delayed', 'arrived', 'issue'))
+           OR (COALESCE(sm.last_sync_at > NOW() - INTERVAL '30 minutes', false) AND NOT COALESCE(sm.tracking_paused, false))
+       ), false)::bool AS on_duty,
+       (SELECT COUNT(*) FROM shipments s
+        WHERE s.driver_id = u.id AND s.tenant_id = u.tenant_id
+          AND s.status IN ('assigned', 'in_transit', 'delayed', 'arrived', 'issue'))::bigint AS loads,
+       -- The load they carry now: one on the road before one waiting. Without
+       -- one, the ID of nothing (uuid.Nil).
+       COALESCE(cur.id, '00000000-0000-0000-0000-000000000000')::uuid AS load_id,
+       COALESCE(cur.tracking_number, '')::text AS load_tracking,
+       COALESCE(cur.status, '')::text AS load_status,
+       COALESCE(ST_Y(dp.coordinates), 0)::float8 AS position_lat,
+       COALESCE(ST_X(dp.coordinates), 0)::float8 AS position_lng,
+       dp.recorded_at AS position_at
+FROM users u
+LEFT JOIN vehicles v ON v.id = u.vehicle_id AND v.tenant_id = u.tenant_id
+LEFT JOIN sync_metadata sm ON sm.driver_id = u.id
+LEFT JOIN driver_positions dp ON dp.driver_id = u.id AND dp.tenant_id = u.tenant_id
+LEFT JOIN LATERAL (
+    SELECT s.id, s.tracking_number, s.status FROM shipments s
+    WHERE s.driver_id = u.id AND s.tenant_id = u.tenant_id
+      AND s.status IN ('assigned', 'in_transit', 'delayed', 'arrived', 'issue')
+    ORDER BY s.status = 'assigned', s.updated_at DESC
+    LIMIT 1
+) cur ON true
+WHERE u.tenant_id = sqlc.arg(tenant_id)
+  AND u.role = 'driver'
+  AND (NOT sqlc.arg(active_only)::bool OR u.is_active)
+  AND (sqlc.narg(driver_id)::uuid IS NULL OR u.id = sqlc.narg(driver_id)::uuid)
+  AND (sqlc.narg(search)::text IS NULL
+       OR u.full_name ILIKE '%' || sqlc.narg(search)::text || '%'
+       OR u.phone ILIKE '%' || sqlc.narg(search)::text || '%')
+ORDER BY u.is_active DESC, u.full_name;
+
+-- name: SetDriverProfile :exec
+-- A driver's usual vehicle, and the last day their licence holds; null is none.
+UPDATE users
+SET vehicle_id = sqlc.narg(vehicle_id), licence_expires_on = sqlc.narg(licence_expires_on)
+WHERE id = sqlc.arg(id) AND tenant_id = sqlc.arg(tenant_id) AND role = 'driver';
 
 -- name: ClearVehicleFromDrivers :exec
 UPDATE users SET vehicle_id = NULL WHERE vehicle_id = $1 AND tenant_id = $2;
@@ -26,10 +81,6 @@ WHERE id = sqlc.arg(id) AND tenant_id = sqlc.arg(tenant_id) AND role = 'driver';
 SELECT 1 FROM users
 WHERE id = sqlc.arg(id) AND tenant_id = sqlc.arg(tenant_id) AND role = 'driver'
 FOR NO KEY UPDATE;
-
--- name: SetDriverLicence :exec
-UPDATE users SET licence_expires_on = sqlc.narg(licence_expires_on)
-WHERE id = sqlc.arg(id) AND tenant_id = sqlc.arg(tenant_id) AND role = 'driver';
 
 -- name: ListPapersDue :many
 -- The papers check: every active driver's licence and every vehicle's

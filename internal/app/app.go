@@ -41,8 +41,9 @@ type Options struct {
 // App is Kiflet, assembled: the roles its settings name (config.Roles).
 type App struct {
 	Services *service.Services
-	// Vehicles is the fleet module's, for the demo data.
+	// Vehicles and Drivers are the fleet module's, for the demo data.
 	Vehicles *fleetapp.Vehicles
+	Drivers  *fleetapp.Drivers
 	// Access, SignUp and Team are the identity module's: for the load test's
 	// phones, and for the demo data's companies and people.
 	Access *identityapp.Access
@@ -93,7 +94,6 @@ func New(cfg *config.Config, raw *pgxpool.Pool, log *slog.Logger, opts Options) 
 		Codes:         mods.codes,
 		Access:        mods.access,
 		Users:         mods.users,
-		Accounts:      mods.accounts,
 		Fleet:         fleetapp.Fleet{},
 		Shipments:     mods.shipments,
 		ShipmentFiles: mods.shipments,
@@ -114,7 +114,7 @@ func New(cfg *config.Config, raw *pgxpool.Pool, log *slog.Logger, opts Options) 
 		Payments:      outside.payments,
 		Settings:      settings(cfg),
 	})
-	fleet := newFleet(cfg, conns.pool, mods, svc.ForFleet)
+	fleet := newFleet(cfg, conns.pool, mods, svc)
 	svc.Jobs.CheckPapers = fleet.papers.Check
 	notify := newNotify(cfg, conns.pool, bus, mods, svc.ForNotify, log)
 	cookies := identityhttp.Cookies{Secure: cfg.SecureCookies()}
@@ -138,7 +138,7 @@ func New(cfg *config.Config, raw *pgxpool.Pool, log *slog.Logger, opts Options) 
 	}
 	log.Info("roles", slog.String("roles", cfg.Roles.String()))
 	return &App{
-		Services: svc, Vehicles: fleet.vehicles, Access: mods.access,
+		Services: svc, Vehicles: fleet.vehicles, Drivers: fleet.drivers, Access: mods.access,
 		SignUp: people.signUp, Team: people.team, Work: handoff,
 		web: srv, roles: cfg.Roles, loops: w.loops(), conns: conns,
 	}, nil

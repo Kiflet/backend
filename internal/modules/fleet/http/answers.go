@@ -6,6 +6,7 @@ import (
 	"github.com/oapi-codegen/runtime/types"
 
 	apihttp "github.com/kiflet/backend/internal/http"
+	"github.com/kiflet/backend/internal/modules/fleet"
 	"github.com/kiflet/backend/internal/modules/fleet/app"
 	"github.com/kiflet/backend/internal/modules/fleet/domain"
 	"github.com/kiflet/backend/internal/modules/identity"
@@ -31,14 +32,20 @@ func (h *Handler) detail(p app.VehiclePage, caller *identity.Principal) api.Vehi
 		Id: p.ID, Plate: v.Plate, Type: typeOf(v), CapacityKg: capacityOf(v), InService: v.InService,
 		Insurance: h.paper(v.InsuredUntil), Inspection: h.paper(v.InspectionDue),
 		Drivers:         make([]api.VehicleDriver, len(p.Drivers)),
-		RecentShipments: make([]api.ShipmentLine, len(p.Loads)),
+		RecentShipments: loadsOf(p.Loads),
 		Actions:         actions(caller),
 	}
 	for i, d := range p.Drivers {
 		out.Drivers[i] = api.VehicleDriver{Id: d.ID, Name: d.Name, Active: d.Active}
 	}
-	for i, l := range p.Loads {
-		out.RecentShipments[i] = api.ShipmentLine{
+	return out
+}
+
+// loadsOf are the loads that a vehicle or a driver carried.
+func loadsOf(loads []fleet.Load) []api.ShipmentLine {
+	out := make([]api.ShipmentLine, len(loads))
+	for i, l := range loads {
+		out[i] = api.ShipmentLine{
 			Id: l.ID, TrackingNumber: l.TrackingNumber, Customer: l.Customer, Driver: l.Driver,
 			Origin: l.Origin, Destination: l.Destination, Status: apihttp.Code(text.KindStatus, l.Status),
 			CreatedAt: l.CreatedAt.UTC(), DeliveredAt: apihttp.UTC(l.DeliveredAt),

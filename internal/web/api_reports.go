@@ -9,8 +9,9 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/oapi-codegen/runtime/types"
 
-	"github.com/kiflet/backend/internal/db"
 	"github.com/kiflet/backend/internal/model"
+	fleetapp "github.com/kiflet/backend/internal/modules/fleet/app"
+	fleet "github.com/kiflet/backend/internal/modules/fleet/domain"
 	"github.com/kiflet/backend/internal/platform/api"
 	"github.com/kiflet/backend/internal/platform/geo"
 	"github.com/kiflet/backend/internal/service"
@@ -29,10 +30,10 @@ func (s *Server) mountReportsAPI(r chi.Router) {
 
 // apiBuildReport builds the report a request asks for, with every driver of
 // the company, to choose from. It answers the request itself when it can't.
-func (s *Server) apiBuildReport(w http.ResponseWriter, r *http.Request) (rep *service.Report, drivers []db.ListDriversWithStatusRow, ok bool) {
+func (s *Server) apiBuildReport(w http.ResponseWriter, r *http.Request) (rep *service.Report, drivers []fleet.ListedDriver, ok bool) {
 	p, q := principal(r), r.URL.Query()
 	rf := s.reportFilter(q)
-	drivers, err := s.svc.Users.Drivers(r.Context(), p.TenantID, false, "")
+	drivers, err := s.svc.Fleet.Drivers(r.Context(), s.pool, p.TenantID, fleetapp.DriverFilter{})
 	if err != nil {
 		s.apiError(w, r, err)
 		return nil, nil, false
@@ -41,7 +42,7 @@ func (s *Server) apiBuildReport(w http.ResponseWriter, r *http.Request) (rep *se
 	// loads would pass for theirs.
 	if asked := q.Get("driver"); asked != "" {
 		id, err := parseID(asked)
-		if err != nil || !slices.ContainsFunc(drivers, func(d db.ListDriversWithStatusRow) bool { return d.ID == id }) {
+		if err != nil || !slices.ContainsFunc(drivers, func(d fleet.ListedDriver) bool { return d.ID == id }) {
 			s.apiError(w, r, &service.Error{Kind: service.KindInvalid, Field: "driver", Message: "Choose one of your drivers."})
 			return nil, nil, false
 		}
@@ -76,7 +77,7 @@ func (s *Server) apiReport(w http.ResponseWriter, r *http.Request) {
 		out.Presets = append(out.Presets, api.ReportPreset{Label: p.Label, From: day(p.From), To: day(p.To)})
 	}
 	for _, d := range drivers {
-		out.Options.Drivers = append(out.Options.Drivers, api.ReportDriverOption{Id: d.ID, Name: d.FullName})
+		out.Options.Drivers = append(out.Options.Drivers, api.ReportDriverOption{Id: d.ID, Name: d.Name})
 	}
 	for _, p := range geo.Places() {
 		out.Options.Towns = append(out.Options.Towns, p.Name)

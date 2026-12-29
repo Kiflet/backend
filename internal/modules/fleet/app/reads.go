@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -64,6 +66,73 @@ func (Fleet) All(ctx context.Context, conn database.Conn, tenantID uuid.UUID) ([
 		}
 	}
 	return out, nil
+}
+
+// DriverFilter narrows a company's drivers.
+type DriverFilter struct {
+	ActiveOnly bool
+	// Search is part of a name or a phone number.
+	Search string
+}
+
+// Drivers are a company's drivers with what each is doing: the active ones
+// first, by name.
+func (Fleet) Drivers(
+	ctx context.Context, conn database.Conn, tenantID uuid.UUID, f DriverFilter,
+) ([]domain.ListedDriver, error) {
+	return drivers(ctx, conn, store.ListDriversParams{
+		TenantID: tenantID, ActiveOnly: f.ActiveOnly,
+		Search: recorded(database.EscapeLike(strings.TrimSpace(f.Search))),
+	})
+}
+
+// Driver is one of them, or fleet.ErrNoDriver.
+func (Fleet) Driver(ctx context.Context, conn database.Conn, tenantID, id uuid.UUID) (domain.ListedDriver, error) {
+	found, err := drivers(ctx, conn, store.ListDriversParams{TenantID: tenantID, DriverID: &id})
+	if err != nil {
+		return domain.ListedDriver{}, err
+	}
+	if len(found) == 0 {
+		return domain.ListedDriver{}, fleet.ErrNoDriver
+	}
+	return found[0], nil
+}
+
+func drivers(ctx context.Context, conn database.Conn, arg store.ListDriversParams) ([]domain.ListedDriver, error) {
+	rows, err := store.New(conn).ListDrivers(ctx, arg)
+	if err != nil {
+		return nil, fmt.Errorf("list the drivers: %w", err)
+	}
+	out := make([]domain.ListedDriver, len(rows))
+	for i, r := range rows {
+		out[i] = driverOf(r)
+	}
+	return out, nil
+}
+
+// driverOf is a stored driver as the rest of the app knows them.
+func driverOf(r store.ListDriversRow) domain.ListedDriver {
+	d := domain.ListedDriver{
+		ID: r.ID, Name: r.FullName, Phone: r.Phone, Active: r.IsActive, Language: r.Language,
+		LicenceUntil: r.LicenceExpiresOn, OnDuty: r.OnDuty, Loads: r.Loads,
+	}
+	if r.VehicleID != nil {
+		d.Vehicle = &domain.UsualVehicle{ID: *r.VehicleID, Plate: valueOf(r.VehiclePlate)}
+	}
+	if r.LoadID != uuid.Nil {
+		d.Load = &domain.DriverLoad{ID: r.LoadID, TrackingNumber: r.LoadTracking, Status: r.LoadStatus}
+	}
+	if r.LastSyncAt != nil {
+		d.App = &domain.DriverApp{
+			LastSyncAt: *r.LastSyncAt, Battery: r.BatteryLevel, StorageKB: r.StorageUsedKb,
+			LocationOff: r.LocationOff, PowerSaving: r.PowerSaving, Waiting: r.Waiting,
+			ClockOff: time.Duration(r.ClockOffSeconds) * time.Second,
+		}
+	}
+	if r.PositionAt != nil {
+		d.Position = &domain.DriverPosition{Lat: r.PositionLat, Lng: r.PositionLng, At: *r.PositionAt}
+	}
+	return d
 }
 
 // Plates are the plates of some of a company's vehicles, by their IDs.

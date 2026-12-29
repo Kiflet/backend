@@ -1,10 +1,11 @@
-package web
+package http
 
 import (
 	"testing"
 	"time"
 
 	"github.com/kiflet/backend/internal/modules/driversync"
+	"github.com/kiflet/backend/internal/platform/api"
 )
 
 func TestPhoneFacts(t *testing.T) {
@@ -12,9 +13,6 @@ func TestPhoneFacts(t *testing.T) {
 	yes, no, four, kb := true, false, 4, 1536
 	fix, oldest := now.Add(-20*time.Minute), now.Add(-3*time.Hour)
 
-	if got := phoneFacts(nil, now); got != nil {
-		t.Errorf("a driver with no phone: %v", got)
-	}
 	// The PWA says nothing of the phone, and nothing is made up for it.
 	pwa := driversync.Device{App: driversync.App{Platform: driversync.PlatformPWA, Version: "a1b2"}}
 	if got := phoneFacts([]driversync.Device{pwa}, now); len(got) != 1 || got[0].Value != "In the browser, version a1b2" {
@@ -29,16 +27,16 @@ func TestPhoneFacts(t *testing.T) {
 			Notifications: &no, BatteryExempt: &no, DataTodayKB: &kb,
 		},
 	}
-	want := []phoneFact{
-		{"App", "Kiflet for Android, version 1.2.0", false},
-		{"Phone", "Tecno Spark 10, Android 13", false},
-		{"Recording the trip", "Not now, last position 20 min ago", true},
-		{"Location", "Not allowed on the phone", true},
-		{"Positions waiting", "4, the oldest from 3 h ago", false},
-		{"Notifications", "Not allowed on the phone", true},
-		{"Battery saving", "The phone may stop Kiflet to save battery", true},
-		{"Data used today", "1.5 MB", false},
-		{"Other phones", "1, the last used 3 h ago", false},
+	want := []api.PhoneFact{
+		{Name: "App", Value: "Kiflet for Android, version 1.2.0"},
+		{Name: "Phone", Value: "Tecno Spark 10, Android 13"},
+		{Name: "Recording the trip", Value: "Not now, last position 20 min ago", Warn: true},
+		{Name: "Location", Value: "Not allowed on the phone", Warn: true},
+		{Name: "Positions waiting", Value: "4, the oldest from 3 h ago"},
+		{Name: "Notifications", Value: "Not allowed on the phone", Warn: true},
+		{Name: "Battery saving", Value: "The phone may stop Kiflet to save battery", Warn: true},
+		{Name: "Data used today", Value: "1.5 MB"},
+		{Name: "Other phones", Value: "1, the last used 3 h ago"},
 	}
 	got := phoneFacts([]driversync.Device{bad, {LastSyncAt: oldest}}, now)
 	if len(got) != len(want) {
@@ -59,6 +57,18 @@ func TestPhoneFacts(t *testing.T) {
 	for _, f := range phoneFacts([]driversync.Device{good}, now) {
 		if f.Warn {
 			t.Errorf("a phone with nothing wrong: %v", f)
+		}
+	}
+}
+
+func TestAgo(t *testing.T) {
+	const day = 24 * time.Hour
+	for d, want := range map[time.Duration]string{
+		30 * time.Second: "just now", time.Minute: "1 min ago", 59 * time.Minute: "59 min ago", 5 * time.Hour: "5 h ago",
+		day: "yesterday", 2*day - time.Second: "yesterday", 2 * day: "2 days ago", 59 * day: "59 days ago", 95 * day: "3 months ago",
+	} {
+		if got := ago(d); got != want {
+			t.Errorf("%s: %q, want %q", d, got, want)
 		}
 	}
 }

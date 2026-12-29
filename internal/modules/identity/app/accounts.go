@@ -37,7 +37,7 @@ func NewAccounts(db db, access *Access) *Accounts { return &Accounts{db: db, acc
 func (a *Accounts) Open(ctx context.Context, tx *database.Tx, n identity.NewAccount) (identity.Added, error) {
 	row := store.CreateUserParams{
 		TenantID: n.TenantID, Role: n.Role, FullName: n.Name, Phone: n.Phone, Email: n.Email,
-		PasswordResetRequired: true, VehicleID: n.VehicleID,
+		PasswordResetRequired: true,
 	}
 	var given, h string
 	var err error

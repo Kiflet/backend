@@ -3,30 +3,23 @@ package web
 import (
 	"net/http"
 	"slices"
-	"sort"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
-	"github.com/oapi-codegen/runtime/types"
 
-	"github.com/kiflet/backend/internal/db"
 	apihttp "github.com/kiflet/backend/internal/http"
-	"github.com/kiflet/backend/internal/model"
+	"github.com/kiflet/backend/internal/modules/driversync"
 	fleet "github.com/kiflet/backend/internal/modules/fleet/domain"
-	"github.com/kiflet/backend/internal/modules/identity"
 	"github.com/kiflet/backend/internal/platform/api"
-	"github.com/kiflet/backend/internal/platform/database"
-	"github.com/kiflet/backend/internal/platform/phone"
 	"github.com/kiflet/backend/internal/platform/text"
 	"github.com/kiflet/backend/internal/service"
 )
 
-// The operations of the pages about drivers, vehicles, the office's staff
-// and messages to every driver, for Kiflet/web (docs/migration.md, phase 4,
-// wave 4).
+// The routes of the pages about drivers, vehicles and the office's staff, whose
+// operations are the fleet and the identity modules', and the messages to every
+// driver, for Kiflet/web (docs/migration.md, phase 4, wave 4).
 
 func (s *Server) mountFleetAPI(r chi.Router) {
 	r.Group(func(r chi.Router) {
@@ -34,9 +27,9 @@ func (s *Server) mountFleetAPI(r chi.Router) {
 
 		// Everyone in the office sees the fleet, and may write to the
 		// drivers on the road.
-		r.Get("/drivers/roster", s.apiRoster)
-		r.Get("/drivers/{id}", s.apiDriver)
-		r.Get("/drivers/{id}/reports/{report}", s.apiDriverReport)
+		r.With(apihttp.ReadablePages).Get("/drivers/roster", s.ops.GetRoster)
+		r.Get("/drivers/{id}", s.ops.GetDriver)
+		r.Get("/drivers/{id}/reports/{report}", s.ops.GetDriverReport)
 		r.With(apihttp.ReadablePages).Get("/vehicles", s.ops.ListVehicles)
 		r.Get("/vehicles/{id}", s.ops.GetVehicle)
 		r.Get("/broadcasts", s.apiBroadcasts)
@@ -44,11 +37,11 @@ func (s *Server) mountFleetAPI(r chi.Router) {
 
 		r.Group(func(r chi.Router) {
 			r.Use(s.requireAPIRole((*service.Principal).CanManageFleet))
-			r.Get("/drivers/options", s.apiDriverOptions)
-			r.Post("/drivers", asStaff(s.replays.Once(s.apiCreateDriver)))
-			r.Patch("/drivers/{id}", s.apiUpdateDriver)
-			r.Post("/drivers/{id}/active", s.apiDriverActive)
-			r.Post("/drivers/{id}/reset", s.apiDriverReset)
+			r.Get("/drivers/options", s.ops.GetDriverOptions)
+			r.Post("/drivers", asStaff(s.replays.Once(s.ops.CreateDriver)))
+			r.Patch("/drivers/{id}", asStaff(s.ops.UpdateDriver))
+			r.Post("/drivers/{id}/active", asStaff(s.ops.SetDriverActive))
+			r.Post("/drivers/{id}/reset", asStaff(s.ops.ResetDriverPin))
 			r.Post("/drivers/{id}/licence-reminder", asStaff(s.ops.RemindLicence))
 			r.Get("/vehicles/options", s.ops.GetVehicleOptions)
 			r.Post("/vehicles", asStaff(s.replays.Once(s.ops.CreateVehicle)))
@@ -57,7 +50,7 @@ func (s *Server) mountFleetAPI(r chi.Router) {
 
 		r.Group(func(r chi.Router) {
 			r.Use(s.requireAPIRole((*service.Principal).CanManageCompany))
-			r.Post("/drivers/{id}/anonymise", s.apiDriverAnonymise)
+			r.Post("/drivers/{id}/anonymise", asStaff(s.ops.AnonymiseDriver))
 			r.Get("/team", s.ops.ListTeam)
 			r.Post("/team", asStaff(s.replays.Once(s.ops.InviteStaff)))
 			r.Get("/team/{id}", s.ops.GetStaff)
@@ -109,19 +102,6 @@ func askedPage(r *http.Request) (page, perPage int) {
 	return max(page, 1), perPage
 }
 
-// licence is a driver's licence, which holds until a day; nil when no day is
-// recorded.
-func (s *Server) licence(until *time.Time) *api.Paper {
-	if until == nil {
-		return nil
-	}
-	return &api.Paper{Until: types.Date{Time: *until}, State: apihttp.Code(text.KindPaperState, s.licenceState(until))}
-}
-
-func (s *Server) licenceState(until *time.Time) fleet.PaperState {
-	return fleet.StateOn(until, time.Now().In(s.cfg.Timezone))
-}
-
 // vehicleType is a kind of vehicle with its words; nil when not recorded.
 func vehicleType(t fleet.VehicleType) *api.CodeLabel {
 	if t == "" {
@@ -138,7 +118,7 @@ func vehicleRef(id uuid.UUID, plate string) *api.VehicleRef {
 }
 
 func connection(last *time.Time) api.CodeLabel {
-	return officeCode(text.KindConnection, service.ConnectionState(database.OrZero(last), time.Now()))
+	return apihttp.Code(text.KindConnection, driversync.ConnectionAt(last, time.Now()))
 }
 
 func intOf[T int16 | int32](v *T) *int {
@@ -147,190 +127,6 @@ func intOf[T int16 | int32](v *T) *int {
 	}
 	n := int(*v)
 	return &n
-}
-
-// ---------------------------------------------------------------------------
-// Drivers
-// ---------------------------------------------------------------------------
-
-func (s *Server) places(r *http.Request) (api.PlanPlaces, error) {
-	used, allowed, plan, err := s.svc.Tenants.DriverPlaces(r.Context(), principal(r).TenantID)
-	return api.PlanPlaces{Used: int(used), Allowed: int(allowed), Plan: plan}, err
-}
-
-func (s *Server) rosterDriver(p *service.Principal, d driverRow) api.RosterDriver {
-	out := api.RosterDriver{
-		Id: d.ID, Name: d.FullName, Phone: d.Phone, Group: apihttp.Code(text.KindDriverGroup, d.Group),
-		ActiveLoads: int(d.ActiveShipments), Vehicle: vehicleRef(database.OrZero(d.VehicleID), deref(d.VehiclePlate)),
-		Connection: connection(d.LastSyncAt), LastSyncAt: utc(d.LastSyncAt), Battery: intOf(d.BatteryLevel),
-		LocationOff: deref(d.TrackingPaused), Licence: s.licence(d.LicenceExpiresOn), Actions: []string{},
-	}
-	if d.CurrentShipmentID != uuid.Nil {
-		out.CurrentLoad = &api.CurrentLoad{Id: d.CurrentShipmentID, TrackingNumber: d.CurrentTracking, Status: officeCode(text.KindStatus, d.CurrentStatus)}
-	}
-	if town, inside, ok := lastTown(d.ListDriversWithStatusRow); ok {
-		out.LastSeen = &api.LastSeenAt{Town: town, Inside: inside, At: database.OrZero(d.PositionAt).UTC()}
-	}
-	if p.CanManageFleet() {
-		out.Actions = append(out.Actions, "edit")
-		if d.IsActive && d.Phone != nil && d.Licence.Urgent() {
-			out.Actions = append(out.Actions, "remind_licence")
-		}
-	}
-	return out
-}
-
-func (s *Server) apiRoster(w http.ResponseWriter, r *http.Request) {
-	p := principal(r)
-	codes := []string{"all"}
-	for _, g := range fleet.DriverGroups {
-		codes = append(codes, string(g))
-	}
-	tab, err := askedTab(r, codes)
-	if err != nil {
-		s.apiError(w, r, err)
-		return
-	}
-	all, err := s.svc.Users.Drivers(r.Context(), p.TenantID, false, strings.TrimSpace(r.URL.Query().Get("q")))
-	if err != nil {
-		s.apiError(w, r, err)
-		return
-	}
-	out := api.DriverRoster{Drivers: []api.RosterDriver{}, LicencesDue: []api.RosterDriver{}, Actions: []string{"message_drivers"}}
-	if out.Places, err = s.places(r); err != nil {
-		s.apiError(w, r, err)
-		return
-	}
-	counts := map[string]int{}
-	var shown, due []driverRow
-	for _, d := range s.driverRows(all) {
-		counts[string(d.Group)]++
-		if d.Group != fleet.DriverInactive {
-			counts["all"]++
-			if d.Licence.Urgent() {
-				due = append(due, d)
-			}
-		}
-		if string(d.Group) == tab || tab == "all" && d.Group != fleet.DriverInactive {
-			shown = append(shown, d)
-		}
-	}
-	sort.SliceStable(due, func(i, j int) bool {
-		return database.OrZero(due[i].LicenceExpiresOn).Before(database.OrZero(due[j].LicenceExpiresOn))
-	})
-	for _, d := range due {
-		out.LicencesDue = append(out.LicencesDue, s.rosterDriver(p, d))
-	}
-	out.Page, out.PerPage = askedPage(r)
-	out.Total, out.Tabs = len(shown), apihttp.Tabs(text.KindDriverGroup, codes, counts)
-	for _, d := range apihttp.OnPage(shown, out.Page, out.PerPage) {
-		out.Drivers = append(out.Drivers, s.rosterDriver(p, d))
-	}
-	if p.CanManageFleet() && !service.StandingOf(p, time.Now()).ReadOnly() {
-		out.Actions = append(out.Actions, "add_driver")
-	}
-	writeJSON(w, http.StatusOK, out)
-}
-
-func (s *Server) apiDriverOptions(w http.ResponseWriter, r *http.Request) {
-	vehicles, err := s.svc.Fleet.InService(r.Context(), s.pool, principal(r).TenantID)
-	if err != nil {
-		s.apiError(w, r, err)
-		return
-	}
-	out := api.DriverOptions{Vehicles: make([]api.VehicleOption, len(vehicles))}
-	if out.Places, err = s.places(r); err != nil {
-		s.apiError(w, r, err)
-		return
-	}
-	for i, v := range vehicles {
-		out.Vehicles[i] = api.VehicleOption{Id: v.ID, Plate: v.Plate, Type: vehicleType(v.Type)}
-	}
-	writeJSON(w, http.StatusOK, out)
-}
-
-// driverPage is a driver as the API answers with them, and their version.
-func (s *Server) driverPage(r *http.Request, id uuid.UUID) (int32, any, error) {
-	p := principal(r)
-	d, err := s.svc.Users.Driver(r.Context(), p.TenantID, id)
-	if err != nil {
-		return 0, nil, err
-	}
-	u, perf := d.Driver, d.Performance
-	out := api.DriverDetail{
-		Id: u.ID, Name: u.FullName, Phone: u.Phone, Active: u.IsActive, DetailsRemovedAt: utc(u.AnonymisedAt),
-		Group:   apihttp.Code(text.KindDriverGroup, fleet.GroupDriver(u.IsActive, d.Counts.Active, d.Status.OnDuty)),
-		Licence: s.licence(u.LicenceExpiresOn),
-		Figures: api.DriverFigures{
-			ActiveLoads: int(d.Counts.Active), DeliveredToday: int(d.Counts.Today), DeliveredThisMonth: int(d.Counts.Month), DeliveredInAll: int(d.Counts.Total),
-		},
-		Last30Days: api.DriverRecord{
-			Delivered: int(perf.Delivered), OnTime: int(perf.OnTime), WithDueTime: int(perf.WithEta), Issues: int(perf.WithIssues),
-			OnTimeRate: onTimeRate(perf.OnTime, perf.WithEta), AverageTransitHours: transitHours(perf.AvgHours),
-		},
-		LastSignInAt: utc(u.LastLoginAt), RecentShipments: make([]api.ShipmentLine, len(d.Recent)),
-		Reports: make([]api.DriverReport, len(d.Reports)), Actions: driverActions(p, u, s.licenceState(u.LicenceExpiresOn).Urgent()),
-	}
-	if d.Vehicle != nil {
-		out.Vehicle = vehicleRef(d.Vehicle.ID, d.Vehicle.Plate)
-	}
-	if l := d.Location; l != nil {
-		out.Position = &api.DriverPosition{Lat: l.Latitude, Lng: l.Longitude, At: l.RecordedAt.UTC()}
-		if l.SpeedKph != nil {
-			kph := float64(*l.SpeedKph)
-			out.Position.SpeedKph = &kph
-		}
-	}
-	for i, sh := range d.Recent {
-		out.RecentShipments[i] = api.ShipmentLine{
-			Id: sh.ID, TrackingNumber: sh.TrackingNumber, Customer: sh.CustomerName, Driver: &u.FullName,
-			Origin: deref(sh.OriginCity), Destination: deref(sh.DestinationCity), Status: officeCode(text.KindStatus, sh.Status),
-			CreatedAt: sh.CreatedAt.UTC(), DeliveredAt: utc(sh.ActualDelivery),
-		}
-	}
-	for i, rep := range d.Reports {
-		out.Reports[i] = api.DriverReport{Id: rep.ID, At: rep.CreatedAt.UTC()}
-		if rep.App.Version != "" {
-			out.Reports[i].AppVersion = &rep.App.Version
-		}
-	}
-	if m := d.Device; m != nil && u.AnonymisedAt == nil {
-		out.App = &api.DriverApp{
-			Connection: connection(m.LastSyncAt), LastSyncAt: database.OrZero(m.LastSyncAt).UTC(), Battery: intOf(m.BatteryLevel),
-			LocationOff: m.TrackingPaused, PowerSaving: m.PowerSaving, Waiting: int(deref(m.PendingSyncCount)),
-			StorageKb: intOf(m.StorageUsedKb), Language: u.Language, Facts: []api.PhoneFact{},
-		}
-		// Two minutes either way is a clock that is right.
-		if off := deref(m.ClockOffsetSeconds); off > 120 || off < -120 {
-			out.App.ClockOffBySeconds = intOf(&off)
-		}
-		for _, f := range phoneFacts(d.Phones, time.Now()) {
-			out.App.Facts = append(out.App.Facts, api.PhoneFact{Name: f.Name, Value: f.Value, Warn: f.Warn})
-		}
-	}
-	return u.Version, out, nil
-}
-
-// driverActions are what someone may do about a driver. Deactivating one
-// who carries loads is offered and refused with the reason.
-func driverActions(p *service.Principal, u db.User, licenceDue bool) []string {
-	out := []string{}
-	if !p.CanManageFleet() || u.AnonymisedAt != nil {
-		return out
-	}
-	out = append(out, "edit", "reset_pin")
-	if !u.IsActive {
-		out = append(out, "reactivate")
-		if p.CanManageCompany() {
-			out = append(out, "anonymise")
-		}
-		return out
-	}
-	out = append(out, "deactivate")
-	if licenceDue && u.Phone != nil {
-		out = append(out, "remind_licence")
-	}
-	return out
 }
 
 // writeRecord answers with a record as page reads it, and its version.
@@ -351,170 +147,6 @@ func (s *Server) record(w http.ResponseWriter, r *http.Request, page func(*http.
 		return
 	}
 	s.writeRecord(w, r, http.StatusOK, id, page)
-}
-
-func (s *Server) apiDriver(w http.ResponseWriter, r *http.Request) { s.record(w, r, s.driverPage) }
-
-func (s *Server) apiDriverReport(w http.ResponseWriter, r *http.Request) {
-	id, err := pathID(r, "id")
-	report, rerr := pathID(r, "report")
-	if err != nil || rerr != nil {
-		s.apiNotFound(w, r)
-		return
-	}
-	raw, err := s.svc.Users.Diagnostics(r.Context(), principal(r).TenantID, id, report)
-	if err != nil {
-		s.apiError(w, r, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, raw)
-}
-
-// apiDriverChange is a driver's details, or some of them: a field left out
-// stays as it is, and null removes the vehicle or the licence's date.
-type apiDriverChange struct {
-	FullName  *string          `json:"full_name"`
-	Phone     *string          `json:"phone"`
-	VehicleID optional[string] `json:"vehicle_id"`
-	Licence   optional[string] `json:"licence_expires_on"`
-}
-
-func (in apiDriverChange) apply(to *service.DriverInput) {
-	set(&to.FullName, in.FullName)
-	set(&to.Phone, in.Phone)
-	setOptional(&to.VehicleID, in.VehicleID)
-	setOptional(&to.LicenceExpires, in.Licence)
-}
-
-// set changes to when there is a value to change it to.
-func set[T any](to *T, v *T) {
-	if v != nil {
-		*to = *v
-	}
-}
-
-// setOptional changes to when the field was sent; null empties it.
-func setOptional[T any](to *T, v optional[T]) {
-	if v.Set {
-		*to = deref(v.Value)
-	}
-}
-
-func (s *Server) apiCreateDriver(w http.ResponseWriter, r *http.Request) {
-	var in apiDriverChange
-	if err := decodeJSON(r, &in); err != nil {
-		s.apiError(w, r, err)
-		return
-	}
-	var driver service.DriverInput
-	in.apply(&driver)
-	added, err := s.svc.Users.CreateDriver(r.Context(), principal(r), driver, clientInfo(r))
-	if err != nil {
-		s.apiError(w, r, err)
-		return
-	}
-	// The PIN is shown this once, so a replay's answer, which is kept for a
-	// day, is without it.
-	out := api.PersonAdded{Id: added.ID, Name: added.Name, Credential: s.pinOf(added.Phone, added.Temporary)}
-	kept := out
-	kept.Credential.Value = nil
-	apihttp.KeepForReplays(w, kept)
-	w.Header().Set("Location", "/api/v1/drivers/"+added.ID.String())
-	writeJSON(w, http.StatusCreated, out)
-}
-
-func (s *Server) apiUpdateDriver(w http.ResponseWriter, r *http.Request) {
-	id, err := pathID(r, "id")
-	if err != nil {
-		s.apiNotFound(w, r)
-		return
-	}
-	var in apiDriverChange
-	if err := decodeJSON(r, &in); err != nil {
-		s.apiError(w, r, err)
-		return
-	}
-	if err := s.svc.Users.UpdateDriver(ifMatch(r), principal(r), id, in.apply, clientInfo(r)); err != nil {
-		s.changeRefused(w, r, err, func() (int32, any, error) { return s.driverPage(r, id) })
-		return
-	}
-	s.writeRecord(w, r, http.StatusOK, id, s.driverPage)
-}
-
-// pinOf is a PIN that a driver was just given, to show this once.
-func (s *Server) pinOf(number *string, given identity.Temporary) api.Credential {
-	c := api.Credential{Kind: "pin", Value: &given.Value, SignInAs: deref(number), SignInAt: s.cfg.PublicURL + "/driver/"}
-	if given.Texted {
-		c.TextedTo = new(phone.Mask(deref(number)))
-	}
-	return c
-}
-
-// driverOf is the driver a path names; a member of staff isn't found. ok is
-// false when it has answered.
-func (s *Server) driverOf(w http.ResponseWriter, r *http.Request) (u db.User, ok bool) {
-	id, err := pathID(r, "id")
-	if err != nil {
-		s.apiNotFound(w, r)
-		return u, false
-	}
-	u, err = s.svc.Users.Get(r.Context(), principal(r).TenantID, id)
-	if err != nil {
-		s.apiError(w, r, err)
-		return u, false
-	}
-	if u.Role != model.RoleDriver {
-		s.apiNotFound(w, r)
-		return u, false
-	}
-	return u, true
-}
-
-func (s *Server) apiDriverActive(w http.ResponseWriter, r *http.Request) {
-	u, ok := s.driverOf(w, r)
-	if !ok {
-		return
-	}
-	var in struct {
-		Active *bool `json:"active"`
-	}
-	err := decodeJSON(r, &in)
-	if err == nil && in.Active == nil {
-		err = &service.Error{Kind: service.KindInvalid, Field: "active", Message: "Say whether they can sign in: true or false."}
-	}
-	if err == nil {
-		err = s.svc.Users.SetActive(r.Context(), principal(r), u.ID, *in.Active, clientInfo(r))
-	}
-	if err != nil {
-		s.apiError(w, r, err)
-		return
-	}
-	s.writeRecord(w, r, http.StatusOK, u.ID, s.driverPage)
-}
-
-func (s *Server) apiDriverReset(w http.ResponseWriter, r *http.Request) {
-	u, ok := s.driverOf(w, r)
-	if !ok {
-		return
-	}
-	given, err := s.access.GiveTemporary(r.Context(), actor(r), u.ID)
-	if err != nil {
-		s.apiError(w, r, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, s.pinOf(u.Phone, given))
-}
-
-func (s *Server) apiDriverAnonymise(w http.ResponseWriter, r *http.Request) {
-	u, ok := s.driverOf(w, r)
-	if !ok {
-		return
-	}
-	if err := s.svc.Data.AnonymisePerson(r.Context(), actor(r), u.ID); err != nil {
-		s.apiError(w, r, err)
-		return
-	}
-	s.writeRecord(w, r, http.StatusOK, u.ID, s.driverPage)
 }
 
 // renameFields is err with the fields it names as the API calls them, where

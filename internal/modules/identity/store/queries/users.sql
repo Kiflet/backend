@@ -35,8 +35,8 @@ SELECT COUNT(*) FROM users WHERE tenant_id = $1 AND role <> 'driver';
 -- name: CreateUser :one
 INSERT INTO users (
     tenant_id, role, full_name, phone, email, password_hash, pin_hash,
-    is_active, password_reset_required, vehicle_id
-) VALUES ($1, $2, $3, $4, $5, $6, $7, true, $8, $9)
+    is_active, password_reset_required
+) VALUES ($1, $2, $3, $4, $5, $6, $7, true, $8)
 RETURNING *;
 
 -- name: UpdateUserProfile :one

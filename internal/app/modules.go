@@ -93,26 +93,32 @@ func names(cfg *config.Config) identityapp.Names {
 // fleetModule is the fleet module's use cases and its operations.
 type fleetModule struct {
 	vehicles   *fleetapp.Vehicles
+	drivers    *fleetapp.Drivers
 	papers     *fleetapp.Papers
 	operations *fleethttp.Handler
 }
 
-// newFleet makes the fleet module. It needs alerts, billing, texts and
-// shipments, which are still in internal/service, so it is made after them.
-func newFleet(cfg *config.Config, pool *database.Pool, mods modules, services service.ForFleet) fleetModule {
+// newFleet makes the fleet module. It needs alerts, billing, shipments and
+// tracking, which are still in internal/service, so it is made after them.
+func newFleet(cfg *config.Config, pool *database.Pool, mods modules, svc *service.Services) fleetModule {
 	today := func() time.Time { return time.Now().In(cfg.Timezone) }
+	services := svc.ForFleet
 	f := fleetModule{
 		vehicles: fleetapp.NewVehicles(fleetapp.VehiclesDeps{
 			DB: pool, Audit: mods.audit, Alerts: services, Standing: services, Loads: services, Today: today,
 		}),
+		drivers: fleetapp.NewDrivers(fleetapp.DriversDeps{
+			DB: pool, Accounts: mods.accounts, Access: mods.access, Details: svc.Data, People: mods.users,
+			Companies: mods.companies, Places: services, Work: services, Phones: mods.driversync, Alerts: services,
+			Texts: mods.texts, Audit: mods.audit, Site: cfg.PublicURL, Today: today,
+		}),
 		papers: fleetapp.NewPapers(fleetapp.PapersDeps{
 			DB: pool, Audit: mods.audit, Alerts: services, People: mods.users,
-			Companies: mods.companies, Texts: services,
-			Today: today,
+			Companies: mods.companies, Texts: mods.texts, Today: today,
 		}),
 	}
 	f.operations = fleethttp.New(fleethttp.Deps{
-		Vehicles: f.vehicles, Papers: f.papers, Today: today,
+		Vehicles: f.vehicles, Drivers: f.drivers, Papers: f.papers, Site: cfg.PublicURL, Today: today,
 		ReadOnly: func(p *identity.Principal) bool { return service.StandingOf(p, time.Now()).ReadOnly() },
 	})
 	return f

@@ -20,6 +20,7 @@ import (
 
 	"github.com/kiflet/backend/internal/app"
 	"github.com/kiflet/backend/internal/model"
+	fleetapp "github.com/kiflet/backend/internal/modules/fleet/app"
 	fleet "github.com/kiflet/backend/internal/modules/fleet/domain"
 	"github.com/kiflet/backend/internal/modules/identity"
 	identityapp "github.com/kiflet/backend/internal/modules/identity/app"
@@ -216,7 +217,9 @@ func seed(ctx context.Context, cfg *config.Config, pool *pgxpool.Pool, log *slog
 	}
 	var drivers []identity.Account
 	for i, d := range driverInputs {
-		acct, err := svc.Users.CreateDriver(ctx, admin, service.DriverInput{FullName: d.name, Phone: d.phone, VehicleID: vehicleIDs[i].String(), LicenceExpires: in(d.licence)}, ci)
+		acct, err := a.Drivers.Add(ctx, admin.Actor(service.SourceDashboard, ci.IP, ci.UserAgent), fleetapp.DriverDetails{
+			Name: d.name, Phone: d.phone, VehicleID: vehicleIDs[i].String(), LicenceUntil: in(d.licence),
+		})
 		if err != nil {
 			return fmt.Errorf("driver %s: %w", d.name, err)
 		}

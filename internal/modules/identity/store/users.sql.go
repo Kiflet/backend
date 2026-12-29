@@ -72,21 +72,20 @@ func (q *Queries) CountStaffByTenant(ctx context.Context, tenantID uuid.UUID) (i
 const createUser = `-- name: CreateUser :one
 INSERT INTO users (
     tenant_id, role, full_name, phone, email, password_hash, pin_hash,
-    is_active, password_reset_required, vehicle_id
-) VALUES ($1, $2, $3, $4, $5, $6, $7, true, $8, $9)
+    is_active, password_reset_required
+) VALUES ($1, $2, $3, $4, $5, $6, $7, true, $8)
 RETURNING id, tenant_id, role, full_name, phone, email, password_hash, pin_hash, is_active, created_at, updated_at, failed_login_attempts, locked_until, password_reset_required, vehicle_id, last_login_at, email_verified_at, alert_emails, language, app_battery_saver, app_vibrate, anonymised_at, alerts_seen_at, licence_expires_on, alert_sms, version
 `
 
 type CreateUserParams struct {
-	TenantID              uuid.UUID  `db:"tenant_id" json:"tenant_id"`
-	Role                  string     `db:"role" json:"role"`
-	FullName              string     `db:"full_name" json:"full_name"`
-	Phone                 *string    `db:"phone" json:"phone"`
-	Email                 *string    `db:"email" json:"email"`
-	PasswordHash          *string    `db:"password_hash" json:"password_hash"`
-	PinHash               *string    `db:"pin_hash" json:"pin_hash"`
-	PasswordResetRequired bool       `db:"password_reset_required" json:"password_reset_required"`
-	VehicleID             *uuid.UUID `db:"vehicle_id" json:"vehicle_id"`
+	TenantID              uuid.UUID `db:"tenant_id" json:"tenant_id"`
+	Role                  string    `db:"role" json:"role"`
+	FullName              string    `db:"full_name" json:"full_name"`
+	Phone                 *string   `db:"phone" json:"phone"`
+	Email                 *string   `db:"email" json:"email"`
+	PasswordHash          *string   `db:"password_hash" json:"password_hash"`
+	PinHash               *string   `db:"pin_hash" json:"pin_hash"`
+	PasswordResetRequired bool      `db:"password_reset_required" json:"password_reset_required"`
 }
 
 func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (User, error) {
@@ -99,7 +98,6 @@ func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (User, e
 		arg.PasswordHash,
 		arg.PinHash,
 		arg.PasswordResetRequired,
-		arg.VehicleID,
 	)
 	var i User
 	err := row.Scan(

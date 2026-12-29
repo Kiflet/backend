@@ -15,6 +15,7 @@ import (
 	"github.com/kiflet/backend/internal/db"
 	apihttp "github.com/kiflet/backend/internal/http"
 	"github.com/kiflet/backend/internal/model"
+	fleetapp "github.com/kiflet/backend/internal/modules/fleet/app"
 	identityhttp "github.com/kiflet/backend/internal/modules/identity/http"
 	"github.com/kiflet/backend/internal/modules/shipments"
 	"github.com/kiflet/backend/internal/modules/shipments/domain"
@@ -187,7 +188,7 @@ func (s *Server) apiShipmentsCSV(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) apiShipmentFilters(w http.ResponseWriter, r *http.Request) {
 	tenant := principal(r).TenantID
-	drivers, err := s.svc.Users.Drivers(r.Context(), tenant, false, "")
+	drivers, err := s.svc.Fleet.Drivers(r.Context(), s.pool, tenant, fleetapp.DriverFilter{})
 	if err != nil {
 		s.apiError(w, r, err)
 		return
@@ -202,7 +203,7 @@ func (s *Server) apiShipmentFilters(w http.ResponseWriter, r *http.Request) {
 		Drivers: make([]api.DriverFilter, len(drivers)), Vehicles: make([]api.VehicleRef, len(vehicles)), Towns: apihttp.Towns(),
 	}
 	for i, d := range drivers {
-		out.Drivers[i] = api.DriverFilter{Id: d.ID, Name: d.FullName, Active: d.IsActive}
+		out.Drivers[i] = api.DriverFilter{Id: d.ID, Name: d.Name, Active: d.Active}
 	}
 	for i, v := range vehicles {
 		out.Vehicles[i] = api.VehicleRef{Id: v.ID, Plate: v.Plate}
@@ -249,9 +250,9 @@ func (s *Server) apiShipmentOptions(w http.ResponseWriter, r *http.Request) {
 		out.MostLoads = &n
 	}
 	for i, d := range drivers {
-		out.Drivers[i] = api.DriverChoice{Id: d.ID, Name: d.FullName, ActiveLoads: int(d.ActiveShipments)}
-		if v := vehicleRef(database.OrZero(d.VehicleID), ""); v != nil {
-			out.Drivers[i].VehicleId = &v.Id
+		out.Drivers[i] = api.DriverChoice{Id: d.ID, Name: d.Name, ActiveLoads: int(d.Loads)}
+		if d.Vehicle != nil {
+			out.Drivers[i].VehicleId = &d.Vehicle.ID
 		}
 		if d.CannotTake != "" {
 			why := officeCode(text.KindCannotTake, d.CannotTake)

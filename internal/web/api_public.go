@@ -14,6 +14,7 @@ import (
 
 	apihttp "github.com/kiflet/backend/internal/http"
 	"github.com/kiflet/backend/internal/model"
+	fleetapp "github.com/kiflet/backend/internal/modules/fleet/app"
 	"github.com/kiflet/backend/internal/modules/identity"
 	"github.com/kiflet/backend/internal/modules/shipments"
 	"github.com/kiflet/backend/internal/platform/database"
@@ -417,17 +418,22 @@ type apiDriver struct {
 }
 
 func (s *Server) apiDriverList(w http.ResponseWriter, r *http.Request) {
-	rows, err := s.svc.Users.Drivers(r.Context(), apiActor(r).TenantID, r.URL.Query().Get("active") != "false", r.URL.Query().Get("q"))
+	drivers, err := s.svc.Fleet.Drivers(r.Context(), s.pool, apiActor(r).TenantID, fleetapp.DriverFilter{
+		ActiveOnly: r.URL.Query().Get("active") != "false", Search: r.URL.Query().Get("q"),
+	})
 	if err != nil {
 		s.apiError(w, r, err)
 		return
 	}
-	data := make([]apiDriver, 0, len(rows))
-	for _, d := range rows {
-		data = append(data, apiDriver{
-			ID: d.ID.String(), Name: d.FullName, Phone: deref(d.Phone), Active: d.IsActive, VehiclePlate: deref(d.VehiclePlate),
-			ActiveShipments: d.ActiveShipments, LastSyncAt: utc(d.LastSyncAt),
-		})
+	data := make([]apiDriver, len(drivers))
+	for i, d := range drivers {
+		data[i] = apiDriver{
+			ID: d.ID.String(), Name: d.Name, Phone: deref(d.Phone), Active: d.Active,
+			ActiveShipments: d.Loads, LastSyncAt: utc(d.LastSyncAt()),
+		}
+		if d.Vehicle != nil {
+			data[i].VehiclePlate = d.Vehicle.Plate
+		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"data": data})
 }

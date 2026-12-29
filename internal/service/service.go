@@ -83,7 +83,6 @@ type Deps struct {
 	Codes     Codes
 	Access    Access
 	Users     People
-	Accounts  Accounts
 	Fleet     Fleet
 	Shipments shipments.Shipments
 	// Bus carries the events modules publish to the modules that react:
@@ -122,8 +121,7 @@ type Services struct {
 	Shipments *ShipmentService
 	// Customers is the customer module: tracking, and confirming a delivery.
 	Customers customer.Customers
-	Users     *UserService
-	// Fleet is the fleet module: vehicles, and the drivers' profile.
+	// Fleet is the fleet module: vehicles and drivers.
 	Fleet Fleet
 	// ForFleet is what that module needs of the services.
 	ForFleet ForFleet
@@ -164,7 +162,7 @@ func New(d Deps) *Services {
 	if d.Publisher == nil {
 		d.Publisher = nopPublisher{}
 	}
-	c := &core{pool: d.Pool, direct: d.Direct, q: db.New(d.Pool), log: d.Log, pub: d.Publisher, now: d.Now, cfg: d.Settings, auditLog: d.Audit, companies: d.Companies, sessions: d.Sessions, codes: d.Codes, access: d.Access, users: d.Users, accounts: d.Accounts, fleet: d.Fleet, shipmentData: d.Shipments, shipmentFiles: d.ShipmentFiles, feed: d.Feed, devices: d.Devices, pushes: d.Pushes, texts: d.Texts, emails: d.Emails, uploads: d.Uploads,
+	c := &core{pool: d.Pool, direct: d.Direct, q: db.New(d.Pool), log: d.Log, pub: d.Publisher, now: d.Now, cfg: d.Settings, auditLog: d.Audit, companies: d.Companies, sessions: d.Sessions, codes: d.Codes, access: d.Access, users: d.Users, fleet: d.Fleet, shipmentData: d.Shipments, shipmentFiles: d.ShipmentFiles, feed: d.Feed, devices: d.Devices, pushes: d.Pushes, texts: d.Texts, emails: d.Emails, uploads: d.Uploads,
 		positions: d.Positions, bus: d.Bus, work: d.Work}
 
 	s := &Services{Uploads: d.Uploads}
@@ -181,7 +179,6 @@ func New(d Deps) *Services {
 	s.Shipments = &ShipmentService{core: c, media: s.Media}
 	s.Customers = newCustomers(s.Shipments)
 	s.ForNotify = ForNotify{shipments: s.Shipments}
-	s.Users = &UserService{core: c}
 	s.Fleet, s.ForFleet = d.Fleet, ForFleet{core: c}
 	s.Billing = &BillingService{core: c, providers: d.Payments}
 	s.ForIdentity = ForIdentity{billing: s.Billing}
@@ -216,7 +213,6 @@ type core struct {
 	codes     Codes
 	access    Access
 	users     People
-	accounts  Accounts
 	fleet     Fleet
 	// shipmentData is the shipments module; shipments is a field of
 	// some services already (the ShipmentService they call).
