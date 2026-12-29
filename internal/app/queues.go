@@ -12,6 +12,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/kiflet/backend/internal/platform/config"
+	"github.com/kiflet/backend/internal/platform/work"
 	"github.com/kiflet/backend/internal/service"
 	"github.com/kiflet/backend/pkg/broker"
 	"github.com/kiflet/backend/pkg/logger"
@@ -22,16 +23,16 @@ import (
 // false.
 type queues struct {
 	positions service.PositionQueue
-	work      service.WorkQueue
-	senders   map[string]bool
+	work      work.Queue
+	senders   map[work.Kind]bool
 }
 
 func newQueues(cfg config.Queues, b *broker.Broker) queues {
-	q := queues{senders: map[string]bool{
-		service.WorkSMS:      cfg.SMS == config.Queue,
-		service.WorkCodes:    cfg.SMS == config.Queue,
-		service.WorkMail:     cfg.Mail == config.Queue,
-		service.WorkWebhooks: cfg.Webhooks == config.Queue,
+	q := queues{senders: map[work.Kind]bool{
+		work.Texts:    cfg.SMS == config.Queue,
+		work.Codes:    cfg.SMS == config.Queue,
+		work.Mail:     cfg.Mail == config.Queue,
+		work.Webhooks: cfg.Webhooks == config.Queue,
 	}}
 	if cfg.Tracking == config.Queue {
 		q.positions = brokerPositions{b}
@@ -42,6 +43,16 @@ func newQueues(cfg config.Queues, b *broker.Broker) queues {
 		}
 	}
 	return q
+}
+
+// newHandoff makes what gets queued work to its senders: through RabbitMQ
+// where the settings say so, and by waking them, through Postgres when they
+// run in other processes.
+func newHandoff(roles config.Roles, q queues, conns *connections, log *slog.Logger) *work.Handoff {
+	if roles.Has("worker") {
+		return work.New(q.work, nil, log)
+	}
+	return work.New(q.work, conns.pool, log)
 }
 
 // trackingPrefetch is how many syncs' fixes a tracking worker takes at a
@@ -116,12 +127,12 @@ func (l *brokerLive) Run(ctx context.Context) {
 }
 
 // senderQueues are the queues of the senders whose work goes through
-// RabbitMQ (service.WorkQueue), by sender.
-var senderQueues = map[string]string{
-	service.WorkSMS:      "notify.sms",
-	service.WorkCodes:    "notify.code",
-	service.WorkMail:     "notify.email",
-	service.WorkWebhooks: "webhook.deliver",
+// RabbitMQ (work.Queue), by kind.
+var senderQueues = map[work.Kind]string{
+	work.Texts:    "notify.sms",
+	work.Codes:    "notify.code",
+	work.Mail:     "notify.email",
+	work.Webhooks: "webhook.deliver",
 }
 
 // senderPrefetch is how many messages (of up to workChunk rows) a
@@ -132,10 +143,10 @@ const senderPrefetch = 5
 // message's rows as it comes to it, so its lease starts then.
 const workChunk = 20
 
-// brokerWork is service.WorkQueue on RabbitMQ.
+// brokerWork is work.Queue on RabbitMQ.
 type brokerWork struct {
 	b     *broker.Broker
-	kinds map[string]bool
+	kinds map[work.Kind]bool
 }
 
 // workMessage is what notify.code, notify.sms, notify.email and
@@ -144,9 +155,9 @@ type workMessage struct {
 	IDs []uuid.UUID `json:"ids"`
 }
 
-func (w brokerWork) Has(kind string) bool { return w.kinds[kind] }
+func (w brokerWork) Has(kind work.Kind) bool { return w.kinds[kind] }
 
-func (w brokerWork) Publish(ctx context.Context, kind string, ids []uuid.UUID) error {
+func (w brokerWork) Publish(ctx context.Context, kind work.Kind, ids []uuid.UUID) error {
 	queue := senderQueues[kind]
 	var msgs []broker.Message
 	for chunk := range slices.Chunk(ids, workChunk) {
@@ -159,7 +170,7 @@ func (w brokerWork) Publish(ctx context.Context, kind string, ids []uuid.UUID) e
 	return w.b.Publish(ctx, msgs...)
 }
 
-func (w brokerWork) Ready(ctx context.Context, kind string) (int, error) {
+func (w brokerWork) Ready(ctx context.Context, kind work.Kind) (int, error) {
 	return w.b.Waiting(ctx, senderQueues[kind])
 }
 

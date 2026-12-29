@@ -11,6 +11,7 @@ import (
 
 	"github.com/kiflet/backend/internal/db"
 	"github.com/kiflet/backend/internal/platform/database"
+	"github.com/kiflet/backend/internal/platform/work"
 	"github.com/kiflet/backend/pkg/logger"
 	"github.com/kiflet/backend/pkg/metrics"
 )
@@ -38,11 +39,10 @@ const (
 type MailService struct {
 	*core
 	sender MailSender
-	wake   chan struct{}
 }
 
 func newMailService(c *core, sender MailSender) *MailService {
-	return &MailService{core: c, sender: sender, wake: make(chan struct{}, 1)}
+	return &MailService{core: c, sender: sender}
 }
 
 // ProviderName is the configured provider.
@@ -79,7 +79,7 @@ func (c *core) enqueueEmail(ctx context.Context, q *db.Queries, tx *database.Tx,
 		c.log.ErrorContext(ctx, "enqueue email", logger.Err(err), slog.String("purpose", m.Purpose))
 		return
 	}
-	tx.AfterCommit(func() { c.handOff(ctx, WorkMail, []uuid.UUID{row.ID}, c.mail.kick) })
+	tx.AfterCommit(func() { c.work.Give(ctx, work.Mail, []uuid.UUID{row.ID}) })
 }
 
 // emailBody lays out a message: greeting, paragraphs, sign-off.
@@ -104,37 +104,26 @@ func firstName(full string) string {
 	return full
 }
 
-// kick wakes the sender, here or in the worker processes.
-func (s *MailService) kick() {
-	s.poke()
-	s.wakeWorkers("mail")
-}
-
-// poke wakes this process's sender.
-func (s *MailService) poke() {
-	select {
-	case s.wake <- struct{}{}:
-	default:
-	}
-}
-
 // Run delivers queued email until ctx ends.
 func (s *MailService) Run(ctx context.Context) {
-	if s.queued(WorkMail) {
-		s.sweep(ctx, WorkMail, s.wake, 10*time.Second, s.q.DueEmailIDs)
-		return
+	s.work.Run(ctx, work.Sender{Kind: work.Mail, Every: 10 * time.Second, Send: s.drain, Due: s.q.DueEmailIDs})
+}
+
+// DeliverQueued sends the email a notify.email message names, stopping as
+// SMSService.DeliverQueued does.
+func (s *MailService) DeliverQueued(ctx context.Context, ids []uuid.UUID) error {
+	batch, err := s.q.ClaimEmailsByIDs(context.WithoutCancel(ctx), ids)
+	if err != nil {
+		return err
 	}
-	tick := time.NewTicker(10 * time.Second)
-	defer tick.Stop()
-	for {
-		s.drain(ctx)
-		select {
-		case <-ctx.Done():
-			return
-		case <-tick.C:
-		case <-s.wake:
+	for i, m := range batch {
+		if ctx.Err() != nil {
+			s.release(batch[i:])
+			return ctx.Err()
 		}
+		s.deliver(ctx, m)
 	}
+	return nil
 }
 
 // drain sends what is due, stopping as SMSService.drain does.
