@@ -183,7 +183,7 @@ This repository stops serving HTML. Its only HTTP surfaces are `/api/v1/*`
 | `pod.go`, `media.go` | proof | phase 3 |
 | `tracking.go`, `sync.go` (positions) | tracking | phase 3 |
 | broadcasts and driver messages (`dispatch.go`, `sync.go`; the messages are rows in `shipment_events`) | messaging, writing through shipments | phase 3 |
-| `sms.go`, `mail.go`, `notify.go`; push, which is new | notify | phase 3 (push), phase 4 (wave 7) |
+| `sms.go`, `mail.go`, `notify.go`; push, which is new | notify | phase 3 (push), the rewrite (done) |
 | `shipment.go`, `shipment_status.go`, `shipment_files.go`, `shipment_import.go`, `dispatch.go`, `convert.go` | shipments | phase 3 (moves from the driver), phase 4 (wave 5) |
 | `auth.go`, `accounts.go`, `users.go`, `verification.go` | identity (the rest), fleet (driver profile fields) | phase 3 (the driver's sign-in, devices), phase 4 (waves 2 to 4) |
 | `shipment_public.go` | customer | phase 4, wave 1 (done) |

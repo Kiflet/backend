@@ -22,7 +22,6 @@ import (
 	"github.com/kiflet/backend/internal/modules/customer"
 	"github.com/kiflet/backend/internal/modules/driversync"
 	"github.com/kiflet/backend/internal/modules/identity"
-	"github.com/kiflet/backend/internal/modules/notify"
 	"github.com/kiflet/backend/internal/modules/proof"
 	"github.com/kiflet/backend/internal/modules/shipments"
 	"github.com/kiflet/backend/internal/modules/tenancy"
@@ -103,8 +102,10 @@ type Deps struct {
 	Feed driversync.Feed
 	// Devices are the same module's: the drivers' phones.
 	Devices driversync.Devices
-	// Pushes are the notify module's: notifications on drivers' phones.
-	Pushes notify.Pushes
+	// Pushes, Texts and Emails are the notify module's.
+	Pushes Pushes
+	Texts  Texts
+	Emails Emails
 	// Uploads are the proof module's: files a driver's app is about to
 	// store.
 	Uploads   proof.Uploads
@@ -113,11 +114,9 @@ type Deps struct {
 	// Positions, when set, takes GPS fixes for the tracking workers; nil
 	// stores them at once.
 	Positions PositionQueue
-	// Work gets queued texts, email and webhooks to their senders.
+	// Work gets queued webhooks to their sender.
 	Work    *work.Handoff
 	Storage storage.Storage
-	SMS     SMSSender
-	Mail    MailSender
 	// Payments are the mobile-money providers, in the order offered.
 	Payments []payments.Provider
 	Settings Settings
@@ -136,22 +135,22 @@ type Services struct {
 	Fleet Fleet
 	// ForFleet is what that module needs of the services.
 	ForFleet ForFleet
-	Tenants  *TenantService
-	Alerts   *AlertService
-	SMS      *SMSService
-	Mail     *MailService
-	Reports  *ReportService
-	Tracking *TrackingService
-	Sync     *SyncService
-	Media    *MediaService
-	Jobs     *Jobs
-	Audit    *AuditService
-	Billing  *BillingService
-	Data     *DataService
-	Support  *SupportService
-	Health   *HealthService
-	API      *APIService
-	Webhooks *WebhookService
+	// ForNotify is what the notify module needs of them.
+	ForNotify ForNotify
+	Tenants   *TenantService
+	Alerts    *AlertService
+	Reports   *ReportService
+	Tracking  *TrackingService
+	Sync      *SyncService
+	Media     *MediaService
+	Jobs      *Jobs
+	Audit     *AuditService
+	Billing   *BillingService
+	Data      *DataService
+	Support   *SupportService
+	Health    *HealthService
+	API       *APIService
+	Webhooks  *WebhookService
 	// Idempotency remembers the first answer to a keyed create.
 	Idempotency *idempotency.Keys
 	// Uploads are the proof module's, which the driver API calls.
@@ -172,16 +171,13 @@ func New(d Deps) *Services {
 	if d.Publisher == nil {
 		d.Publisher = nopPublisher{}
 	}
-	c := &core{pool: d.Pool, direct: d.Direct, q: db.New(d.Pool), log: d.Log, pub: d.Publisher, now: d.Now, cfg: d.Settings, auditLog: d.Audit, tenancy: d.Tenancy, sessions: d.Sessions, codes: d.Codes, links: d.Links, signups: d.Signups, users: d.Users, fleet: d.Fleet, shipmentData: d.Shipments, shipmentFiles: d.ShipmentFiles, feed: d.Feed, devices: d.Devices, pushes: d.Pushes, uploads: d.Uploads,
+	c := &core{pool: d.Pool, direct: d.Direct, q: db.New(d.Pool), log: d.Log, pub: d.Publisher, now: d.Now, cfg: d.Settings, auditLog: d.Audit, tenancy: d.Tenancy, sessions: d.Sessions, codes: d.Codes, links: d.Links, signups: d.Signups, users: d.Users, fleet: d.Fleet, shipmentData: d.Shipments, shipmentFiles: d.ShipmentFiles, feed: d.Feed, devices: d.Devices, pushes: d.Pushes, texts: d.Texts, emails: d.Emails, uploads: d.Uploads,
 		positions: d.Positions, bus: d.Bus, work: d.Work}
 
 	s := &Services{Uploads: d.Uploads}
 	s.Audit = &AuditService{core: c}
 	s.Idempotency = idempotency.New(d.Pool, d.Now)
-	s.SMS = newSMSService(c, d.SMS)
-	c.sms = s.SMS
-	s.Mail = newMailService(c, d.Mail)
-	c.mail = s.Mail
+	c.texts.WhenPaused(c.textsPaused)
 	s.Webhooks = newWebhookService(c)
 	c.webhooks = s.Webhooks
 	c.bus.Within("shipment.*", c.webhooksFor)
@@ -191,9 +187,8 @@ func New(d Deps) *Services {
 	c.alerts = s.Alerts
 	s.Media = &MediaService{core: c, store: d.Storage, pod: podStorage(d.Storage)}
 	s.Shipments = &ShipmentService{core: c, media: s.Media}
-	c.bus.Within("shipment.*", s.Shipments.notifyFor)
 	s.Customers = newCustomers(s.Shipments)
-	s.SMS.shipments = s.Shipments
+	s.ForNotify = ForNotify{shipments: s.Shipments}
 	s.Auth = &AuthService{core: c}
 	s.Users = &UserService{core: c}
 	s.Fleet, s.ForFleet = d.Fleet, ForFleet{core: c}
@@ -219,8 +214,6 @@ type core struct {
 	pub      Publisher
 	now      func() time.Time
 	cfg      Settings
-	sms      *SMSService
-	mail     *MailService
 	alerts   *AlertService
 	webhooks *WebhookService
 	auditLog audit.Log
@@ -237,7 +230,9 @@ type core struct {
 	shipmentFiles shipments.Files
 	feed          driversync.Feed
 	devices       driversync.Devices
-	pushes        notify.Pushes
+	pushes        Pushes
+	texts         Texts
+	emails        Emails
 	uploads       proof.Uploads
 	// positions and outbox: see Deps.
 	positions PositionQueue

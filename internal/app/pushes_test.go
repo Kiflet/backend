@@ -15,7 +15,6 @@ import (
 
 // brokenPushes fails each event as many times as its type says.
 type brokenPushes struct {
-	notify.Pushes
 	mu    sync.Mutex
 	fails map[string]int
 	told  map[string]int

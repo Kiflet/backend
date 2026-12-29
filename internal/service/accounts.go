@@ -12,6 +12,7 @@ import (
 	"github.com/kiflet/backend/internal/db"
 	"github.com/kiflet/backend/internal/model"
 	"github.com/kiflet/backend/internal/modules/identity"
+	"github.com/kiflet/backend/internal/modules/notify"
 	"github.com/kiflet/backend/internal/platform/database"
 	"github.com/kiflet/backend/internal/platform/phone"
 	"github.com/kiflet/backend/pkg/hash"
@@ -101,13 +102,14 @@ func (s *AuthService) RequestPasswordReset(ctx context.Context, email string, ci
 		if err != nil {
 			return err
 		}
-		s.enqueueEmail(ctx, q, tx, outboundEmail{
-			TenantID: u.TenantID, To: *u.Email, Purpose: EmailPasswordReset, Sensitive: true,
+		s.emails.Queue(ctx, tx, notify.Email{
+			TenantID: u.TenantID, To: *u.Email, Name: u.FullName, Purpose: notify.EmailPasswordReset,
 			Subject: "Reset your " + s.cfg.AppName + " password",
-			Body: s.emailBody(u.FullName,
-				"Someone asked to reset the password for your "+s.cfg.AppName+" account. To choose a new one, open this link within the hour:",
+			Paragraphs: []string{
+				"Someone asked to reset the password for your " + s.cfg.AppName + " account. To choose a new one, open this link within the hour:",
 				link,
-				"If it wasn't you, ignore this email: your password stays as it is."),
+				"If it wasn't you, ignore this email: your password stays as it is.",
+			},
 		})
 		s.audit(ctx, q, userActor(u, ci), "password_reset_requested", "user", u.ID, nil, nil)
 		return nil
@@ -315,9 +317,9 @@ func (c *core) sendEmailVerification(ctx context.Context, q *db.Queries, tx *dat
 		"Please confirm that "+*u.Email+" is your email address. Password resets, invoices and receipts are sent here. Open this link within 7 days:",
 		link,
 		"If you don't know why you got this email, ignore it.")
-	c.enqueueEmail(ctx, q, tx, outboundEmail{
-		TenantID: u.TenantID, To: *u.Email, Purpose: EmailVerification, Sensitive: true,
-		Subject: "Confirm your email address", Body: c.emailBody(u.FullName, paragraphs...),
+	c.emails.Queue(ctx, tx, notify.Email{
+		TenantID: u.TenantID, To: *u.Email, Name: u.FullName, Purpose: notify.EmailVerification,
+		Subject: "Confirm your email address", Paragraphs: paragraphs,
 	})
 	return nil
 }

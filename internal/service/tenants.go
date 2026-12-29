@@ -375,7 +375,7 @@ func (s *TenantService) Usage(ctx context.Context, tenantID uuid.UUID) (*Usage, 
 	if u.DeliveredThisMonth, err = s.shipmentData.CountDeliveredSince(ctx, s.q.Conn(), shipments.DeliveredSince{TenantID: tenantID, ActualDelivery: database.OrNull(month)}); err != nil {
 		return nil, err
 	}
-	// A trial's allowance covers the whole trial (smsRefusal), so its
+	// A trial's allowance covers the whole trial (TextAllowances), so its
 	// meter counts from the start.
 	since := month
 	if t.Plan == model.PlanTrial {
@@ -383,7 +383,7 @@ func (s *TenantService) Usage(ctx context.Context, tenantID uuid.UUID) (*Usage, 
 	} else if t.SubscribedAt != nil && t.SubscribedAt.After(since) {
 		since = *t.SubscribedAt
 	}
-	if u.SMSThisMonth, err = s.q.CountSMSSentSince(ctx, db.CountSMSSentSinceParams{TenantID: database.OrNull(tenantID), SentAt: database.OrNull(since)}); err != nil {
+	if u.SMSThisMonth, err = s.texts.PartsSentSince(ctx, s.q.Conn(), tenantID, since); err != nil {
 		return nil, err
 	}
 	return u, nil

@@ -241,8 +241,8 @@ func (s *ShipmentService) Broadcast(ctx context.Context, a Actor, text string) (
 		for _, d := range drivers {
 			sms := TextedToo(d, now)
 			if sms {
-				s.enqueueSMS(ctx, q, tx, outboundSMS{
-					TenantID: a.TenantID, Phone: *d.Phone, Purpose: PurposeDriverMessage,
+				s.texts.Queue(ctx, tx, notify.Text{
+					TenantID: a.TenantID, Phone: *d.Phone, Purpose: notify.DriverMessage,
 					Body: fmt.Sprintf("%s (%s) to all drivers: %s", tenant.Name, a.Name, text),
 				})
 				res.BySMS++

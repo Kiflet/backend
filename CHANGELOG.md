@@ -99,6 +99,13 @@ What changed in each release, newest first.
   phone each ended the person's other sessions as a separate step, whose
   failure nobody was told of: the old sessions stayed signed in. Each is one
   transaction now.
+- **A setting that must be true or false is refused when it is neither.**
+  `TRUST_PROXY=yes` counted as its default, false, so that every request seemed
+  to come from the proxy, and nothing said so. The app now doesn't start, and
+  names the setting, as it does for a bad number. Those of its kind are
+  `TRUST_PROXY`, `AUTO_MIGRATE`, `ALLOW_MOCK_PROVIDERS`,
+  `WEBHOOK_PRIVATE_TARGETS`, `S3_USE_SSL`, `S3_FORCE_PATH_STYLE` and
+  `DEV_RELOAD`: check a deployment's `.env` before it is updated.
 - **The API's specification documents `Location`** on the answers to booking a
   load and adding a driver, a vehicle or a colleague, which have always sent
   it. The integration tests now fail on a `Location` or `ETag` an operation
@@ -774,6 +781,22 @@ What changed in each release, newest first.
   see and the database keeps is the same, but for one thing: a parameter of
   the vehicles' list sent twice (`?tab=all&tab=road`) is refused, where the
   first was taken.
+- **The notify module is rewritten too** (`docs/rewrite.md`, step 5), and has
+  the words of the texts about a load, which were in
+  `internal/service/notify.go`. What an event means for a driver, and what a
+  push says of it, are rules of their own, tested without a database. Nothing
+  a customer or a driver reads changes.
+- **Texts and email are in the notify module** (`docs/rewrite.md`, step 5):
+  queueing them within a company's limits, sending and trying again, the
+  provider's reports, the texts drivers send, and the page that lists them
+  move from `internal/service/sms.go` and `mail.go`, and their handlers from
+  `internal/web`. Whether a message holds a secret now follows from what it is
+  for, where each caller used to say so. What clients see and the database
+  keeps is the same, but for two things: `page` or `per_page` sent twice to the
+  texts' list is refused, where the first was taken, and a database error in
+  finding whose number a text came from is answered as one, where the sender
+  was taken for a stranger. Errors in storing what became of a message were
+  dropped and are now logged.
 - **`internal/http` has what every operation shares** (`docs/rewrite.md`,
   step 3), once each: the shape of answers and errors, `Idempotency-Key`,
   `ETag` and `If-Match`, and the server generated from the specification, to

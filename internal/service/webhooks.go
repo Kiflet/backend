@@ -486,7 +486,7 @@ func (s *WebhookService) Run(ctx context.Context) {
 }
 
 // DeliverQueued sends the webhooks a webhook.deliver message names,
-// webhookSenders at a time, stopping as SMSService.DeliverQueued does.
+// webhookSenders at a time, stopping as the notify module's Texts.Deliver does.
 func (s *WebhookService) DeliverQueued(ctx context.Context, ids []uuid.UUID) error {
 	batch, err := s.q.ClaimWebhooksByIDs(context.WithoutCancel(ctx), ids)
 	if err != nil {
@@ -517,7 +517,7 @@ func (s *WebhookService) DeliverQueued(ctx context.Context, ids []uuid.UUID) err
 // receiver doesn't hold up every other company's.
 const webhookSenders = 8
 
-// drain sends what is due, stopping as MailService.drain does.
+// drain sends what is due, stopping as the notify module's email does.
 func (s *WebhookService) drain(ctx context.Context) {
 	for ctx.Err() == nil {
 		batch, err := s.q.ClaimQueuedWebhooks(context.WithoutCancel(ctx), 20)

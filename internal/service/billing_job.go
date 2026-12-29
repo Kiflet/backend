@@ -12,6 +12,7 @@ import (
 
 	"github.com/kiflet/backend/internal/db"
 	"github.com/kiflet/backend/internal/model"
+	"github.com/kiflet/backend/internal/modules/notify"
 	"github.com/kiflet/backend/internal/platform/database"
 	"github.com/kiflet/backend/pkg/logger"
 )
@@ -247,7 +248,7 @@ func (s *BillingService) trialNotice(ctx context.Context, t db.Tenant, now time.
 		if err != nil || n == 0 {
 			return err
 		}
-		return s.emailBilling(ctx, q, tx, t.ID, EmailBilling, subject, paragraphs...)
+		return s.emailBilling(ctx, q, tx, t.ID, notify.EmailBilling, subject, paragraphs...)
 	})
 }
 
@@ -272,7 +273,7 @@ func (s *BillingService) debtNotice(ctx context.Context, inv db.Invoice, now tim
 		if err != nil || n == 0 {
 			return err
 		}
-		return s.emailBilling(ctx, q, tx, database.OrZero(inv.TenantID), EmailBilling, subject, paragraphs...)
+		return s.emailBilling(ctx, q, tx, database.OrZero(inv.TenantID), notify.EmailBilling, subject, paragraphs...)
 	})
 }
 

@@ -12,6 +12,7 @@ import (
 	"github.com/kiflet/backend/internal/db"
 	"github.com/kiflet/backend/internal/model"
 	"github.com/kiflet/backend/internal/modules/identity"
+	"github.com/kiflet/backend/internal/modules/notify"
 	"github.com/kiflet/backend/internal/platform/database"
 	"github.com/kiflet/backend/internal/platform/phone"
 	"github.com/kiflet/backend/pkg/hash"
@@ -435,7 +436,7 @@ func (s *AuthService) ResetCredential(ctx context.Context, p *Principal, userID 
 			return err
 		}
 		if u.Phone != nil {
-			s.enqueueSMS(ctx, q, tx, outboundSMS{TenantID: p.TenantID, Phone: *u.Phone, Body: body, Purpose: PurposeCredential, Sensitive: true})
+			s.texts.Queue(ctx, tx, notify.Text{TenantID: p.TenantID, Phone: *u.Phone, Body: body, Purpose: notify.Credential})
 			texted = true
 		}
 		s.audit(ctx, q, p.Actor(SourceDashboard, ci.IP, ci.UserAgent), "credential_reset", "user", u.ID, nil, nil)

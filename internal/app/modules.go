@@ -12,12 +12,15 @@ import (
 	"github.com/kiflet/backend/internal/modules/identity"
 	identityapp "github.com/kiflet/backend/internal/modules/identity/app"
 	notifyapp "github.com/kiflet/backend/internal/modules/notify/app"
+	notifydomain "github.com/kiflet/backend/internal/modules/notify/domain"
+	notifyhttp "github.com/kiflet/backend/internal/modules/notify/http"
 	proofapp "github.com/kiflet/backend/internal/modules/proof/app"
 	shipmentsapp "github.com/kiflet/backend/internal/modules/shipments/app"
 	tenancyapp "github.com/kiflet/backend/internal/modules/tenancy/app"
 	"github.com/kiflet/backend/internal/platform/config"
 	"github.com/kiflet/backend/internal/platform/database"
 	"github.com/kiflet/backend/internal/platform/events"
+	"github.com/kiflet/backend/internal/platform/work"
 	"github.com/kiflet/backend/internal/service"
 )
 
@@ -35,10 +38,12 @@ type modules struct {
 	driversync *driversyncapp.Service
 	uploads    *proofapp.Uploads
 	pushes     *notifyapp.Pushes
+	texts      *notifyapp.Texts
+	emails     *notifyapp.Emails
 }
 
 func newModules(
-	cfg *config.Config, pool *database.Pool, bus events.Bus, outside providers, log *slog.Logger,
+	cfg *config.Config, pool *database.Pool, bus events.Bus, handoff *work.Handoff, outside providers, log *slog.Logger,
 ) modules {
 	m := modules{
 		audit:      auditapp.New(pool, log),
@@ -52,9 +57,16 @@ func newModules(
 		driversync: driversyncapp.New(pool, bus),
 		uploads:    proofapp.NewUploads(pool, outside.storage, cfg.Secret, cfg.PublicURL),
 	}
-	m.pushes = notifyapp.NewPushes(notifyapp.Deps{
-		Pool: pool, Sender: outside.push, Sessions: m.sessions, Users: m.users, Loads: m.shipments,
-		Location: cfg.Timezone, Log: component(log, "push"),
+	m.pushes = notifyapp.NewPushes(notifyapp.PushesDeps{
+		DB: pool, Sender: outside.push, Sessions: m.sessions, Drivers: m.users, Loads: m.shipments,
+		Location: cfg.Timezone, Now: time.Now, Log: component(log, "push"),
+	})
+	m.texts = notifyapp.NewTexts(notifyapp.TextsDeps{
+		DB: pool, Provider: outside.sms, Work: handoff, Allowances: service.TextAllowances{Companies: m.tenancy},
+		Now: time.Now, Log: log,
+	})
+	m.emails = notifyapp.NewEmails(notifyapp.EmailsDeps{
+		DB: pool, Sender: outside.mail, Work: handoff, AppName: cfg.AppName, Now: time.Now, Log: log,
 	})
 	return m
 }
@@ -86,15 +98,55 @@ func newFleet(cfg *config.Config, pool *database.Pool, mods modules, services se
 	return f
 }
 
+// notifyModule is the notify module's operations, the SMS provider's calls and
+// the words of the texts about loads.
+type notifyModule struct {
+	wording    notifydomain.Wording
+	operations *notifyhttp.Handler
+	callbacks  *notifyhttp.Callbacks
+}
+
+// newNotify makes what of the notify module needs shipments, which are still in
+// internal/service: the texts from drivers. It subscribes the texts about a
+// load to what happens to it, after internal/service's own subscribers.
+func newNotify(
+	cfg *config.Config, pool *database.Pool, bus events.Bus, mods modules, services service.ForNotify, log *slog.Logger,
+) notifyModule {
+	wording := notifydomain.Wording{
+		Site: cfg.PublicURL, Number: cfg.SMS.Number, Location: cfg.Timezone, Now: time.Now,
+	}
+	loadTexts := notifyapp.NewLoadTexts(notifyapp.LoadTextsDeps{
+		Texts: mods.texts, Drivers: mods.users, Companies: mods.tenancy, Wording: wording,
+	})
+	bus.Within("shipment.*", loadTexts.Changed)
+	inbox := notifyapp.NewInbox(notifyapp.InboxDeps{
+		DB: pool, Texts: mods.texts, People: mods.users, Loads: mods.shipments, Reports: services,
+		Now: time.Now, Log: log,
+	})
+	standIn := cfg.SMS.Provider == config.Mock
+	return notifyModule{
+		wording: wording,
+		operations: notifyhttp.New(notifyhttp.Deps{
+			Log: mods.texts, Inbox: inbox, Phones: mods.pushes, Number: cfg.SMS.Number, StandIn: standIn,
+		}),
+		callbacks: notifyhttp.NewCallbacks(notifyhttp.CallbacksDeps{
+			Reports: mods.texts, Inbox: inbox, Secret: cfg.SMS.InboundSecret, StandIn: standIn, Log: log,
+		}),
+	}
+}
+
 // operations are the API's operations that the modules implement.
 type operations struct {
 	apihttp.NotMoved
 	*fleetOperations
+	*notifyOperations
 }
 
-// fleetOperations names the module's Handler, since each module's type has
-// that name.
-type fleetOperations = fleethttp.Handler
+// These name the modules' Handlers, since each module's type has that name.
+type (
+	fleetOperations  = fleethttp.Handler
+	notifyOperations = notifyhttp.Handler
+)
 
 // settings are what the business services need of the deployment's.
 func settings(cfg *config.Config) service.Settings {

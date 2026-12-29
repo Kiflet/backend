@@ -98,7 +98,7 @@ func runApp(ctx context.Context, a *app.App, cfg *config.Config, log *slog.Logge
 	}
 	failed := make(chan error, 1)
 	go func() {
-		announce(ctx, a, cfg, log)
+		announce(ctx, cfg, log)
 		if err := srv.Serve(listener); err != nil && !errors.Is(err, http.ErrServerClosed) && !leaving.on.Load() {
 			failed <- err
 		}
@@ -145,8 +145,8 @@ func newHTTPServer(port string, h http.Handler) *http.Server {
 
 // announce says where the server is, and which of its providers are
 // stand-ins.
-func announce(ctx context.Context, a *app.App, cfg *config.Config, log *slog.Logger) {
-	texts, email := a.Services.SMS.ProviderName(), a.Services.Mail.ProviderName()
+func announce(ctx context.Context, cfg *config.Config, log *slog.Logger) {
+	texts, email := cfg.SMS.Provider, cfg.Mail.Provider
 	log.InfoContext(ctx, "the server is running",
 		slog.String("app", cfg.AppName), slog.String("addr", ":"+cfg.HTTP.Port), slog.String("url", cfg.PublicURL),
 		slog.String("sms", texts), slog.String("email", email), slog.String("payments", cfg.Payments.Provider))

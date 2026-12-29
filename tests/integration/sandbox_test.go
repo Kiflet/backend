@@ -26,6 +26,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kiflet/backend/internal/modules/shipments"
 	"github.com/kiflet/backend/internal/platform/api"
 	"github.com/kiflet/backend/internal/platform/config"
 	"github.com/kiflet/backend/internal/sandbox"
@@ -379,7 +380,7 @@ func TestTextsThroughTheGateway(t *testing.T) {
 	// The driver is texted the shipment, and texts back from the road.
 	driverID, driverPhone, _ := office.addDriver("Almaz Bekele")
 	shipmentID, tracking := office.book("Addis Ababa", "Adama", driverID)
-	ref := service.ShortRef(tracking)
+	ref := shipments.ShortRef(tracking)
 	e.received("sms", driverPhone, "text ET "+ref+" 1 to 6060")
 	if code := p.text(driverPhone, "ET "+ref+" 1"); code != http.StatusOK {
 		t.Fatalf("the driver's text: the app answered %d", code)

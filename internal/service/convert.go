@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math"
 	"strconv"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -43,6 +44,22 @@ func toText(s string) *string {
 		return nil
 	}
 	return &s
+}
+
+func (c *core) formatWhen(t time.Time) string {
+	return t.In(c.cfg.Location).Format("Mon 2 Jan 15:04")
+}
+
+// truncate is s, or its first n letters when it is longer.
+func truncate(s string, n int) string {
+	if len(s) <= n {
+		return s
+	}
+	r := []rune(s)
+	if len(r) <= n {
+		return s
+	}
+	return string(r[:n])
 }
 
 // toNumeric converts a float to pgtype.Numeric, preserving zero.

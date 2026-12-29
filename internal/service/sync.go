@@ -765,7 +765,7 @@ func (s *SyncService) addShipments(ctx context.Context, q *db.Queries, p *Princi
 	}
 	phones, trucks := make([]string, 0, len(ships)), make([]uuid.UUID, 0, len(ships))
 	for _, sh := range ships {
-		_, to := receiver(sh)
+		_, to := shipments.Receiver(sh)
 		phones = append(phones, to)
 		if sh.VehicleID != nil {
 			trucks = append(trucks, *sh.VehicleID)
@@ -787,7 +787,7 @@ func (s *SyncService) addShipments(ctx context.Context, q *db.Queries, p *Princi
 	}
 	for _, sh := range ships {
 		ds := toDriverShipment(sh, plates[database.OrZero(sh.VehicleID)])
-		_, to := receiver(sh)
+		_, to := shipments.Receiver(sh)
 		ds.RecentRecipients = signed[to]
 		if ds.RecentRecipients == nil {
 			ds.RecentRecipients = []string{}
@@ -876,7 +876,7 @@ func toDriverShipment(sh shipments.Shipment, plate string) DriverShipment {
 	return DriverShipment{
 		ID:                 sh.ID.String(),
 		TrackingNumber:     sh.TrackingNumber,
-		Ref:                ShortRef(sh.TrackingNumber),
+		Ref:                shipments.ShortRef(sh.TrackingNumber),
 		Status:             sh.Status,
 		StatusReason:       deref(sh.StatusReason),
 		Priority:           sh.Priority,

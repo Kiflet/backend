@@ -7,6 +7,7 @@ import (
 
 	"github.com/kiflet/backend/internal/db"
 	"github.com/kiflet/backend/internal/model"
+	"github.com/kiflet/backend/internal/modules/notify"
 	"github.com/kiflet/backend/internal/platform/database"
 )
 
@@ -197,7 +198,7 @@ func (s *BillingService) ChoosePlan(ctx context.Context, p *Principal, code, cyc
 				return err
 			}
 			out.Message = fmt.Sprintf("Your plan changes to %s on %s. Until then, nothing changes.", next.plan.Name, endsOn)
-			if err := s.emailBilling(ctx, q, tx, t.ID, EmailBilling, "Your plan changes on "+endsOn,
+			if err := s.emailBilling(ctx, q, tx, t.ID, notify.EmailBilling, "Your plan changes on "+endsOn,
 				fmt.Sprintf("%s asked to move %s from the %s plan to the %s plan. The change happens on %s, when the current period ends: the invoice for the next period will be for %s.",
 					p.Name, t.Name, cur.plan.Name, next.plan.Name, endsOn, money(model.PeriodPrice(next.monthly, cycle))+" plus VAT"),
 				"To cancel it, choose "+cur.plan.Name+" again on the Billing page: "+s.cfg.BaseURL+"/app/billing"); err != nil {
@@ -278,7 +279,7 @@ func (s *BillingService) CancelRenewal(ctx context.Context, p *Principal, ci Cli
 			}
 		}
 		paragraphs = append(paragraphs, s.cfg.BaseURL+"/app/billing")
-		return s.emailBilling(ctx, q, tx, t.ID, EmailBilling, "Your plan won't renew", paragraphs...)
+		return s.emailBilling(ctx, q, tx, t.ID, notify.EmailBilling, "Your plan won't renew", paragraphs...)
 	})
 	return msg, err
 }

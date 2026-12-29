@@ -74,11 +74,11 @@ func New(cfg *config.Config, raw *pgxpool.Pool, log *slog.Logger, opts Options) 
 	// The bus writes every event to the outbox when RabbitMQ is there to
 	// carry it on; without it nothing would read them.
 	bus := events.New(conns.broker != nil, nil, log)
-	mods := newModules(cfg, conns.pool, bus, outside, log)
-	tell := tellLoop(cfg, conns.broker, bus, mods.pushes, component(log, "push"))
-	live := newLive(cfg.Queues, conns, hub, component(log, "live"))
 	queues := newQueues(cfg.Queues, conns.broker)
 	handoff := newHandoff(cfg.Roles, queues, conns, log)
+	mods := newModules(cfg, conns.pool, bus, handoff, outside, log)
+	tell := tellLoop(cfg, conns.broker, bus, mods.pushes, component(log, "push"))
+	live := newLive(cfg.Queues, conns, hub, component(log, "live"))
 	svc := service.New(service.Deps{
 		Audit:         mods.audit,
 		Tenancy:       mods.tenancy,
@@ -93,6 +93,8 @@ func New(cfg *config.Config, raw *pgxpool.Pool, log *slog.Logger, opts Options) 
 		Feed:          mods.driversync,
 		Devices:       mods.driversync,
 		Pushes:        mods.pushes,
+		Texts:         mods.texts,
+		Emails:        mods.emails,
 		Uploads:       mods.uploads,
 		Bus:           bus,
 		Pool:          conns.pool,
@@ -102,21 +104,23 @@ func New(cfg *config.Config, raw *pgxpool.Pool, log *slog.Logger, opts Options) 
 		Positions:     queues.positions,
 		Work:          handoff,
 		Storage:       outside.storage,
-		SMS:           smsSender{outside.sms},
-		Mail:          mailSender{outside.mail},
 		Payments:      outside.payments,
 		Settings:      settings(cfg),
 	})
 	fleet := newFleet(cfg, conns.pool, mods, svc.ForFleet)
 	svc.Jobs.CheckPapers = fleet.papers.Check
-	ops := apihttp.Operations(operations{fleetOperations: fleet.operations}, apihttp.NewErrors(log))
-	srv, err := web.New(cfg, svc, conns.pool, hub, conns.redis, ops, log)
+	notify := newNotify(cfg, conns.pool, bus, mods, svc.ForNotify, log)
+	ops := apihttp.Operations(operations{
+		fleetOperations: fleet.operations, notifyOperations: notify.operations,
+	}, apihttp.NewErrors(log))
+	served := web.Modules{Operations: ops, Texts: notify.callbacks, TextPreviews: notify.wording.Previews}
+	srv, err := web.New(cfg, svc, conns.pool, hub, conns.redis, served, log)
 	if err != nil {
 		return nil, err
 	}
 	w := workers{
 		cfg: cfg, conns: conns, live: live, queues: queues, work: handoff,
-		tell: tell, svc: svc, noJobs: opts.NoJobs, log: log,
+		tell: tell, texts: mods.texts, emails: mods.emails, svc: svc, noJobs: opts.NoJobs, log: log,
 	}
 	log.Info("roles", slog.String("roles", cfg.Roles.String()))
 	return &App{
