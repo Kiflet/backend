@@ -179,6 +179,12 @@ func TestReceived(t *testing.T) {
 	}{
 		"JSON":   {providerCall{body: said}, http.StatusOK, []notify.ReceivedText{text}, `"outcome":"replied"`},
 		"a form": {providerCall{kind: form, body: "MSISDN=0911223344&text=HELP&id=M1"}, http.StatusOK, []notify.ReceivedText{text}, `"ok":true`},
+		"named in camel case": {
+			providerCall{body: `{"from":"0911223344","text":"HELP","messageId":"M1"}`}, http.StatusOK, []notify.ReceivedText{text}, `"ok":true`,
+		},
+		"named MessageSid": {
+			providerCall{kind: form, body: "From=0911223344&Body=HELP&MessageSid=M1"}, http.StatusOK, []notify.ReceivedText{text}, `"ok":true`,
+		},
 		"a number for a name": {
 			providerCall{body: `{"from":"0911223344","body":"HELP","id":90071992547409931,"parts":[1]}`}, http.StatusOK,
 			[]notify.ReceivedText{{From: "0911223344", Body: "HELP", MessageID: "90071992547409931"}}, `"ok":true`,
