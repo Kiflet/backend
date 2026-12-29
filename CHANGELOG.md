@@ -99,6 +99,11 @@ What changed in each release, newest first.
   phone each ended the person's other sessions as a separate step, whose
   failure nobody was told of: the old sessions stayed signed in. Each is one
   transaction now.
+- **A worker sends what was queued while it wasn't listening.** Where the web
+  and the workers are separate processes, a text, an email or a webhook queued
+  as a worker started, or while it was without its connection to Postgres,
+  waited up to five seconds for the worker's next look. It looks as soon as it
+  listens.
 - **The shipments' spreadsheet has every shipment.** It stopped at 10,000
   without saying so in the file, and those alike in what they were sorted by (a
   status, a customer) could be in it twice or not at all. The shipments' list

@@ -18,6 +18,8 @@ func TestStoppingWhileSending(t *testing.T) {
 	e, p := sandboxed(t, func(c *sandbox.Config) { c.Timing.Slow = 2 * time.Second })
 	office := e.company("Deploy Day Freight")
 	tenant := scalar[string](t, `SELECT tenant_id::text FROM users WHERE email = $1`, office.email)
+	// A text that an earlier test left would take one of the places, being older.
+	exec(t, `DELETE FROM sms_messages WHERE status IN ('queued', 'sending')`)
 	phones := make([]string, 6) // two more than are sent at a time
 	for i := range phones {
 		phones[i] = phoneNumber()
