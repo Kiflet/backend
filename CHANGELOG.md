@@ -99,6 +99,13 @@ What changed in each release, newest first.
   phone each ended the person's other sessions as a separate step, whose
   failure nobody was told of: the old sessions stayed signed in. Each is one
   transaction now.
+- **A setting that must be true or false is refused when it is neither.**
+  `TRUST_PROXY=yes` counted as its default, false, so that every request seemed
+  to come from the proxy, and nothing said so. The app now doesn't start, and
+  names the setting, as it does for a bad number. Those of its kind are
+  `TRUST_PROXY`, `AUTO_MIGRATE`, `ALLOW_MOCK_PROVIDERS`,
+  `WEBHOOK_PRIVATE_TARGETS`, `S3_USE_SSL`, `S3_FORCE_PATH_STYLE` and
+  `DEV_RELOAD`: check a deployment's `.env` before it is updated.
 - **The API's specification documents `Location`** on the answers to booking a
   load and adding a driver, a vehicle or a colleague, which have always sent
   it. The integration tests now fail on a `Location` or `ETag` an operation
