@@ -25,6 +25,8 @@ type played struct {
 	taken int
 	// fails are the errors of queries, by their name.
 	fails map[string]error
+	// lost is what goes wrong while the rows of a list are read.
+	lost lostRows
 
 	ran       []string
 	addresses []string
@@ -53,9 +55,23 @@ func (p *played) Exec(_ context.Context, sql string, args ...any) (pgconn.Comman
 }
 
 func (p *played) Query(_ context.Context, sql string, _ ...any) (pgx.Rows, error) {
-	_, err := p.run(sql)
-	return nil, err
+	if _, err := p.run(sql); err != nil {
+		return nil, err
+	}
+	return &p.lost, nil
 }
+
+// lostRows are rows whose connection breaks: at the first row, or after it
+// said that there are no more.
+type lostRows struct {
+	pgx.Rows
+	scan, end error
+}
+
+func (r *lostRows) Next() bool        { return r.scan != nil }
+func (r *lostRows) Scan(...any) error { return r.scan }
+func (r *lostRows) Err() error        { return r.end }
+func (r *lostRows) Close()            {}
 
 func (p *played) QueryRow(_ context.Context, sql string, args ...any) pgx.Row {
 	name, err := p.run(sql)

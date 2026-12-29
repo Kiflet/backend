@@ -58,13 +58,20 @@ func TestGet(t *testing.T) {
 }
 
 func TestNames(t *testing.T) {
-	p := &played{fails: map[string]error{"TenantNamesByIDs": errDown}}
+	p := &played{}
 	c, _ := companiesOn(p)
 	if got, err := c.Names(t.Context(), p, nil); err != nil || got == nil || len(p.ran) != 0 {
 		t.Errorf("of none: %v, %v, asking %v", got, err, p.ran)
 	}
-	if _, err := c.Names(t.Context(), p, []uuid.UUID{uuid.New()}); !errors.Is(err, errDown) {
-		t.Errorf("%v, want %v", err, errDown)
+	// Names cut short by a lost connection must not pass for all of them.
+	for when, p := range map[string]*played{
+		"asking":         {fails: map[string]error{"TenantNamesByIDs": errDown}},
+		"reading a name": {lost: lostRows{scan: errDown}},
+		"at the end":     {lost: lostRows{end: errDown}},
+	} {
+		if got, err := c.Names(t.Context(), p, []uuid.UUID{uuid.New()}); !errors.Is(err, errDown) || got != nil {
+			t.Errorf("the database lost %s: %v, %v, want %v", when, got, err, errDown)
+		}
 	}
 }
 
