@@ -94,6 +94,10 @@ What changed in each release, newest first.
 
 ### Fixed
 
+- **A load can be changed straight after it leaves** (`docs/rewrite.md`,
+  section 10). The answer to "In transit" gave a version that was already old
+  when working out the arrival had raised it again, so the next change made from
+  that answer was refused as if someone else had changed the load.
 - **Old sessions end with the old password or PIN, or nothing changes.**
   Changing a password, resetting a PIN and a driver's sign-in on another
   phone each ended the person's other sessions as a separate step, whose

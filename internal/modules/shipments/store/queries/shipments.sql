@@ -90,10 +90,11 @@ SET priority = $3,
 WHERE id = $1 AND tenant_id = $2
 RETURNING *;
 
--- name: SetShipmentETA :exec
+-- name: SetShipmentETA :one
 -- Recalculated estimates never overwrite one a dispatcher entered by hand.
 UPDATE shipments SET estimated_delivery = $3
-WHERE id = $1 AND tenant_id = $2 AND NOT eta_manual;
+WHERE id = $1 AND tenant_id = $2 AND NOT eta_manual
+RETURNING *;
 
 -- name: SetShipmentAssignment :one
 UPDATE shipments

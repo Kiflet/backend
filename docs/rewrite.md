@@ -502,6 +502,11 @@ would carry over. Each is fixed in a pull request of its own, with a test:
     a new person has, which is none; the database then refuses it. It should be
     refused with "Choose a role."
     (`internal/modules/identity/domain/details.go`, `CheckStaff`).
+11. **A load that leaves is answered with a version that is already old**
+    (fixed). When it arrives is worked out after its status is stored, which
+    raises its version again, so the next change from that copy was refused as
+    if someone else had changed the load
+    (`internal/modules/shipments/app/moves.go`, `expect`).
 
 The other errors dropped today are each looked at as their module moves.
 
