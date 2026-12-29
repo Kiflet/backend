@@ -27,6 +27,15 @@ func (Users) Get(ctx context.Context, conn database.Conn, tenantID, id uuid.UUID
 	return personByID(ctx, conn, tenantID, id)
 }
 
+// Account is Get for what someone signs in with.
+func (Users) Account(ctx context.Context, conn database.Conn, tenantID, id uuid.UUID) (identity.Account, error) {
+	u, err := personByID(ctx, conn, tenantID, id)
+	if err != nil {
+		return identity.Account{}, err
+	}
+	return accountOf(u), nil
+}
+
 // ByPhone is whose phone number it is, in any company, or identity.ErrNoUser.
 func (Users) ByPhone(ctx context.Context, conn database.Conn, phone string) (identity.User, error) {
 	return personByPhone(ctx, conn, phone)

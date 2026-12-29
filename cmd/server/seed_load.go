@@ -17,6 +17,7 @@ import (
 
 	"github.com/kiflet/backend/internal/app"
 	"github.com/kiflet/backend/internal/model"
+	fleetapp "github.com/kiflet/backend/internal/modules/fleet/app"
 	identityapp "github.com/kiflet/backend/internal/modules/identity/app"
 	identitydomain "github.com/kiflet/backend/internal/modules/identity/domain"
 	"github.com/kiflet/backend/internal/platform/config"
@@ -159,7 +160,7 @@ func loadCompany(ctx context.Context, a *app.App, pool *pgxpool.Pool, pinHash st
 			return phones, err
 		}
 		number := loadPhoneNumber(c, d)
-		acct, err := svc.Users.CreateDriver(ctx, admin, service.DriverInput{FullName: fmt.Sprintf("Load Driver %d-%d", c, d), Phone: number}, ci)
+		acct, err := a.Drivers.Add(ctx, office, fleetapp.DriverDetails{Name: fmt.Sprintf("Load Driver %d-%d", c, d), Phone: number})
 		if err != nil {
 			return phones, fmt.Errorf("driver %d: %w", d, err)
 		}

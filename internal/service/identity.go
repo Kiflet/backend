@@ -44,15 +44,6 @@ type People interface {
 	CountDrivers(ctx context.Context, conn database.Conn, tenantID uuid.UUID) (int64, error)
 }
 
-// Accounts opens and changes what a driver signs in with
-// (identity/app.Accounts).
-type Accounts interface {
-	Open(ctx context.Context, tx *database.Tx, n identity.NewAccount) (identity.Added, error)
-	Hold(ctx context.Context, tx *database.Tx, company, id uuid.UUID) (identity.Account, error)
-	Save(ctx context.Context, tx *database.Tx, was identity.Account, now identity.Contact) (identity.Account, error)
-	SetActive(ctx context.Context, tx *database.Tx, company, id uuid.UUID, active bool) error
-}
-
 // ForIdentity is what the identity module needs of billing, which is still in
 // this package.
 type ForIdentity struct{ billing *BillingService }

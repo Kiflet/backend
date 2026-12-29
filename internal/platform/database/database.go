@@ -5,6 +5,7 @@ package database
 
 import (
 	"context"
+	"strings"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -19,6 +20,11 @@ type Conn interface {
 	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
 	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
 }
+
+// EscapeLike has LIKE find a text as it is, whatever is in it.
+func EscapeLike(s string) string { return likeSigns.Replace(s) }
+
+var likeSigns = strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
 
 // Page converts a 1-based page into LIMIT and OFFSET, with 25 rows a page
 // unless asked otherwise, and 200 at most.

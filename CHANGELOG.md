@@ -781,7 +781,7 @@ What changed in each release, newest first.
   the modules and the pattern for the rest: vehicles, their papers and the
   reminders of them, and the drivers' profile. Its rules are apart from its
   use cases, one file each, and it has its own operations of the API. The
-  drivers' page and accounts follow with the identity module. What clients
+  drivers' pages and accounts follow the identity module. What clients
   see and the database keeps is the same, but for one thing: a parameter of
   the vehicles' list sent twice (`?tab=all&tab=road`) is refused, where the
   first was taken.
@@ -811,10 +811,21 @@ What changed in each release, newest first.
 - **So are signing up, the office's team and one's own details**
   (`docs/rewrite.md`, step 5), with the dashboard's frame (`GET /me`) and who
   sees which page. Opening, changing and closing an account is one thing
-  (`identity/app.Accounts`), which the drivers' pages use too; those pages
-  move to fleet next. What clients see and the database keeps is the same, but
-  for this: the team's search sent twice (`?q=a&q=b`) is refused, where the
-  first was taken.
+  (`identity/app.Accounts`), which the drivers' pages use too. What clients see
+  and the database keeps is the same, but for this: the team's search sent
+  twice (`?q=a&q=b`) is refused, where the first was taken.
+- **The drivers' pages and accounts are in the fleet module**
+  (`docs/rewrite.md`, step 5): the roster, a driver's page and their phone's
+  state, adding and changing them, deactivating them and letting them back in,
+  a new PIN, and removing the details of one who left. Fleet asks identity for
+  the account, and keeps the vehicle and the licence. How lately a phone was
+  heard from is a rule of driversync. What clients see and the database keeps
+  is the same, but for this: the roster's `q`, `tab` or `page` sent twice is
+  refused, where the first was taken; somebody of the office is "Driver not
+  found." wherever a driver is asked for, where some said "Not found."; a
+  driver whose position or phone can't be read is an error, where the page left
+  it out in silence; and a change of both the vehicle and the licence raises
+  the driver's version by one less.
 - **Texts and email are in the notify module** (`docs/rewrite.md`, step 5):
   queueing them within a company's limits, sending and trying again, the
   provider's reports, the texts drivers send, and the page that lists them

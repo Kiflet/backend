@@ -6,12 +6,14 @@ import (
 	"errors"
 	"net/http"
 	"testing"
-	"time"
 
 	"github.com/google/uuid"
 
 	"github.com/kiflet/backend/internal/modules/fleet"
 	fleetapp "github.com/kiflet/backend/internal/modules/fleet/app"
+	"github.com/kiflet/backend/internal/modules/fleet/store"
+	"github.com/kiflet/backend/internal/modules/identity"
+	identityapp "github.com/kiflet/backend/internal/modules/identity/app"
 	"github.com/kiflet/backend/internal/platform/api"
 	"github.com/kiflet/backend/internal/platform/database"
 )
@@ -55,14 +57,25 @@ func TestFleetOfAnotherCompany(t *testing.T) {
 	if got, err := f.Plates(ctx, conn, us, []uuid.UUID{v.Id}); err != nil || len(got) != 0 {
 		t.Errorf("plates: %v, %v", got, err)
 	}
+	if got, err := f.Drivers(ctx, conn, us, fleetapp.DriverFilter{}); err != nil || len(got) != 0 {
+		t.Errorf("the drivers page: %+v, %v", got, err)
+	}
+	if got, err := f.Driver(ctx, conn, us, driver); !errors.Is(err, fleet.ErrNoDriver) {
+		t.Errorf("one of their drivers: %+v, %v", got, err)
+	}
+	if got, err := f.Driver(ctx, conn, them, driver); err != nil || got.Vehicle == nil || got.Vehicle.Plate != "3-A70001 AA" {
+		t.Errorf("asked by themselves: %+v, %v", got, err)
+	}
+	if got, err := identityapp.NewUsers(pool).Account(ctx, conn, us, driver); !errors.Is(err, identity.ErrNoUser) {
+		t.Errorf("their driver's account: %+v, %v", got, err)
+	}
 	if err := f.LockDriver(ctx, conn, us, driver); !errors.Is(err, fleet.ErrNoDriver) {
 		t.Errorf("their driver: %v, want %v", err, fleet.ErrNoDriver)
 	}
 
 	was := profile()
 	for what, err := range map[string]error{
-		"their vehicle":  f.SetDriverVehicle(ctx, conn, us, driver, uuid.Nil),
-		"their licence":  f.SetDriverLicence(ctx, conn, us, driver, new(time.Now())),
+		"their profile":  store.New(conn).SetDriverProfile(ctx, store.SetDriverProfileParams{ID: driver, TenantID: us}),
 		"their settings": f.SetDriverAppSettings(ctx, conn, us, driver, fleet.AppSettings{Language: new("am"), Vibrate: new(false)}),
 	} {
 		if err != nil {
@@ -75,6 +88,11 @@ func TestFleetOfAnotherCompany(t *testing.T) {
 
 	// The office's side of it, through the API.
 	ours.refused("a text to their driver", http.StatusNotFound, "not_found", "POST", "/api/v1/drivers/"+id+"/licence-reminder", nil, nil)
+	for path, body := range map[string]fields{"/active": {"active": false}, "/reset": nil, "/anonymise": nil} {
+		ours.refused("their driver"+path, http.StatusNotFound, "not_found", "POST", "/api/v1/drivers/"+id+path, nil, body)
+	}
+	ours.refused("their driver changed", http.StatusNotFound, "not_found", "PATCH", "/api/v1/drivers/"+id, nil, fields{"full_name": "Ours"})
+	ours.refused("their driver's page", http.StatusNotFound, "not_found", "GET", "/api/v1/drivers/"+id, nil, nil)
 	ours.refused("their vehicle taken out of service", http.StatusNotFound, "not_found", "PATCH", "/api/v1/vehicles/"+v.Id.String(), nil, fields{"in_service": false})
 	if got := theirs.vehicle(v.Id); !got.InService || len(got.Drivers) != 1 {
 		t.Errorf("their vehicle afterwards: %+v", got)

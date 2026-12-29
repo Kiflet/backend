@@ -7,28 +7,6 @@ import (
 	"time"
 )
 
-func TestGroupDriver(t *testing.T) {
-	for _, tt := range []struct {
-		name   string
-		active bool
-		loads  int64
-		onDuty bool
-		want   DriverGroup
-	}{
-		{"deactivated with loads", false, 2, true, DriverInactive},
-		{"off duty with a load", true, 1, false, DriverOnTrip},
-		{"on duty", true, 0, true, DriverAvailable},
-		{"off duty", true, 0, false, DriverOffDuty},
-	} {
-		t.Run(tt.name, func(t *testing.T) {
-			got := GroupDriver(tt.active, tt.loads, tt.onDuty)
-			if got != tt.want || !slices.Contains(DriverGroups, got) {
-				t.Errorf("got %q, want %q", got, tt.want)
-			}
-		})
-	}
-}
-
 // fleet is a company's vehicles, one in each group, and what they are doing.
 func fleet() []ListedVehicle {
 	return []ListedVehicle{

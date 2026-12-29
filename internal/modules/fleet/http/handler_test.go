@@ -80,10 +80,15 @@ func (o *office) RemindDriver(_ context.Context, by identity.Actor, driverID uui
 // answer into out.
 func (o *office) call(t *testing.T, role, method, path, body string, header http.Header, out any) *http.Response {
 	t.Helper()
-	h := New(Deps{
-		Vehicles: o, Papers: o, Today: func() time.Time { return today },
-		ReadOnly: func(p *identity.Principal) bool { return p.TenantName == "In debt" },
-	})
+	return request(t, Deps{Vehicles: o, Papers: o}, role, method, path, body, header, out)
+}
+
+// request sends the operations a request.
+func request(t *testing.T, d Deps, role, method, path, body string, header http.Header, out any) *http.Response {
+	t.Helper()
+	d.Site, d.Today = "https://kiflet.example", func() time.Time { return today }
+	d.ReadOnly = func(p *identity.Principal) bool { return p.TenantName == "In debt" }
+	h := New(d)
 	ops := apihttp.Operations(struct {
 		apihttp.NotMoved
 		*Handler
@@ -95,6 +100,15 @@ func (o *office) call(t *testing.T, role, method, path, body string, header http
 	r.Post("/vehicles", ops.CreateVehicle)
 	r.Patch("/vehicles/{id}", ops.UpdateVehicle)
 	r.Post("/drivers/{id}/licence-reminder", ops.RemindLicence)
+	r.Get("/drivers/roster", ops.GetRoster)
+	r.Get("/drivers/options", ops.GetDriverOptions)
+	r.Post("/drivers", ops.CreateDriver)
+	r.Get("/drivers/{id}", ops.GetDriver)
+	r.Patch("/drivers/{id}", ops.UpdateDriver)
+	r.Post("/drivers/{id}/active", ops.SetDriverActive)
+	r.Post("/drivers/{id}/reset", ops.ResetDriverPin)
+	r.Post("/drivers/{id}/anonymise", ops.AnonymiseDriver)
+	r.Get("/drivers/{id}/reports/{report}", ops.GetDriverReport)
 
 	p := &identity.Principal{UserID: uuid.New(), TenantID: company, Role: strings.TrimSuffix(role, " in debt")}
 	if p.Role != role {

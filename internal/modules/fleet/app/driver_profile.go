@@ -3,7 +3,6 @@ package app
 import (
 	"context"
 	"fmt"
-	"time"
 
 	"github.com/google/uuid"
 
@@ -24,24 +23,6 @@ func (Fleet) LockDriver(ctx context.Context, conn database.Conn, tenantID, drive
 		return fleet.ErrNoDriver
 	}
 	return nil
-}
-
-// SetDriverVehicle sets the vehicle a driver usually takes; uuid.Nil is none.
-func (Fleet) SetDriverVehicle(
-	ctx context.Context, conn database.Conn, tenantID, driverID, vehicleID uuid.UUID,
-) error {
-	return store.New(conn).SetDriverVehicle(ctx, store.SetDriverVehicleParams{
-		ID: driverID, TenantID: tenantID, VehicleID: recorded(vehicleID),
-	})
-}
-
-// SetDriverLicence records the last day a driver's licence holds; nil is none.
-func (Fleet) SetDriverLicence(
-	ctx context.Context, conn database.Conn, tenantID, driverID uuid.UUID, until *time.Time,
-) error {
-	return store.New(conn).SetDriverLicence(ctx, store.SetDriverLicenceParams{
-		ID: driverID, TenantID: tenantID, LicenceExpiresOn: until,
-	})
 }
 
 // SetDriverAppSettings keeps the settings a driver chose in their app.

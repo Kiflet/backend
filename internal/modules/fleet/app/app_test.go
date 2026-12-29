@@ -20,7 +20,7 @@ import (
 
 // TestOnlyWhoManagesTheFleet: a dispatcher and a driver change nothing.
 func TestOnlyWhoManagesTheFleet(t *testing.T) {
-	vehicles, papers := NewVehicles(VehiclesDeps{}), NewPapers(PapersDeps{})
+	vehicles, papers, drivers := NewVehicles(VehiclesDeps{}), NewPapers(PapersDeps{}), NewDrivers(DriversDeps{})
 	for _, role := range []string{"dispatcher", "driver", ""} {
 		by := identity.Actor{Role: role, TenantID: uuid.New()}
 		for name, do := range map[string]func() error{
@@ -32,6 +32,12 @@ func TestOnlyWhoManagesTheFleet(t *testing.T) {
 				return vehicles.Update(t.Context(), by, VehicleChange{ID: uuid.New(), Apply: func(*domain.Details) {}})
 			},
 			"remind": func() error { return papers.RemindDriver(t.Context(), by, uuid.New()) },
+			"add a driver": func() error {
+				_, err := drivers.Add(t.Context(), by, DriverDetails{})
+				return err
+			},
+			"change a driver":     func() error { return drivers.Change(t.Context(), by, DriverChange{}) },
+			"deactivate a driver": func() error { return drivers.SetActive(t.Context(), by, uuid.New(), false) },
 		} {
 			if err := do(); !errors.Is(err, identity.ErrNotAllowed) {
 				t.Errorf("%s as %q: %v, want %v", name, role, err, identity.ErrNotAllowed)

@@ -11,13 +11,14 @@ import (
 	"github.com/kiflet/backend/internal/modules/fleet/domain"
 	"github.com/kiflet/backend/internal/modules/fleet/store"
 	"github.com/kiflet/backend/internal/modules/identity"
+	"github.com/kiflet/backend/internal/modules/notify"
 	"github.com/kiflet/backend/internal/modules/tenancy"
 	"github.com/kiflet/backend/internal/platform/database"
 )
 
 // people finds a company's people (identity/app.Users).
 type people interface {
-	Get(ctx context.Context, conn database.Conn, tenantID, id uuid.UUID) (identity.User, error)
+	Account(ctx context.Context, conn database.Conn, tenantID, id uuid.UUID) (identity.Account, error)
 }
 
 // companies finds a company (tenancy.Companies).
@@ -25,14 +26,15 @@ type companies interface {
 	Get(ctx context.Context, conn database.Conn, id uuid.UUID) (tenancy.Company, error)
 }
 
-// texts sends a driver a text (notify's).
+// texts sends a driver a text (notify/app.Texts).
 type texts interface {
-	TextDriver(ctx context.Context, tx *database.Tx, tenantID uuid.UUID, phone, body string)
+	Queue(ctx context.Context, tx *database.Tx, t notify.Text)
 }
 
 // Papers reminds people of the papers that run out (FR-031, FR-032).
 type Papers struct {
-	db        *database.Pool
+	db        db
+	fleet     Fleet
 	audit     auditLog
 	alerts    alerts
 	people    people
@@ -43,7 +45,7 @@ type Papers struct {
 
 // PapersDeps are what Papers needs of the rest of the app.
 type PapersDeps struct {
-	DB        *database.Pool
+	DB        db
 	Audit     auditLog
 	Alerts    alerts
 	People    people
