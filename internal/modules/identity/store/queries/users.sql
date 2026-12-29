@@ -93,9 +93,9 @@ SET pin_hash = $2, password_reset_required = $3, failed_login_attempts = 0, lock
 WHERE id = $1;
 
 -- name: UserNamesByIDs :many
--- tenant: none, operators' view of every company's audit log (UserService.Names checks the role).
+-- tenant: none, operators' view of every company's audit log (audit's Reader checks the role).
 -- Names of the people in the platform's audit log, from every company:
--- for the platform admin only (UserService.Names checks).
+-- for the platform admin only.
 SELECT id, full_name FROM users WHERE id = ANY(sqlc.arg(ids)::uuid[]);
 
 -- name: CompanyPeopleByIDs :many

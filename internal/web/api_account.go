@@ -1,28 +1,21 @@
 package web
 
 import (
-	"encoding/base64"
 	"net/http"
 	"slices"
-	"strconv"
-	"strings"
-	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
 
 	"github.com/kiflet/backend/internal/db"
-	"github.com/kiflet/backend/internal/model"
-	"github.com/kiflet/backend/internal/modules/audit"
 	"github.com/kiflet/backend/internal/modules/identity"
 	"github.com/kiflet/backend/internal/platform/api"
 	"github.com/kiflet/backend/internal/platform/text"
 	"github.com/kiflet/backend/internal/service"
 )
 
-// The operations of a person's own account, of the questions a company
-// asks Kiflet, and of its audit log, for Kiflet/web (docs/migration.md,
-// phase 4, wave 3).
+// The operations of a person's own account and of the questions a company
+// asks Kiflet, for Kiflet/web (docs/migration.md, phase 4, wave 3).
 
 func (s *Server) mountAccountAPI(r chi.Router, signIn func(http.Handler) http.Handler) {
 	r.Group(func(r chi.Router) {
@@ -52,7 +45,7 @@ func (s *Server) mountAccountAPI(r chi.Router, signIn func(http.Handler) http.Ha
 				r.Get("/support", s.apiSupport)
 				r.Get("/tickets", s.apiTickets)
 				r.Post("/tickets", asStaff(s.replays.Once(s.apiOpenTicket)))
-				r.Get("/audit", s.apiAudit)
+				r.Get("/audit", asStaff(s.ops.ListAudit))
 			})
 		})
 	})
@@ -290,96 +283,4 @@ func (s *Server) apiTicketClose(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.writeTicket(w, r, http.StatusOK, id)
-}
-
-// ---------------------------------------------------------------------------
-// The audit log
-// ---------------------------------------------------------------------------
-
-// auditPage is how many actions one answer has.
-const auditPage = 50
-
-func (s *Server) apiAudit(w http.ResponseWriter, r *http.Request) {
-	after, ok := parseAuditCursor(r.URL.Query().Get("after"))
-	if !ok {
-		s.apiError(w, r, &service.Error{Kind: service.KindInvalid, Field: "after", Message: "That isn't a place in the audit log. Leave it out to start from the newest."})
-		return
-	}
-	logs, people, err := s.svc.Audit.Feed(r.Context(), principal(r), after, auditPage+1)
-	if err != nil {
-		s.apiError(w, r, err)
-		return
-	}
-	var out api.AuditPage
-	if len(logs) > auditPage {
-		logs = logs[:auditPage]
-		last := logs[auditPage-1]
-		next := auditCursor(audit.Place{At: last.At, ID: last.ID})
-		out.Next = &next
-	}
-	out.Entries = make([]api.AuditEntry, len(logs))
-	for i, l := range logs {
-		e := auditEntry(l)
-		if who, ok := people[l.UserID]; ok {
-			e.Who = &who.Name
-		}
-		if l.EntityID != uuid.Nil {
-			e.Subject = &api.AuditSubject{Type: l.EntityType, Id: l.EntityID}
-			if l.EntityType == "user" {
-				e.Subject.Type = "staff"
-				if who, ok := people[l.EntityID]; ok {
-					e.Subject.Name = &who.Name
-					if who.Role == model.RoleDriver {
-						e.Subject.Type = "driver"
-					}
-				}
-			}
-		}
-		out.Entries[i] = e
-	}
-	writeJSON(w, http.StatusOK, out)
-}
-
-// auditEntry is an action recorded, but for the names of who did it and what
-// it was done to.
-func auditEntry(l audit.Record) api.AuditEntry {
-	e := api.AuditEntry{
-		Id: l.ID, At: l.At.UTC(), Action: api.CodeLabel{Code: l.Action, Label: auditLabel(l.Action)}, Ip: l.IP,
-		Changes: []api.AuditChange{},
-	}
-	for _, c := range auditDiff(l.OldValue, l.NewValue) {
-		change := api.AuditChange{Field: c.Field, To: c.To}
-		if c.From != "" {
-			change.From = &c.From
-		}
-		e.Changes = append(e.Changes, change)
-	}
-	return e
-}
-
-// auditCursor is a place in the log as the API sends it: opaque to the
-// caller, who sends it back for the next page.
-func auditCursor(p audit.Place) string {
-	return base64.RawURLEncoding.EncodeToString([]byte(strconv.FormatInt(p.At.UnixMicro(), 10) + "." + p.ID.String()))
-}
-
-// parseAuditCursor reads one; the empty string is the newest.
-func parseAuditCursor(c string) (audit.Place, bool) {
-	if c == "" {
-		return audit.Place{}, true
-	}
-	raw, err := base64.RawURLEncoding.DecodeString(c)
-	if err != nil {
-		return audit.Place{}, false
-	}
-	at, id, _ := strings.Cut(string(raw), ".")
-	micros, err := strconv.ParseInt(at, 10, 64)
-	if err != nil {
-		return audit.Place{}, false
-	}
-	u, err := uuid.Parse(id)
-	if err != nil {
-		return audit.Place{}, false
-	}
-	return audit.Place{At: time.UnixMicro(micros), ID: u}, true
 }

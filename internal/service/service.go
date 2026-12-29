@@ -18,7 +18,6 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/kiflet/backend/internal/db"
-	"github.com/kiflet/backend/internal/modules/audit"
 	"github.com/kiflet/backend/internal/modules/customer"
 	"github.com/kiflet/backend/internal/modules/driversync"
 	"github.com/kiflet/backend/internal/modules/identity"
@@ -82,10 +81,10 @@ type Deps struct {
 	Pool *database.Pool
 	// Direct opens connections past PgBouncer, for the scheduler's lock.
 	Direct *database.Direct
-	// Audit, Tenancy and the identity module's parts are modules
+	// Audit, Companies and the identity module's parts are modules
 	// (internal/modules).
-	Audit     audit.Log
-	Tenancy   tenancy.Companies
+	Audit     AuditLog
+	Companies Companies
 	Sessions  identity.Sessions
 	Codes     identity.Codes
 	Links     identity.Links
@@ -144,7 +143,6 @@ type Services struct {
 	Sync      *SyncService
 	Media     *MediaService
 	Jobs      *Jobs
-	Audit     *AuditService
 	Billing   *BillingService
 	Data      *DataService
 	Support   *SupportService
@@ -171,11 +169,10 @@ func New(d Deps) *Services {
 	if d.Publisher == nil {
 		d.Publisher = nopPublisher{}
 	}
-	c := &core{pool: d.Pool, direct: d.Direct, q: db.New(d.Pool), log: d.Log, pub: d.Publisher, now: d.Now, cfg: d.Settings, auditLog: d.Audit, tenancy: d.Tenancy, sessions: d.Sessions, codes: d.Codes, links: d.Links, signups: d.Signups, users: d.Users, fleet: d.Fleet, shipmentData: d.Shipments, shipmentFiles: d.ShipmentFiles, feed: d.Feed, devices: d.Devices, pushes: d.Pushes, texts: d.Texts, emails: d.Emails, uploads: d.Uploads,
+	c := &core{pool: d.Pool, direct: d.Direct, q: db.New(d.Pool), log: d.Log, pub: d.Publisher, now: d.Now, cfg: d.Settings, auditLog: d.Audit, companies: d.Companies, sessions: d.Sessions, codes: d.Codes, links: d.Links, signups: d.Signups, users: d.Users, fleet: d.Fleet, shipmentData: d.Shipments, shipmentFiles: d.ShipmentFiles, feed: d.Feed, devices: d.Devices, pushes: d.Pushes, texts: d.Texts, emails: d.Emails, uploads: d.Uploads,
 		positions: d.Positions, bus: d.Bus, work: d.Work}
 
 	s := &Services{Uploads: d.Uploads}
-	s.Audit = &AuditService{core: c}
 	s.Idempotency = idempotency.New(d.Pool, d.Now)
 	c.texts.WhenPaused(c.textsPaused)
 	s.Webhooks = newWebhookService(c)
@@ -216,14 +213,16 @@ type core struct {
 	cfg      Settings
 	alerts   *AlertService
 	webhooks *WebhookService
-	auditLog audit.Log
-	tenancy  tenancy.Companies
-	sessions identity.Sessions
-	codes    identity.Codes
-	links    identity.Links
-	signups  identity.Signups
-	users    identity.Users
-	fleet    Fleet
+	auditLog AuditLog
+	// companies is the tenancy module; tenant has what a company pays for
+	// as well.
+	companies Companies
+	sessions  identity.Sessions
+	codes     identity.Codes
+	links     identity.Links
+	signups   identity.Signups
+	users     identity.Users
+	fleet     Fleet
 	// shipmentData is the shipments module; shipments is a field of
 	// some services already (the ShipmentService they call).
 	shipmentData  shipments.Shipments
@@ -334,15 +333,29 @@ func mustJSON(v any) []byte {
 	return b
 }
 
-// emit writes an event to event_outbox in the transaction of the change it
-// tells of; the relay publishes it to RabbitMQ once it commits
-// (docs/architecture.md, section 6). Without RabbitMQ it writes nothing.
-// tenant loads a company through the tenancy module, on q's connection
-// (its transaction, if it has one), as the rest of internal/service knows
-// it until it moves into modules.
+// tenant is a company with what it pays for, read on q's connection (its
+// transaction, if it has one). A module asks the tenancy module, which knows
+// nothing of plans, for a tenancy.Company.
 func (c *core) tenant(ctx context.Context, q *db.Queries, id uuid.UUID) (db.Tenant, error) {
-	t, err := c.tenancy.Get(ctx, q.Conn(), id)
-	return db.Tenant(t), err
+	t, err := q.GetTenant(ctx, id)
+	if isNoRows(err) {
+		return t, tenancy.ErrNoCompany
+	}
+	return t, err
+}
+
+// companyOf is a company as the modules know it.
+func companyOf(t db.Tenant) tenancy.Company {
+	return tenancy.Company{
+		ID: t.ID, Version: t.Version, Active: t.IsActive, CreatedAt: t.CreatedAt, Plan: t.Plan,
+		Settings: tenancy.Settings{
+			Name: t.Name, TIN: deref(t.Tin), ContactPhone: deref(t.ContactPhone), ContactEmail: deref(t.ContactEmail),
+			RegionCity: t.RegionCity, MaxActivePerDriver: int(t.MaxActivePerDriver),
+			SMSOnCreated: t.SmsOnCreated, SMSOnDispatched: t.SmsOnDispatched, SMSOnArrived: t.SmsOnArrived,
+			SMSOnDelivered: t.SmsOnDelivered, SMSOnCancelled: t.SmsOnCancelled, SMSOnDelayed: t.SmsOnDelayed,
+			SMSDriverOnAssign: t.SmsDriverOnAssign, AlertOnDelivery: t.AlertOnDelivery, CustomerLanguage: t.CustomerLanguage,
+		},
+	}
 }
 
 // tenantKey keeps a company for the rest of a transaction.

@@ -81,7 +81,7 @@ func New(cfg *config.Config, raw *pgxpool.Pool, log *slog.Logger, opts Options) 
 	live := newLive(cfg.Queues, conns, hub, component(log, "live"))
 	svc := service.New(service.Deps{
 		Audit:         mods.audit,
-		Tenancy:       mods.tenancy,
+		Companies:     mods.companies,
 		Sessions:      mods.sessions,
 		Codes:         mods.codes,
 		Links:         mods.links,
@@ -111,9 +111,10 @@ func New(cfg *config.Config, raw *pgxpool.Pool, log *slog.Logger, opts Options) 
 	svc.Jobs.CheckPapers = fleet.papers.Check
 	notify := newNotify(cfg, conns.pool, bus, mods, svc.ForNotify, log)
 	ops := apihttp.Operations(operations{
-		fleetOperations: fleet.operations, notifyOperations: notify.operations,
+		auditOperations: newAuditLog(cfg, conns.pool, mods), fleetOperations: fleet.operations,
+		notifyOperations: notify.operations, tenancyOperations: newSettings(cfg, mods, notify.wording),
 	}, apihttp.NewErrors(log))
-	served := web.Modules{Operations: ops, Texts: notify.callbacks, TextPreviews: notify.wording.Previews}
+	served := web.Modules{Operations: ops, Texts: notify.callbacks, Companies: mods.companies}
 	srv, err := web.New(cfg, svc, conns.pool, hub, conns.redis, served, log)
 	if err != nil {
 		return nil, err

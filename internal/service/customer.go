@@ -15,7 +15,7 @@ import (
 // transaction.
 func newCustomers(s *ShipmentService) customer.Customers {
 	return customerapp.New(customerapp.Deps{
-		Conn: s.q.Conn(), Shipments: s.shipmentData, Companies: s.tenancy,
+		Conn: s.q.Conn(), Shipments: s.shipmentData, Companies: s.companies,
 		AppName: s.cfg.AppName, Sign: s.Sign, Now: s.now,
 		InTx:    s.pool.InTx,
 		LastFix: s.lastFix,

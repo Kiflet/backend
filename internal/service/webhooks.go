@@ -27,6 +27,7 @@ import (
 
 	"github.com/kiflet/backend/internal/db"
 	"github.com/kiflet/backend/internal/model"
+	"github.com/kiflet/backend/internal/modules/audit"
 	"github.com/kiflet/backend/internal/modules/shipments"
 	"github.com/kiflet/backend/internal/platform/database"
 	"github.com/kiflet/backend/internal/platform/events"
@@ -327,7 +328,7 @@ func (s *WebhookService) SetActive(ctx context.Context, p *Principal, id uuid.UU
 	if err != nil {
 		return err
 	}
-	action := "webhook_paused"
+	action := audit.Action("webhook_paused")
 	if active {
 		action = "webhook_resumed"
 		s.work.Wake(ctx, work.Webhooks)

@@ -9,6 +9,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/kiflet/backend/internal/modules/customer"
 	"github.com/kiflet/backend/internal/modules/identity"
 	"github.com/kiflet/backend/internal/modules/shipments"
@@ -20,13 +22,18 @@ import (
 	"github.com/kiflet/backend/internal/platform/text"
 )
 
+// Companies finds a company (tenancy/app.Companies).
+type Companies interface {
+	Get(ctx context.Context, conn database.Conn, id uuid.UUID) (tenancy.Company, error)
+}
+
 // Deps are what the module needs of the rest. The functions are of parts
 // not in modules yet (docs/migration.md, section 5): positions, proofs and
 // the codes texted to a phone.
 type Deps struct {
 	Conn      database.Conn
 	Shipments shipments.Shipments
-	Companies tenancy.Companies
+	Companies Companies
 	AppName   string
 	// Sign returns an HMAC of value under the deployment's secret.
 	Sign func(value string) string
@@ -93,13 +100,13 @@ func (s *Service) Track(ctx context.Context, number, lang string) (*customer.Tra
 		Status:         sh.Status,
 		StatusLabel:    text.Status(lang, sh.Status),
 		CompanyName:    company.Name,
-		CompanyPhone:   deref(company.ContactPhone),
+		CompanyPhone:   company.ContactPhone,
 		Origin:         shipments.Place(sh.OriginCity, sh.OriginAddress),
 		Destination:    shipments.Place(sh.DestinationCity, sh.DestinationAddress),
 		ETA:            sh.EstimatedDelivery,
 		DeliveredAt:    sh.ActualDelivery,
 		Confirmed:      sh.CustomerConfirmedAt != nil,
-		ConfirmByText:  company.SmsOnDelivered,
+		ConfirmByText:  company.SMSOnDelivered,
 		Steps:          steps(lang, sh.Status),
 		Lang:           lang,
 	}
@@ -327,7 +334,7 @@ func (s *Service) Delivery(ctx context.Context, token string) (*customer.Deliver
 	}
 	return &customer.Delivery{
 		TrackingNumber: sh.TrackingNumber, Status: sh.Status,
-		CompanyName: company.Name, CompanyPhone: deref(company.ContactPhone), Lang: company.CustomerLanguage,
+		CompanyName: company.Name, CompanyPhone: company.ContactPhone, Lang: company.CustomerLanguage,
 		Origin: deref(sh.OriginCity), Destination: deref(sh.DestinationCity), Cargo: deref(sh.CargoDescription),
 		DeliveredAt: sh.ActualDelivery, Proof: s.Proof(ctx, sh),
 		ConfirmedAt: sh.CustomerConfirmedAt, Problem: deref(sh.CustomerFeedback),

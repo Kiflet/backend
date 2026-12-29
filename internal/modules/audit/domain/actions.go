@@ -1,18 +1,18 @@
-package web
+// Package domain is the audit module's rules, without a database: the words
+// for what is recorded, and what a record says changed.
+package domain
 
 import (
 	"cmp"
-	"encoding/json"
-	"fmt"
 	"slices"
-	"strconv"
 	"strings"
 )
 
-type auditChange struct{ Field, From, To string }
+// Action is the code of something that was done, such as "password_changed".
+type Action string
 
 //nolint:gosec // G101: the names of audited actions, not credentials
-var auditActions = map[string]string{
+var words = map[Action]string{
 	"login":                      "Signed in",
 	"login_failed":               "Failed sign-in",
 	"login_locked":               "Account locked after failed sign-ins",
@@ -68,52 +68,18 @@ var auditActions = map[string]string{
 	"webhook_deleted":            "Removed a webhook",
 }
 
-// auditLabel is an audited action in words; one without any is its code's.
-func auditLabel(action string) string {
-	return cmp.Or(auditActions[action], strings.ReplaceAll(action, "_", " "))
+// Words are what the office reads for an action; one without any is read as
+// its code.
+func (a Action) Words() string {
+	return cmp.Or(words[a], strings.ReplaceAll(string(a), "_", " "))
 }
 
-// auditDiff lists the fields that differ between the old and new values,
-// by name.
-func auditDiff(oldRaw, newRaw []byte) []auditChange {
-	var before, after map[string]any
-	_ = json.Unmarshal(oldRaw, &before)
-	_ = json.Unmarshal(newRaw, &after)
-	var out []auditChange
-	for k, nv := range after {
-		ov, had := before[k]
-		if had && fmt.Sprint(ov) == fmt.Sprint(nv) {
-			continue
-		}
-		c := auditChange{Field: strings.ReplaceAll(k, "_", " "), To: auditValue(nv)}
-		if had {
-			c.From = auditValue(ov)
-		}
-		out = append(out, c)
+// Actions are the actions that have words, in the order of their words.
+func Actions() []Action {
+	out := make([]Action, 0, len(words))
+	for a := range words {
+		out = append(out, a)
 	}
-	slices.SortFunc(out, func(a, b auditChange) int { return cmp.Compare(a.Field, b.Field) })
+	slices.SortFunc(out, func(a, b Action) int { return strings.Compare(a.Words(), b.Words()) })
 	return out
-}
-
-// auditValue is a recorded value as people read it: a large number without
-// an exponent, and nothing for null.
-func auditValue(v any) string {
-	switch v := v.(type) {
-	case nil:
-		return ""
-	case float64:
-		return strconv.FormatFloat(v, 'f', -1, 64)
-	}
-	return fmt.Sprint(v)
-}
-
-// auditName is the "name" an audit row recorded, such as a deleted
-// company's.
-func auditName(raw []byte) string {
-	for _, c := range auditDiff(nil, raw) {
-		if c.Field == "name" {
-			return c.To
-		}
-	}
-	return ""
 }

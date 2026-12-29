@@ -615,9 +615,9 @@ type UserNamesByIDsRow struct {
 	FullName string    `db:"full_name" json:"full_name"`
 }
 
-// tenant: none, operators' view of every company's audit log (UserService.Names checks the role).
+// tenant: none, operators' view of every company's audit log (audit's Reader checks the role).
 // Names of the people in the platform's audit log, from every company:
-// for the platform admin only (UserService.Names checks).
+// for the platform admin only.
 func (q *Queries) UserNamesByIDs(ctx context.Context, ids []uuid.UUID) ([]UserNamesByIDsRow, error) {
 	rows, err := q.db.Query(ctx, userNamesByIDs, ids)
 	if err != nil {

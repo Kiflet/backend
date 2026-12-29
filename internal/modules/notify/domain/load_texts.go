@@ -57,20 +57,20 @@ func CustomerTextOf(c shipments.Change) (CustomerText, bool) {
 
 // SentBy says whether a company sends this text, which it chooses in its
 // settings.
-func (t CustomerText) SentBy(c tenancy.Tenant) bool {
+func (t CustomerText) SentBy(c tenancy.Company) bool {
 	switch t {
 	case TextBooked:
-		return c.SmsOnCreated
+		return c.SMSOnCreated
 	case TextDispatched:
-		return c.SmsOnDispatched
+		return c.SMSOnDispatched
 	case TextDelayed:
-		return c.SmsOnDelayed
+		return c.SMSOnDelayed
 	case TextArrived:
-		return c.SmsOnArrived
+		return c.SMSOnArrived
 	case TextDelivered:
-		return c.SmsOnDelivered
+		return c.SMSOnDelivered
 	case TextCancelled:
-		return c.SmsOnCancelled
+		return c.SMSOnCancelled
 	default:
 		return false
 	}
@@ -95,7 +95,7 @@ type Told struct{ Receiver, Booker string }
 // Customer writes a text for a load's customers, in the language the company
 // chose for them. change is what sends it.
 func (w Wording) Customer(
-	t CustomerText, company tenancy.Tenant, load shipments.Shipment, change shipments.Change,
+	t CustomerText, company tenancy.Company, load shipments.Shipment, change shipments.Change,
 ) Told {
 	lang := company.CustomerLanguage
 	// Every one starts with the company and the load.
@@ -137,8 +137,8 @@ func (w Wording) Customer(
 		}
 	case TextCancelled:
 		questions := ""
-		if company.ContactPhone != nil && *company.ContactPhone != "" {
-			questions = text.T(lang, "sms.questions", *company.ContactPhone)
+		if company.ContactPhone != "" {
+			questions = text.T(lang, "sms.questions", company.ContactPhone)
 		}
 		return both(say("sms.cancelled", questions))
 	default:
@@ -163,7 +163,7 @@ type Preview struct {
 // Previews are the texts customers get in each language, for a sample load
 // from the company's town to Dire Dawa, due tomorrow afternoon. They are what a
 // real one sends, whether the company sends them or not.
-func (w Wording) Previews(company tenancy.Tenant) []Preview {
+func (w Wording) Previews(company tenancy.Company) []Preview {
 	now := w.Now().In(w.Location)
 	tomorrow := func(hour int) *time.Time {
 		return new(time.Date(now.Year(), now.Month(), now.Day()+1, hour, 0, 0, 0, w.Location))
@@ -191,7 +191,7 @@ func (w Wording) Previews(company tenancy.Tenant) []Preview {
 // Drivers' texts are in English, as the office's words are.
 
 // Assigned tells a driver of a load they have been given.
-func (w Wording) Assigned(company tenancy.Tenant, load shipments.Shipment) string {
+func (w Wording) Assigned(company tenancy.Company, load shipments.Shipment) string {
 	ref := shipments.ShortRef(load.TrackingNumber)
 	var b strings.Builder
 	fmt.Fprintf(&b, "%s: ", company.Name)
@@ -217,19 +217,19 @@ func (w Wording) Assigned(company tenancy.Tenant, load shipments.Shipment) strin
 }
 
 // HandedOver tells the driver who had a load on the road that it is another's.
-func HandedOver(company tenancy.Tenant, load shipments.Shipment, to string) string {
+func HandedOver(company tenancy.Company, load shipments.Shipment, to string) string {
 	return fmt.Sprintf("%s: shipment %s has been handed to %s.",
 		company.Name, shipments.ShortRef(load.TrackingNumber), to)
 }
 
 // Redirected tells a driver where a load goes now.
-func Redirected(company tenancy.Tenant, load shipments.Shipment) string {
+func Redirected(company tenancy.Company, load shipments.Shipment) string {
 	return fmt.Sprintf("%s: shipment %s now goes to %s. %s.", company.Name, shipments.ShortRef(load.TrackingNumber),
 		shipments.Place(load.DestinationCity, load.DestinationAddress), meet(load))
 }
 
 // CalledOff tells a driver that a load they had is cancelled, and why.
-func CalledOff(company tenancy.Tenant, load shipments.Shipment, reason string) string {
+func CalledOff(company tenancy.Company, load shipments.Shipment, reason string) string {
 	to := ""
 	if load.DestinationCity != nil {
 		to = *load.DestinationCity

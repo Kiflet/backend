@@ -209,6 +209,36 @@ func (q *Queries) SetTenantActive(ctx context.Context, arg SetTenantActiveParams
 	return err
 }
 
+const tenantNamesByIDs = `-- name: TenantNamesByIDs :many
+SELECT id, name FROM tenants WHERE id = ANY($1::uuid[])
+`
+
+type TenantNamesByIDsRow struct {
+	ID   uuid.UUID `db:"id" json:"id"`
+	Name string    `db:"name" json:"name"`
+}
+
+// tenant: none, the operator's view of every company's audit log (audit's Reader checks the role).
+func (q *Queries) TenantNamesByIDs(ctx context.Context, ids []uuid.UUID) ([]TenantNamesByIDsRow, error) {
+	rows, err := q.db.Query(ctx, tenantNamesByIDs, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []TenantNamesByIDsRow{}
+	for rows.Next() {
+		var i TenantNamesByIDsRow
+		if err := rows.Scan(&i.ID, &i.Name); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const updateTenantSettings = `-- name: UpdateTenantSettings :one
 UPDATE tenants
 SET name = $2,

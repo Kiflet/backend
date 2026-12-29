@@ -191,13 +191,14 @@ func newEnv(t *testing.T, options ...func(*setup)) *env {
 	tz, _ := time.LoadLocation("Africa/Addis_Ababa")
 	cfg := &config.Config{
 		PublicURL: base, AppName: "Kiflet", Timezone: tz, Environment: "test",
-		Secret:     []byte("integration-test-secret-0123456789abcdef"),
-		HTTP:       config.HTTP{Port: "0"},
-		Monitoring: config.Monitoring{MetricsToken: metricsToken},
-		Storage:    config.Storage{Type: "local", Path: t.TempDir()},
-		SMS:        config.SMS{Provider: config.Mock, Number: "6060"},
-		Mail:       config.Mail{Provider: config.Mock},
-		Push:       config.Push{Provider: config.Mock},
+		Secret:             []byte("integration-test-secret-0123456789abcdef"),
+		RetainShipmentDays: 365,
+		HTTP:               config.HTTP{Port: "0"},
+		Monitoring:         config.Monitoring{MetricsToken: metricsToken},
+		Storage:            config.Storage{Type: "local", Path: t.TempDir()},
+		SMS:                config.SMS{Provider: config.Mock, Number: "6060"},
+		Mail:               config.Mail{Provider: config.Mock},
+		Push:               config.Push{Provider: config.Mock},
 		Payments: config.Payments{
 			Provider: config.Mock, BankDetails: "Test Bank, account 123",
 			CBEBirr: config.CBEBirr{MerchantID: cbeMerchant, CallbackUsername: cbeUser, CallbackPassword: cbePassword},

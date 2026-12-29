@@ -198,7 +198,7 @@ func (s *Server) apiShipmentFilters(w http.ResponseWriter, r *http.Request) {
 	}
 	out := api.ShipmentFilters{
 		Statuses: apihttp.Codes(text.KindStatus, model.AllStatuses), Priorities: apihttp.Codes(text.KindPriority, model.Priorities),
-		Drivers: make([]api.DriverFilter, len(drivers)), Vehicles: make([]api.VehicleRef, len(vehicles)), Towns: townOptions(),
+		Drivers: make([]api.DriverFilter, len(drivers)), Vehicles: make([]api.VehicleRef, len(vehicles)), Towns: apihttp.Towns(),
 	}
 	for i, d := range drivers {
 		out.Drivers[i] = api.DriverFilter{Id: d.ID, Name: d.FullName, Active: d.IsActive}
@@ -243,7 +243,7 @@ func (s *Server) apiShipmentOptions(w http.ResponseWriter, r *http.Request) {
 		Drivers: make([]api.DriverChoice, len(drivers)), Vehicles: make([]api.VehicleChoice, len(vehicles)),
 		Priorities: apihttp.Codes(text.KindPriority, model.Priorities), OfficeTown: tenant.RegionCity, TextsCustomer: tenant.SmsOnCreated,
 	}
-	out.Towns = townOptions()
+	out.Towns = apihttp.Towns()
 	if n := int(tenant.MaxActivePerDriver); n > 0 {
 		out.MostLoads = &n
 	}

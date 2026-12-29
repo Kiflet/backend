@@ -26,6 +26,12 @@ import (
 // a plan.
 const TrialLength = model.TrialDays * 24 * time.Hour
 
+// Companies is what it needs of the tenancy module (tenancy/app.Companies).
+type Companies interface {
+	Get(ctx context.Context, conn database.Conn, id uuid.UUID) (tenancy.Company, error)
+	Create(ctx context.Context, conn database.Conn, n tenancy.NewCompany) (tenancy.Company, error)
+}
+
 // TenantService manages companies: sign-up, settings, usage, and the
 // platform operator's view across them.
 type TenantService struct {
@@ -263,7 +269,7 @@ func (c *core) signupClash(ctx context.Context, q *db.Queries, email, phone stri
 // createCompany creates a company on a free trial and its first admin.
 func (s *TenantService) createCompany(ctx context.Context, q *db.Queries, c newCompany, ci ClientInfo) (db.User, error) {
 	trial, _ := model.PlanByCode(model.PlanTrial)
-	created, err := s.tenancy.Create(ctx, q.Conn(), tenancy.NewCompany{
+	tenant, err := s.companies.Create(ctx, q.Conn(), tenancy.NewCompany{
 		Name: c.name, Plan: model.PlanTrial, MaxDrivers: trial.MaxDrivers,
 		ContactPhone: deref(c.admin.phone), ContactEmail: deref(c.admin.email), City: c.city,
 		TrialEndsAt: s.now().Add(TrialLength),
@@ -271,7 +277,6 @@ func (s *TenantService) createCompany(ctx context.Context, q *db.Queries, c newC
 	if err != nil {
 		return db.User{}, err
 	}
-	tenant := db.Tenant(created)
 	admin, err := s.createUser(ctx, q, identity.NewUser{
 		TenantID: tenant.ID, Role: model.RoleAdmin, FullName: c.admin.name,
 		Phone: c.admin.phone, Email: c.admin.email, PasswordHash: &c.passwordHash,
@@ -286,37 +291,6 @@ func (s *TenantService) createCompany(ctx context.Context, q *db.Queries, c newC
 // Get loads a tenant.
 func (s *TenantService) Get(ctx context.Context, id uuid.UUID) (db.Tenant, error) {
 	return s.tenant(ctx, s.q, id)
-}
-
-// SettingsInput is the company settings form (tenancy.Settings).
-type SettingsInput = tenancy.Settings
-
-// UpdateSettings changes the company profile and notification preferences:
-// change is given them as they are.
-func (s *TenantService) UpdateSettings(ctx context.Context, p *Principal, change func(*SettingsInput), ci ClientInfo) (db.Tenant, error) {
-	if !p.CanManageCompany() {
-		return db.Tenant{}, ErrUnauthorized
-	}
-	var out db.Tenant
-	err := s.tx(ctx, func(q *db.Queries, _ *database.Tx) error {
-		held, err := s.tenancy.ForUpdate(ctx, q.Conn(), p.TenantID)
-		if err != nil {
-			return err
-		}
-		if err := CheckVersion(ctx, held.Version); err != nil {
-			return err
-		}
-		in := tenancy.SettingsOf(held)
-		change(&in)
-		was, now, err := s.tenancy.UpdateSettings(ctx, q.Conn(), p.TenantID, in)
-		if err != nil {
-			return err
-		}
-		out = db.Tenant(now)
-		s.audit(ctx, q, p.Actor(SourceDashboard, ci.IP, ci.UserAgent), "settings_updated", "tenant", now.ID, was, now)
-		return nil
-	})
-	return out, err
 }
 
 // Usage is a company's consumption against its plan.
@@ -410,27 +384,4 @@ func (s *TenantService) Company(ctx context.Context, p *Principal, id uuid.UUID)
 		return db.ListTenantsWithStatsRow{}, notFound("Company not found.")
 	}
 	return rows[0], nil
-}
-
-// SetActive suspends or restores a company. Suspension signs everyone in it
-// out on their next request.
-func (s *TenantService) SetActive(ctx context.Context, p *Principal, id uuid.UUID, active bool, ci ClientInfo) error {
-	if !p.IsPlatformAdmin() {
-		return ErrUnauthorized
-	}
-	if id == p.TenantID {
-		return invalid("", "You can't suspend the platform's own account.")
-	}
-	if _, err := s.tenancy.Get(ctx, s.q.Conn(), id); err != nil {
-		return err
-	}
-	if err := s.tenancy.SetActive(ctx, s.q.Conn(), id, active); err != nil {
-		return err
-	}
-	action := "tenant_suspended"
-	if active {
-		action = "tenant_restored"
-	}
-	s.audit(ctx, s.q, p.Actor(SourceDashboard, ci.IP, ci.UserAgent), action, "tenant", id, nil, nil)
-	return nil
 }

@@ -22,7 +22,7 @@ type people interface {
 
 // companies finds a company (tenancy.Companies).
 type companies interface {
-	Get(ctx context.Context, conn database.Conn, id uuid.UUID) (tenancy.Tenant, error)
+	Get(ctx context.Context, conn database.Conn, id uuid.UUID) (tenancy.Company, error)
 }
 
 // texts sends a driver a text (notify's).

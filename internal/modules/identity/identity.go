@@ -76,6 +76,13 @@ func (a Actor) IsDriver() bool { return a.Role == domain.RoleDriver }
 // the drivers.
 func (a Actor) CanManageFleet() bool { return domain.CanManageFleet(a.Role) }
 
+// CanManageCompany reports whether whoever acted may change the company: its
+// team, its settings and its plan.
+func (a Actor) CanManageCompany() bool { return domain.CanManageCompany(a.Role) }
+
+// IsPlatformAdmin reports whether the platform's operator acted.
+func (a Actor) IsPlatformAdmin() bool { return a.Role == domain.RolePlatformAdmin }
+
 // Where an action came from, matching the shipment_events check
 // constraint.
 const (
