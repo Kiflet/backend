@@ -176,13 +176,11 @@ func TestMovesOfAnotherCompany(t *testing.T) {
 	_, dated := q.SetShipmentMoveTime(ctx, store.SetShipmentMoveTimeParams{
 		ID: load, TenantID: us, Status: domain.StatusArrived, MadeAt: &before, IsLast: true,
 	})
-	for what, err := range map[string]error{"explained": explained, "dated": dated} {
+	_, expected := q.SetShipmentETA(ctx, store.SetShipmentETAParams{ID: load, TenantID: us, EstimatedDelivery: &at})
+	for what, err := range map[string]error{"explained": explained, "dated": dated, "expected": expected} {
 		if !errors.Is(err, pgx.ErrNoRows) {
 			t.Errorf("their load, %s: %v", what, err)
 		}
-	}
-	if err := q.SetShipmentETA(ctx, store.SetShipmentETAParams{ID: load, TenantID: us, EstimatedDelivery: &at}); err != nil {
-		t.Error(err)
 	}
 	if err := q.SetShipmentConfirmToken(ctx, store.SetShipmentConfirmTokenParams{ID: load, TenantID: us, ConfirmToken: new("ours")}); err != nil {
 		t.Error(err)

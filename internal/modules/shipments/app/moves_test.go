@@ -54,6 +54,9 @@ func TestDepart(t *testing.T) {
 	if due := made.Add(5 * time.Hour); !sh.EstimatedDelivery.Equal(due) || !p.load.EstimatedDelivery.Equal(due) {
 		t.Errorf("due %v, stored as %v, want %v", sh.EstimatedDelivery, p.load.EstimatedDelivery, due)
 	}
+	if sh.Version != p.load.Version {
+		t.Errorf("answered version %d, stored as %d", sh.Version, p.load.Version)
+	}
 	c := p.happened[0]
 	if len(p.happened) != 1 || c.Type != "status_changed" || c.From != domain.StatusAssigned || c.To != domain.StatusInTransit ||
 		!c.FirstDeparture || !c.Public || c.DriverID != p.driver.ID || c.By != domain.ActorDriver || c.ClientID != "phone-1" ||
