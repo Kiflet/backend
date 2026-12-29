@@ -350,7 +350,7 @@ func (s *SyncService) Sync(ctx context.Context, p *Principal, req SyncRequest, c
 		r := SyncResult{ClientID: m.ClientID, Kind: "message", OK: true}
 		id, err := parseUUID(m.ShipmentID)
 		if err == nil {
-			_, err = s.shipments.Note(ctx, actor, id, m.Text, false, false, m.ClientID, correct(m.RecordedAt))
+			err = s.notes.WriteToOffice(ctx, actor, id, m.Text, m.ClientID, correct(m.RecordedAt))
 		} else {
 			err = notFound("Shipment not found.")
 		}
@@ -445,11 +445,10 @@ func (s *SyncService) applyStatus(ctx context.Context, a Actor, st SyncStatus, a
 	if err != nil {
 		return resultFor(r, notFound("Shipment not found."))
 	}
-	_, err = s.shipments.ChangeStatus(ctx, a, id, StatusChange{
-		Status: st.Status, Reason: st.Reason, Note: st.Note, Lat: st.Lat, Lng: st.Lng,
-		OccurredAt: at, By: model.ActorDriver, ClientID: st.ClientID,
+	_, err = s.moves.Change(ctx, a, id, nil, shipments.StatusChange{
+		Status: st.Status, Reason: st.Reason, Note: st.Note, Lat: st.Lat, Lng: st.Lng, At: at, ClientID: st.ClientID,
 	})
-	if errors.Is(err, model.ErrSameStatus) {
+	if errors.Is(err, shipments.ErrSameStatus) {
 		err = nil
 	}
 	return resultFor(r, err)
@@ -491,7 +490,7 @@ func (s *SyncService) applyPOD(ctx context.Context, a Actor, in SyncPOD, at time
 			return resultFor(r, err)
 		}
 		if !had {
-			return resultFor(r, notYours(uuid.Nil))
+			return resultFor(r, errNotYours)
 		}
 	}
 	if in.SignatureFile != nil || len(in.PhotoFiles) > 0 {
@@ -599,7 +598,7 @@ func resultFor(r SyncResult, err error) SyncResult {
 		r.Code = de.Code
 		// Not yet, rather than not at all.
 		r.Retry = de.Code == driversync.RefusedFilesMissing
-	case errors.Is(err, ErrStaleUpdate), de.Kind == KindConflict:
+	case de.Kind == KindConflict:
 		r.Code = driversync.RefusedStale
 	case de.Kind == KindNotFound, de.Kind == KindForbidden:
 		r.Code = driversync.RefusedNotFound

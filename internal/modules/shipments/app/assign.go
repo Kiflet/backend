@@ -23,7 +23,7 @@ func (d *Dispatch) Assign(
 	ctx context.Context, by identity.Actor, id uuid.UUID, expected versions.Expected, crew Crew,
 ) (shipments.Shipment, error) {
 	var now shipments.Shipment
-	err := d.inChange(ctx, by, func(ctx context.Context, c change) error {
+	err := d.dispatch(ctx, by, func(ctx context.Context, c dispatching) error {
 		was, err := c.hold(ctx, id, expected)
 		if err != nil {
 			return err
@@ -50,7 +50,7 @@ func (d *Dispatch) Assign(
 
 // give gives a load to a driver who can take it. Nothing happens to one that
 // they have already, in the same vehicle.
-func (c change) give(
+func (c dispatching) give(
 	ctx context.Context, was shipments.Shipment, driver fleet.Driver, vehicle *fleet.Vehicle,
 ) (shipments.Shipment, error) {
 	had := database.OrZero(was.DriverID)
@@ -85,7 +85,7 @@ func (d *Dispatch) Unassign(
 	ctx context.Context, by identity.Actor, id uuid.UUID, expected versions.Expected,
 ) (shipments.Shipment, error) {
 	var now shipments.Shipment
-	err := d.inChange(ctx, by, func(ctx context.Context, c change) error {
+	err := d.dispatch(ctx, by, func(ctx context.Context, c dispatching) error {
 		was, err := c.hold(ctx, id, expected)
 		if err != nil {
 			return err
@@ -109,7 +109,7 @@ func (d *Dispatch) Unassign(
 }
 
 // setCrew changes who carries a load, and with that its status.
-func (c change) setCrew(ctx context.Context, arg store.SetShipmentAssignmentParams) (shipments.Shipment, error) {
+func (c dispatching) setCrew(ctx context.Context, arg store.SetShipmentAssignmentParams) (shipments.Shipment, error) {
 	arg.TenantID = c.company.ID
 	sh, err := store.New(c.tx).SetShipmentAssignment(ctx, arg)
 	if err != nil {

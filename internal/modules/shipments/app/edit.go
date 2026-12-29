@@ -32,7 +32,7 @@ type Edit struct {
 // a record, and stays as it was.
 func (d *Dispatch) Edit(ctx context.Context, by identity.Actor, e Edit) (shipments.Shipment, error) {
 	var now shipments.Shipment
-	err := d.inChange(ctx, by, func(ctx context.Context, c change) error {
+	err := d.dispatch(ctx, by, func(ctx context.Context, c dispatching) error {
 		was, err := c.hold(ctx, e.ID, e.Expected)
 		if err != nil {
 			return err
@@ -57,7 +57,7 @@ func (d *Dispatch) Edit(ctx context.Context, by identity.Actor, e Edit) (shipmen
 	return now, err
 }
 
-func (c change) save(ctx context.Context, was shipments.Shipment, d domain.Details) (shipments.Shipment, error) {
+func (c dispatching) save(ctx context.Context, was shipments.Shipment, d domain.Details) (shipments.Shipment, error) {
 	due, err := c.due(ctx, was, d)
 	if err != nil {
 		return shipments.Shipment{}, err
@@ -96,7 +96,7 @@ func (c change) save(ctx context.Context, was shipments.Shipment, d domain.Detai
 
 // due is when a load is due after a change: when the office says, or else as it
 // was estimated, which is done again only if the trip isn't the one it was.
-func (c change) due(ctx context.Context, was shipments.Shipment, d domain.Details) (*time.Time, error) {
+func (c dispatching) due(ctx context.Context, was shipments.Shipment, d domain.Details) (*time.Time, error) {
 	if d.Due != nil {
 		return d.Due, nil
 	}
@@ -121,7 +121,7 @@ func otherTrip(was shipments.Shipment, d domain.Details) bool {
 
 // recordEdit keeps what an edit changed, if it did. The driver is told when it is
 // where they are going, whom they are meeting or what they carry.
-func (c change) recordEdit(ctx context.Context, was, now shipments.Shipment) error {
+func (c dispatching) recordEdit(ctx context.Context, was, now shipments.Shipment) error {
 	var fields []string
 	tell := false
 	for _, f := range edited {

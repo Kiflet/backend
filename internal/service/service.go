@@ -90,6 +90,10 @@ type Deps struct {
 	Bus events.Bus
 	// ShipmentFiles are shipments' documents and charges.
 	ShipmentFiles ShipmentFiles
+	// Moves and Notes are the shipments module's too, which the driver's app
+	// and a proof of delivery call.
+	Moves Moves
+	Notes Notes
 	// Feed is the driversync module's change feed, which the sync reads.
 	Feed driversync.Feed
 	// Devices are the same module's: the drivers' phones.
@@ -127,21 +131,19 @@ type Services struct {
 	ForFleet ForFleet
 	// ForIdentity is what the identity module needs of them.
 	ForIdentity ForIdentity
-	// ForNotify is what the notify module needs of them.
-	ForNotify ForNotify
-	Tenants   *TenantService
-	Alerts    *AlertService
-	Reports   *ReportService
-	Tracking  *TrackingService
-	Sync      *SyncService
-	Media     *MediaService
-	Jobs      *Jobs
-	Billing   *BillingService
-	Data      *DataService
-	Support   *SupportService
-	Health    *HealthService
-	API       *APIService
-	Webhooks  *WebhookService
+	Tenants     *TenantService
+	Alerts      *AlertService
+	Reports     *ReportService
+	Tracking    *TrackingService
+	Sync        *SyncService
+	Media       *MediaService
+	Jobs        *Jobs
+	Billing     *BillingService
+	Data        *DataService
+	Support     *SupportService
+	Health      *HealthService
+	API         *APIService
+	Webhooks    *WebhookService
 	// Idempotency remembers the first answer to a keyed create.
 	Idempotency *idempotency.Keys
 	// Uploads are the proof module's, which the driver API calls.
@@ -162,7 +164,7 @@ func New(d Deps) *Services {
 	if d.Publisher == nil {
 		d.Publisher = nopPublisher{}
 	}
-	c := &core{pool: d.Pool, direct: d.Direct, q: db.New(d.Pool), log: d.Log, pub: d.Publisher, now: d.Now, cfg: d.Settings, auditLog: d.Audit, companies: d.Companies, sessions: d.Sessions, codes: d.Codes, access: d.Access, users: d.Users, fleet: d.Fleet, shipmentData: d.Shipments, shipmentFiles: d.ShipmentFiles, feed: d.Feed, devices: d.Devices, pushes: d.Pushes, texts: d.Texts, emails: d.Emails, uploads: d.Uploads,
+	c := &core{pool: d.Pool, direct: d.Direct, q: db.New(d.Pool), log: d.Log, pub: d.Publisher, now: d.Now, cfg: d.Settings, auditLog: d.Audit, companies: d.Companies, sessions: d.Sessions, codes: d.Codes, access: d.Access, users: d.Users, fleet: d.Fleet, shipmentData: d.Shipments, shipmentFiles: d.ShipmentFiles, moves: d.Moves, notes: d.Notes, feed: d.Feed, devices: d.Devices, pushes: d.Pushes, texts: d.Texts, emails: d.Emails, uploads: d.Uploads,
 		positions: d.Positions, bus: d.Bus, work: d.Work}
 
 	s := &Services{Uploads: d.Uploads}
@@ -178,7 +180,6 @@ func New(d Deps) *Services {
 	s.Media = &MediaService{core: c, store: d.Storage, pod: podStorage(d.Storage)}
 	s.Shipments = &ShipmentService{core: c, media: s.Media}
 	s.Customers = newCustomers(s.Shipments)
-	s.ForNotify = ForNotify{shipments: s.Shipments}
 	s.Fleet, s.ForFleet = d.Fleet, ForFleet{core: c}
 	s.Billing = &BillingService{core: c, providers: d.Payments}
 	s.ForIdentity = ForIdentity{billing: s.Billing}
@@ -218,6 +219,8 @@ type core struct {
 	// some services already (the ShipmentService they call).
 	shipmentData  Shipments
 	shipmentFiles ShipmentFiles
+	moves         Moves
+	notes         Notes
 	feed          driversync.Feed
 	devices       driversync.Devices
 	pushes        Pushes

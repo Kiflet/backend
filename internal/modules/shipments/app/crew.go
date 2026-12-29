@@ -32,7 +32,7 @@ type load struct {
 
 // choose is the driver and the vehicle that a load is given to. The vehicle is
 // nil when it goes without one recorded.
-func (c change) choose(ctx context.Context, crew Crew, l load) (fleet.Driver, *fleet.Vehicle, error) {
+func (c dispatching) choose(ctx context.Context, crew Crew, l load) (fleet.Driver, *fleet.Vehicle, error) {
 	driver, err := c.driver(ctx, crew.DriverID, l)
 	if err != nil {
 		return fleet.Driver{}, nil, err
@@ -46,7 +46,7 @@ var errNoSuchDriver = apperror.Invalid("driver_id", "Choose a driver.")
 // driver is a driver of the company who can take the load: one with a licence,
 // and with fewer loads than the company lets one have. The load itself doesn't
 // count, if they have it already.
-func (c change) driver(ctx context.Context, chosen string, l load) (fleet.Driver, error) {
+func (c dispatching) driver(ctx context.Context, chosen string, l load) (fleet.Driver, error) {
 	id, err := uuid.Parse(chosen)
 	if err != nil {
 		return fleet.Driver{}, errNoSuchDriver
@@ -79,7 +79,7 @@ func (c change) driver(ctx context.Context, chosen string, l load) (fleet.Driver
 // vehicle is what the load goes in: the vehicle that was chosen, or else the
 // driver's usual one. The usual one is left behind when it can't take the load,
 // so that the driver can still be given it.
-func (c change) vehicle(ctx context.Context, chosen string, driver fleet.Driver, l load) (*fleet.Vehicle, error) {
+func (c dispatching) vehicle(ctx context.Context, chosen string, driver fleet.Driver, l load) (*fleet.Vehicle, error) {
 	if chosen == "" {
 		if driver.VehicleID == nil {
 			return nil, nil
@@ -99,7 +99,9 @@ func (c change) vehicle(ctx context.Context, chosen string, driver fleet.Driver,
 
 // vehicleFor is a vehicle that can take the load on a driver's trip: one in
 // service, on nobody else's trip, that the load doesn't make too heavy.
-func (c change) vehicleFor(ctx context.Context, id uuid.UUID, driver fleet.Driver, l load) (*fleet.Vehicle, error) {
+func (c dispatching) vehicleFor(
+	ctx context.Context, id uuid.UUID, driver fleet.Driver, l load,
+) (*fleet.Vehicle, error) {
 	v, err := c.fleet.Vehicle(ctx, c.tx, c.company.ID, id)
 	if errors.Is(err, fleet.ErrNoVehicle) {
 		return nil, apperror.Invalid("vehicle_id", "Choose a vehicle.")

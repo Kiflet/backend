@@ -1,7 +1,6 @@
 package web
 
 import (
-	"errors"
 	"io"
 	"math"
 	"net/http"
@@ -40,9 +39,9 @@ func (s *Server) mountShipmentAPI(r chi.Router) {
 		r.Get("/positions", s.ofShipment(s.apiShipmentPositions))
 		r.Get("/positions.csv", s.ofShipment(s.apiShipmentPositionsCSV))
 		r.Get("/waybill", s.ofShipment(s.apiWaybill))
-		r.Post("/status", s.ofShipment(s.apiShipmentStatus))
+		r.Post("/status", s.ops.ChangeShipmentStatus)
 		r.Post("/reopen", s.ops.ReopenShipment)
-		r.Post("/notes", s.replays.Once(s.ofShipment(s.apiShipmentNote)))
+		r.Post("/notes", s.replays.Once(s.ops.AddShipmentNote))
 		r.Post("/pods/{pod}/accept", s.ofShipment(s.apiAcceptPOD))
 		r.Post("/pods/{pod}/dismiss", s.ofShipment(s.apiDismissPOD))
 		r.Get("/pods/{pod}/media/{n}", s.ofShipment(s.apiPODMedia))
@@ -368,42 +367,8 @@ func (s *Server) apiWaybill(w http.ResponseWriter, r *http.Request, sh shipments
 }
 
 // ---------------------------------------------------------------------------
-// Moves, notes and reviews
+// Reviews of proofs of delivery
 // ---------------------------------------------------------------------------
-
-func (s *Server) apiShipmentStatus(w http.ResponseWriter, r *http.Request, sh shipments.Shipment) error {
-	var in api.StatusMove
-	if err := decodeJSON(r, &in); err != nil {
-		return err
-	}
-	if !model.IsValidStatus(in.Status) {
-		return &service.Error{Kind: service.KindInvalid, Field: "status", Message: "Choose what the shipment is doing now."}
-	}
-	out, err := s.svc.Shipments.ChangeStatus(ifMatch(r), apiActor(r), sh.ID, service.StatusChange{
-		Status: in.Status, Reason: deref(in.Reason), Note: deref(in.Note), By: model.ActorDispatcher,
-	})
-	if err != nil && !errors.Is(err, model.ErrSameStatus) {
-		return err
-	}
-	s.writeShipment(w, r, http.StatusOK, out)
-	return nil
-}
-
-func (s *Server) apiShipmentNote(w http.ResponseWriter, r *http.Request, sh shipments.Shipment) error {
-	var in api.NewNote
-	if err := decodeJSON(r, &in); err != nil {
-		return err
-	}
-	if !in.To.Valid() {
-		return &service.Error{Kind: service.KindInvalid, Field: "to", Message: "Choose who it is for."}
-	}
-	texted, err := s.svc.Shipments.Note(r.Context(), apiActor(r), sh.ID, in.Text, in.To == api.NewNoteToDriver, deref(in.Sms), "", time.Time{})
-	if err != nil {
-		return renameFields(err, map[string]string{"note": "text"})
-	}
-	writeJSON(w, http.StatusCreated, api.NoteSent{Texted: texted})
-	return nil
-}
 
 const noDelivery = "Delivery record not found."
 

@@ -1,6 +1,6 @@
 // Package http is the shipments module's operations of the API: booking a load,
-// changing it and giving it to a driver, for the dashboard and for a company's
-// own systems. Each reads its request, calls one use case and writes the answer;
+// changing it, giving it to a driver, moving it on and writing about it, for the
+// dashboard and for a company's own systems. Each reads its request, calls one use case and writes the answer;
 // who may call it is internal/web's router's to check. The rest of a load's
 // operations are still internal/web's.
 package http
@@ -49,11 +49,29 @@ type assignments interface {
 	) (shipments.Shipment, error)
 }
 
+// moves are the use cases about how a load gets on (app.Moves).
+type moves interface {
+	Change(
+		ctx context.Context, by identity.Actor, id uuid.UUID, expected versions.Expected, asked shipments.StatusChange,
+	) (shipments.Shipment, error)
+	Cancel(
+		ctx context.Context, by identity.Actor, id uuid.UUID, expected versions.Expected, reason, note string,
+	) (shipments.Shipment, error)
+}
+
+// notes are the use cases about what is written of a load (app.Notes).
+type notes interface {
+	Add(ctx context.Context, by identity.Actor, id uuid.UUID, note string) error
+	WriteToDriver(ctx context.Context, by identity.Actor, id uuid.UUID, message string, bySMS bool) (bool, error)
+}
+
 // Handler answers the operations.
 type Handler struct {
 	bookings    bookings
 	imports     imports
 	assignments assignments
+	moves       moves
+	notes       notes
 	site        string
 }
 
@@ -62,11 +80,16 @@ type Deps struct {
 	Bookings    bookings
 	Imports     imports
 	Assignments assignments
+	Moves       moves
+	Notes       notes
 	// Site is the public address, which the tracking page is under.
 	Site string
 }
 
 // New makes a Handler.
 func New(d Deps) *Handler {
-	return &Handler{bookings: d.Bookings, imports: d.Imports, assignments: d.Assignments, site: d.Site}
+	return &Handler{
+		bookings: d.Bookings, imports: d.Imports, assignments: d.Assignments, moves: d.Moves, notes: d.Notes,
+		site: d.Site,
+	}
 }

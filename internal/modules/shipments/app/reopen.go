@@ -20,7 +20,7 @@ func (d *Dispatch) Reopen(
 	ctx context.Context, by identity.Actor, id uuid.UUID, expected versions.Expected,
 ) (shipments.Shipment, error) {
 	var now shipments.Shipment
-	err := d.inChange(ctx, by, func(ctx context.Context, c change) error {
+	err := d.dispatch(ctx, by, func(ctx context.Context, c dispatching) error {
 		was, err := c.hold(ctx, id, expected)
 		if err != nil {
 			return err
@@ -40,7 +40,7 @@ func (d *Dispatch) Reopen(
 	return now, err
 }
 
-func (c change) reopen(ctx context.Context, was shipments.Shipment) (shipments.Shipment, error) {
+func (c dispatching) reopen(ctx context.Context, was shipments.Shipment) (shipments.Shipment, error) {
 	without, err := c.leaveDriver(ctx, was)
 	if err != nil {
 		return shipments.Shipment{}, err
@@ -72,7 +72,7 @@ func (c change) reopen(ctx context.Context, was shipments.Shipment) (shipments.S
 
 // leaveDriver takes a cancelled load's driver off it when they can't be given it
 // again, and says why they can't; empty when they can, or there is none.
-func (c change) leaveDriver(ctx context.Context, was shipments.Shipment) (why string, err error) {
+func (c dispatching) leaveDriver(ctx context.Context, was shipments.Shipment) (why string, err error) {
 	if was.DriverID == nil {
 		return "", nil
 	}

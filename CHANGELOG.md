@@ -847,6 +847,14 @@ What changed in each release, newest first.
   JSON is refused before anyone looks for the load it is about (400, where a
   load that isn't there was 404); and a vehicle whose ID is all zeroes is
   refused, where the load went without one.
+- **How a load gets on is in the shipments module** (`docs/rewrite.md`,
+  step 5), the second of its three parts: the statuses that the office, the
+  driver's app and the driver's texts give it, its delivery, cancelling it, and
+  the notes and messages about it. The three ways to move a load are one use
+  case, in which who asks decides what may follow what; what a phone sends late,
+  or after its driver's texts, is a file of its own. Clients see no difference,
+  but that a body that isn't JSON is refused before anyone looks for the load it
+  is about (400, where a load that isn't there was 404).
 - **Texts and email are in the notify module** (`docs/rewrite.md`, step 5):
   queueing them within a company's limits, sending and trying again, the
   provider's reports, the texts drivers send, and the page that lists them

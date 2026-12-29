@@ -199,7 +199,8 @@ This repository stops serving HTML. Its only HTTP surfaces are `/api/v1/*`
 
 Moved already: audit, tenancy, identity, fleet, and of shipments its
 tables, history, rules, documents and charges, and booking, importing, editing,
-assigning and reopening a load.
+assigning, reopening, moving on, delivering and cancelling a load, and writing
+about it.
 
 ### Pages and the driver app's modules
 

@@ -1,8 +1,6 @@
 package service
 
 import (
-	"github.com/google/uuid"
-
 	"github.com/kiflet/backend/internal/modules/driversync"
 	"github.com/kiflet/backend/internal/modules/identity"
 	"github.com/kiflet/backend/internal/platform/apperror"
@@ -42,25 +40,13 @@ var (
 var (
 	ErrNotDriver    = &Error{Kind: KindForbidden, Message: "Only drivers can use the driver app."}
 	ErrUnauthorized = identity.ErrNotAllowed
-	ErrNotAssigned  = &Error{Kind: KindForbidden, Message: "This shipment is not assigned to you."}
-	ErrStaleUpdate  = &Error{Kind: KindConflict, Message: "The shipment was changed while you were offline, so this update was not applied."}
 )
 
 // suspended is the error for a suspended company's users: they can't sign in
 // to ask on the Help page, so it says where to write.
 func (c *core) suspended() error { return identity.Suspended(c.cfg.SupportEmail) }
 
-// notYours is a driver's item on a load that isn't theirs: another
-// driver's now (driverID, the load's), or no one's (the sync's refusal
-// codes, driversync.Refused*).
-func notYours(driverID uuid.UUID) error {
-	e := *ErrNotAssigned
-	e.Code = driversync.RefusedNotFound
-	if driverID != uuid.Nil {
-		e.Code = driversync.RefusedReassigned
-	}
-	return &e
+// errNotYours is a driver's item about a load that never was theirs.
+var errNotYours = &Error{
+	Kind: KindForbidden, Code: driversync.RefusedNotFound, Message: "This shipment is not assigned to you.",
 }
-
-// errCancelledLoad is a driver's move on a load the office cancelled.
-var errCancelledLoad = &Error{Kind: KindConflict, Code: driversync.RefusedCancelled, Message: "The office cancelled this shipment."}

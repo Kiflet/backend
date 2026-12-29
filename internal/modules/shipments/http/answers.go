@@ -46,6 +46,12 @@ func (a answer) VisitAssignShipmentResponse(w http.ResponseWriter) error { retur
 // VisitReopenShipmentResponse writes the answer.
 func (a answer) VisitReopenShipmentResponse(w http.ResponseWriter) error { return a.write(w) }
 
+// VisitChangeShipmentStatusResponse writes the answer.
+func (a answer) VisitChangeShipmentStatusResponse(w http.ResponseWriter) error { return a.write(w) }
+
+// VisitCancelShipmentResponse writes the answer.
+func (a answer) VisitCancelShipmentResponse(w http.ResponseWriter) error { return a.write(w) }
+
 // shipment answers with a load.
 func (h *Handler) shipment(ctx context.Context, status int, sh shipments.Shipment) answer {
 	return answer{status: status, version: sh.Version, body: shipments.AsJSON(sh, h.site, apihttp.Language(ctx))}

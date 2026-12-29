@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"slices"
 
+	"github.com/kiflet/backend/internal/platform/apperror"
 	"github.com/kiflet/backend/internal/platform/text"
 )
 
@@ -74,18 +75,8 @@ var (
 	ErrSameStatus = errors.New("shipment already has this status")
 	// ErrPODRequired means a driver tried to mark a shipment delivered without
 	// recording proof of delivery.
-	ErrPODRequired = errors.New("record proof of delivery to complete this shipment")
+	ErrPODRequired = apperror.Invalid("status", "Record proof of delivery to complete this shipment.")
 )
-
-// TransitionError explains why a status change is not allowed.
-type TransitionError struct {
-	From, To string
-}
-
-func (e *TransitionError) Error() string {
-	return fmt.Sprintf("cannot change a shipment from %s to %s",
-		StatusLabel(e.From), StatusLabel(e.To))
-}
 
 // driverMoves is the road lifecycle a driver walks through, each status's
 // next step first: the driver app's main button (DriverMoves). "Arrived"
@@ -114,7 +105,7 @@ var dispatcherMoves = map[string][]string{
 // another. It returns ErrSameStatus when there is nothing to do.
 func CheckTransition(from, to string, actor Actor) error {
 	if !IsValidStatus(to) {
-		return fmt.Errorf("unknown status %q", to)
+		return apperror.Invalid("status", "Choose a valid status.")
 	}
 	if from == to {
 		return ErrSameStatus
@@ -149,7 +140,7 @@ func CheckTransition(from, to string, actor Actor) error {
 		}
 	}
 
-	return &TransitionError{From: from, To: to}
+	return apperror.Conflict(fmt.Sprintf("Cannot change a shipment from %s to %s.", StatusLabel(from), StatusLabel(to)))
 }
 
 // AllowedTransitions lists the statuses actor may move a shipment to next, for

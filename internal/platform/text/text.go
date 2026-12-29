@@ -114,6 +114,17 @@ func ShortWhen(lang string, t time.Time) string {
 	return fmt.Sprintf("%s %s %d %s", amDays[t.Weekday()], amMonths[t.Month()-1], t.Day(), t.Format("15:04"))
 }
 
+// Cut is no more than the first so many characters of s.
+func Cut(s string, most int) string {
+	if len(s) <= most { // no more bytes than that, so no more characters
+		return s
+	}
+	if r := []rune(s); len(r) > most {
+		return string(r[:most])
+	}
+	return s
+}
+
 // Number writes a whole number with its thousands apart: 1,234,567.
 func Number(n int64) string {
 	digits := strconv.FormatInt(n, 10)

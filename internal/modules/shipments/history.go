@@ -24,8 +24,8 @@ type Change struct {
 	VisibleToDriver  bool
 	Public           bool // shown on the tracking page
 	Details          map[string]any
-	ClientID         string    // the device's ID for it, so a repeat is not added again
-	OccurredAt       time.Time // zero is now
+	ClientID         string // the device's ID for it, so a repeat is not added again
+	OccurredAt       time.Time
 
 	// Not kept in the history; for the subscribers in this process.
 	NewDriver      bool         // assigned: the driver is new to the load

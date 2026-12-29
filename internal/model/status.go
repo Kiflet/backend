@@ -8,9 +8,7 @@ import (
 // The shipment statuses, their transitions, reasons and priorities are
 // the shipments module's (internal/modules/shipments/domain).
 type (
-	Actor           = shipments.Actor
-	Move            = shipments.Move
-	TransitionError = shipments.TransitionError
+	Move = shipments.Move
 )
 
 const (
@@ -25,8 +23,6 @@ const (
 	ActorDriver     = shipments.ActorDriver
 	ActorDriverSMS  = shipments.ActorDriverSMS
 	ActorDispatcher = shipments.ActorDispatcher
-	ActorPOD        = shipments.ActorPOD
-	ActorReview     = shipments.ActorReview
 	PriorityNormal  = shipments.PriorityNormal
 	PriorityHigh    = shipments.PriorityHigh
 	PriorityUrgent  = shipments.PriorityUrgent
@@ -34,31 +30,21 @@ const (
 
 var (
 	AllStatuses        = shipments.AllStatuses
-	ActiveStatuses     = shipments.ActiveStatuses
 	OnRoadStatuses     = shipments.OnRoadStatuses
-	ErrSameStatus      = shipments.ErrSameStatus
-	ErrPODRequired     = shipments.ErrPODRequired
 	DelayReasons       = shipments.DelayReasons
 	IssueReasons       = shipments.IssueReasons
 	CancelReasons      = shipments.CancelReasons
 	LocationReasons    = shipments.LocationReasons
 	Priorities         = shipments.Priorities
 	IsValidStatus      = shipments.IsValidStatus
-	IsActiveStatus     = shipments.IsActiveStatus
-	IsOnRoad           = shipments.IsOnRoad
 	IsFinalStatus      = shipments.IsFinalStatus
 	StatusLabel        = shipments.StatusLabel
-	CheckTransition    = shipments.CheckTransition
 	AllowedTransitions = shipments.AllowedTransitions
 	DriverMoves        = shipments.DriverMoves
 	CanRecordDelivery  = shipments.CanRecordDelivery
 	CanCancel          = shipments.CanCancel
-	CanReopen          = shipments.CanReopen
-	CanAssign          = shipments.CanAssign
-	CanUnassign        = shipments.CanUnassign
 	CancelReasonsFor   = shipments.CancelReasonsFor
 	ReasonLabel        = shipments.ReasonLabel
-	ReasonsFor         = shipments.ReasonsFor
 )
 
 // Roles are the identity module's (internal/modules/identity/domain).

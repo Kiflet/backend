@@ -48,13 +48,21 @@ type played struct {
 	aboard store.GetVehicleLoadRow
 	// hours are how long the company's last trips took.
 	hours []float64
+	// sent is what the history has of a move that the driver's app sent before, if
+	// it did, and refused whether the move was.
+	sent, refused bool
+	// texted says that the load was last changed by the driver's own texts, and
+	// told is the one that told of the move being made, if one did.
+	texted bool
+	told   *store.ShipmentEvent
 	// standing is why the company may not take on work, or nil.
 	standing error
 	// fails are the errors of what is asked of anyone, by its name.
 	fails map[string]error
 
-	looked    int      // at the clock, which moves on each time
-	ran       []string // all that was asked, in order
+	looked    int              // at the clock, which moves on each time
+	ran       []string         // all that was asked, in order
+	gave      map[string][]any // what each query was last given
 	happened  []shipments.Change
 	audited   []audit.Entry
 	committed bool
@@ -134,8 +142,9 @@ func (p *played) InTx(ctx context.Context, fn func(ctx context.Context, tx *data
 func (p *played) Commit(context.Context) error   { p.committed = true; return nil }
 func (p *played) Rollback(context.Context) error { return nil }
 
-func (p *played) Exec(context.Context, string, ...any) (pgconn.CommandTag, error) {
-	return pgconn.CommandTag{}, errors.New("no such statement")
+func (p *played) Exec(_ context.Context, sql string, args ...any) (pgconn.CommandTag, error) {
+	write(&p.load, sql, args)
+	return pgconn.CommandTag{}, p.asked(queryName(sql))
 }
 
 func queryName(sql string) string {
@@ -145,6 +154,10 @@ func queryName(sql string) string {
 
 func (p *played) QueryRow(_ context.Context, sql string, args ...any) pgx.Row {
 	name := queryName(sql)
+	if p.gave == nil {
+		p.gave = map[string][]any{}
+	}
+	p.gave[name] = args
 	if err := p.asked(name); err != nil {
 		return row{err: err}
 	}
@@ -154,7 +167,22 @@ func (p *played) QueryRow(_ context.Context, sql string, args ...any) pgx.Row {
 	case "GetVehicleLoad":
 		return row{of: p.aboard}
 	case "CreateShipmentEvent":
+		if p.sent {
+			return row{err: pgx.ErrNoRows}
+		}
 		return row{of: store.ShipmentEvent{ID: uuid.New()}}
+	case "WasClientEventRefused":
+		if !p.sent {
+			return row{err: pgx.ErrNoRows}
+		}
+		return row{of: struct{ Refused bool }{p.refused}}
+	case "OnlyTextedSince":
+		return row{of: struct{ Only bool }{p.texted}}
+	case "GetTextOfMove":
+		if p.told == nil {
+			return row{err: pgx.ErrNoRows}
+		}
+		return row{of: *p.told}
 	case "CreateShipment":
 		p.load = store.Shipment{ID: uuid.New(), Version: 1}
 	default:
@@ -172,7 +200,7 @@ func (p *played) QueryRow(_ context.Context, sql string, args ...any) pgx.Row {
 
 var (
 	inserted = regexp.MustCompile(`(?s)INSERT INTO \w+ \((.*?)\) VALUES \((.*)\) RETURNING`)
-	set      = regexp.MustCompile(`(?m)^(?:SET|   ) (\w+) = \$(\d+),?$`)
+	set      = regexp.MustCompile(`(?m)(?:SET|^   |,) (\w+) = \$(\d+)\b`)
 )
 
 // write sets the columns of a load that a statement writes to what it was given

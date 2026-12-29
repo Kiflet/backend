@@ -100,9 +100,11 @@ the plan, not from those.
   same type). Moved so far: audit, tenancy, identity, fleet, and of
   shipments its tables, rules, documents and charges, what the office does
   with a load (`shipments/app.Dispatch`: booking, importing, editing,
-  assigning, reopening), and its history, which `shipments/app.Service.Record`
-  writes and publishes on the bus as `shipment.<type>` (status changes and the
-  pages about loads still in `internal/service`), driversync's feed, proof's
+  assigning, reopening), how it gets on (`Moves`: status changes from the
+  office, the driver's app and texts, delivery, cancelling), what is written
+  about it (`Notes`), and its history, which `shipments/app.Service.Record`
+  writes and publishes on the bus as `shipment.<type>` (the pages about loads
+  still in `internal/service`), driversync's feed, proof's
   uploads (the proofs themselves still in `internal/service`), notify's texts,
   email and pushes to drivers' phones, and
   customer: tracking and confirming a delivery, for the pages and the API.

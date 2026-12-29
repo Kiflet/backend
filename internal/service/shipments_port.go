@@ -7,9 +7,11 @@ import (
 	"github.com/google/uuid"
 
 	customerapp "github.com/kiflet/backend/internal/modules/customer/app"
+	"github.com/kiflet/backend/internal/modules/identity"
 	"github.com/kiflet/backend/internal/modules/shipments"
 	shipmentsapp "github.com/kiflet/backend/internal/modules/shipments/app"
 	"github.com/kiflet/backend/internal/platform/database"
+	"github.com/kiflet/backend/internal/platform/versions"
 )
 
 // Shipments is what this package needs of the shipments module
@@ -21,26 +23,8 @@ type Shipments interface {
 	// Get finds one of a company's shipments; one not there is ErrNoShipment.
 	Get(ctx context.Context, conn database.Conn, tenantID, id uuid.UUID) (shipments.Shipment, error)
 
-	// Arrival is when a load is expected at the end of its trip.
-	Arrival(ctx context.Context, conn database.Conn, tenantID uuid.UUID, t shipmentsapp.Trip) (time.Time, error)
-
-	// SetETA records when the shipment is expected.
-	SetETA(ctx context.Context, conn database.Conn, arg shipments.ETA) error
-
 	// SetDriver changes the driver alone.
 	SetDriver(ctx context.Context, conn database.Conn, arg shipments.DriverChange) (shipments.Shipment, error)
-
-	// SetStatusDetail moves the shipment to a status with its reason and times.
-	SetStatusDetail(ctx context.Context, conn database.Conn, arg shipments.StatusDetail) (shipments.Shipment, error)
-
-	// SetStatus moves the shipment to a status.
-	SetStatus(ctx context.Context, conn database.Conn, arg shipments.StatusUpdate) (shipments.Shipment, error)
-
-	// SetMoveTime dates a move told by SMS as the driver's app does.
-	SetMoveTime(ctx context.Context, conn database.Conn, arg shipments.MoveTime) (shipments.Shipment, error)
-
-	// SetConfirmToken stores the hash of a customer's confirmation link.
-	SetConfirmToken(ctx context.Context, conn database.Conn, arg shipments.ConfirmToken) error
 
 	// CountActiveForDriver counts the shipments a driver has now.
 	CountActiveForDriver(ctx context.Context, conn database.Conn, arg shipments.DriverCount) (int64, error)
@@ -79,15 +63,25 @@ type Shipments interface {
 	WasAssignedTo(ctx context.Context, conn database.Conn, arg shipments.AssignedQuery) (bool, error)
 	// HeldAmong are those of some shipments a driver has or ever had.
 	HeldAmong(ctx context.Context, conn database.Conn, arg shipments.HeldQuery) ([]uuid.UUID, error)
+}
 
-	// WasRefused says whether a device's change was refused, if it was recorded: with no rows, it wasn't.
-	WasRefused(ctx context.Context, conn database.Conn, arg shipments.ClientEventQuery) (bool, error)
+// Moves move a load on (shipments/app.Moves).
+type Moves interface {
+	// Change gives a load the status its driver says it has. It returns
+	// shipments.ErrSameStatus for the one it has already.
+	Change(
+		ctx context.Context, by identity.Actor, id uuid.UUID, expected versions.Expected, asked shipments.StatusChange,
+	) (shipments.Shipment, error)
+	// Deliver completes a load that is held, in the transaction of its proof of
+	// delivery.
+	Deliver(
+		ctx context.Context, tx *database.Tx, by identity.Actor, was shipments.Shipment, d shipmentsapp.Delivery,
+	) (shipments.Shipment, error)
+}
 
-	// OnlyTextedSince says whether a shipment's status has changed since a time, and only by the driver's own texts.
-	OnlyTextedSince(ctx context.Context, conn database.Conn, arg shipments.OnlyTextedQuery) (bool, error)
-
-	// TextOfMove is the driver's text that told of a move their app made, if one did: otherwise no rows.
-	TextOfMove(ctx context.Context, conn database.Conn, arg shipments.TextOfMoveQuery) (shipments.Event, error)
+// Notes are what is written about a load (shipments/app.Notes).
+type Notes interface {
+	WriteToOffice(ctx context.Context, by identity.Actor, id uuid.UUID, message, clientID string, at time.Time) error
 }
 
 // ShipmentFiles are a shipment's documents and charges. The files themselves are

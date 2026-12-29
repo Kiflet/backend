@@ -11,6 +11,7 @@ import (
 
 	"github.com/kiflet/backend/internal/modules/shipments"
 	"github.com/kiflet/backend/internal/modules/shipments/domain"
+	"github.com/kiflet/backend/internal/modules/shipments/store"
 	"github.com/kiflet/backend/internal/platform/apperror"
 	"github.com/kiflet/backend/internal/platform/geo"
 	"github.com/kiflet/backend/internal/platform/versions"
@@ -199,6 +200,40 @@ func TestLeftUndone(t *testing.T) {
 			_, err := p.dispatch().BookImport(t.Context(), p.office(), []byte(file))
 			return err
 		}},
+		"depart": {func() *played { return since(domain.StatusAssigned) }, func(p *played) error {
+			_, err := p.moves().Change(t.Context(), p.theDriver("app"), p.load.ID, nil, phoned("in_transit", 0))
+			return err
+		}},
+		"deliver": {func() *played { return since(domain.StatusArrived) }, func(p *played) error {
+			_, err := p.moves().Change(t.Context(), p.office(), p.load.ID, nil, shipments.StatusChange{Status: "delivered"})
+			return err
+		}},
+		"tell of another delay": {func() *played { return since(domain.StatusDelayed) }, func(p *played) error {
+			_, err := p.moves().Change(t.Context(), p.office(), p.load.ID, nil, shipments.StatusChange{Status: "delayed", Reason: "weather"})
+			return err
+		}},
+		"date a texted move": {func() *played {
+			p := since(domain.StatusDelayed)
+			p.texted, p.told = true, &store.ShipmentEvent{OccurredAt: *p.load.StatusChangedAt}
+			return p
+		}, func(p *played) error {
+			asked := phoned("delayed", 3*time.Hour)
+			asked.Reason = "weather"
+			_, err := p.moves().Change(t.Context(), p.theDriver("app"), p.load.ID, nil, asked)
+			return err
+		}},
+		"date a texted departure": {func() *played {
+			p := since(domain.StatusArrived)
+			p.texted, p.told, p.load.PickedUpAt = true, &store.ShipmentEvent{}, &now
+			return p
+		}, func(p *played) error {
+			_, err := p.moves().Change(t.Context(), p.theDriver("app"), p.load.ID, nil, phoned("in_transit", 3*time.Hour))
+			return err
+		}},
+		"cancel": {waiting, func(p *played) error {
+			_, err := p.moves().Cancel(t.Context(), p.office(), p.load.ID, nil, "duplicate", "")
+			return err
+		}},
 		"options": {waiting, func(p *played) error {
 			_, err := p.dispatch().Options(t.Context(), p.company.ID, p.load.ID)
 			return err
@@ -212,15 +247,26 @@ func TestLeftUndone(t *testing.T) {
 		if err := c.do(all); err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}
-		for _, step := range all.ran {
+		leftUndone(t, name, all.ran, func(fails map[string]error) (bool, error) {
 			p := c.load()
-			p.fails = map[string]error{step: errLost}
-			if err := c.do(p); !errors.Is(err, errLost) {
-				t.Errorf("%s, when %s fails: %v", name, step, err)
-			}
-			if p.committed {
-				t.Errorf("%s, when %s fails: stored all the same", name, step)
-			}
+			p.fails = fails
+			err := c.do(p)
+			return p.committed, err
+		})
+	}
+}
+
+// leftUndone checks a change with each of its steps failing in turn. do makes it,
+// and says whether anything was stored.
+func leftUndone(t *testing.T, name string, steps []string, do func(fails map[string]error) (bool, error)) {
+	t.Helper()
+	for _, step := range steps {
+		stored, err := do(map[string]error{step: errLost})
+		if !errors.Is(err, errLost) {
+			t.Errorf("%s, when %s fails: %v", name, step, err)
+		}
+		if stored {
+			t.Errorf("%s, when %s fails: stored all the same", name, step)
 		}
 	}
 }

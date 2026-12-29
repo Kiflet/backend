@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -46,6 +47,8 @@ type office struct {
 	crew     app.Crew
 	expected versions.Expected
 	did      string
+	asked    shipments.StatusChange
+	wrote    [3]string // to whom, what, and whether by SMS
 	ids      []uuid.UUID
 	trip     [3]string
 	options  uuid.UUID
@@ -164,13 +167,39 @@ func (o *office) AssignMany(
 	}, o.fails
 }
 
+func (o *office) Change(
+	_ context.Context, by identity.Actor, _ uuid.UUID, expected versions.Expected, asked shipments.StatusChange,
+) (shipments.Shipment, error) {
+	o.asked = asked
+	return o.change("move", by, expected, app.Crew{})
+}
+
+func (o *office) Cancel(
+	_ context.Context, by identity.Actor, _ uuid.UUID, expected versions.Expected, reason, note string,
+) (shipments.Shipment, error) {
+	o.asked = shipments.StatusChange{Status: "cancelled", Reason: reason, Note: note}
+	return o.change("cancel", by, expected, app.Crew{})
+}
+
+func (o *office) Add(_ context.Context, _ identity.Actor, _ uuid.UUID, note string) error {
+	o.wrote = [3]string{"office", note, "false"}
+	return o.fails
+}
+
+func (o *office) WriteToDriver(
+	_ context.Context, _ identity.Actor, _ uuid.UUID, message string, bySMS bool,
+) (bool, error) {
+	o.wrote = [3]string{"driver", message, strconv.FormatBool(bySMS)}
+	return bySMS, o.fails
+}
+
 // call sends the operations a request, from someone in the office.
 func (o *office) call(t *testing.T, method, path, body string, header http.Header) *httptest.ResponseRecorder {
 	t.Helper()
 	ops := apihttp.Operations(struct {
 		apihttp.NotMoved
 		*Handler
-	}{Handler: New(Deps{Bookings: o, Imports: o, Assignments: o, Site: "https://kiflet.example"})},
+	}{Handler: New(Deps{Bookings: o, Imports: o, Assignments: o, Moves: o, Notes: o, Site: "https://kiflet.example"})},
 		apihttp.NewErrors(slog.New(slog.DiscardHandler)))
 	r := chi.NewRouter()
 	r.Use(func(next http.Handler) http.Handler {
@@ -189,6 +218,9 @@ func (o *office) call(t *testing.T, method, path, body string, header http.Heade
 	r.Patch("/shipments/{ref}", ops.UpdateShipment)
 	r.Post("/shipments/{ref}/assign", ops.AssignShipment)
 	r.Post("/shipments/{ref}/reopen", ops.ReopenShipment)
+	r.Post("/shipments/{ref}/status", ops.ChangeShipmentStatus)
+	r.Post("/shipments/{ref}/cancel", ops.CancelShipment)
+	r.Post("/shipments/{ref}/notes", ops.AddShipmentNote)
 	r.Get("/estimate", ops.GetEstimate)
 
 	p := &identity.Principal{UserID: uuid.New(), TenantID: company, Role: "dispatcher"}
@@ -308,6 +340,7 @@ func TestAnotherCopy(t *testing.T) {
 	o := booked()
 	for _, c := range [][3]string{
 		{http.MethodPatch, "", `{}`}, {http.MethodPost, "/assign", `{}`}, {http.MethodPost, "/reopen", ""},
+		{http.MethodPost, "/status", `{"status":"arrived"}`}, {http.MethodPost, "/cancel", `{"reason":"other"}`},
 	} {
 		w := o.call(t, c[0], o.path(c[1]), c[2], http.Header{"If-Match": {`"3"`}})
 		var got struct {
@@ -350,6 +383,65 @@ func TestAssignShipment(t *testing.T) {
 	}
 	if w := o.call(t, http.MethodPost, o.path("/assign"), `{"driver":"abc"}`, nil); w.Code != 400 {
 		t.Errorf("a misspelt field: %d %s", w.Code, w.Body)
+	}
+}
+
+func TestMoveShipment(t *testing.T) {
+	for name, c := range map[string]struct {
+		path, body string
+		asked      shipments.StatusChange
+	}{
+		"a delay":          {"/status", `{"status":"delayed","reason":"weather","note":"Rain"}`, shipments.StatusChange{Status: "delayed", Reason: "weather", Note: "Rain"}},
+		"an arrival":       {"/status", `{"status":"arrived"}`, shipments.StatusChange{Status: "arrived"}},
+		"a cancelled load": {"/cancel", `{"reason":"other","note":"Lost"}`, shipments.StatusChange{Status: "cancelled", Reason: "other", Note: "Lost"}},
+	} {
+		o := booked()
+		w := o.call(t, http.MethodPost, o.path(c.path), c.body, http.Header{"If-Match": {`"4"`}})
+		if w.Code != http.StatusOK || o.asked != c.asked || !slices.Equal(o.expected, versions.Expected{4}) || w.Header().Get("ETag") != `"4"` {
+			t.Errorf("%s: %d, %+v", name, w.Code, o.asked)
+		}
+	}
+	o := booked()
+	o.fails = shipments.ErrSameStatus
+	if w := o.call(t, http.MethodPost, o.path("/status"), `{"status":"pending"}`, nil); w.Code != http.StatusOK {
+		t.Errorf("as it is already: %d %s", w.Code, w.Body)
+	}
+	for _, c := range []struct {
+		path, body string
+		want       int
+	}{
+		{o.path("/status"), `{"status":"flying"}`, 400},
+		{o.path("/cancel"), `{"because":"other"}`, 400},
+		{"/shipments/ET-1/status", `{"status":"arrived"}`, 404},
+		{"/shipments/ET-1/cancel", `{"reason":"other"}`, 404},
+	} {
+		o := booked()
+		if w := o.call(t, http.MethodPost, c.path, c.body, nil); w.Code != c.want || o.did != "" {
+			t.Errorf("%s %s: %d %s", c.path, c.body, w.Code, w.Body)
+		}
+	}
+}
+
+func TestAddShipmentNote(t *testing.T) {
+	for body, want := range map[string][3]string{
+		`{"to":"office","text":"Call them"}`:            {"office", "Call them", "false"},
+		`{"to":"driver","text":"Wait"}`:                 {"driver", "Wait", "false"},
+		`{"to":"driver","text":"Wait","sms":true}`:      {"driver", "Wait", "true"},
+		`{"to":"office","text":"Call them","sms":true}`: {"office", "Call them", "false"},
+	} {
+		o := booked()
+		var got api.NoteSent
+		read(t, o.call(t, http.MethodPost, o.path("/notes"), body, nil), http.StatusCreated, &got)
+		if o.wrote != want || strconv.FormatBool(got.Texted) != want[2] {
+			t.Errorf("%s: %v, answered %+v", body, o.wrote, got)
+		}
+	}
+	o := booked()
+	if w := o.call(t, http.MethodPost, o.path("/notes"), `{"to":"customer","text":"Hello"}`, nil); w.Code != 400 || !strings.Contains(w.Body.String(), `"to"`) {
+		t.Errorf("to someone else: %d %s", w.Code, w.Body)
+	}
+	if w := o.call(t, http.MethodPost, "/shipments/ET-1/notes", `{"to":"office","text":"Hello"}`, nil); w.Code != 404 {
+		t.Errorf("about no load: %d %s", w.Code, w.Body)
 	}
 }
 
@@ -445,6 +537,8 @@ func TestFaults(t *testing.T) {
 	o.fails = errors.New("the database is down")
 	for path, body := range map[string]string{
 		"POST /shipments": booking + "}", "PATCH " + o.path(""): "{}", "POST " + o.path("/assign"): "{}",
+		"POST " + o.path("/status"): `{"status":"arrived"}`, "POST " + o.path("/cancel"): "{}",
+		"POST " + o.path("/notes"):  `{"to":"office"}`,
 		"POST " + o.path("/reopen"): "", "POST /shipments/assign": "{}", "GET /shipments/options": "", "GET /estimate": "",
 		"GET /shipments/import": "", "POST /shipments/import": "x", "POST /shipments/import/check": "x",
 	} {

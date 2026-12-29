@@ -94,3 +94,7 @@ WITH devices AS (
     DELETE FROM driver_diagnostics r WHERE r.driver_id = sqlc.arg(driver_id) AND r.tenant_id = sqlc.arg(tenant_id)
 )
 DELETE FROM sync_metadata m WHERE m.driver_id = sqlc.arg(driver_id);
+
+-- name: GetLastSync :one
+-- tenant: none, sync_metadata has no tenant_id: the caller found the driver in their company.
+SELECT last_sync_at FROM sync_metadata WHERE driver_id = sqlc.arg(driver_id);

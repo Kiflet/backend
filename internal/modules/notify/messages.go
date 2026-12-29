@@ -26,6 +26,11 @@ const (
 // waiting for it, and it reaches a phone that opted out: its owner asked.
 func (p Purpose) Secret() bool { return p == Credential || p == Code }
 
+// QuietAfter is how long after a driver's app was last heard from what the office
+// writes to them goes by SMS as well (FR-035 AC-035.1). The app shows messages
+// only once it syncs, which it doesn't without data.
+const QuietAfter = 15 * time.Minute
+
 // Text is an SMS to send.
 type Text struct {
 	// TenantID is whose text it is; none for one that no company sends.

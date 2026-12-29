@@ -27,12 +27,7 @@ type (
 
 // The arguments of what app.Service does.
 type (
-	ETA                  = store.SetShipmentETAParams
 	DriverChange         = store.SetShipmentDriverParams
-	StatusDetail         = store.SetShipmentStatusDetailParams
-	StatusUpdate         = store.SetShipmentStatusParams
-	MoveTime             = store.SetShipmentMoveTimeParams
-	ConfirmToken         = store.SetShipmentConfirmTokenParams
 	CustomerConfirmation = store.SetCustomerConfirmationParams
 	CustomerFeedback     = store.SetCustomerFeedbackParams
 	DriverShipments      = store.ListActiveShipmentsByDriverParams
@@ -41,16 +36,12 @@ type (
 	DriverRecent         = store.ListRecentShipmentsByDriverParams
 	DeliveredSince       = store.CountDeliveredSinceParams
 	CreatedSince         = store.CountShipmentsCreatedSinceParams
-	NewEvent             = store.CreateShipmentEventParams
 	EventsQuery          = store.ListShipmentEventsParams
 	ActivityQuery        = store.ListTenantActivityParams
 	DriverMessagesQuery  = store.ListDriverMessagesParams
 	UnassignedQuery      = store.ListShipmentsUnassignedFromDriverSinceParams
 	AssignedQuery        = store.WasAssignedToParams
 	HeldQuery            = store.HeldAmongParams
-	ClientEventQuery     = store.WasClientEventRefusedParams
-	OnlyTextedQuery      = store.OnlyTextedSinceParams
-	TextOfMoveQuery      = store.GetTextOfMoveParams
 )
 
 var (

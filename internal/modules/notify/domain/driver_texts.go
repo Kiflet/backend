@@ -64,15 +64,6 @@ type DriverText struct {
 	Note   string
 }
 
-// Reason is the code of why a load is late or has a problem, for a report that
-// says so: a text has only the driver's own words for it, its note.
-func (t DriverText) Reason() string {
-	if t.Status == shipments.StatusDelayed || t.Status == shipments.StatusIssue {
-		return "other"
-	}
-	return ""
-}
-
 // ParseDriverText reads a driver's text. It says false of one that is neither
 // a keyword nor a report.
 func ParseDriverText(body string) (DriverText, bool) {

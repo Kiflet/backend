@@ -27,7 +27,7 @@ func (d *Dispatch) BookImport(ctx context.Context, by identity.Actor, file []byt
 			"Some rows can't be booked. Check the file, correct them and send it again.")
 	}
 	var booked []shipments.Shipment
-	err = d.inChange(ctx, by, func(ctx context.Context, c change) error {
+	err = d.dispatch(ctx, by, func(ctx context.Context, c dispatching) error {
 		if err := c.requireWritable(ctx); err != nil {
 			return err
 		}

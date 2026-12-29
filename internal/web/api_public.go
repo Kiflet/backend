@@ -3,7 +3,6 @@ package web
 import (
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
 	"net/http"
 	"strconv"
 	"strings"
@@ -42,7 +41,7 @@ var publicAPI = []apiRoute{
 	{http.MethodGet, "/shipments/{ref}", func(s *Server) http.HandlerFunc { return s.apiShipmentGet }},
 	{http.MethodPatch, "/shipments/{ref}", func(s *Server) http.HandlerFunc { return s.ops.UpdateShipment }},
 	{http.MethodPost, "/shipments/{ref}/assign", func(s *Server) http.HandlerFunc { return s.ops.AssignShipment }},
-	{http.MethodPost, "/shipments/{ref}/cancel", func(s *Server) http.HandlerFunc { return s.apiShipmentCancel }},
+	{http.MethodPost, "/shipments/{ref}/cancel", func(s *Server) http.HandlerFunc { return s.ops.CancelShipment }},
 	{http.MethodGet, "/shipments/{ref}/events", func(s *Server) http.HandlerFunc { return s.apiShipmentEvents }},
 	{http.MethodGet, "/drivers", func(s *Server) http.HandlerFunc { return s.apiDriverList }},
 }
@@ -113,24 +112,6 @@ func apiLang(r *http.Request) string {
 	return text.English
 }
 
-// decodeAPI reads a request body, refusing fields the API doesn't have: a
-// misspelt field should be an error, not a booking without it.
-func decodeAPI(r *http.Request, v any) error {
-	dec := json.NewDecoder(r.Body)
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(v); err != nil {
-		msg := "The request body is not valid JSON."
-		if apihttp.TooLarge(err) {
-			return &service.Error{Kind: service.KindTooLarge, Message: "The request body is larger than the API takes (64 KB)."}
-		}
-		if f, ok := strings.CutPrefix(err.Error(), "json: unknown field "); ok {
-			msg = "The request has a field the API doesn't know: " + f + "."
-		}
-		return &service.Error{Kind: service.KindInvalid, Message: msg}
-	}
-	return nil
-}
-
 // ---------------------------------------------------------------------------
 // Shipments
 // ---------------------------------------------------------------------------
@@ -197,28 +178,6 @@ func (s *Server) apiShipmentGet(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.writeShipment(w, r, http.StatusOK, sh)
-}
-
-func (s *Server) apiShipmentCancel(w http.ResponseWriter, r *http.Request) {
-	var in struct {
-		Reason string `json:"reason"`
-		Note   string `json:"note"`
-	}
-	if err := decodeAPI(r, &in); err != nil {
-		s.apiError(w, r, err)
-		return
-	}
-	sh, err := s.apiFind(r)
-	if err != nil {
-		s.apiError(w, r, err)
-		return
-	}
-	out, err := s.svc.Shipments.Cancel(ifMatch(r), apiActor(r), sh.ID, in.Reason, in.Note)
-	if err != nil {
-		s.apiChangeError(w, r, sh.ID, err)
-		return
-	}
-	s.writeShipment(w, r, http.StatusOK, out)
 }
 
 type apiPosition struct {
