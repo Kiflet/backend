@@ -262,8 +262,8 @@ What moving audit, tenancy, identity, fleet and part of shipments taught:
   request runs it; it stays one query, and is not cached (architecture,
   section 7).
 - **A check that needs another module's data is passed in:**
-  `identity.Codes.Issue` takes the daily SMS budget, which counts
-  messaging's texts, as a function it runs where it ran before.
+  `identity/app.Codes` is given what counts a company's texts of the day,
+  which are notify's, as the small interface it declares (`CodesDeps.Texts`).
 - **A table may have columns of two modules:** `users` is identity's, but
   its driver profile columns (`vehicle_id`, `licence_expires_on`, the app
   settings) are fleet's, and fleet's store has their queries.

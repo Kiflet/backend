@@ -117,7 +117,7 @@ linters:
     rules:
       # Not rewritten yet (docs/rewrite.md): a folder leaves both lists, which
       # are the same, in the pull request that rewrites it. Nothing is added.
-      - path: &old "^(cmd/sandbox/|cmd/server/seed|(internal/(db|model|sandbox|service|web)|internal/modules/(customer|driversync|identity|proof|shipments)|internal/platform/(api|apperror|database|events|geo|phone|text)|pkg/(broker|console|filebackup|hash|mail|metrics|payments|push|retry|sms|storage|tracing|websocket))/)"
+      - path: &old "^(cmd/sandbox/|cmd/server/seed|internal/modules/identity/(app/)?(signups|users)[.]go|(internal/(db|model|sandbox|service|web)|internal/modules/(customer|driversync|proof|shipments)|internal/platform/(api|apperror|database|events|geo|phone|text)|pkg/(broker|console|filebackup|hash|mail|metrics|payments|push|retry|sms|storage|tracing|websocket))/)"
         linters: [contextcheck, errorlint, exhaustive, forbidigo, funlen, gochecknoinits, gocyclo, interfacebloat, lll, nilerr, noctx, revive, unparam]
       - path: *old
         linters: [errcheck]

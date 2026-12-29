@@ -8,9 +8,9 @@ import (
 
 	"github.com/kiflet/backend/internal/model"
 	"github.com/kiflet/backend/internal/modules/identity"
+	identityhttp "github.com/kiflet/backend/internal/modules/identity/http"
 	"github.com/kiflet/backend/internal/platform/api"
 	"github.com/kiflet/backend/internal/platform/geo"
-	"github.com/kiflet/backend/internal/platform/text"
 	"github.com/kiflet/backend/internal/service"
 )
 
@@ -21,8 +21,8 @@ import (
 func (s *Server) mountSessionAPI(r chi.Router, signIn, lookup, strict func(http.Handler) http.Handler) {
 	r.Group(func(r chi.Router) {
 		r.Use(appOnly)
-		r.With(signIn).Post("/session", s.apiSignIn)
-		r.Delete("/session", s.apiSignOut)
+		r.With(signIn).Post("/session", s.ops.SignIn)
+		r.With(s.maybeSession).Delete("/session", s.ops.SignOut)
 
 		r.Get("/plans", s.apiPlans)
 		r.Get("/signup/options", s.apiSignupOptions)
@@ -31,11 +31,11 @@ func (s *Server) mountSessionAPI(r chi.Router, signIn, lookup, strict func(http.
 		r.With(strict).Post("/signup/verify", s.apiSignupVerify)
 		r.With(strict).Post("/signup/resend", s.apiSignupResend)
 
-		r.With(strict).Post("/password/forgot", s.apiForgotPassword)
-		r.With(lookup).Get("/password/reset/{token}", s.apiPasswordReset)
-		r.With(strict).Post("/password/reset/{token}", s.apiResetPassword)
-		r.With(strict).Post("/password/reset-phone", s.apiResetPasswordByCode)
-		r.With(lookup).Post("/email/verify/{token}", s.apiVerifyEmail)
+		r.With(strict).Post("/password/forgot", s.ops.ForgotPassword)
+		r.With(lookup).Get("/password/reset/{token}", s.ops.GetPasswordReset)
+		r.With(strict).Post("/password/reset/{token}", s.ops.ResetPassword)
+		r.With(strict).Post("/password/reset-phone", s.ops.ResetPasswordByCode)
+		r.With(lookup).Post("/email/verify/{token}", s.ops.VerifyEmail)
 
 		r.With(s.requireSession).Get("/me", s.apiMe)
 	})
@@ -45,20 +45,40 @@ func (s *Server) mountSessionAPI(r chi.Router, signIn, lookup, strict func(http.
 // the API does, where the pages' requireStaff sends them to sign in.
 func (s *Server) requireSession(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		c, err := r.Cookie(sessionCookie)
+		c, err := r.Cookie(identityhttp.CookieName)
 		if err != nil {
 			writeJSONError(w, r, http.StatusUnauthorized, "unauthorized", "Sign in required.")
 			return
 		}
-		p, err := s.svc.Auth.Authenticate(r.Context(), c.Value, service.SessionWeb)
+		p, err := s.sessions.Authenticate(r.Context(), c.Value, identity.SessionWeb)
 		if err != nil {
 			if _, ended := service.AsError(err); ended {
-				s.clearSessionCookie(w)
+				http.SetCookie(w, s.cookies.Ended())
 			}
 			s.apiError(w, r, err)
 			return
 		}
 		next.ServeHTTP(w, withPrincipal(r, p))
+	})
+}
+
+// maybeSession is requireSession for signing out, which someone whose session
+// has already ended may ask for too. When it can't tell, the request fails
+// and the cookie stays, to try again.
+func (s *Server) maybeSession(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if c, err := r.Cookie(identityhttp.CookieName); err == nil {
+			p, err := s.sessions.Authenticate(r.Context(), c.Value, identity.SessionWeb)
+			if _, ended := service.AsError(err); err != nil && !ended {
+				s.apiError(w, r, err)
+				return
+			}
+			if err == nil {
+				r = withPrincipal(r, p)
+				r = r.WithContext(identity.WithActor(r.Context(), actor(r)))
+			}
+		}
+		next.ServeHTTP(w, r)
 	})
 }
 
@@ -83,55 +103,6 @@ func (s *Server) requireCompany(next http.Handler) http.Handler {
 		}
 		next.ServeHTTP(w, r)
 	})
-}
-
-// signedIn sets the session's cookie and answers with what the web app
-// needs to choose the next page. persist is when the cookie ends; zero
-// keeps it until the browser closes.
-func (s *Server) signedIn(w http.ResponseWriter, res *service.LoginResult, persist time.Time, out api.SignedIn) {
-	s.setSessionCookie(w, res.Token, persist)
-	out.Role, out.MustChangePassword = roleCode(res.Principal), res.Principal.MustChangeCredential
-	writeJSON(w, http.StatusCreated, out)
-}
-
-func roleCode(p *service.Principal) api.CodeLabel {
-	return api.CodeLabel{Code: p.Role, Label: text.Label(text.English, text.Office, text.KindRole, p.Role)}
-}
-
-func (s *Server) apiSignIn(w http.ResponseWriter, r *http.Request) {
-	var in api.SignInJSONBody
-	if err := decodeJSON(r, &in); err != nil {
-		s.apiError(w, r, err)
-		return
-	}
-	remember := in.Remember != nil && *in.Remember
-	res, err := s.svc.Auth.StaffLogin(r.Context(), in.Identifier, in.Password, remember, clientInfo(r))
-	if err != nil {
-		s.apiError(w, r, err)
-		return
-	}
-	var persist time.Time
-	if remember {
-		persist = res.ExpiresAt
-	}
-	s.signedIn(w, res, persist, api.SignedIn{})
-}
-
-// apiSignOut ends the session. One that has already ended is no error; one
-// that couldn't be ended is, and keeps its cookie to try again.
-func (s *Server) apiSignOut(w http.ResponseWriter, r *http.Request) {
-	if c, err := r.Cookie(sessionCookie); err == nil {
-		p, err := s.svc.Auth.Authenticate(r.Context(), c.Value, service.SessionWeb)
-		if err == nil {
-			err = s.svc.Auth.Logout(r.Context(), p, clientInfo(r))
-		}
-		if _, ended := service.AsError(err); err != nil && !ended {
-			s.apiError(w, r, err)
-			return
-		}
-	}
-	s.clearSessionCookie(w)
-	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 }
 
 func (s *Server) apiSignupOptions(w http.ResponseWriter, r *http.Request) {
@@ -218,11 +189,12 @@ func (s *Server) apiSignupVerify(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.clearSignupCookie(w)
-	var out api.SignedIn
+	http.SetCookie(w, s.cookies.For(res.Token, time.Time{}))
+	out := identityhttp.Welcome(res.Principal)
 	if res.Invoice != nil {
 		out.InvoiceId = &res.Invoice.ID
 	}
-	s.signedIn(w, res.LoginResult, time.Time{}, out)
+	writeJSON(w, http.StatusCreated, out)
 }
 
 func (s *Server) apiSignupResend(w http.ResponseWriter, r *http.Request) {
@@ -233,70 +205,10 @@ func (s *Server) apiSignupResend(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 }
 
-func (s *Server) apiForgotPassword(w http.ResponseWriter, r *http.Request) {
-	var in api.ForgotPasswordJSONBody
-	if err := decodeJSON(r, &in); err != nil {
-		s.apiError(w, r, err)
-		return
-	}
-	sent, err := s.svc.Auth.RequestReset(r.Context(), in.Identifier, clientInfo(r))
-	if err != nil {
-		s.apiError(w, r, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"by": sent.By, "to": sent.To})
-}
-
-func (s *Server) apiPasswordReset(w http.ResponseWriter, r *http.Request) {
-	who, err := s.svc.Auth.PasswordResetFor(r.Context(), chi.URLParam(r, "token"))
-	if err != nil {
-		s.apiError(w, r, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"name": who.Name, "email": who.Email})
-}
-
-func (s *Server) apiResetPassword(w http.ResponseWriter, r *http.Request) {
-	var in api.ResetPasswordJSONBody
-	if err := decodeJSON(r, &in); err != nil {
-		s.apiError(w, r, err)
-		return
-	}
-	res, err := s.svc.Auth.ResetPassword(r.Context(), chi.URLParam(r, "token"), in.NewPassword, clientInfo(r))
-	if err != nil {
-		s.apiError(w, r, err)
-		return
-	}
-	s.signedIn(w, res, time.Time{}, api.SignedIn{})
-}
-
-func (s *Server) apiResetPasswordByCode(w http.ResponseWriter, r *http.Request) {
-	var in api.ResetPasswordByCodeJSONBody
-	if err := decodeJSON(r, &in); err != nil {
-		s.apiError(w, r, err)
-		return
-	}
-	res, err := s.svc.Auth.ResetPasswordByCode(r.Context(), in.Phone, in.Code, in.NewPassword, clientInfo(r))
-	if err != nil {
-		s.apiError(w, r, err)
-		return
-	}
-	s.signedIn(w, res, time.Time{}, api.SignedIn{})
-}
-
-func (s *Server) apiVerifyEmail(w http.ResponseWriter, r *http.Request) {
-	email, err := s.svc.Auth.VerifyEmail(r.Context(), chi.URLParam(r, "token"), clientInfo(r))
-	if err != nil {
-		s.apiError(w, r, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"email": email})
-}
-
 func (s *Server) apiMe(w http.ResponseWriter, r *http.Request) {
 	p := principal(r)
 	out := api.Me{
-		Role: roleCode(p), MustChangePassword: p.MustChangeCredential, TimeZone: s.cfg.Timezone.String(),
+		Role: identityhttp.Welcome(p).Role, MustChangePassword: p.MustChangeCredential, TimeZone: s.cfg.Timezone.String(),
 		Actions: []string{}, Simulated: []string{},
 	}
 	out.Person.Id, out.Person.Name, out.Person.Phone = p.UserID, p.Name, p.Phone

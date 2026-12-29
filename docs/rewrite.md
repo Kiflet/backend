@@ -392,7 +392,7 @@ A module comes after the ones it calls.
 |---:|---|---:|---:|---|
 | 1 | **fleet** (done) | 318 | 1 | vehicles, papers, the drivers' profile |
 | 2 | **notify** (done) | 1,430 | 3 | what gets queued work to its senders (`internal/platform/work`); texts, inbound ones too, and email; pushes, and what the texts about a load say |
-| 3 | **tenancy, audit** (done), identity | 2,126 | 3 | the settings, suspending a company, the log; then sign-in and resets; then sign-up, the team and the drivers (their pages and accounts) |
+| 3 | **tenancy, audit, sign-in** (done), the rest of identity | 2,126 | 3 | the settings, suspending a company, the log; then sign-in and resets; then sign-up, the team and the drivers (their pages and accounts) |
 | 4 | shipments | 2,388 | 3 | booking, assigning, status, import, the board |
 | 5 | proof, customer | 670 | 1 | recording and reviewing a delivery, tracking pages' data |
 | 6 | tracking | 624 | 1 | positions, trails, the map |
@@ -451,7 +451,7 @@ would carry over. Each is fixed in a pull request of its own, with a test:
 1. **Old sessions can outlive a new password** (fixed). Changing a password,
    resetting a PIN, and a driver's sign-in each end the person's other
    sessions in a separate step whose error is thrown away
-   (`internal/service/auth.go:106`, `278`, `357`). If it fails, the old
+   (`internal/service/auth.go`, since rewritten). If it fails, the old
    sessions stay signed in and nobody is told. The new password or PIN and
    the end of the old sessions belong in one transaction.
 2. **The shipments CSV stops at 10,000 rows without saying so** (fixed)

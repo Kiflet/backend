@@ -522,12 +522,12 @@ func (s *Server) apiPersonReset(driver bool) http.HandlerFunc {
 		if !ok {
 			return
 		}
-		value, texted, err := s.svc.Auth.ResetCredential(r.Context(), principal(r), u.ID, clientInfo(r))
+		given, err := s.access.GiveTemporary(r.Context(), actor(r), u.ID)
 		if err != nil {
 			s.apiError(w, r, err)
 			return
 		}
-		writeJSON(w, http.StatusOK, s.credential(u, value, texted))
+		writeJSON(w, http.StatusOK, s.credential(u, given.Value, given.Texted))
 	}
 }
 

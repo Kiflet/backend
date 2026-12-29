@@ -2,7 +2,6 @@ package identity
 
 import (
 	"context"
-	"time"
 
 	"github.com/google/uuid"
 
@@ -22,6 +21,10 @@ func IsDriver(u User) bool { return u.Role == domain.RoleDriver }
 
 // ErrNoUser is a person who isn't there, or isn't in that company.
 var ErrNoUser = apperror.NotFound("Person not found.")
+
+// ErrAnonymised is a person whose details were removed.
+var ErrAnonymised = apperror.Conflict("This person's details were removed, so the account can't be used again. " +
+	"Add them as a new person instead.")
 
 // Person is who someone is in their company.
 type Person struct {
@@ -91,19 +94,6 @@ type Users interface {
 	SetRole(ctx context.Context, conn database.Conn, tenantID, id uuid.UUID, role string) error
 	SetActive(ctx context.Context, conn database.Conn, tenantID, id uuid.UUID, active bool) error
 
-	// FailedLogin counts a wrong credential and returns how many in a row.
-	FailedLogin(ctx context.Context, conn database.Conn, id uuid.UUID) (int32, error)
-	// Lock refuses sign-in until a time, and starts the count again.
-	Lock(ctx context.Context, conn database.Conn, id uuid.UUID, until time.Time) error
-	// LoggedIn records a sign-in and clears the count and any lock.
-	LoggedIn(ctx context.Context, conn database.Conn, id uuid.UUID) error
-	// SetPassword and SetPIN store a credential's hash, clearing the count
-	// and any lock; mustChange asks for another at the next sign-in.
-	SetPassword(ctx context.Context, conn database.Conn, id uuid.UUID, hash string, mustChange bool) error
-	SetPIN(ctx context.Context, conn database.Conn, id uuid.UUID, hash string, mustChange bool) error
-	// ResetPassword sets a password from a reset link, which also proves
-	// the address.
-	ResetPassword(ctx context.Context, conn database.Conn, tenantID, id uuid.UUID, hash string) error
 	// VerifyEmail confirms a person's address, if it is still theirs and
 	// not yet confirmed, and says whether it did.
 	VerifyEmail(ctx context.Context, conn database.Conn, tenantID, id uuid.UUID, email string) (bool, error)

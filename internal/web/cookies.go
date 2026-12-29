@@ -51,21 +51,3 @@ func (s *Server) lookupPhone(r *http.Request) (string, bool) {
 	}
 	return s.svc.Customers.Phone(c.Value)
 }
-
-func (s *Server) setSessionCookie(w http.ResponseWriter, token string, persistent time.Time) {
-	c := &http.Cookie{
-		Name: sessionCookie, Value: token, Path: "/",
-		HttpOnly: true, Secure: s.cfg.SecureCookies(), SameSite: http.SameSiteLaxMode,
-	}
-	if !persistent.IsZero() {
-		c.Expires = persistent
-	}
-	http.SetCookie(w, c)
-}
-
-func (s *Server) clearSessionCookie(w http.ResponseWriter) {
-	http.SetCookie(w, &http.Cookie{
-		Name: sessionCookie, Value: "", Path: "/", MaxAge: -1,
-		HttpOnly: true, Secure: s.cfg.SecureCookies(), SameSite: http.SameSiteLaxMode,
-	})
-}

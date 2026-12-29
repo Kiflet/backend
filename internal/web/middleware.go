@@ -33,12 +33,6 @@ import (
 	"github.com/kiflet/backend/pkg/tracing"
 )
 
-type ctxKey int
-
-const ctxIP ctxKey = iota
-
-const sessionCookie = "session"
-
 func principal(r *http.Request) *service.Principal {
 	return identity.PrincipalFrom(r.Context())
 }
@@ -63,25 +57,20 @@ func (s *Server) everyCompany(next http.Handler) http.Handler {
 	})
 }
 
-func remoteIP(r *http.Request) string {
-	ip, _ := r.Context().Value(ctxIP).(string)
-	return ip
-}
+func remoteIP(r *http.Request) string { return clientInfo(r).IP }
 
-func clientInfo(r *http.Request) service.ClientInfo {
-	return service.ClientInfo{IP: remoteIP(r), UserAgent: r.UserAgent()}
-}
+func clientInfo(r *http.Request) service.ClientInfo { return identity.ClientFrom(r.Context()) }
 
 func actor(r *http.Request) service.Actor {
 	return principal(r).Actor(service.SourceDashboard, remoteIP(r), r.UserAgent())
 }
 
-// clientIP determines the caller's address. Forwarding headers are believed
+// client notes where a request came from (identity.ClientFrom). Forwarding headers are believed
 // only when the deployment says a proxy sets them; otherwise anyone could
 // claim any address and walk around the rate limits. Even then, only the
 // last X-Forwarded-For entry: X-Real-IP is one the client can send too, and
 // proxies such as Caddy pass it through.
-func (s *Server) clientIP(next http.Handler) http.Handler {
+func (s *Server) client(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		ip, _, err := net.SplitHostPort(r.RemoteAddr)
 		if err != nil {
@@ -95,7 +84,8 @@ func (s *Server) clientIP(next http.Handler) http.Handler {
 				ip = last
 			}
 		}
-		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), ctxIP, ip)))
+		from := identity.ClientInfo{IP: ip, UserAgent: r.UserAgent()}
+		next.ServeHTTP(w, r.WithContext(identity.WithClient(r.Context(), from)))
 	})
 }
 
@@ -260,7 +250,7 @@ func (s *Server) requireDriver(next http.Handler) http.Handler {
 			writeJSONError(w, r, http.StatusUnauthorized, "unauthorized", "Sign in required.")
 			return
 		}
-		p, err := s.svc.Auth.Authenticate(r.Context(), token, service.SessionAPI)
+		p, err := s.sessions.Authenticate(r.Context(), token, identity.SessionAPI)
 		if err != nil {
 			s.apiError(w, r, err)
 			return

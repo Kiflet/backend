@@ -22,7 +22,7 @@ var _ identity.Signups = Signups{}
 func NewSignups(conn database.Conn) Signups { return Signups{q: store.New(conn)} }
 
 func (s Signups) Hold(ctx context.Context, n identity.NewSignup) (string, error) {
-	token := randomToken(32)
+	token := newToken()
 	err := s.q.CreatePendingSignup(ctx, store.CreatePendingSignupParams{
 		TokenHash: HashToken(token), Company: n.Company, City: n.City, FullName: n.FullName,
 		Email: n.Email, Phone: n.Phone, PasswordHash: n.PasswordHash,

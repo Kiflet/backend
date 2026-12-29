@@ -105,7 +105,7 @@ func makeLoad(ctx context.Context, cfg *config.Config, pool *pgxpool.Pool, log *
 		slots <- struct{}{}
 		wg.Go(func() {
 			defer func() { <-slots }()
-			got, err := loadCompany(ctx, a.Services, pool, pinHash, c, *perCompany)
+			got, err := loadCompany(ctx, a, pool, pinHash, c, *perCompany)
 			mu.Lock()
 			defer mu.Unlock()
 			phones = append(phones, got...)
@@ -134,7 +134,8 @@ func makeLoad(ctx context.Context, cfg *config.Config, pool *pgxpool.Pool, log *
 
 // loadCompany makes one company on the Enterprise plan, with its drivers
 // each on the road and signed in.
-func loadCompany(ctx context.Context, svc *service.Services, pool *pgxpool.Pool, pinHash string, c, drivers int) ([]loadPhone, error) {
+func loadCompany(ctx context.Context, a *app.App, pool *pgxpool.Pool, pinHash string, c, drivers int) ([]loadPhone, error) {
+	svc := a.Services
 	ci := service.ClientInfo{IP: "127.0.0.1", UserAgent: "seed-load"}
 	res, err := svc.Tenants.CreateCompany(ctx, service.SignupInput{
 		Company: fmt.Sprintf("Load Freight %d", c), City: "Addis Ababa", AdminName: "Load Admin",
@@ -180,7 +181,7 @@ func loadCompany(ctx context.Context, svc *service.Services, pool *pgxpool.Pool,
 		if _, err := svc.Shipments.ChangeStatus(ctx, driver, sh.ID, service.StatusChange{Status: model.StatusInTransit, By: model.ActorDriver}); err != nil {
 			return phones, fmt.Errorf("depart %d: %w", d, err)
 		}
-		login, err := svc.Auth.DriverLogin(ctx, number, loadPIN, ci)
+		login, err := a.Access.SignInDriver(ctx, number, loadPIN, ci)
 		if err != nil {
 			return phones, fmt.Errorf("sign in %d: %w", d, err)
 		}

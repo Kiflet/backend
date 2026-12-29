@@ -300,7 +300,7 @@ func (j *Jobs) Retention(ctx context.Context) error {
 	part("texts", j.texts.DeleteOld(ctx, before(retainSMS), before(retainEarlySMSReports)))
 	part("email", j.emails.DeleteOld(ctx, before(retainEmail)))
 	part("webhook deliveries", j.q.DeleteOldWebhookDeliveries(ctx, before(retainWebhooks)))
-	part("email links", j.links.DeleteOld(ctx, now.Add(-retainLinks)))
+	part("email links", j.access.DeleteOldLinks(ctx, now.Add(-retainLinks)))
 	drivers, err := j.feed.Prune(ctx, now.Add(-driversync.Retention))
 	some("drivers' change feeds", drivers, err)
 	part("phones and their reports", j.devices.PruneDevices(ctx, now))

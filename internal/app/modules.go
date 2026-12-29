@@ -13,6 +13,7 @@ import (
 	fleethttp "github.com/kiflet/backend/internal/modules/fleet/http"
 	"github.com/kiflet/backend/internal/modules/identity"
 	identityapp "github.com/kiflet/backend/internal/modules/identity/app"
+	identityhttp "github.com/kiflet/backend/internal/modules/identity/http"
 	notifyapp "github.com/kiflet/backend/internal/modules/notify/app"
 	notifydomain "github.com/kiflet/backend/internal/modules/notify/domain"
 	notifyhttp "github.com/kiflet/backend/internal/modules/notify/http"
@@ -35,7 +36,7 @@ type modules struct {
 	companies  *tenancyapp.Companies
 	sessions   *identityapp.Sessions
 	codes      *identityapp.Codes
-	links      identityapp.Links
+	access     *identityapp.Access
 	signups    identityapp.Signups
 	users      identityapp.Users
 	shipments  shipmentsapp.Service
@@ -51,11 +52,11 @@ func newModules(
 ) modules {
 	auditLog := auditapp.NewLog(log)
 	m := modules{
-		audit:      auditLog,
-		companies:  tenancyapp.NewCompanies(tenancyapp.CompaniesDeps{DB: pool, Audit: auditLog}),
-		sessions:   identityapp.NewSessions(pool, nil, cfg.Support.Email),
-		codes:      identityapp.NewCodes(pool, cfg.Secret, nil),
-		links:      identityapp.NewLinks(pool),
+		audit:     auditLog,
+		companies: tenancyapp.NewCompanies(tenancyapp.CompaniesDeps{DB: pool, Audit: auditLog}),
+		sessions: identityapp.NewSessions(identityapp.SessionsDeps{
+			DB: pool, Now: time.Now, SupportEmail: cfg.Support.Email, Log: log,
+		}),
 		signups:    identityapp.NewSignups(pool),
 		users:      identityapp.NewUsers(pool),
 		shipments:  shipmentsapp.New(bus),
@@ -72,6 +73,14 @@ func newModules(
 	})
 	m.emails = notifyapp.NewEmails(notifyapp.EmailsDeps{
 		DB: pool, Sender: outside.mail, Work: handoff, AppName: cfg.AppName, Now: time.Now, Log: log,
+	})
+	m.codes = identityapp.NewCodes(identityapp.CodesDeps{
+		DB: pool, Texts: m.texts, Secret: cfg.Secret, PerDay: cfg.SMS.CodesPerDay, Now: time.Now, Log: log,
+	})
+	m.access = identityapp.NewAccess(identityapp.AccessDeps{
+		DB: pool, Sessions: m.sessions, Codes: m.codes, Companies: m.companies, Audit: auditLog,
+		Texts: m.texts, Emails: m.emails, Now: time.Now,
+		Names: identityapp.Names{App: cfg.AppName, Site: cfg.PublicURL, SupportEmail: cfg.Support.Email},
 	})
 	return m
 }
@@ -175,16 +184,18 @@ type operations struct {
 	apihttp.NotMoved
 	*auditOperations
 	*fleetOperations
+	*identityOperations
 	*notifyOperations
 	*tenancyOperations
 }
 
 // These name the modules' Handlers, since each module's type has that name.
 type (
-	auditOperations   = audithttp.Handler
-	fleetOperations   = fleethttp.Handler
-	notifyOperations  = notifyhttp.Handler
-	tenancyOperations = tenancyhttp.Handler
+	auditOperations    = audithttp.Handler
+	fleetOperations    = fleethttp.Handler
+	identityOperations = identityhttp.Handler
+	notifyOperations   = notifyhttp.Handler
+	tenancyOperations  = tenancyhttp.Handler
 )
 
 // settings are what the business services need of the deployment's.
@@ -198,7 +209,6 @@ func settings(cfg *config.Config) service.Settings {
 		SupportEmail:    cfg.Support.Email,
 		BankDetails:     cfg.Payments.BankDetails,
 		RetainShipments: time.Duration(cfg.RetainShipmentDays) * 24 * time.Hour,
-		CodesPerDay:     cfg.SMS.CodesPerDay,
 		PrivateWebhooks: cfg.PrivateWebhooks,
 	}
 }
