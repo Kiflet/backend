@@ -120,6 +120,13 @@ func (h *Handoff) WakeHere(k Kind) {
 	}
 }
 
+// WakeAllHere wakes every one of this process's senders.
+func (h *Handoff) WakeAllHere() {
+	for k := range h.woken {
+		h.WakeHere(k)
+	}
+}
+
 // queued says whether a kind of work goes through RabbitMQ.
 func (h *Handoff) queued(k Kind) bool { return h.queue != nil && h.queue.Has(k) }
 
