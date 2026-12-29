@@ -85,9 +85,12 @@ the plan, not from those.
   module's transaction takes that transaction as a `database.Conn`
   (`internal/platform/database`; from `internal/service`, `q.Conn()`).
   **Fleet is written the way all of them will be** (`docs/rewrite.md`,
-  section 5), and so is notify: the root has types and errors, and whoever
-  calls it declares the interface they need (`internal/service/fleet.go`,
-  `messages.go`). The others still have one interface each in `<name>.go`.
+  section 5), and so are notify, audit, tenancy and identity: the root has
+  types and errors, and whoever calls it declares the interface they need
+  (`internal/service/fleet.go`, `identity.go`, `messages.go`). The others
+  still have one interface each in `<name>.go`. A company is a
+  `tenancy.Company`; what it pays for is billing's, and only
+  `internal/service` reads it (`core.tenant`).
   `internal/modules/boundaries_test.go` checks what each imports: the
   platform packages, `pkg/`, its own packages and other modules' root
   packages, never `internal/service`, `db` or `model`; and `internal/http`

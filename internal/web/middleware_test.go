@@ -45,7 +45,7 @@ func TestClientIPBelievesOnlyTheProxy(t *testing.T) {
 				req.Header.Add(h[0], h[1])
 			}
 			var got string
-			s.clientIP(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+			s.client(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
 				got = remoteIP(r)
 			})).ServeHTTP(httptest.NewRecorder(), req)
 			if got != c.want {

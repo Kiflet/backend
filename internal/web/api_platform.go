@@ -16,7 +16,6 @@ import (
 	"github.com/kiflet/backend/internal/db"
 	apihttp "github.com/kiflet/backend/internal/http"
 	"github.com/kiflet/backend/internal/model"
-	"github.com/kiflet/backend/internal/modules/audit"
 	"github.com/kiflet/backend/internal/platform/api"
 	"github.com/kiflet/backend/internal/platform/config"
 	"github.com/kiflet/backend/internal/platform/database"
@@ -46,7 +45,7 @@ func (s *Server) mountPlatformAPI(r chi.Router) {
 		r.Post("/invoices/{id}/cancel", s.apiCancelInvoice)
 		r.Post("/payments/{id}/refunded", asStaff(s.replays.Once(s.apiMarkRefunded)))
 		r.Get("/tickets", s.apiPlatformTickets)
-		r.Get("/audit", s.apiPlatformAudit)
+		r.Get("/audit", asStaff(s.ops.ListPlatformAudit))
 		r.Get("/health", s.apiPlatformHealth)
 	})
 }
@@ -68,7 +67,7 @@ func companyRef(id uuid.UUID, name string) api.CompanyRef {
 func companyRow(t db.ListTenantsWithStatsRow, now time.Time) api.CompanyRow {
 	out := api.CompanyRow{
 		Id: t.ID, Name: t.Name, City: t.RegionCity, Phone: t.ContactPhone, Since: t.CreatedAt.UTC(), Active: t.IsActive,
-		Plan: planCode(t.Plan), Standing: *standing(service.CompanyStanding(t, now), false), PeriodEnd: utc(t.PeriodEnd),
+		Plan: planCode(t.Plan), Standing: *Standing(service.CompanyStanding(t, now), false), PeriodEnd: utc(t.PeriodEnd),
 		Drivers: api.Allowance{Used: int(t.Drivers), Allowed: int(t.MaxDrivers)}, Staff: int(t.Staff),
 		Shipments30Days: int(t.Shipments30d), LastShipmentAt: utcSet(t.LastShipmentAt),
 	}
@@ -237,7 +236,7 @@ func (s *Server) apiSetCompanyActive(active bool) http.HandlerFunc {
 			s.apiNotFound(w, r)
 			return
 		}
-		s.writeCompany(w, r, id, s.svc.Tenants.SetActive(r.Context(), principal(r), id, active, clientInfo(r)))
+		s.writeCompany(w, r, id, s.companies.SetActive(r.Context(), actor(r), id, active))
 	}
 }
 
@@ -391,118 +390,6 @@ func (s *Server) apiPlatformTickets(w http.ResponseWriter, r *http.Request) {
 		})}
 	}
 	writeJSON(w, http.StatusOK, out)
-}
-
-// askedAudit reads the filters of the operator's audit log.
-func (s *Server) askedAudit(r *http.Request) (audit.Filter, error) {
-	q := r.URL.Query()
-	bad := func(field, message string) (audit.Filter, error) {
-		return audit.Filter{}, &service.Error{Kind: service.KindInvalid, Field: field, Message: message}
-	}
-	f := audit.Filter{Action: q.Get("action"), IP: strings.TrimSpace(q.Get("ip"))}
-	if v := q.Get("company"); v != "" {
-		id, err := parseID(v)
-		if err != nil {
-			return bad("company", "Choose one of the companies.")
-		}
-		f.TenantID = id
-	}
-	for name, to := range map[string]*time.Time{"from": &f.Since, "to": &f.Until} {
-		if v := q.Get(name); v != "" {
-			t := s.parseDate(v, name == "to")
-			if t == nil {
-				return bad(name, "Write the day as 2026-11-20.")
-			}
-			*to = *t
-		}
-	}
-	after, ok := parseAuditCursor(q.Get("after"))
-	if !ok {
-		return bad("after", "That isn't a place in the audit log. Leave it out to start from the newest.")
-	}
-	f.After = after
-	return f, nil
-}
-
-func (s *Server) apiPlatformAudit(w http.ResponseWriter, r *http.Request) {
-	f, err := s.askedAudit(r)
-	if err != nil {
-		s.apiError(w, r, err)
-		return
-	}
-	ctx, p := r.Context(), principal(r)
-	logs, err := s.svc.Audit.Platform(ctx, p, f, 1, auditPage+1)
-	if err != nil {
-		s.apiError(w, r, err)
-		return
-	}
-	out := api.PlatformAuditPage{Actions: make([]api.CodeLabel, 0, len(auditActions))}
-	if len(logs) > auditPage {
-		logs = logs[:auditPage]
-		last := logs[auditPage-1]
-		next := auditCursor(audit.Place{At: last.At, ID: last.ID})
-		out.Next = &next
-	}
-	tenants, err := s.svc.Tenants.All(ctx, p)
-	if err != nil {
-		s.apiError(w, r, err)
-		return
-	}
-	companies := make(map[uuid.UUID]string, len(tenants))
-	for _, t := range tenants {
-		companies[t.ID] = t.Name
-	}
-	var ids []uuid.UUID
-	for _, l := range logs {
-		ids = append(ids, l.UserID)
-		if l.EntityType == "user" {
-			ids = append(ids, l.EntityID)
-		}
-	}
-	people, err := s.svc.Users.Names(ctx, p, slices.DeleteFunc(ids, func(id uuid.UUID) bool { return id == uuid.Nil }))
-	if err != nil {
-		s.apiError(w, r, err)
-		return
-	}
-	out.Entries = make([]api.PlatformAuditEntry, len(logs))
-	for i, l := range logs {
-		out.Entries[i] = platformAuditJSON(l, companies, people)
-	}
-	for code, label := range auditActions {
-		out.Actions = append(out.Actions, api.CodeLabel{Code: code, Label: label})
-	}
-	slices.SortFunc(out.Actions, func(a, b api.CodeLabel) int { return strings.Compare(a.Label, b.Label) })
-	writeJSON(w, http.StatusOK, out)
-}
-
-func platformAuditJSON(l audit.Record, companies, people map[uuid.UUID]string) api.PlatformAuditEntry {
-	out := api.PlatformAuditEntry{Entry: auditEntry(l)}
-	if name, ok := companies[l.TenantID]; ok {
-		c := companyRef(l.TenantID, name)
-		out.Company = &c
-	}
-	if name, ok := people[l.UserID]; ok {
-		out.Entry.Who = &name
-	}
-	if l.EntityID == uuid.Nil {
-		return out
-	}
-	out.Entry.Subject = &api.AuditSubject{Type: l.EntityType, Id: l.EntityID}
-	name, named := people[l.EntityID]
-	switch l.EntityType {
-	case "user":
-		out.Entry.Subject.Type = "person"
-	case "tenant":
-		out.Entry.Subject.Type = "company"
-		if name, named = companies[l.EntityID]; !named {
-			name = auditName(l.NewValue) // of one that was deleted
-			named = name != ""
-		}
-	}
-	if named {
-		out.Entry.Subject.Name = &name
-	}
-	return out
 }
 
 func (s *Server) apiPlatformHealth(w http.ResponseWriter, r *http.Request) {

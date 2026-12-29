@@ -99,6 +99,11 @@ What changed in each release, newest first.
   phone each ended the person's other sessions as a separate step, whose
   failure nobody was told of: the old sessions stayed signed in. Each is one
   transaction now.
+- **A worker sends what was queued while it wasn't listening.** Where the web
+  and the workers are separate processes, a text, an email or a webhook queued
+  as a worker started, or while it was without its connection to Postgres,
+  waited up to five seconds for the worker's next look. It looks as soon as it
+  listens.
 - **The shipments' spreadsheet has every shipment.** It stopped at 10,000
   without saying so in the file, and those alike in what they were sorted by (a
   status, a customer) could be in it twice or not at all. The shipments' list
@@ -794,6 +799,31 @@ What changed in each release, newest first.
   `internal/service/notify.go`. What an event means for a driver, and what a
   push says of it, are rules of their own, tested without a database. Nothing
   a customer or a driver reads changes.
+- **The audit and tenancy modules are rewritten** (`docs/rewrite.md`, step 5).
+  A company has a type of its own, without billing's columns; changing its
+  settings and suspending it are tenancy's, and the words for what is recorded
+  and what a record says changed are audit's, each with its operations of the
+  API. What clients see and the database keeps is the same, but for this: a
+  parameter of the audit log sent twice (`?after=x&after=y`) is refused, where
+  the first was taken; suspending a company and recording it are one
+  transaction; and a value that can't be kept in the log is said in the
+  server's, where it was left out in silence.
+- **Signing in is rewritten, in the identity module** (`docs/rewrite.md`,
+  step 5): signing in and out, sessions, codes, links by email, forgotten
+  passwords and PINs, choosing a new one and giving a temporary one, with
+  their part of the API (`internal/modules/identity/http`). The API is as it
+  was. A new password or PIN, its entry in the log and the end of the other
+  sessions are now one transaction wherever they happen; the link in an email
+  resets the password of an operator whose own company is suspended, as a code
+  already did; and a fault while a PIN is reset is told as one, not as a wrong
+  code.
+- **So are signing up, the office's team and one's own details**
+  (`docs/rewrite.md`, step 5), with the dashboard's frame (`GET /me`) and who
+  sees which page. Opening, changing and closing an account is one thing
+  (`identity/app.Accounts`), which the drivers' pages use too; those pages
+  move to fleet next. What clients see and the database keeps is the same, but
+  for this: the team's search sent twice (`?q=a&q=b`) is refused, where the
+  first was taken.
 - **Texts and email are in the notify module** (`docs/rewrite.md`, step 5):
   queueing them within a company's limits, sending and trying again, the
   provider's reports, the texts drivers send, and the page that lists them

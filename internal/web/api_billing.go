@@ -65,7 +65,7 @@ func (s *Server) apiBilling(w http.ResponseWriter, r *http.Request) {
 	}
 	t, now := o.Tenant, time.Now()
 	out := api.Billing{
-		Standing: *standing(o.Standing, true), Renews: o.Subscribed && !o.Ending,
+		Standing: *Standing(o.Standing, true), Renews: o.Subscribed && !o.Ending,
 		Plan:      api.BillingPlan{Code: t.Plan, Label: model.PlanName(t.Plan), Drivers: int(t.MaxDrivers), Texts: int(t.SmsQuota), PeriodStart: utc(t.PeriodStart), PeriodEnd: utc(t.PeriodEnd)},
 		ThisMonth: api.BillingMonth{Booked: int(u.ShipmentsThisMonth), Delivered: int(u.DeliveredThisMonth), Vehicles: int(u.Vehicles), Staff: int(u.Staff)},
 		Drivers:   api.Allowance{Used: int(u.ActiveDrivers), Allowed: int(u.MaxDrivers)}, Texts: api.Allowance{Used: int(u.SMSThisMonth), Allowed: int(u.SMSIncluded)},

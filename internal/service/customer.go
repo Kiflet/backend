@@ -2,10 +2,14 @@ package service
 
 import (
 	"context"
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/hex"
 
 	"github.com/kiflet/backend/internal/db"
 	"github.com/kiflet/backend/internal/modules/customer"
 	customerapp "github.com/kiflet/backend/internal/modules/customer/app"
+	"github.com/kiflet/backend/internal/modules/identity"
 	"github.com/kiflet/backend/internal/modules/shipments"
 	"github.com/kiflet/backend/pkg/logger"
 )
@@ -15,8 +19,8 @@ import (
 // transaction.
 func newCustomers(s *ShipmentService) customer.Customers {
 	return customerapp.New(customerapp.Deps{
-		Conn: s.q.Conn(), Shipments: s.shipmentData, Companies: s.tenancy,
-		AppName: s.cfg.AppName, Sign: s.Sign, Now: s.now,
+		Conn: s.q.Conn(), Shipments: s.shipmentData, Companies: s.companies,
+		AppName: s.cfg.AppName, Sign: s.sign, Now: s.now,
 		InTx:    s.pool.InTx,
 		LastFix: s.lastFix,
 		Proof:   s.customerProof,
@@ -31,10 +35,10 @@ func newCustomers(s *ShipmentService) customer.Customers {
 			return s.PODMedia(ctx, sh.TenantID, pod.ID, n)
 		},
 		SendCode: func(ctx context.Context, phone string, words func(string) string) error {
-			return s.issueCode(ctx, toUUID(""), phone, codePurposeTrackLookup, words)
+			return s.codes.Send(ctx, identity.NewCode{Phone: phone, Purpose: identity.CodeTracking, Words: words})
 		},
 		CheckCode: func(ctx context.Context, phone, code string) error {
-			return s.checkCode(ctx, phone, codePurposeTrackLookup, code)
+			return s.codes.Check(ctx, phone, identity.CodeTracking, code)
 		},
 	})
 }
@@ -70,4 +74,12 @@ func (s *ShipmentService) customerProof(ctx context.Context, sh shipments.Shipme
 		p.Photos = append(p.Photos, int(n))
 	}
 	return p
+}
+
+// sign is an HMAC of value under the deployment's secret, for the cookie that
+// remembers a phone someone has proved they hold.
+func (c *core) sign(value string) string {
+	m := hmac.New(sha256.New, c.cfg.Secret)
+	m.Write([]byte(value))
+	return hex.EncodeToString(m.Sum(nil))
 }

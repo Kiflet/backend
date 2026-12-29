@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/kiflet/backend/internal/db"
 	"github.com/kiflet/backend/internal/model"
 	"github.com/kiflet/backend/internal/platform/database"
@@ -156,4 +158,14 @@ func (c *core) requireWritable(ctx context.Context, q *db.Queries, t db.Tenant) 
 			"wait until it is paid on the Billing page.", debtNumber))
 	}
 	return nil
+}
+
+// requireWritableCompany is requireWritable for a company by its ID.
+func (c *core) requireWritableCompany(ctx context.Context, conn database.Conn, tenantID uuid.UUID) error {
+	q := db.New(conn)
+	t, err := c.tenant(ctx, q, tenantID)
+	if err != nil {
+		return err
+	}
+	return c.requireWritable(ctx, q, t)
 }

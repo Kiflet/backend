@@ -15,14 +15,14 @@ import (
 	"github.com/kiflet/backend/internal/platform/database"
 )
 
-// people finds a company's people (identity.Users).
+// people finds a company's people (identity/app.Users).
 type people interface {
 	Get(ctx context.Context, conn database.Conn, tenantID, id uuid.UUID) (identity.User, error)
 }
 
 // companies finds a company (tenancy.Companies).
 type companies interface {
-	Get(ctx context.Context, conn database.Conn, id uuid.UUID) (tenancy.Tenant, error)
+	Get(ctx context.Context, conn database.Conn, id uuid.UUID) (tenancy.Company, error)
 }
 
 // texts sends a driver a text (notify's).

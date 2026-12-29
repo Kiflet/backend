@@ -14,13 +14,14 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/google/uuid"
 	gorillaws "github.com/gorilla/websocket"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 	"github.com/redis/go-redis/v9"
 
 	apihttp "github.com/kiflet/backend/internal/http"
-	notifydomain "github.com/kiflet/backend/internal/modules/notify/domain"
-	"github.com/kiflet/backend/internal/modules/tenancy"
+	"github.com/kiflet/backend/internal/modules/identity"
+	identityhttp "github.com/kiflet/backend/internal/modules/identity/http"
 	"github.com/kiflet/backend/internal/platform/api"
 	"github.com/kiflet/backend/internal/platform/config"
 	"github.com/kiflet/backend/internal/platform/database"
@@ -63,9 +64,30 @@ type Server struct {
 	// replays has a create run once for each Idempotency-Key.
 	replays apihttp.Replays
 	// ops are the operations of the modules rewritten so far.
-	ops      *api.ServerInterfaceWrapper
-	texts    TextCallbacks
-	previews func(company tenancy.Tenant) []notifydomain.Preview
+	ops       *api.ServerInterfaceWrapper
+	texts     TextCallbacks
+	companies Companies
+	sessions  Sessions
+	access    Access
+	cookies   identityhttp.Cookies
+}
+
+// Sessions say who is signed in (identity/app.Sessions).
+type Sessions interface {
+	Authenticate(ctx context.Context, token string, kind identity.SessionKind) (*identity.Principal, error)
+	Active(ctx context.Context, id uuid.UUID) (bool, error)
+}
+
+// Access gives someone a PIN or a password to sign in with once
+// (identity/app.Access). What is answered is still made with their page.
+type Access interface {
+	GiveTemporary(ctx context.Context, by identity.Actor, id uuid.UUID) (identity.Temporary, error)
+}
+
+// Companies are what the operator does to a company (tenancy/app.Companies),
+// whose page is still made of billing's parts too.
+type Companies interface {
+	SetActive(ctx context.Context, by identity.Actor, id uuid.UUID, active bool) error
 }
 
 // TextCallbacks answer the SMS provider's calls (notify/http.Callbacks).
@@ -78,9 +100,10 @@ type TextCallbacks interface {
 type Modules struct {
 	Operations *api.ServerInterfaceWrapper
 	Texts      TextCallbacks
-	// TextPreviews are what customers' texts say, for the settings page, which
-	// is not yet the tenancy module's (notify/domain.Wording).
-	TextPreviews func(company tenancy.Tenant) []notifydomain.Preview
+	Companies  Companies
+	Sessions   Sessions
+	Access     Access
+	Cookies    identityhttp.Cookies
 }
 
 // New builds the server.
@@ -97,7 +120,8 @@ func New(cfg *config.Config, svc *service.Services, pool *database.Pool, hub *we
 	s := &Server{
 		cfg: cfg, svc: svc, log: log, hub: hub, pool: pool, assets: assets, started: time.Now(), redis: rdb,
 		replays: apihttp.NewReplays(svc.Idempotency, log),
-		ops:     modules.Operations, texts: modules.Texts, previews: modules.TextPreviews,
+		ops:     modules.Operations, texts: modules.Texts, companies: modules.Companies,
+		sessions: modules.Sessions, access: modules.Access, cookies: modules.Cookies,
 		mockSMS: cfg.SMS.Provider == config.Mock, mockMail: cfg.Mail.Provider == config.Mock,
 	}
 	s.driverConfig = sync.OnceValues(s.buildDriverConfig)
@@ -145,7 +169,7 @@ func (s *Server) OpsHandler() http.Handler {
 // Handler is the complete HTTP interface.
 func (s *Server) Handler() http.Handler {
 	r := chi.NewRouter()
-	r.Use(s.clientIP)
+	r.Use(s.client)
 	r.Use(s.everyCompany)
 	r.Use(requestID)
 	r.Use(s.recoverer)
@@ -211,8 +235,8 @@ func (s *Server) Handler() http.Handler {
 			r.Put("/driver/uploads/{id}", s.apiReceiveUpload)
 			r.Group(func(r chi.Router) {
 				r.Use(perDriver, s.decompressBody, s.requireDriver)
-				r.Post("/driver/logout", s.apiDriverLogout)
-				r.With(s.requireAppVersion).Post("/driver/pin", s.apiChangePIN)
+				r.Post("/driver/logout", asActor(s.ops.DriverSignOut))
+				r.With(s.requireAppVersion).Post("/driver/pin", asActor(s.ops.ChangeDriverPIN))
 				r.With(s.requireAppVersion).Post("/driver/sync", s.apiSync)
 				r.With(s.requireAppVersion).Post("/driver/uploads", s.apiPrepareUploads)
 				r.Post("/driver/push-token", s.ops.RegisterPushToken)
@@ -223,9 +247,9 @@ func (s *Server) Handler() http.Handler {
 		r.Group(func(r chi.Router) {
 			r.Use(general)
 			r.Use(s.decompressBody)
-			r.With(s.requireAppVersion, signIn).Post("/driver/login", s.apiDriverLogin)
-			r.With(s.requireAppVersion, strict).Post("/driver/pin-reset/request", s.apiPINResetRequest)
-			r.With(s.requireAppVersion, strict).Post("/driver/pin-reset/confirm", s.apiPINResetConfirm)
+			r.With(s.requireAppVersion, signIn).Post("/driver/login", s.ops.DriverSignIn)
+			r.With(s.requireAppVersion, strict).Post("/driver/pin-reset/request", s.ops.RequestDriverPINReset)
+			r.With(s.requireAppVersion, strict).Post("/driver/pin-reset/confirm", s.ops.ConfirmDriverPINReset)
 			// What customers' pages and signing in ask, for Kiflet/web.
 			s.mountCustomerAPI(r, lookup, strict)
 			s.mountSessionAPI(r, signIn, lookup, strict)

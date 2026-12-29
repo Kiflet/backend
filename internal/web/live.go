@@ -41,7 +41,7 @@ func (s *Server) watchSession(c *websocket.Client, session uuid.UUID) {
 			return
 		case <-t.C:
 			ctx, cancel := context.WithTimeout(database.ForEveryCompany(context.Background()), 5*time.Second)
-			ok, err := s.svc.Auth.SessionActive(ctx, session)
+			ok, err := s.sessions.Active(ctx, session)
 			cancel()
 			if err == nil && !ok {
 				c.Disconnect()

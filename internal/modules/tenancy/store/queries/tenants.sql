@@ -44,3 +44,7 @@ RETURNING *;
 -- name: SetTenantActive :exec
 -- tenant: none, the company itself, by its ID; the caller holds it from the principal or the payment.
 UPDATE tenants SET is_active = $2 WHERE id = $1;
+
+-- name: TenantNamesByIDs :many
+-- tenant: none, the operator's view of every company's audit log (audit's Reader checks the role).
+SELECT id, name FROM tenants WHERE id = ANY(sqlc.arg(ids)::uuid[]);

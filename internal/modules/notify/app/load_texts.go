@@ -16,14 +16,14 @@ import (
 	"github.com/kiflet/backend/internal/platform/events"
 )
 
-// drivers finds a driver (identity.Users).
+// drivers finds a driver (identity/app.Users).
 type drivers interface {
 	Get(ctx context.Context, conn database.Conn, tenantID, id uuid.UUID) (identity.User, error)
 }
 
 // companies finds a company (tenancy.Companies).
 type companies interface {
-	Get(ctx context.Context, conn database.Conn, id uuid.UUID) (tenancy.Tenant, error)
+	Get(ctx context.Context, conn database.Conn, id uuid.UUID) (tenancy.Company, error)
 }
 
 // outbox queues texts (Texts).
@@ -99,11 +99,11 @@ func toldDrivers(c shipments.Change) bool {
 }
 
 func (l *LoadTexts) tellDrivers(
-	ctx context.Context, tx *database.Tx, company tenancy.Tenant, load shipments.Shipment, c shipments.Change,
+	ctx context.Context, tx *database.Tx, company tenancy.Company, load shipments.Shipment, c shipments.Change,
 ) error {
 	switch {
 	case c.Type == "assigned" && c.NewDriver:
-		if company.SmsDriverOnAssign {
+		if company.SMSDriverOnAssign {
 			err := l.tellDriver(ctx, tx, load, c.DriverID, l.wording.Assigned(company, load), notify.DriverAssigned)
 			if err != nil {
 				return err

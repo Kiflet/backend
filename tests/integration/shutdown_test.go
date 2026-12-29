@@ -18,6 +18,8 @@ func TestStoppingWhileSending(t *testing.T) {
 	e, p := sandboxed(t, func(c *sandbox.Config) { c.Timing.Slow = 2 * time.Second })
 	office := e.company("Deploy Day Freight")
 	tenant := scalar[string](t, `SELECT tenant_id::text FROM users WHERE email = $1`, office.email)
+	// A text that an earlier test left would take one of the places, being older.
+	exec(t, `DELETE FROM sms_messages WHERE status IN ('queued', 'sending')`)
 	phones := make([]string, 6) // two more than are sent at a time
 	for i := range phones {
 		phones[i] = phoneNumber()
@@ -34,7 +36,7 @@ func TestStoppingWhileSending(t *testing.T) {
 	exec(t, `INSERT INTO sms_messages (tenant_id, direction, phone, body, purpose)
 		SELECT $1, 'outbound', phone, 'Your load is on its way', 'driver_assigned' FROM unnest($2::text[]) phone`, tenant, phones)
 	within(t, 10*time.Second, "the outbox taking the texts", func() bool { return state() == "6 sending 1" })
-	time.Sleep(300 * time.Millisecond) // the first are with the gateway
+	within(t, 10*time.Second, "the first four being with the gateway", func() bool { return p.inHand.Load() == 4 })
 	stopped := time.Now()
 	e.stop()
 	if took := time.Since(stopped); took < time.Second {

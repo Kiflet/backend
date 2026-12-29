@@ -15,6 +15,7 @@ import (
 	"github.com/kiflet/backend/internal/db"
 	apihttp "github.com/kiflet/backend/internal/http"
 	"github.com/kiflet/backend/internal/model"
+	identityhttp "github.com/kiflet/backend/internal/modules/identity/http"
 	"github.com/kiflet/backend/internal/modules/shipments"
 	"github.com/kiflet/backend/internal/modules/shipments/domain"
 	"github.com/kiflet/backend/internal/platform/api"
@@ -60,7 +61,7 @@ func (s *Server) requireCaller(perKey func(http.Handler) http.Handler) func(http
 			next.ServeHTTP(w, r)
 		}))))
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if _, err := r.Cookie(sessionCookie); err == nil && r.Header.Get("Authorization") == "" {
+			if _, err := r.Cookie(identityhttp.CookieName); err == nil && r.Header.Get("Authorization") == "" {
 				person.ServeHTTP(w, r)
 				return
 			}
@@ -198,7 +199,7 @@ func (s *Server) apiShipmentFilters(w http.ResponseWriter, r *http.Request) {
 	}
 	out := api.ShipmentFilters{
 		Statuses: apihttp.Codes(text.KindStatus, model.AllStatuses), Priorities: apihttp.Codes(text.KindPriority, model.Priorities),
-		Drivers: make([]api.DriverFilter, len(drivers)), Vehicles: make([]api.VehicleRef, len(vehicles)), Towns: townOptions(),
+		Drivers: make([]api.DriverFilter, len(drivers)), Vehicles: make([]api.VehicleRef, len(vehicles)), Towns: apihttp.Towns(),
 	}
 	for i, d := range drivers {
 		out.Drivers[i] = api.DriverFilter{Id: d.ID, Name: d.FullName, Active: d.IsActive}
@@ -243,7 +244,7 @@ func (s *Server) apiShipmentOptions(w http.ResponseWriter, r *http.Request) {
 		Drivers: make([]api.DriverChoice, len(drivers)), Vehicles: make([]api.VehicleChoice, len(vehicles)),
 		Priorities: apihttp.Codes(text.KindPriority, model.Priorities), OfficeTown: tenant.RegionCity, TextsCustomer: tenant.SmsOnCreated,
 	}
-	out.Towns = townOptions()
+	out.Towns = apihttp.Towns()
 	if n := int(tenant.MaxActivePerDriver); n > 0 {
 		out.MostLoads = &n
 	}

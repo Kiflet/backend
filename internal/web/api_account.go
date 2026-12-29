@@ -1,43 +1,36 @@
 package web
 
 import (
-	"encoding/base64"
 	"net/http"
 	"slices"
-	"strconv"
-	"strings"
-	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
 
 	"github.com/kiflet/backend/internal/db"
-	"github.com/kiflet/backend/internal/model"
-	"github.com/kiflet/backend/internal/modules/audit"
 	"github.com/kiflet/backend/internal/modules/identity"
 	"github.com/kiflet/backend/internal/platform/api"
 	"github.com/kiflet/backend/internal/platform/text"
 	"github.com/kiflet/backend/internal/service"
 )
 
-// The operations of a person's own account, of the questions a company
-// asks Kiflet, and of its audit log, for Kiflet/web (docs/migration.md,
-// phase 4, wave 3).
+// The operations of a person's own account and of the questions a company
+// asks Kiflet, for Kiflet/web (docs/migration.md, phase 4, wave 3).
 
 func (s *Server) mountAccountAPI(r chi.Router, signIn func(http.Handler) http.Handler) {
 	r.Group(func(r chi.Router) {
 		r.Use(appOnly, s.requireSession)
 		// What someone with a password they were given may do is choose
 		// their own.
-		r.With(signIn).Post("/me/password", s.apiChangePassword)
+		r.With(signIn).Post("/me/password", asStaff(s.ops.ChangePassword))
 
 		r.Group(func(r chi.Router) {
 			r.Use(s.requireOwnPassword)
-			r.Patch("/me", s.apiUpdateMe)
-			r.Post("/me/verify-email", s.apiResendVerification)
-			r.Get("/me/sessions", s.apiSessions)
-			r.Post("/me/sessions/{id}/revoke", s.apiRevokeSession)
-			r.Post("/me/sessions/revoke-others", s.apiRevokeOtherSessions)
+			r.Patch("/me", asStaff(s.ops.UpdateMe))
+			r.Post("/me/verify-email", asStaff(s.ops.ResendEmailVerification))
+			r.Get("/me/sessions", s.ops.ListSessions)
+			r.Post("/me/sessions/{id}/revoke", asStaff(s.ops.RevokeSession))
+			r.Post("/me/sessions/revoke-others", s.ops.RevokeOtherSessions)
 
 			// Kiflet's operator answers any company's question; the rest is
 			// for the company's own people.
@@ -52,7 +45,7 @@ func (s *Server) mountAccountAPI(r chi.Router, signIn func(http.Handler) http.Ha
 				r.Get("/support", s.apiSupport)
 				r.Get("/tickets", s.apiTickets)
 				r.Post("/tickets", asStaff(s.replays.Once(s.apiOpenTicket)))
-				r.Get("/audit", s.apiAudit)
+				r.Get("/audit", asStaff(s.ops.ListAudit))
 			})
 		})
 	})
@@ -66,38 +59,6 @@ func asStaff(next http.HandlerFunc) http.HandlerFunc {
 	}
 }
 
-func (s *Server) apiUpdateMe(w http.ResponseWriter, r *http.Request) {
-	var in api.MyDetails
-	if err := decodeJSON(r, &in); err != nil {
-		s.apiError(w, r, err)
-		return
-	}
-	p := principal(r)
-	u, err := s.svc.Users.UpdateStaff(r.Context(), p, p.UserID, func(person *service.PersonInput) {
-		for to, v := range map[*string]*string{&person.FullName: in.FullName, &person.Phone: in.Phone, &person.Email: in.Email} {
-			if v != nil {
-				*to = *v
-			}
-		}
-	}, clientInfo(r))
-	if err != nil {
-		s.apiError(w, r, err)
-		return
-	}
-	now := *p
-	now.Name, now.Phone, now.Email, now.EmailVerified = u.FullName, deref(u.Phone), deref(u.Email), u.EmailVerifiedAt != nil
-	s.apiMe(w, withPrincipal(r, &now))
-}
-
-func (s *Server) apiChangePassword(w http.ResponseWriter, r *http.Request) {
-	var in api.PasswordChange
-	if err := decodeJSON(r, &in); err != nil {
-		s.apiError(w, r, err)
-		return
-	}
-	s.done(w, r, s.svc.Auth.ChangePassword(r.Context(), principal(r), deref(in.CurrentPassword), in.NewPassword, clientInfo(r)))
-}
-
 // done answers an action that returns nothing.
 func (s *Server) done(w http.ResponseWriter, r *http.Request, err error) {
 	if err != nil {
@@ -105,10 +66,6 @@ func (s *Server) done(w http.ResponseWriter, r *http.Request, err error) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
-}
-
-func (s *Server) apiResendVerification(w http.ResponseWriter, r *http.Request) {
-	s.done(w, r, s.svc.Auth.ResendVerification(r.Context(), principal(r)))
 }
 
 func (s *Server) apiAlertEmails(w http.ResponseWriter, r *http.Request) {
@@ -140,41 +97,6 @@ func (s *Server) apiSetAlertEmails(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.writeAlertEmails(w, in.Codes)
-}
-
-func (s *Server) apiSessions(w http.ResponseWriter, r *http.Request) {
-	p := principal(r)
-	list, err := s.svc.Auth.Sessions(r.Context(), p)
-	if err != nil {
-		s.apiError(w, r, err)
-		return
-	}
-	out := api.Sessions{Sessions: make([]api.BrowserSession, len(list))}
-	for i, l := range list {
-		out.Sessions[i] = api.BrowserSession{
-			Id: l.ID, Current: l.ID == p.SessionID, Device: device(l.UserAgent), Ip: l.IP,
-			StartedAt: l.CreatedAt.UTC(), LastActiveAt: utcSet(l.LastSeen),
-		}
-	}
-	writeJSON(w, http.StatusOK, out)
-}
-
-func (s *Server) apiRevokeSession(w http.ResponseWriter, r *http.Request) {
-	id, err := pathID(r, "id")
-	if err != nil {
-		s.apiNotFound(w, r)
-		return
-	}
-	p := principal(r)
-	if id == p.SessionID {
-		s.apiSignOut(w, r)
-		return
-	}
-	s.done(w, r, s.svc.Auth.RevokeSession(r.Context(), p, id))
-}
-
-func (s *Server) apiRevokeOtherSessions(w http.ResponseWriter, r *http.Request) {
-	s.done(w, r, s.svc.Auth.RevokeOtherSessions(r.Context(), principal(r)))
 }
 
 // apiNotFound answers for a path whose ID isn't one.
@@ -290,96 +212,4 @@ func (s *Server) apiTicketClose(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.writeTicket(w, r, http.StatusOK, id)
-}
-
-// ---------------------------------------------------------------------------
-// The audit log
-// ---------------------------------------------------------------------------
-
-// auditPage is how many actions one answer has.
-const auditPage = 50
-
-func (s *Server) apiAudit(w http.ResponseWriter, r *http.Request) {
-	after, ok := parseAuditCursor(r.URL.Query().Get("after"))
-	if !ok {
-		s.apiError(w, r, &service.Error{Kind: service.KindInvalid, Field: "after", Message: "That isn't a place in the audit log. Leave it out to start from the newest."})
-		return
-	}
-	logs, people, err := s.svc.Audit.Feed(r.Context(), principal(r), after, auditPage+1)
-	if err != nil {
-		s.apiError(w, r, err)
-		return
-	}
-	var out api.AuditPage
-	if len(logs) > auditPage {
-		logs = logs[:auditPage]
-		last := logs[auditPage-1]
-		next := auditCursor(audit.Place{At: last.At, ID: last.ID})
-		out.Next = &next
-	}
-	out.Entries = make([]api.AuditEntry, len(logs))
-	for i, l := range logs {
-		e := auditEntry(l)
-		if who, ok := people[l.UserID]; ok {
-			e.Who = &who.Name
-		}
-		if l.EntityID != uuid.Nil {
-			e.Subject = &api.AuditSubject{Type: l.EntityType, Id: l.EntityID}
-			if l.EntityType == "user" {
-				e.Subject.Type = "staff"
-				if who, ok := people[l.EntityID]; ok {
-					e.Subject.Name = &who.Name
-					if who.Role == model.RoleDriver {
-						e.Subject.Type = "driver"
-					}
-				}
-			}
-		}
-		out.Entries[i] = e
-	}
-	writeJSON(w, http.StatusOK, out)
-}
-
-// auditEntry is an action recorded, but for the names of who did it and what
-// it was done to.
-func auditEntry(l audit.Record) api.AuditEntry {
-	e := api.AuditEntry{
-		Id: l.ID, At: l.At.UTC(), Action: api.CodeLabel{Code: l.Action, Label: auditLabel(l.Action)}, Ip: l.IP,
-		Changes: []api.AuditChange{},
-	}
-	for _, c := range auditDiff(l.OldValue, l.NewValue) {
-		change := api.AuditChange{Field: c.Field, To: c.To}
-		if c.From != "" {
-			change.From = &c.From
-		}
-		e.Changes = append(e.Changes, change)
-	}
-	return e
-}
-
-// auditCursor is a place in the log as the API sends it: opaque to the
-// caller, who sends it back for the next page.
-func auditCursor(p audit.Place) string {
-	return base64.RawURLEncoding.EncodeToString([]byte(strconv.FormatInt(p.At.UnixMicro(), 10) + "." + p.ID.String()))
-}
-
-// parseAuditCursor reads one; the empty string is the newest.
-func parseAuditCursor(c string) (audit.Place, bool) {
-	if c == "" {
-		return audit.Place{}, true
-	}
-	raw, err := base64.RawURLEncoding.DecodeString(c)
-	if err != nil {
-		return audit.Place{}, false
-	}
-	at, id, _ := strings.Cut(string(raw), ".")
-	micros, err := strconv.ParseInt(at, 10, 64)
-	if err != nil {
-		return audit.Place{}, false
-	}
-	u, err := uuid.Parse(id)
-	if err != nil {
-		return audit.Place{}, false
-	}
-	return audit.Place{At: time.UnixMicro(micros), ID: u}, true
 }

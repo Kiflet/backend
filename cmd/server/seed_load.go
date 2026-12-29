@@ -18,6 +18,7 @@ import (
 	"github.com/kiflet/backend/internal/app"
 	"github.com/kiflet/backend/internal/model"
 	identityapp "github.com/kiflet/backend/internal/modules/identity/app"
+	identitydomain "github.com/kiflet/backend/internal/modules/identity/domain"
 	"github.com/kiflet/backend/internal/platform/config"
 	"github.com/kiflet/backend/internal/platform/database"
 	"github.com/kiflet/backend/internal/service"
@@ -105,7 +106,7 @@ func makeLoad(ctx context.Context, cfg *config.Config, pool *pgxpool.Pool, log *
 		slots <- struct{}{}
 		wg.Go(func() {
 			defer func() { <-slots }()
-			got, err := loadCompany(ctx, a.Services, pool, pinHash, c, *perCompany)
+			got, err := loadCompany(ctx, a, pool, pinHash, c, *perCompany)
 			mu.Lock()
 			defer mu.Unlock()
 			phones = append(phones, got...)
@@ -134,11 +135,14 @@ func makeLoad(ctx context.Context, cfg *config.Config, pool *pgxpool.Pool, log *
 
 // loadCompany makes one company on the Enterprise plan, with its drivers
 // each on the road and signed in.
-func loadCompany(ctx context.Context, svc *service.Services, pool *pgxpool.Pool, pinHash string, c, drivers int) ([]loadPhone, error) {
+func loadCompany(ctx context.Context, a *app.App, pool *pgxpool.Pool, pinHash string, c, drivers int) ([]loadPhone, error) {
+	svc := a.Services
 	ci := service.ClientInfo{IP: "127.0.0.1", UserAgent: "seed-load"}
-	res, err := svc.Tenants.CreateCompany(ctx, service.SignupInput{
-		Company: fmt.Sprintf("Load Freight %d", c), City: "Addis Ababa", AdminName: "Load Admin",
-		Email: fmt.Sprintf("load-%d@kiflet.test", c), Phone: loadPhoneNumber(c, 0), Password: "load-test-password-1",
+	res, err := a.SignUp.Register(ctx, identitydomain.SignUp{
+		Company: fmt.Sprintf("Load Freight %d", c), City: "Addis Ababa", Password: "load-test-password-1",
+		Admin: identitydomain.Details{
+			Name: "Load Admin", Email: fmt.Sprintf("load-%d@kiflet.test", c), Phone: loadPhoneNumber(c, 0),
+		},
 	}, ci)
 	if err != nil {
 		return nil, err
@@ -155,11 +159,11 @@ func loadCompany(ctx context.Context, svc *service.Services, pool *pgxpool.Pool,
 			return phones, err
 		}
 		number := loadPhoneNumber(c, d)
-		acct, err := svc.Users.CreateDriver(ctx, admin, service.PersonInput{FullName: fmt.Sprintf("Load Driver %d-%d", c, d), Phone: number}, ci)
+		acct, err := svc.Users.CreateDriver(ctx, admin, service.DriverInput{FullName: fmt.Sprintf("Load Driver %d-%d", c, d), Phone: number}, ci)
 		if err != nil {
 			return phones, fmt.Errorf("driver %d: %w", d, err)
 		}
-		if err := identityapp.NewUsers(pool).SetPIN(ctx, pool, acct.User.ID, pinHash, false); err != nil {
+		if err := identityapp.NewUsers(pool).SetPIN(ctx, pool, acct.ID, pinHash); err != nil {
 			return phones, err
 		}
 		// Somewhere along the road, so that the trucks spread out.
@@ -171,16 +175,16 @@ func loadCompany(ctx context.Context, svc *service.Services, pool *pgxpool.Pool,
 			DestinationCity: "Adama", DestinationAddress: "Main road",
 			DestinationLat: &loadTo[0], DestinationLng: &loadTo[1],
 			CustomerName: "Load Customer", CustomerPhone: loadPhoneNumber(c, 0),
-			CargoDescription: "Teff", CargoWeightKg: 1000, DriverID: acct.User.ID.String(),
+			CargoDescription: "Teff", CargoWeightKg: 1000, DriverID: acct.ID.String(),
 		})
 		if err != nil {
 			return phones, fmt.Errorf("shipment %d: %w", d, err)
 		}
-		driver := service.Actor{UserID: acct.User.ID, TenantID: admin.TenantID, Name: acct.User.FullName, Role: model.RoleDriver, Source: service.SourceApp}
+		driver := service.Actor{UserID: acct.ID, TenantID: admin.TenantID, Name: acct.Name, Role: model.RoleDriver, Source: service.SourceApp}
 		if _, err := svc.Shipments.ChangeStatus(ctx, driver, sh.ID, service.StatusChange{Status: model.StatusInTransit, By: model.ActorDriver}); err != nil {
 			return phones, fmt.Errorf("depart %d: %w", d, err)
 		}
-		login, err := svc.Auth.DriverLogin(ctx, number, loadPIN, ci)
+		login, err := a.Access.SignInDriver(ctx, number, loadPIN, ci)
 		if err != nil {
 			return phones, fmt.Errorf("sign in %d: %w", d, err)
 		}

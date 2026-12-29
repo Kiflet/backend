@@ -9,6 +9,8 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/kiflet/backend/internal/platform/database"
 )
 
 // errEmptyUUID is returned by parseUUID for an empty identifier, which is
@@ -141,4 +143,9 @@ func uuidString(u uuid.UUID) string {
 		return ""
 	}
 	return u.String()
+}
+
+// pageBounds converts a 1-based page into LIMIT/OFFSET, bounding the page size.
+func pageBounds(page, perPage int) (limit, offset int32) {
+	return database.Page(page, perPage)
 }

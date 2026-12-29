@@ -15,6 +15,8 @@ import (
 
 	apihttp "github.com/kiflet/backend/internal/http"
 	fleetapp "github.com/kiflet/backend/internal/modules/fleet/app"
+	identityapp "github.com/kiflet/backend/internal/modules/identity/app"
+	identityhttp "github.com/kiflet/backend/internal/modules/identity/http"
 	"github.com/kiflet/backend/internal/platform/config"
 	"github.com/kiflet/backend/internal/platform/database"
 	"github.com/kiflet/backend/internal/platform/events"
@@ -41,6 +43,11 @@ type App struct {
 	Services *service.Services
 	// Vehicles is the fleet module's, for the demo data.
 	Vehicles *fleetapp.Vehicles
+	// Access, SignUp and Team are the identity module's: for the load test's
+	// phones, and for the demo data's companies and people.
+	Access *identityapp.Access
+	SignUp *identityapp.SignUp
+	Team   *identityapp.Team
 	// Work gets queued texts, email and webhooks to their senders.
 	Work  *work.Handoff
 	web   *web.Server
@@ -81,12 +88,12 @@ func New(cfg *config.Config, raw *pgxpool.Pool, log *slog.Logger, opts Options) 
 	live := newLive(cfg.Queues, conns, hub, component(log, "live"))
 	svc := service.New(service.Deps{
 		Audit:         mods.audit,
-		Tenancy:       mods.tenancy,
+		Companies:     mods.companies,
 		Sessions:      mods.sessions,
 		Codes:         mods.codes,
-		Links:         mods.links,
-		Signups:       mods.signups,
+		Access:        mods.access,
 		Users:         mods.users,
+		Accounts:      mods.accounts,
 		Fleet:         fleetapp.Fleet{},
 		Shipments:     mods.shipments,
 		ShipmentFiles: mods.shipments,
@@ -110,10 +117,17 @@ func New(cfg *config.Config, raw *pgxpool.Pool, log *slog.Logger, opts Options) 
 	fleet := newFleet(cfg, conns.pool, mods, svc.ForFleet)
 	svc.Jobs.CheckPapers = fleet.papers.Check
 	notify := newNotify(cfg, conns.pool, bus, mods, svc.ForNotify, log)
+	cookies := identityhttp.Cookies{Secure: cfg.SecureCookies()}
+	people := newIdentity(cfg, conns.pool, mods, svc, cookies, log)
 	ops := apihttp.Operations(operations{
-		fleetOperations: fleet.operations, notifyOperations: notify.operations,
+		auditOperations: newAuditLog(cfg, conns.pool, mods), fleetOperations: fleet.operations,
+		identityOperations: people.operations, notifyOperations: notify.operations,
+		tenancyOperations: newSettings(cfg, mods, notify.wording),
 	}, apihttp.NewErrors(log))
-	served := web.Modules{Operations: ops, Texts: notify.callbacks, TextPreviews: notify.wording.Previews}
+	served := web.Modules{
+		Operations: ops, Texts: notify.callbacks, Companies: mods.companies,
+		Sessions: mods.sessions, Access: mods.access, Cookies: cookies,
+	}
 	srv, err := web.New(cfg, svc, conns.pool, hub, conns.redis, served, log)
 	if err != nil {
 		return nil, err
@@ -124,7 +138,8 @@ func New(cfg *config.Config, raw *pgxpool.Pool, log *slog.Logger, opts Options) 
 	}
 	log.Info("roles", slog.String("roles", cfg.Roles.String()))
 	return &App{
-		Services: svc, Vehicles: fleet.vehicles, Work: handoff,
+		Services: svc, Vehicles: fleet.vehicles, Access: mods.access,
+		SignUp: people.signUp, Team: people.team, Work: handoff,
 		web: srv, roles: cfg.Roles, loops: w.loops(), conns: conns,
 	}, nil
 }

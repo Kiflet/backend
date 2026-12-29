@@ -16,6 +16,7 @@ import (
 	apihttp "github.com/kiflet/backend/internal/http"
 	"github.com/kiflet/backend/internal/model"
 	fleet "github.com/kiflet/backend/internal/modules/fleet/domain"
+	"github.com/kiflet/backend/internal/modules/identity"
 	"github.com/kiflet/backend/internal/platform/api"
 	"github.com/kiflet/backend/internal/platform/database"
 	"github.com/kiflet/backend/internal/platform/phone"
@@ -46,8 +47,8 @@ func (s *Server) mountFleetAPI(r chi.Router) {
 			r.Get("/drivers/options", s.apiDriverOptions)
 			r.Post("/drivers", asStaff(s.replays.Once(s.apiCreateDriver)))
 			r.Patch("/drivers/{id}", s.apiUpdateDriver)
-			r.Post("/drivers/{id}/active", s.apiPersonActive(true))
-			r.Post("/drivers/{id}/reset", s.apiPersonReset(true))
+			r.Post("/drivers/{id}/active", s.apiDriverActive)
+			r.Post("/drivers/{id}/reset", s.apiDriverReset)
 			r.Post("/drivers/{id}/licence-reminder", asStaff(s.ops.RemindLicence))
 			r.Get("/vehicles/options", s.ops.GetVehicleOptions)
 			r.Post("/vehicles", asStaff(s.replays.Once(s.ops.CreateVehicle)))
@@ -56,14 +57,14 @@ func (s *Server) mountFleetAPI(r chi.Router) {
 
 		r.Group(func(r chi.Router) {
 			r.Use(s.requireAPIRole((*service.Principal).CanManageCompany))
-			r.Post("/drivers/{id}/anonymise", s.apiPersonAnonymise(true))
-			r.Get("/team", s.apiTeam)
-			r.Post("/team", asStaff(s.replays.Once(s.apiInviteStaff)))
-			r.Get("/team/{id}", s.apiStaff)
-			r.Patch("/team/{id}", s.apiUpdateStaff)
-			r.Post("/team/{id}/active", s.apiPersonActive(false))
-			r.Post("/team/{id}/reset", s.apiPersonReset(false))
-			r.Post("/team/{id}/anonymise", s.apiPersonAnonymise(false))
+			r.Post("/drivers/{id}/anonymise", s.apiDriverAnonymise)
+			r.Get("/team", s.ops.ListTeam)
+			r.Post("/team", asStaff(s.replays.Once(s.ops.InviteStaff)))
+			r.Get("/team/{id}", s.ops.GetStaff)
+			r.Patch("/team/{id}", asStaff(s.ops.UpdateStaff))
+			r.Post("/team/{id}/active", asStaff(s.ops.SetStaffActive))
+			r.Post("/team/{id}/reset", asStaff(s.ops.ResetStaffPassword))
+			r.Post("/team/{id}/anonymise", asStaff(s.ops.AnonymiseStaff))
 		})
 	})
 }
@@ -378,7 +379,7 @@ type apiDriverChange struct {
 	Licence   optional[string] `json:"licence_expires_on"`
 }
 
-func (in apiDriverChange) apply(to *service.PersonInput) {
+func (in apiDriverChange) apply(to *service.DriverInput) {
 	set(&to.FullName, in.FullName)
 	set(&to.Phone, in.Phone)
 	setOptional(&to.VehicleID, in.VehicleID)
@@ -405,14 +406,21 @@ func (s *Server) apiCreateDriver(w http.ResponseWriter, r *http.Request) {
 		s.apiError(w, r, err)
 		return
 	}
-	var person service.PersonInput
-	in.apply(&person)
-	acct, err := s.svc.Users.CreateDriver(r.Context(), principal(r), person, clientInfo(r))
+	var driver service.DriverInput
+	in.apply(&driver)
+	added, err := s.svc.Users.CreateDriver(r.Context(), principal(r), driver, clientInfo(r))
 	if err != nil {
 		s.apiError(w, r, err)
 		return
 	}
-	s.writeAdded(w, acct, "/api/v1/drivers/")
+	// The PIN is shown this once, so a replay's answer, which is kept for a
+	// day, is without it.
+	out := api.PersonAdded{Id: added.ID, Name: added.Name, Credential: s.pinOf(added.Phone, added.Temporary)}
+	kept := out
+	kept.Credential.Value = nil
+	apihttp.KeepForReplays(w, kept)
+	w.Header().Set("Location", "/api/v1/drivers/"+added.ID.String())
+	writeJSON(w, http.StatusCreated, out)
 }
 
 func (s *Server) apiUpdateDriver(w http.ResponseWriter, r *http.Request) {
@@ -426,48 +434,25 @@ func (s *Server) apiUpdateDriver(w http.ResponseWriter, r *http.Request) {
 		s.apiError(w, r, err)
 		return
 	}
-	if _, err := s.svc.Users.UpdateDriver(ifMatch(r), principal(r), id, in.apply, clientInfo(r)); err != nil {
+	if err := s.svc.Users.UpdateDriver(ifMatch(r), principal(r), id, in.apply, clientInfo(r)); err != nil {
 		s.changeRefused(w, r, err, func() (int32, any, error) { return s.driverPage(r, id) })
 		return
 	}
 	s.writeRecord(w, r, http.StatusOK, id, s.driverPage)
 }
 
-// ---------------------------------------------------------------------------
-// What drivers and staff have in common
-// ---------------------------------------------------------------------------
-
-// credential is a PIN or password just issued, to show this once.
-func (s *Server) credential(u db.User, value string, texted bool) api.Credential {
-	c := api.Credential{Kind: "password", Value: &value, SignInAs: deref(u.Email), SignInAt: s.cfg.PublicURL + "/login"}
-	if u.Role == model.RoleDriver {
-		c.Kind, c.SignInAs, c.SignInAt = "pin", deref(u.Phone), s.cfg.PublicURL+"/driver/"
-	}
-	if c.SignInAs == "" {
-		c.SignInAs = deref(u.Phone)
-	}
-	if texted {
-		to := phone.Mask(deref(u.Phone))
-		c.TextedTo = &to
+// pinOf is a PIN that a driver was just given, to show this once.
+func (s *Server) pinOf(number *string, given identity.Temporary) api.Credential {
+	c := api.Credential{Kind: "pin", Value: &given.Value, SignInAs: deref(number), SignInAt: s.cfg.PublicURL + "/driver/"}
+	if given.Texted {
+		c.TextedTo = new(phone.Mask(deref(number)))
 	}
 	return c
 }
 
-// writeAdded answers with someone just added and how they sign in. The
-// credential is shown this once, so a replay's answer, which is kept for a
-// day, is without it.
-func (s *Server) writeAdded(w http.ResponseWriter, acct *service.NewAccount, path string) {
-	out := api.PersonAdded{Id: acct.User.ID, Name: acct.User.FullName, Credential: s.credential(acct.User, acct.Credential, acct.Texted)}
-	kept := out
-	kept.Credential.Value = nil
-	apihttp.KeepForReplays(w, kept)
-	w.Header().Set("Location", path+acct.User.ID.String())
-	writeJSON(w, http.StatusCreated, out)
-}
-
-// personOf is the driver, or the member of staff, a path names; someone of
-// the other kind isn't found. ok is false when it has answered.
-func (s *Server) personOf(w http.ResponseWriter, r *http.Request, driver bool) (u db.User, ok bool) {
+// driverOf is the driver a path names; a member of staff isn't found. ok is
+// false when it has answered.
+func (s *Server) driverOf(w http.ResponseWriter, r *http.Request) (u db.User, ok bool) {
 	id, err := pathID(r, "id")
 	if err != nil {
 		s.apiNotFound(w, r)
@@ -478,71 +463,58 @@ func (s *Server) personOf(w http.ResponseWriter, r *http.Request, driver bool) (
 		s.apiError(w, r, err)
 		return u, false
 	}
-	if (u.Role == model.RoleDriver) != driver {
+	if u.Role != model.RoleDriver {
 		s.apiNotFound(w, r)
 		return u, false
 	}
 	return u, true
 }
 
-func (s *Server) personPage(driver bool) func(*http.Request, uuid.UUID) (int32, any, error) {
-	if driver {
-		return s.driverPage
+func (s *Server) apiDriverActive(w http.ResponseWriter, r *http.Request) {
+	u, ok := s.driverOf(w, r)
+	if !ok {
+		return
 	}
-	return s.staffPage
+	var in struct {
+		Active *bool `json:"active"`
+	}
+	err := decodeJSON(r, &in)
+	if err == nil && in.Active == nil {
+		err = &service.Error{Kind: service.KindInvalid, Field: "active", Message: "Say whether they can sign in: true or false."}
+	}
+	if err == nil {
+		err = s.svc.Users.SetActive(r.Context(), principal(r), u.ID, *in.Active, clientInfo(r))
+	}
+	if err != nil {
+		s.apiError(w, r, err)
+		return
+	}
+	s.writeRecord(w, r, http.StatusOK, u.ID, s.driverPage)
 }
 
-func (s *Server) apiPersonActive(driver bool) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		u, ok := s.personOf(w, r, driver)
-		if !ok {
-			return
-		}
-		var in struct {
-			Active *bool `json:"active"`
-		}
-		err := decodeJSON(r, &in)
-		if err == nil && in.Active == nil {
-			err = &service.Error{Kind: service.KindInvalid, Field: "active", Message: "Say whether they can sign in: true or false."}
-		}
-		if err == nil {
-			err = s.svc.Users.SetActive(r.Context(), principal(r), u.ID, *in.Active, clientInfo(r))
-		}
-		if err != nil {
-			s.apiError(w, r, err)
-			return
-		}
-		s.writeRecord(w, r, http.StatusOK, u.ID, s.personPage(driver))
+func (s *Server) apiDriverReset(w http.ResponseWriter, r *http.Request) {
+	u, ok := s.driverOf(w, r)
+	if !ok {
+		return
 	}
+	given, err := s.access.GiveTemporary(r.Context(), actor(r), u.ID)
+	if err != nil {
+		s.apiError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, s.pinOf(u.Phone, given))
 }
 
-func (s *Server) apiPersonReset(driver bool) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		u, ok := s.personOf(w, r, driver)
-		if !ok {
-			return
-		}
-		value, texted, err := s.svc.Auth.ResetCredential(r.Context(), principal(r), u.ID, clientInfo(r))
-		if err != nil {
-			s.apiError(w, r, err)
-			return
-		}
-		writeJSON(w, http.StatusOK, s.credential(u, value, texted))
+func (s *Server) apiDriverAnonymise(w http.ResponseWriter, r *http.Request) {
+	u, ok := s.driverOf(w, r)
+	if !ok {
+		return
 	}
-}
-
-func (s *Server) apiPersonAnonymise(driver bool) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		u, ok := s.personOf(w, r, driver)
-		if !ok {
-			return
-		}
-		if _, err := s.svc.Data.AnonymisePerson(r.Context(), principal(r), u.ID, clientInfo(r)); err != nil {
-			s.apiError(w, r, err)
-			return
-		}
-		s.writeRecord(w, r, http.StatusOK, u.ID, s.personPage(driver))
+	if err := s.svc.Data.AnonymisePerson(r.Context(), actor(r), u.ID); err != nil {
+		s.apiError(w, r, err)
+		return
 	}
+	s.writeRecord(w, r, http.StatusOK, u.ID, s.driverPage)
 }
 
 // renameFields is err with the fields it names as the API calls them, where
@@ -567,106 +539,6 @@ func renameFields(err error, names map[string]string) error {
 		out.Fields[name(f)] = m
 	}
 	return &out
-}
-
-// ---------------------------------------------------------------------------
-// The office's staff
-// ---------------------------------------------------------------------------
-
-func teamMember(p *service.Principal, u db.User) api.TeamMember {
-	out := api.TeamMember{
-		Id: u.ID, Name: u.FullName, Email: u.Email, Phone: u.Phone, Role: officeCode(text.KindRole, u.Role), You: u.ID == p.UserID,
-		Active: u.IsActive, InvitedAt: u.CreatedAt.UTC(), LastSignInAt: utc(u.LastLoginAt), DetailsRemovedAt: utc(u.AnonymisedAt),
-		Actions: []string{},
-	}
-	switch {
-	case u.AnonymisedAt != nil:
-	case out.You:
-		out.Actions = append(out.Actions, "edit")
-	case u.IsActive:
-		out.Actions = append(out.Actions, "edit", "change_role", "reset_password", "deactivate")
-	default:
-		out.Actions = append(out.Actions, "edit", "change_role", "reset_password", "reactivate", "anonymise")
-	}
-	return out
-}
-
-func (s *Server) apiTeam(w http.ResponseWriter, r *http.Request) {
-	p := principal(r)
-	staff, err := s.svc.Users.Staff(r.Context(), p.TenantID)
-	if err != nil {
-		s.apiError(w, r, err)
-		return
-	}
-	members, waiting, former := groupStaff(staff, r.URL.Query().Get("q"))
-	out := api.Team{Roles: make([]api.RoleOption, len(model.StaffRoles))}
-	for list, people := range map[*[]api.TeamMember][]db.User{&out.Members: members, &out.Waiting: waiting, &out.Former: former} {
-		*list = make([]api.TeamMember, len(people))
-		for i, u := range people {
-			(*list)[i] = teamMember(p, u)
-		}
-	}
-	for i, role := range model.StaffRoles {
-		l := officeCode(text.KindRole, role)
-		out.Roles[i] = api.RoleOption{Code: role, Label: l.Label, Can: text.Label(text.English, text.Office, text.KindRoleHelp, role)}
-	}
-	writeJSON(w, http.StatusOK, out)
-}
-
-// staffPage is someone on the staff as the API answers with them, and
-// their version. A driver isn't found.
-func (s *Server) staffPage(r *http.Request, id uuid.UUID) (int32, any, error) {
-	p := principal(r)
-	u, err := s.svc.Users.Get(r.Context(), p.TenantID, id)
-	if err == nil && u.Role == model.RoleDriver {
-		err = &service.Error{Kind: service.KindNotFound, Message: "Person not found."}
-	}
-	if err != nil {
-		return 0, nil, err
-	}
-	return u.Version, teamMember(p, u), nil
-}
-
-func (s *Server) apiStaff(w http.ResponseWriter, r *http.Request) { s.record(w, r, s.staffPage) }
-
-func (s *Server) apiInviteStaff(w http.ResponseWriter, r *http.Request) {
-	var in api.NewStaff
-	if err := decodeJSON(r, &in); err != nil {
-		s.apiError(w, r, err)
-		return
-	}
-	acct, err := s.svc.Users.CreateStaff(r.Context(), principal(r), service.PersonInput{
-		FullName: in.FullName, Email: deref(in.Email), Phone: deref(in.Phone), Role: in.Role,
-	}, clientInfo(r))
-	if err != nil {
-		s.apiError(w, r, err)
-		return
-	}
-	s.writeAdded(w, acct, "/api/v1/team/")
-}
-
-func (s *Server) apiUpdateStaff(w http.ResponseWriter, r *http.Request) {
-	id, err := pathID(r, "id")
-	if err != nil {
-		s.apiNotFound(w, r)
-		return
-	}
-	var in api.StaffChange
-	if err := decodeJSON(r, &in); err != nil {
-		s.apiError(w, r, err)
-		return
-	}
-	change := func(to *service.PersonInput) {
-		set(&to.FullName, in.FullName)
-		set(&to.Email, in.Email)
-		set(&to.Phone, in.Phone)
-		set(&to.Role, in.Role)
-	}
-	if _, err := s.svc.Users.UpdateStaff(ifMatch(r), principal(r), id, change, clientInfo(r)); err != nil {
-		s.changeRefused(w, r, err, func() (int32, any, error) { return s.staffPage(r, id) })
-		return
-	}
-	s.writeRecord(w, r, http.StatusOK, id, s.staffPage)
 }
 
 // ---------------------------------------------------------------------------

@@ -108,16 +108,15 @@ func (s *DataService) export(ctx context.Context, p *Principal) (*Export, error)
 // them. Their shipments, deliveries and history stay, under "Former driver"
 // or "Former staff member" (AC-041.6). The audit log keeps its record of
 // what they did.
-func (s *DataService) AnonymisePerson(ctx context.Context, p *Principal, id uuid.UUID, ci ClientInfo) (string, error) {
-	if !p.CanManageCompany() || p.IsPlatformAdmin() {
-		return "", ErrUnauthorized
+func (s *DataService) AnonymisePerson(ctx context.Context, by Actor, id uuid.UUID) error {
+	if !by.CanManageCompany() || by.IsPlatformAdmin() {
+		return ErrUnauthorized
 	}
-	if id == p.UserID {
-		return "", invalid("", "You can't remove your own details.")
+	if id == by.UserID {
+		return invalid("", "You can't remove your own details.")
 	}
-	var was string
-	err := s.purgeTx(ctx, func(q *db.Queries, tx *database.Tx) error {
-		u, err := s.user(ctx, q, p.TenantID, id)
+	return s.purgeTx(ctx, func(q *db.Queries, tx *database.Tx) error {
+		u, err := s.user(ctx, q, by.TenantID, id)
 		if isNoRows(err) {
 			return notFound("Person not found.")
 		}
@@ -130,38 +129,36 @@ func (s *DataService) AnonymisePerson(ctx context.Context, p *Principal, id uuid
 		if u.IsActive {
 			return conflict("Deactivate " + u.FullName + " first.")
 		}
-		was = u.FullName
 		name := "Former staff member"
 		if u.Role == model.RoleDriver {
 			name = "Former driver"
 		}
-		if _, err := q.AnonymiseUser(ctx, db.AnonymiseUserParams{FullName: name, ID: id, TenantID: p.TenantID}); err != nil {
+		if _, err := q.AnonymiseUser(ctx, db.AnonymiseUserParams{FullName: name, ID: id, TenantID: by.TenantID}); err != nil {
 			return err
 		}
-		if err := q.AnonymiseActorName(ctx, db.AnonymiseActorNameParams{ActorName: name, ActorID: database.OrNull(id), TenantID: p.TenantID}); err != nil {
+		if err := q.AnonymiseActorName(ctx, db.AnonymiseActorNameParams{ActorName: name, ActorID: database.OrNull(id), TenantID: by.TenantID}); err != nil {
 			return err
 		}
-		if err := q.AnonymiseSupportAuthor(ctx, db.AnonymiseSupportAuthorParams{AuthorName: name, AuthorID: database.OrNull(id), TenantID: p.TenantID}); err != nil {
+		if err := q.AnonymiseSupportAuthor(ctx, db.AnonymiseSupportAuthorParams{AuthorName: name, AuthorID: database.OrNull(id), TenantID: by.TenantID}); err != nil {
 			return err
 		}
-		if err := s.devices.Forget(ctx, q.Conn(), p.TenantID, id); err != nil {
+		if err := s.devices.Forget(ctx, q.Conn(), by.TenantID, id); err != nil {
 			return err
 		}
-		if err := s.pushes.Forget(ctx, q.Conn(), p.TenantID, id); err != nil {
+		if err := s.pushes.Forget(ctx, q.Conn(), by.TenantID, id); err != nil {
 			return err
 		}
 		if err := q.DeleteMessagesToPerson(ctx, db.DeleteMessagesToPersonParams{
-			TenantID: database.OrNull(p.TenantID), Phone: deref(u.Phone), Email: deref(u.Email),
+			TenantID: database.OrNull(by.TenantID), Phone: deref(u.Phone), Email: deref(u.Email),
 		}); err != nil {
 			return err
 		}
 		if err := s.sessions.EndAll(ctx, q.Conn(), id); err != nil {
 			return err
 		}
-		s.audit(ctx, q, p.Actor(SourceDashboard, ci.IP, ci.UserAgent), "user_anonymised", "user", id, nil, map[string]any{"role": u.Role})
+		s.audit(ctx, q, by, "user_anonymised", "user", id, nil, map[string]any{"role": u.Role})
 		return nil
 	})
-	return was, err
 }
 
 // DeleteCompany removes a company and everything it holds: people,

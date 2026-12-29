@@ -12,8 +12,65 @@ import (
 	"github.com/google/uuid"
 )
 
-const listTenantsWithStats = `-- name: ListTenantsWithStats :many
+const getTenant = `-- name: GetTenant :one
 
+SELECT id, name, slug, plan, max_drivers, is_active, created_at, updated_at, contact_phone, contact_email, region_city, max_active_per_driver, sms_on_created, sms_on_dispatched, sms_on_arrived, sms_on_delivered, sms_on_cancelled, sms_on_delayed, sms_driver_on_assign, trial_ends_at, billing_cycle, period_start, period_end, pending_plan, pending_cycle, enterprise_price_santim, enterprise_max_drivers, enterprise_sms_quota, subscribed_at, sms_quota, sms_month_quota, sms_billed_month, tin, alert_on_delivery, billing_anchor_day, renewal_cancelled_at, customer_language, version FROM tenants WHERE id = $1
+`
+
+// Every company with activity figures from other modules' tables (users,
+// shipments, invoices), for the platform's companies page: a read model,
+// which moves to reports with that module. The tenants table itself is the
+// tenancy module's (internal/modules/tenancy).
+// tenant: none, the company itself, by its ID; the caller holds it from the principal or the payment.
+// A company with what it pays for, for the code that isn't in modules yet; the
+// rest asks the tenancy module.
+func (q *Queries) GetTenant(ctx context.Context, id uuid.UUID) (Tenant, error) {
+	row := q.db.QueryRow(ctx, getTenant, id)
+	var i Tenant
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.Slug,
+		&i.Plan,
+		&i.MaxDrivers,
+		&i.IsActive,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.ContactPhone,
+		&i.ContactEmail,
+		&i.RegionCity,
+		&i.MaxActivePerDriver,
+		&i.SmsOnCreated,
+		&i.SmsOnDispatched,
+		&i.SmsOnArrived,
+		&i.SmsOnDelivered,
+		&i.SmsOnCancelled,
+		&i.SmsOnDelayed,
+		&i.SmsDriverOnAssign,
+		&i.TrialEndsAt,
+		&i.BillingCycle,
+		&i.PeriodStart,
+		&i.PeriodEnd,
+		&i.PendingPlan,
+		&i.PendingCycle,
+		&i.EnterprisePriceSantim,
+		&i.EnterpriseMaxDrivers,
+		&i.EnterpriseSmsQuota,
+		&i.SubscribedAt,
+		&i.SmsQuota,
+		&i.SmsMonthQuota,
+		&i.SmsBilledMonth,
+		&i.Tin,
+		&i.AlertOnDelivery,
+		&i.BillingAnchorDay,
+		&i.RenewalCancelledAt,
+		&i.CustomerLanguage,
+		&i.Version,
+	)
+	return i, err
+}
+
+const listTenantsWithStats = `-- name: ListTenantsWithStats :many
 SELECT t.id, t.name, t.slug, t.plan, t.max_drivers, t.is_active, t.created_at, t.updated_at, t.contact_phone, t.contact_email, t.region_city, t.max_active_per_driver, t.sms_on_created, t.sms_on_dispatched, t.sms_on_arrived, t.sms_on_delivered, t.sms_on_cancelled, t.sms_on_delayed, t.sms_driver_on_assign, t.trial_ends_at, t.billing_cycle, t.period_start, t.period_end, t.pending_plan, t.pending_cycle, t.enterprise_price_santim, t.enterprise_max_drivers, t.enterprise_sms_quota, t.subscribed_at, t.sms_quota, t.sms_month_quota, t.sms_billed_month, t.tin, t.alert_on_delivery, t.billing_anchor_day, t.renewal_cancelled_at, t.customer_language, t.version,
        (SELECT COUNT(*) FROM users u WHERE u.tenant_id = t.id AND u.role = 'driver' AND u.is_active)::bigint AS drivers,
        (SELECT COUNT(*) FROM users u WHERE u.tenant_id = t.id AND u.role <> 'driver' AND u.is_active)::bigint AS staff,
@@ -76,10 +133,6 @@ type ListTenantsWithStatsRow struct {
 	DebtNumber            string     `db:"debt_number" json:"debt_number"`
 }
 
-// Every company with activity figures from other modules' tables (users,
-// shipments, invoices), for the platform's companies page: a read model,
-// which moves to reports with that module. The tenants table itself is the
-// tenancy module's (internal/modules/tenancy).
 // One company when id is given. A time there is none of is Go's zero time.
 func (q *Queries) ListTenantsWithStats(ctx context.Context, id *uuid.UUID) ([]ListTenantsWithStatsRow, error) {
 	rows, err := q.db.Query(ctx, listTenantsWithStats, id)

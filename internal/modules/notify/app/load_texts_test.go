@@ -44,11 +44,11 @@ func (s staff) Get(_ context.Context, _ database.Conn, _, id uuid.UUID) (identit
 
 // registry plays tenancy: one company, or a fault.
 type registry struct {
-	company tenancy.Tenant
+	company tenancy.Company
 	fails   error
 }
 
-func (r registry) Get(context.Context, database.Conn, uuid.UUID) (tenancy.Tenant, error) {
+func (r registry) Get(context.Context, database.Conn, uuid.UUID) (tenancy.Company, error) {
 	return r.company, r.fails
 }
 
@@ -61,11 +61,13 @@ func TestLoadTexts(t *testing.T) {
 		had: {ID: had, Phone: new("0922000001")}, has: {ID: has, Phone: new("0922000002"), FullName: "Sara"},
 		phoneless: {ID: phoneless},
 	}
-	all := tenancy.Tenant{
-		ID: uuid.New(), SmsOnCreated: true, SmsOnDispatched: true, SmsOnDelayed: true, SmsOnArrived: true,
-		SmsOnDelivered: true, SmsOnCancelled: true, SmsDriverOnAssign: true,
+	all := tenancy.Company{
+		ID: uuid.New(), Settings: tenancy.Settings{
+			SMSOnCreated: true, SMSOnDispatched: true, SMSOnDelayed: true, SMSOnArrived: true,
+			SMSOnDelivered: true, SMSOnCancelled: true, SMSDriverOnAssign: true,
+		},
 	}
-	quiet := tenancy.Tenant{ID: all.ID}
+	quiet := tenancy.Company{ID: all.ID}
 	moved := map[string]any{"fields": []string{"destination"}}
 	type text struct {
 		phone   string
@@ -73,7 +75,7 @@ func TestLoadTexts(t *testing.T) {
 	}
 	for name, tt := range map[string]struct {
 		change  shipments.Change
-		company tenancy.Tenant
+		company tenancy.Company
 		want    []text
 	}{
 		"booked": {
@@ -121,7 +123,7 @@ func TestLoadTexts(t *testing.T) {
 		for _, carried := range []bool{true, false} { // the company comes with the change, or is looked up
 			var q queued
 			if tt.change.Company = tt.company; !carried {
-				tt.change.Company = tenancy.Tenant{}
+				tt.change.Company = tenancy.Company{}
 			}
 			err := playedLoadTexts(&q, staff{people: people}, registry{company: tt.company}).
 				Changed(t.Context(), nil, events.Event{Payload: shipments.Changed{Change: tt.change, Shipment: load}})
@@ -142,11 +144,12 @@ func TestLoadTexts(t *testing.T) {
 // TestLoadTextsFail: a fault of ours undoes the change, since the rest of its
 // transaction can't be saved either.
 func TestLoadTextsFail(t *testing.T) {
-	down, company, driver := errors.New("the database is down"), tenancy.Tenant{ID: uuid.New(), SmsDriverOnAssign: true}, uuid.New()
+	down, driver := errors.New("the database is down"), uuid.New()
+	company := tenancy.Company{ID: uuid.New(), Settings: tenancy.Settings{SMSDriverOnAssign: true}}
 	assigned := shipments.Change{Type: "assigned", DriverID: driver, NewDriver: true, Company: company}
 	handedOver := shipments.Change{
 		Type: "assigned", From: "in_transit", DriverID: driver, PreviousDriverID: uuid.New(), NewDriver: true,
-		Company: tenancy.Tenant{ID: company.ID},
+		Company: tenancy.Company{ID: company.ID},
 	}
 	for name, tt := range map[string]struct {
 		payload any

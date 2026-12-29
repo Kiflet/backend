@@ -5,6 +5,7 @@ import "context"
 type (
 	principalKey struct{}
 	actorKey     struct{}
+	clientKey    struct{}
 )
 
 // WithPrincipal is ctx for the request of someone who has signed in.
@@ -29,4 +30,15 @@ func WithActor(ctx context.Context, a Actor) context.Context {
 func ActorFrom(ctx context.Context) Actor {
 	a, _ := ctx.Value(actorKey{}).(Actor)
 	return a
+}
+
+// WithClient is ctx for a request that came from there.
+func WithClient(ctx context.Context, c ClientInfo) context.Context {
+	return context.WithValue(ctx, clientKey{}, c)
+}
+
+// ClientFrom is where the request came from.
+func ClientFrom(ctx context.Context) ClientInfo {
+	c, _ := ctx.Value(clientKey{}).(ClientInfo)
+	return c
 }

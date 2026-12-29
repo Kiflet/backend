@@ -192,7 +192,7 @@ This repository stops serving HTML. Its only HTTP surfaces are `/api/v1/*`
 | `alerts.go`, `alert_rules.go`, the checks in `jobs.go` | alerts | phase 4, wave 7 |
 | `api.go`, `api_json.go`, `webhooks.go` | integrations | phase 4, wave 7 |
 | `billing*.go` | billing | phase 4, wave 7 |
-| `tenants.go`, the settings parts of `notify.go` | tenancy (the rest) | phase 4, wave 7 |
+| `tenants.go`, the settings parts of `notify.go` | tenancy (settings, suspending: done), identity (signing up) | the rewrite |
 | `data.go`, retention in `jobs.go` | data | phase 4, wave 7 |
 | `health.go` | platform (the operator's) | phase 4, wave 8 |
 | `jobs.go` | the scheduler and each module's job handlers | with each module |
@@ -242,14 +242,16 @@ What moving audit, tenancy, identity, fleet and part of shipments taught:
 - **No joins into other modules' tables.** The platform's audit page read
   company and user names by joining `tenants` and `users`; it now looks
   them up through the tenancy and identity services.
-- **Empty layers are left out:** audit has no `domain/`.
+- **Empty layers are left out:** a module without rules of its own has no
+  `domain/`.
 - **Errors** a person can act on are `internal/platform/apperror`'s;
   `service.Error` is an alias of it, so the pages show a module's errors as
   they did the service's.
-- **A module's row type is its store's** (`tenancy.Tenant` is
-  `store.Tenant`). Until the code still in `internal/service` moves, it
-  converts to the `db` type with `db.Tenant(t)`: both are generated from
-  the same table, so the conversion compiles as long as they agree.
+- **A module's row type was its store's,** and the code still in
+  `internal/service` converts it to the `db` type, both being generated from
+  the same table. The rewrite gives each module a type of its own, with only
+  what is its business (`docs/rewrite.md`, section 5): a `tenancy.Company`
+  has none of billing's columns.
 - **A module may move in more than one pull request** when it is large:
   identity moved its sessions first. Types other code names everywhere
   (`Principal`, `Actor`, the roles) stay reachable under their old names as
@@ -260,8 +262,8 @@ What moving audit, tenancy, identity, fleet and part of shipments taught:
   request runs it; it stays one query, and is not cached (architecture,
   section 7).
 - **A check that needs another module's data is passed in:**
-  `identity.Codes.Issue` takes the daily SMS budget, which counts
-  messaging's texts, as a function it runs where it ran before.
+  `identity/app.Codes` is given what counts a company's texts of the day,
+  which are notify's, as the small interface it declares (`CodesDeps.Texts`).
 - **A table may have columns of two modules:** `users` is identity's, but
   its driver profile columns (`vehicle_id`, `licence_expires_on`, the app
   settings) are fleet's, and fleet's store has their queries.
