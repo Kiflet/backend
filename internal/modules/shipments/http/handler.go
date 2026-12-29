@@ -1,6 +1,6 @@
 // Package http is the shipments module's operations of the API: the list of
-// loads, booking one, changing it, giving it to a driver, moving it on and
-// writing about it, for the dashboard and for a company's own systems. Each reads
+// loads, booking one, changing it, giving it to a driver, moving it on, writing
+// about it and keeping its papers, for the dashboard and for a company's own systems. Each reads
 // its request, calls one use case and writes the answer; who may call it is
 // internal/web's router's to check. The operations of a load's own page are still
 // internal/web's.
@@ -8,6 +8,7 @@ package http
 
 import (
 	"context"
+	"io"
 	"iter"
 	"time"
 
@@ -84,6 +85,17 @@ type views interface {
 	Remove(ctx context.Context, by identity.Actor, id uuid.UUID) error
 }
 
+// papers are the documents kept with a load, and its charges (app.Papers).
+type papers interface {
+	Documents(ctx context.Context, tenantID, load uuid.UUID) ([]app.Document, error)
+	AddDocument(ctx context.Context, by identity.Actor, u app.Upload) (app.Document, error)
+	OpenDocument(ctx context.Context, tenantID, load, id uuid.UUID) (app.Document, io.ReadCloser, error)
+	RemoveDocument(ctx context.Context, by identity.Actor, load, id uuid.UUID) error
+	Charges(ctx context.Context, tenantID, load uuid.UUID) (charges []app.Charge, total int64, err error)
+	AddCharge(ctx context.Context, by identity.Actor, load uuid.UUID, description string, santim int64) error
+	RemoveCharge(ctx context.Context, by identity.Actor, load, id uuid.UUID) error
+}
+
 // positions are where a company's drivers were last seen, by their IDs
 // (tracking's).
 type positions interface {
@@ -100,6 +112,7 @@ type Handler struct {
 	assignments assignments
 	moves       moves
 	notes       notes
+	papers      papers
 	readOnly    func(*identity.Principal) bool
 	site        string
 	now         func() time.Time
@@ -116,6 +129,7 @@ type Deps struct {
 	Assignments assignments
 	Moves       moves
 	Notes       notes
+	Papers      papers
 	// ReadOnly says whether a person's company hasn't paid, so that it can't take
 	// on new work (billing's).
 	ReadOnly func(*identity.Principal) bool
@@ -131,6 +145,7 @@ func New(d Deps) *Handler {
 	return &Handler{
 		board: d.Board, views: d.Views, positions: d.Positions,
 		bookings: d.Bookings, imports: d.Imports, assignments: d.Assignments, moves: d.Moves, notes: d.Notes,
+		papers:   d.Papers,
 		readOnly: d.ReadOnly, site: d.Site, now: d.Now, zone: d.Zone,
 	}
 }

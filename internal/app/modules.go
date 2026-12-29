@@ -28,6 +28,7 @@ import (
 	"github.com/kiflet/backend/internal/platform/events"
 	"github.com/kiflet/backend/internal/platform/work"
 	"github.com/kiflet/backend/internal/service"
+	"github.com/kiflet/backend/pkg/storage"
 )
 
 // modules are the ones of docs/architecture.md, section 4, that have moved
@@ -99,7 +100,7 @@ func newModules(
 func (m modules) forServices() service.Deps {
 	return service.Deps{
 		Audit: m.audit, Companies: m.companies, Sessions: m.sessions, Codes: m.codes, Access: m.access, Users: m.users,
-		Fleet: fleetapp.Fleet{}, Shipments: m.shipments, ShipmentFiles: m.shipments, Moves: m.moves, Notes: m.notes,
+		Fleet: fleetapp.Fleet{}, Shipments: m.shipments, Moves: m.moves, Notes: m.notes,
 		Feed: m.driversync, Devices: m.driversync, Pushes: m.pushes, Texts: m.texts, Emails: m.emails,
 		Uploads: m.uploads,
 	}
@@ -151,21 +152,28 @@ func readOnly(p *identity.Principal) bool { return service.StandingOf(p, time.No
 // shipmentsModule is what the office does with its loads, and its operations.
 type shipmentsModule struct {
 	board      *shipmentsapp.Board
+	papers     *shipmentsapp.Papers
 	dispatch   *shipmentsapp.Dispatch
 	operations *shipmentshttp.Handler
 }
 
 // newShipments makes the part of the shipments module that needs billing and
 // tracking, which are still in internal/service, so it is made after them.
-func newShipments(cfg *config.Config, pool *database.Pool, mods modules, svc *service.Services) shipmentsModule {
+func newShipments(
+	cfg *config.Config, pool *database.Pool, mods modules, svc *service.Services,
+	files storage.Storage, log *slog.Logger,
+) shipmentsModule {
 	d := shipmentsapp.NewDispatch(shipmentsapp.DispatchDeps{
 		DB: pool, Loads: mods.shipments, Companies: mods.companies, Standing: svc.ForFleet, Fleet: fleetapp.Fleet{},
 		Audit: mods.audit, Now: time.Now, Zone: cfg.Timezone,
 	})
 	board := shipmentsapp.NewBoard(shipmentsapp.BoardDeps{DB: pool, Loads: mods.shipments, Fleet: fleetapp.Fleet{}})
-	return shipmentsModule{board: board, dispatch: d, operations: shipmentshttp.New(shipmentshttp.Deps{
+	papers := shipmentsapp.NewPapers(shipmentsapp.PapersDeps{
+		DB: pool, Loads: mods.shipments, Standing: svc.ForFleet, Files: files, Audit: mods.audit, Log: log,
+	})
+	return shipmentsModule{board: board, papers: papers, dispatch: d, operations: shipmentshttp.New(shipmentshttp.Deps{
 		Board: board, Views: shipmentsapp.NewViews(pool), Positions: svc.Tracking,
-		Bookings: d, Imports: d, Assignments: d, Moves: mods.moves, Notes: mods.notes,
+		Bookings: d, Imports: d, Assignments: d, Moves: mods.moves, Notes: mods.notes, Papers: papers,
 		ReadOnly: readOnly, Site: cfg.PublicURL, Now: time.Now, Zone: cfg.Timezone,
 	})}
 }

@@ -84,7 +84,9 @@ func NewErrors(log *slog.Logger) Errors { return Errors{log: log} }
 // log and not to the caller.
 func (e Errors) Write(w http.ResponseWriter, r *http.Request, lang string, err error) {
 	if cut, ok := errors.AsType[unfinished](err); ok {
-		e.log.ErrorContext(r.Context(), "answer cut off", logger.Err(cut.error), slog.String("path", LogPath(r)))
+		if r.Context().Err() == nil { // or whoever asked has gone, which is no fault
+			e.log.ErrorContext(r.Context(), "answer cut off", logger.Err(cut.error), slog.String("path", LogPath(r)))
+		}
 		panic(http.ErrAbortHandler) // closes the connection, and net/http logs nothing more of it
 	}
 	known, ok := apperror.As(err)

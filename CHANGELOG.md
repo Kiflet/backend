@@ -849,6 +849,12 @@ What changed in each release, newest first.
   JSON is refused before anyone looks for the load it is about (400, where a
   load that isn't there was 404); and a vehicle whose ID is all zeroes is
   refused, where the load went without one.
+- **A load's documents and charges are in the shipments module**
+  (`docs/rewrite.md`, step 5), the fourth of its five parts: keeping a file with a
+  load, showing it, removing it, and what the customer is charged. A document's
+  file that can't be deleted from storage is now said in the log, and a download
+  that fails half-way is cut off, as the spreadsheets are, unless it is the
+  browser that left. Clients see no difference.
 - **The list of loads is in the shipments module** (`docs/rewrite.md`, step 5),
   the third of its parts, now five: the board with its tabs and filters, the
   plain list for a company's own systems, the spreadsheet of every load, what the

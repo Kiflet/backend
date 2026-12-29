@@ -1,7 +1,6 @@
 package web
 
 import (
-	"io"
 	"math"
 	"net/http"
 	"strconv"
@@ -45,13 +44,13 @@ func (s *Server) mountShipmentAPI(r chi.Router) {
 		r.Post("/pods/{pod}/accept", s.ofShipment(s.apiAcceptPOD))
 		r.Post("/pods/{pod}/dismiss", s.ofShipment(s.apiDismissPOD))
 		r.Get("/pods/{pod}/media/{n}", s.ofShipment(s.apiPODMedia))
-		r.Get("/documents", s.ofShipment(s.apiDocuments))
-		r.Post("/documents", documentBody(s.replays.Once(s.ofShipment(s.apiAddDocument))))
-		r.Get("/documents/{document}", s.ofShipment(s.apiDocument))
-		r.Delete("/documents/{document}", s.ofShipment(s.apiDeleteDocument))
-		r.Get("/charges", s.ofShipment(s.apiCharges))
-		r.Post("/charges", s.replays.Once(s.ofShipment(s.apiAddCharge)))
-		r.Delete("/charges/{charge}", s.ofShipment(s.apiDeleteCharge))
+		r.Get("/documents", s.ops.ListShipmentDocuments)
+		r.Post("/documents", documentBody(s.replays.Once(s.ops.AddShipmentDocument)))
+		r.Get("/documents/{document}", s.ops.GetShipmentDocument)
+		r.Delete("/documents/{document}", s.ops.DeleteShipmentDocument)
+		r.Get("/charges", s.ops.ListShipmentCharges)
+		r.Post("/charges", s.replays.Once(s.ops.AddShipmentCharge))
+		r.Delete("/charges/{charge}", s.ops.DeleteShipmentCharge)
 	})
 }
 
@@ -99,11 +98,11 @@ func (s *Server) apiShipmentOverview(w http.ResponseWriter, r *http.Request, sh 
 	if err != nil {
 		return err
 	}
-	documents, err := s.svc.Shipments.Documents(ctx, p.TenantID, sh.ID)
+	documents, err := s.papers.Documents(ctx, p.TenantID, sh.ID)
 	if err != nil {
 		return err
 	}
-	charges, total, err := s.svc.Shipments.Charges(ctx, p.TenantID, sh.ID)
+	charges, total, err := s.papers.Charges(ctx, p.TenantID, sh.ID)
 	if err != nil {
 		return err
 	}
@@ -389,129 +388,10 @@ func (s *Server) apiPODMedia(w http.ResponseWriter, r *http.Request, sh shipment
 	return nil
 }
 
-// ---------------------------------------------------------------------------
-// Documents and charges
-// ---------------------------------------------------------------------------
-
-func documentJSON(shipment uuid.UUID, d shipments.Document) api.ShipmentDocument {
-	return api.ShipmentDocument{
-		Id: d.ID, Name: d.Name, Kind: officeCode(text.KindDocument, d.Kind), ContentType: d.ContentType, SizeBytes: int(d.SizeBytes),
-		AddedAt: d.CreatedAt.UTC(), AddedBy: d.UploadedByName, Url: "/api/v1/shipments/" + shipment.String() + "/documents/" + d.ID.String(),
-	}
-}
-
-func (s *Server) apiDocuments(w http.ResponseWriter, r *http.Request, sh shipments.Shipment) error {
-	docs, err := s.svc.Shipments.Documents(r.Context(), sh.TenantID, sh.ID)
-	if err != nil {
-		return err
-	}
-	out := api.ShipmentDocuments{
-		Documents: make([]api.ShipmentDocument, len(docs)), Kinds: apihttp.Codes(text.KindDocument, domain.DocumentKinds),
-		MaxBytes: domain.MaxDocumentBytes, Most: domain.MaxDocumentsPerLoad,
-	}
-	for i, d := range docs {
-		out.Documents[i] = documentJSON(sh.ID, d)
-	}
-	writeJSON(w, http.StatusOK, out)
-	return nil
-}
-
 // documentBody bounds a document's body: the file.
 func documentBody(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		r.Body = http.MaxBytesReader(w, r.Body, domain.MaxDocumentBytes)
 		next(w, r)
 	}
-}
-
-func (s *Server) apiAddDocument(w http.ResponseWriter, r *http.Request, sh shipments.Shipment) error {
-	file, err := io.ReadAll(r.Body)
-	if apihttp.TooLarge(err) {
-		return &service.Error{Kind: service.KindTooLarge, Message: "The file is larger than 10 MB. Scan it at a lower resolution, or split it."}
-	}
-	if err != nil {
-		return &service.Error{Kind: service.KindInvalid, Message: "The request body could not be read."}
-	}
-	q := r.URL.Query()
-	doc, err := s.svc.Shipments.AddDocument(r.Context(), apiActor(r), sh.ID, q.Get("kind"), q.Get("name"), file)
-	if err != nil {
-		return err
-	}
-	writeJSON(w, http.StatusCreated, documentJSON(sh.ID, doc))
-	return nil
-}
-
-func (s *Server) apiDocument(w http.ResponseWriter, r *http.Request, sh shipments.Shipment) error {
-	id, err := partID(r, "document", "Document not found.")
-	if err != nil {
-		return err
-	}
-	disposition := "inline"
-	switch r.URL.Query().Get("download") {
-	case "", "false":
-	case "true":
-		disposition = "attachment"
-	default:
-		return &service.Error{Kind: service.KindInvalid, Field: "download", Message: "Send true or false."}
-	}
-	doc, rc, err := s.svc.Shipments.OpenDocument(r.Context(), sh.TenantID, sh.ID, id)
-	if err != nil {
-		return err
-	}
-	defer rc.Close()
-	serveDocument(w, doc, rc, disposition)
-	return nil
-}
-
-func (s *Server) apiDeleteDocument(w http.ResponseWriter, r *http.Request, sh shipments.Shipment) error {
-	id, err := partID(r, "document", "Document not found.")
-	if err == nil {
-		err = s.svc.Shipments.DeleteDocument(r.Context(), apiActor(r), sh.ID, id)
-	}
-	if err != nil {
-		return err
-	}
-	s.done(w, r, nil)
-	return nil
-}
-
-// writeCharges answers with a shipment's charges as they are now.
-func (s *Server) writeCharges(w http.ResponseWriter, r *http.Request, status int, sh shipments.Shipment) error {
-	rows, total, err := s.svc.Shipments.Charges(r.Context(), sh.TenantID, sh.ID)
-	if err != nil {
-		return err
-	}
-	out := api.ShipmentCharges{Charges: make([]api.ShipmentCharge, len(rows)), TotalSantim: total}
-	for i, c := range rows {
-		out.Charges[i] = api.ShipmentCharge{Id: c.ID, Description: c.Description, AmountSantim: c.AmountSantim, AddedAt: c.CreatedAt.UTC()}
-	}
-	writeJSON(w, status, out)
-	return nil
-}
-
-func (s *Server) apiCharges(w http.ResponseWriter, r *http.Request, sh shipments.Shipment) error {
-	return s.writeCharges(w, r, http.StatusOK, sh)
-}
-
-func (s *Server) apiAddCharge(w http.ResponseWriter, r *http.Request, sh shipments.Shipment) error {
-	var in api.NewCharge
-	if err := decodeJSON(r, &in); err != nil {
-		return err
-	}
-	if err := s.svc.Shipments.AddCharge(r.Context(), apiActor(r), sh.ID, in.Description, in.AmountSantim); err != nil {
-		return renameFields(err, map[string]string{"amount": "amount_santim"})
-	}
-	return s.writeCharges(w, r, http.StatusCreated, sh)
-}
-
-func (s *Server) apiDeleteCharge(w http.ResponseWriter, r *http.Request, sh shipments.Shipment) error {
-	id, err := partID(r, "charge", "Charge not found.")
-	if err == nil {
-		err = s.svc.Shipments.DeleteCharge(r.Context(), apiActor(r), sh.ID, id)
-	}
-	if err != nil {
-		return err
-	}
-	s.done(w, r, nil)
-	return nil
 }
