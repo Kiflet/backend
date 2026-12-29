@@ -99,6 +99,8 @@ What changed in each release, newest first.
   phone each ended the person's other sessions as a separate step, whose
   failure nobody was told of: the old sessions stayed signed in. Each is one
   transaction now.
+- **Someone added to the team without a role is refused, with the reason.**
+  The API answered with a server error, and nothing was stored.
 - **The shipments' spreadsheet has every shipment.** It stopped at 10,000
   without saying so in the file, and those alike in what they were sorted by (a
   status, a customer) could be in it twice or not at all. The shipments' list
