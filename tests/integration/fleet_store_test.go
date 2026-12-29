@@ -3,6 +3,7 @@
 package integration
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"testing"
@@ -69,8 +70,17 @@ func TestFleetOfAnotherCompany(t *testing.T) {
 	if got, err := identityapp.NewUsers(pool).Account(ctx, conn, us, driver); !errors.Is(err, identity.ErrNoUser) {
 		t.Errorf("their driver's account: %+v, %v", got, err)
 	}
-	if err := f.LockDriver(ctx, conn, us, driver); !errors.Is(err, fleet.ErrNoDriver) {
-		t.Errorf("their driver: %v, want %v", err, fleet.ErrNoDriver)
+	if got, err := f.DriversToAssign(ctx, conn, us); err != nil || len(got) != 0 {
+		t.Errorf("drivers to give a load to: %+v, %v", got, err)
+	}
+	err := inTx{}.InTx(ctx, func(ctx context.Context, tx *database.Tx) error {
+		if got, err := f.HoldDriver(ctx, tx, us, driver); !errors.Is(err, fleet.ErrNoDriver) {
+			t.Errorf("their driver, held: %+v, %v", got, err)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Error(err)
 	}
 
 	was := profile()

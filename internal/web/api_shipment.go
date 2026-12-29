@@ -41,7 +41,7 @@ func (s *Server) mountShipmentAPI(r chi.Router) {
 		r.Get("/positions.csv", s.ofShipment(s.apiShipmentPositionsCSV))
 		r.Get("/waybill", s.ofShipment(s.apiWaybill))
 		r.Post("/status", s.ofShipment(s.apiShipmentStatus))
-		r.Post("/reopen", s.ofShipment(s.apiShipmentReopen))
+		r.Post("/reopen", s.ops.ReopenShipment)
 		r.Post("/notes", s.replays.Once(s.ofShipment(s.apiShipmentNote)))
 		r.Post("/pods/{pod}/accept", s.ofShipment(s.apiAcceptPOD))
 		r.Post("/pods/{pod}/dismiss", s.ofShipment(s.apiDismissPOD))
@@ -124,9 +124,9 @@ func (s *Server) apiShipmentOverview(w http.ResponseWriter, r *http.Request, sh 
 		return err
 	}
 	sh = d.Shipment
-	in, now := service.InputOf(sh), time.Now()
+	now := time.Now()
 	out := shipmentOverview{Shipment: s.toAPIShipment(r, sh), ShipmentOverview: api.ShipmentOverview{
-		OriginPinned: in.OriginLat != nil, DestinationPinned: sh.DestinationPrecise, DueByOffice: sh.EtaManual, Late: late(sh, now),
+		OriginPinned: shipments.OriginPinned(sh), DestinationPinned: sh.DestinationPrecise, DueByOffice: sh.EtaManual, Late: late(sh, now),
 		DetailsRemovedAt: utc(sh.AnonymisedAt), Trip: tripJSON(d), ToReview: make([]api.DeliveryProof, len(review)),
 		Actions: officeActions(sh, service.StandingOf(p, now).ReadOnly()), Moves: []api.StatusOption{}, CancelReasons: []api.CodeLabel{},
 		QuickMessages: service.QuickMessages, EventCount: len(d.Events), DocumentCount: len(documents),
@@ -383,15 +383,6 @@ func (s *Server) apiShipmentStatus(w http.ResponseWriter, r *http.Request, sh sh
 		Status: in.Status, Reason: deref(in.Reason), Note: deref(in.Note), By: model.ActorDispatcher,
 	})
 	if err != nil && !errors.Is(err, model.ErrSameStatus) {
-		return err
-	}
-	s.writeShipment(w, r, http.StatusOK, out)
-	return nil
-}
-
-func (s *Server) apiShipmentReopen(w http.ResponseWriter, r *http.Request, sh shipments.Shipment) error {
-	out, err := s.svc.Shipments.Reopen(ifMatch(r), apiActor(r), sh.ID)
-	if err != nil {
 		return err
 	}
 	s.writeShipment(w, r, http.StatusOK, out)

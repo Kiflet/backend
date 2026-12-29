@@ -11,6 +11,7 @@ package text
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -111,4 +112,20 @@ func ShortWhen(lang string, t time.Time) string {
 		return t.Format("Mon 2 Jan 15:04")
 	}
 	return fmt.Sprintf("%s %s %d %s", amDays[t.Weekday()], amMonths[t.Month()-1], t.Day(), t.Format("15:04"))
+}
+
+// Number writes a whole number with its thousands apart: 1,234,567.
+func Number(n int64) string {
+	digits := strconv.FormatInt(n, 10)
+	sign := digits[:len(digits)-len(strings.TrimPrefix(digits, "-"))]
+	digits = digits[len(sign):]
+	var b strings.Builder
+	b.WriteString(sign)
+	for i, d := range digits {
+		if i > 0 && (len(digits)-i)%3 == 0 {
+			b.WriteByte(',')
+		}
+		b.WriteRune(d)
+	}
+	return b.String()
 }

@@ -15,6 +15,7 @@ import (
 
 	"github.com/kiflet/backend/internal/model"
 	"github.com/kiflet/backend/internal/platform/database"
+	"github.com/kiflet/backend/internal/platform/money"
 	"github.com/kiflet/backend/internal/platform/text"
 	"github.com/kiflet/backend/internal/service"
 	"github.com/kiflet/backend/pkg/logger"
@@ -131,7 +132,7 @@ it from the shipment's page while it is kept.
 			ts(database.OrNull(sh.CreatedAt)), ts(sh.PlannedPickupAt), ts(sh.PickedUpAt), ts(sh.EstimatedDelivery), ts(sh.ActualDelivery),
 			sh.OriginCity, csvSafe(sh.OriginAddress), sh.DestinationCity, csvSafe(sh.DestinationAddress),
 			csvSafe(sh.CustomerName), csvSafe(sh.CustomerPhone), csvSafe(sh.ConsigneeName), csvSafe(sh.ConsigneePhone),
-			csvSafe(sh.CargoDescription), csvSafe(pieces(sh.CargoPieces, sh.CargoUnit)), numStr(sh.CargoWeightKg), service.BirrText(sh.CargoValueSantim), csvSafe(sh.SpecialInstructions),
+			csvSafe(sh.CargoDescription), csvSafe(pieces(sh.CargoPieces, sh.CargoUnit)), numStr(sh.CargoWeightKg), money.Text(sh.CargoValueSantim), csvSafe(sh.SpecialInstructions),
 			csvSafe(sh.DriverName), sh.VehiclePlate,
 			ts(sh.CustomerConfirmedAt), csvSafe(sh.CustomerFeedback), ts(sh.AnonymisedAt),
 		}
@@ -203,7 +204,7 @@ it from the shipment's page while it is kept.
 	}
 	err = writeCSV(zw, "charges.csv", []string{"Tracking number", "Item", "Amount (ETB)", "Added"}, len(ex.Charges), func(i int) []string {
 		c := ex.Charges[i]
-		return []string{c.TrackingNumber, csvSafe(c.Description), service.BirrText(c.AmountSantim), ts(database.OrNull(c.CreatedAt))}
+		return []string{c.TrackingNumber, csvSafe(c.Description), money.Text(c.AmountSantim), ts(database.OrNull(c.CreatedAt))}
 	})
 	if err != nil {
 		return err

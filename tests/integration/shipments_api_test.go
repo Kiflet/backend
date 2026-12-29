@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kiflet/backend/internal/modules/shipments"
 	"github.com/kiflet/backend/internal/platform/api"
-	"github.com/kiflet/backend/internal/service"
 )
 
 // The shipments page, the booking form and the import through the API
@@ -195,9 +195,9 @@ func TestBookingAPI(t *testing.T) {
 	// Booked once, however often it is sent, as the dispatcher.
 	in, key := bookingFrom("Addis Ababa", "Adama"), newKey()
 	in["driver_id"], in["planned_pickup"] = free, pickup
-	var sh, again service.ShipmentJSON
+	var sh, again shipments.JSON
 	status, h := dispatcher.api("POST", shipmentsPath, key, in, &sh)
-	if status != http.StatusCreated || sh.Status.Code != "assigned" || sh.DriverID == nil || *sh.DriverID != free || *sh.VehicleID != truck.Id.String() || h.Get("ETag") == "" {
+	if status != http.StatusCreated || sh.Status.Code != "assigned" || sh.DriverID == nil || sh.DriverID.String() != free || *sh.VehicleID != truck.Id || h.Get("ETag") == "" {
 		t.Fatalf("book: status %d %+v", status, sh)
 	}
 	if _, h := dispatcher.api("POST", shipmentsPath, key, in, &again); again.ID != sh.ID || h.Get("Idempotent-Replayed") != "true" {

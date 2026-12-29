@@ -26,6 +26,42 @@ func (q *Queries) ClearVehicleFromDrivers(ctx context.Context, arg ClearVehicleF
 	return err
 }
 
+const holdDriver = `-- name: HoldDriver :one
+SELECT id, full_name, is_active, licence_expires_on, vehicle_id FROM users
+WHERE id = $1 AND tenant_id = $2 AND role = 'driver'
+FOR NO KEY UPDATE
+`
+
+type HoldDriverParams struct {
+	ID       uuid.UUID `db:"id" json:"id"`
+	TenantID uuid.UUID `db:"tenant_id" json:"tenant_id"`
+}
+
+type HoldDriverRow struct {
+	ID               uuid.UUID  `db:"id" json:"id"`
+	FullName         string     `db:"full_name" json:"full_name"`
+	IsActive         bool       `db:"is_active" json:"is_active"`
+	LicenceExpiresOn *time.Time `db:"licence_expires_on" json:"licence_expires_on"`
+	VehicleID        *uuid.UUID `db:"vehicle_id" json:"vehicle_id"`
+}
+
+// A driver to give a load to. Holds their row until the transaction ends, so
+// that loads given to the driver are counted one transaction at a time. NO KEY
+// UPDATE: it waits for another assignment, not for rows that refer to the
+// driver.
+func (q *Queries) HoldDriver(ctx context.Context, arg HoldDriverParams) (HoldDriverRow, error) {
+	row := q.db.QueryRow(ctx, holdDriver, arg.ID, arg.TenantID)
+	var i HoldDriverRow
+	err := row.Scan(
+		&i.ID,
+		&i.FullName,
+		&i.IsActive,
+		&i.LicenceExpiresOn,
+		&i.VehicleID,
+	)
+	return i, err
+}
+
 const listDrivers = `-- name: ListDrivers :many
 
 SELECT u.id, u.full_name, u.phone, u.is_active, u.language, u.licence_expires_on,
@@ -217,28 +253,6 @@ func (q *Queries) ListPapersDue(ctx context.Context, until time.Time) ([]ListPap
 		return nil, err
 	}
 	return items, nil
-}
-
-const lockDriver = `-- name: LockDriver :execrows
-SELECT 1 FROM users
-WHERE id = $1 AND tenant_id = $2 AND role = 'driver'
-FOR NO KEY UPDATE
-`
-
-type LockDriverParams struct {
-	ID       uuid.UUID `db:"id" json:"id"`
-	TenantID uuid.UUID `db:"tenant_id" json:"tenant_id"`
-}
-
-// Holds a driver's row until the transaction ends, so that loads given to
-// the driver are counted one transaction at a time. NO KEY UPDATE: it
-// waits for another assignment, not for rows that refer to the driver.
-func (q *Queries) LockDriver(ctx context.Context, arg LockDriverParams) (int64, error) {
-	result, err := q.db.Exec(ctx, lockDriver, arg.ID, arg.TenantID)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
 }
 
 const setDriverAppSettings = `-- name: SetDriverAppSettings :exec

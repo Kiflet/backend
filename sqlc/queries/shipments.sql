@@ -81,17 +81,6 @@ WHERE s.tenant_id = sqlc.arg(tenant_id)
        OR lower(concat_ws(E'\n', s.tracking_number, s.customer_name, s.customer_phone, s.consignee_name, s.consignee_phone, d.full_name))
           LIKE lower('%' || sqlc.narg(query)::text || '%'));
 
--- name: GetVehicleLoad :one
--- What a vehicle carries already: the weight of its active shipments other
--- than this one, and another driver on any of them.
-SELECT COALESCE(SUM(s.cargo_weight), 0)::float8 AS weight_kg,
-       COALESCE(MIN(u.full_name) FILTER (WHERE s.driver_id IS DISTINCT FROM sqlc.arg(driver_id)::uuid), '')::text AS other_driver
-FROM shipments s
-LEFT JOIN users u ON u.id = s.driver_id
-WHERE s.tenant_id = sqlc.arg(tenant_id) AND s.vehicle_id = sqlc.arg(vehicle_id)
-  AND s.status IN ('assigned', 'in_transit', 'delayed', 'arrived', 'issue')
-  AND s.id IS DISTINCT FROM sqlc.narg(exclude)::uuid;
-
 -- name: ListActiveShipmentsForMap :many
 SELECT s.id, s.tracking_number, s.status, s.priority,
        s.destination_city, s.destination_lat, s.destination_lng,

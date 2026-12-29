@@ -2,8 +2,6 @@ package service
 
 import (
 	"context"
-	"strconv"
-	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -174,21 +172,6 @@ func (c *core) when(t time.Time) string { return t.In(c.cfg.Location).Format("2 
 
 // money writes santim as birr: "ETB 2,875.00".
 func money(santim int64) string { return "ETB " + payments.FormatETB(santim) }
-
-func grouped(n int64) string {
-	sign, digits := "", strconv.FormatInt(n, 10)
-	if n < 0 {
-		sign, digits = "-", digits[1:]
-	}
-	var b strings.Builder
-	for i, r := range digits {
-		if i > 0 && (len(digits)-i)%3 == 0 {
-			b.WriteByte(',')
-		}
-		b.WriteRune(r)
-	}
-	return sign + b.String()
-}
 
 func cycleAdverb(cycle string) string {
 	if cycle == model.CycleAnnual {

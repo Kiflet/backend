@@ -67,7 +67,7 @@ func TestEveryCodeHasWords(t *testing.T) {
 		{text.Office, text.KindPaperState, codesOf([]fleet.PaperState{fleet.PaperValid, fleet.PaperDue, fleet.PaperLapsed})},
 		{text.Office, text.KindRoleHelp, model.StaffRoles},
 		{text.Office, text.KindShipmentTab, shipdomain.Tabs},
-		{text.Office, text.KindCannotTake, []string{CannotTakeLicence, CannotTakeLimit}},
+		{text.Office, text.KindCannotTake, []string{shipdomain.CannotTakeLicence, shipdomain.CannotTakeLimit}},
 		{text.Office, text.KindMove, officeMoves},
 		{text.Office, text.KindStage, shipdomain.Stages},
 		{text.Office, text.KindSource, []string{SourceDashboard, SourceApp, SourceSMS, SourceSystem, SourceCustomer, SourceAPI}},

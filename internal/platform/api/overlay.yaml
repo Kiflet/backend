@@ -8,6 +8,8 @@
 #   As a Date or a UUID it would fail with the whole body, so those a person
 #   types or picks are strings here, which the use case reads.
 # - A yes or no that is left out must be refused, not read as no.
+# - What the estimate needs is refused together, with one message, and an ID in
+#   a query with the words for what it is of.
 overlay: 1.0.0
 info:
   title: Kiflet API, for its Go types
@@ -26,6 +28,16 @@ actions:
 - target: $.components.schemas.ShipmentChange.properties.receiver
   update: {x-go-type: 'Optional[Party]', x-go-type-skip-optional-pointer: true}
 - target: $.components.schemas.ShipmentChange.properties['planned_pickup', 'estimated_delivery']
-  update: {x-go-type: 'Optional[string]', x-go-type-skip-optional-pointer: true}
+  update: {x-go-type: 'Optional[time.Time]', x-go-type-skip-optional-pointer: true}
+- target: $.components.schemas.ShipmentBooking.allOf[1].properties['driver_id', 'vehicle_id']
+  update: {x-go-type: string}
+- target: $.paths['/shipments/{ref}/assign'].post.requestBody.content['application/json'].schema.properties['driver_id', 'vehicle_id']
+  update: {x-go-type: string}
 - target: $.components.schemas.ActiveChange.properties.active
   update: {x-go-type: 'Optional[bool]'}
+- target: $.paths['/estimate'].get.parameters[?(@.name == 'from' || @.name == 'to')]
+  update: {required: false}
+- target: $.paths['/estimate'].get.parameters[?(@.name == 'pickup')].schema
+  update: {x-go-type: string}
+- target: $.paths['/shipments/options'].get.parameters[?(@.name == 'shipment')].schema
+  update: {x-go-type: string}

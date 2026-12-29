@@ -33,6 +33,16 @@ var ErrTooLarge = &apperror.Error{
 	Kind: apperror.KindTooLarge, Message: "The request is larger than the server takes. Send less at a time.",
 }
 
+// MaxBody is the most that a request of a company's own system, or one of the
+// dashboard's for the same operations, may send. A booking is about a kilobyte.
+const MaxBody = 64 << 10
+
+// errPastMaxBody is a body past MaxBody. An integration sends one thing at a
+// time, and is told the limit.
+var errPastMaxBody = &apperror.Error{
+	Kind: apperror.KindTooLarge, Message: "The request body is larger than the API takes (64 KB).",
+}
+
 // errUnstorable is a text the database can't keep. Which it was, the database
 // doesn't say.
 var errUnstorable = &apperror.Error{
@@ -86,10 +96,17 @@ func (e Errors) Write(w http.ResponseWriter, r *http.Request, lang string, err e
 	WriteFailure(w, r, known.Kind.HTTPStatus(), f)
 }
 
-// BodyError is what a caller is told about a body that couldn't be read.
+// BodyError is what a caller is told about a body that couldn't be read. A body
+// that says itself what is wrong with it (api.ShipmentBooking) is quoted.
 func BodyError(err error) error {
-	if TooLarge(err) {
+	if e, ok := errors.AsType[*http.MaxBytesError](err); ok {
+		if e.Limit == MaxBody {
+			return errPastMaxBody
+		}
 		return ErrTooLarge
+	}
+	if known, ok := apperror.As(err); ok {
+		return known
 	}
 	return apperror.Invalid("", "The request body is not valid JSON.")
 }

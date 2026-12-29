@@ -27,12 +27,34 @@ type Companies interface {
 	Get(ctx context.Context, conn database.Conn, id uuid.UUID) (tenancy.Company, error)
 }
 
+// Loads finds loads for the people they are for, and keeps what they answer
+// (shipments/app.Service).
+type Loads interface {
+	ByTrackingNumber(ctx context.Context, conn database.Conn, trackingNumber string) (shipments.Shipment, error)
+	// ByConfirmToken finds the one a customer's confirmation link is for.
+	ByConfirmToken(ctx context.Context, conn database.Conn, confirmToken *string) (shipments.Shipment, error)
+	// ForPhone are a person's latest loads with any company, booked with their
+	// phone or received by it, newest first: at most 50, of the last 90 days.
+	ForPhone(ctx context.Context, conn database.Conn, phone string) ([]shipments.PhoneShipment, error)
+	PublicEvents(ctx context.Context, conn database.Conn, shipmentID uuid.UUID) ([]shipments.PublicEvent, error)
+
+	// GetForUpdate locks the load in conn's transaction.
+	GetForUpdate(ctx context.Context, conn database.Conn, tenantID, id uuid.UUID) (shipments.Shipment, error)
+	SetCustomerConfirmation(
+		ctx context.Context, conn database.Conn, arg shipments.CustomerConfirmation,
+	) (shipments.Shipment, error)
+	SetCustomerFeedback(
+		ctx context.Context, conn database.Conn, arg shipments.CustomerFeedback,
+	) (shipments.Shipment, error)
+	Record(ctx context.Context, tx *database.Tx, a identity.Actor, sh shipments.Shipment, c shipments.Change) (bool, error)
+}
+
 // Deps are what the module needs of the rest. The functions are of parts
 // not in modules yet (docs/migration.md, section 5): positions, proofs and
 // the codes texted to a phone.
 type Deps struct {
 	Conn      database.Conn
-	Shipments shipments.Shipments
+	Shipments Loads
 	Companies Companies
 	AppName   string
 	// Sign returns an HMAC of value under the deployment's secret.

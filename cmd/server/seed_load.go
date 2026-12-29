@@ -20,6 +20,8 @@ import (
 	fleetapp "github.com/kiflet/backend/internal/modules/fleet/app"
 	identityapp "github.com/kiflet/backend/internal/modules/identity/app"
 	identitydomain "github.com/kiflet/backend/internal/modules/identity/domain"
+	shipmentsapp "github.com/kiflet/backend/internal/modules/shipments/app"
+	shipmentsdomain "github.com/kiflet/backend/internal/modules/shipments/domain"
 	"github.com/kiflet/backend/internal/platform/config"
 	"github.com/kiflet/backend/internal/platform/database"
 	"github.com/kiflet/backend/internal/service"
@@ -170,14 +172,16 @@ func loadCompany(ctx context.Context, a *app.App, pool *pgxpool.Pool, pinHash st
 		// Somewhere along the road, so that the trucks spread out.
 		f := float64(d) / float64(drivers+1)
 		lat, lng := loadFrom[0]+(loadTo[0]-loadFrom[0])*f, loadFrom[1]+(loadTo[1]-loadFrom[1])*f
-		sh, err := svc.Shipments.Create(ctx, office, service.ShipmentInput{
-			Priority: model.PriorityNormal, OriginCity: "Addis Ababa", OriginAddress: "Merkato",
-			OriginLat: &loadFrom[0], OriginLng: &loadFrom[1],
-			DestinationCity: "Adama", DestinationAddress: "Main road",
-			DestinationLat: &loadTo[0], DestinationLng: &loadTo[1],
-			CustomerName: "Load Customer", CustomerPhone: loadPhoneNumber(c, 0),
-			CargoDescription: "Teff", CargoWeightKg: 1000, DriverID: acct.ID.String(),
-		})
+		sh, err := a.Dispatch.Book(ctx, office, shipmentsdomain.Booking{
+			Origin: shipmentsdomain.Place{
+				Town: "Addis Ababa", Address: "Merkato", Pin: &shipmentsdomain.Pin{Lat: loadFrom[0], Lng: loadFrom[1]},
+			},
+			Destination: shipmentsdomain.Place{
+				Town: "Adama", Address: "Main road", Pin: &shipmentsdomain.Pin{Lat: loadTo[0], Lng: loadTo[1]},
+			},
+			Customer: shipmentsdomain.Party{Name: "Load Customer", Phone: loadPhoneNumber(c, 0)},
+			Cargo:    shipmentsdomain.Cargo{Description: "Teff", WeightKg: 1000},
+		}, shipmentsapp.Crew{DriverID: acct.ID.String()})
 		if err != nil {
 			return phones, fmt.Errorf("shipment %d: %w", d, err)
 		}

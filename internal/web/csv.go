@@ -92,7 +92,7 @@ func (s *Server) shipmentCSV(w http.ResponseWriter, r *http.Request, f service.S
 			csvSafe(sh.CustomerName), sh.CustomerPhone, csvSafe(deref(sh.ConsigneeName)), deref(sh.ConsigneePhone),
 			deref(sh.OriginCity), csvSafe(sh.OriginAddress), deref(sh.DestinationCity), csvSafe(sh.DestinationAddress),
 			csvSafe(deref(row.DriverName)), deref(row.VehiclePlate),
-			csvSafe(deref(sh.CargoDescription)), csvSafe(service.FormatPieces(sh.CargoPieces, sh.CargoUnit)), numStr(toFloat(sh.CargoWeight)), numStr(toFloat(sh.CargoValue)),
+			csvSafe(deref(sh.CargoDescription)), csvSafe(shipments.PiecesText(sh.CargoPieces, sh.CargoUnit)), numStr(deref(sh.CargoWeight)), numStr(deref(sh.CargoValue)),
 			ts(sh.EstimatedDelivery), ts(sh.PickedUpAt), ts(sh.ActualDelivery), onTime,
 		})
 	}
@@ -181,5 +181,5 @@ func (s *Server) reportCSV(w http.ResponseWriter, rep *service.Report, section, 
 // pieces writes an export's piece count, which comes as 0 and "" when there
 // is none.
 func pieces(n int32, unit string) string {
-	return service.FormatPieces(&n, &unit)
+	return shipments.PiecesText(&n, &unit)
 }
