@@ -187,14 +187,14 @@ func (c change) expect(ctx context.Context, sh shipments.Shipment, left time.Tim
 	if err != nil {
 		return sh, err
 	}
-	err = store.New(c.tx).SetShipmentETA(ctx, store.SetShipmentETAParams{
+	// The load as it is after this, since its version goes up again.
+	now, err := store.New(c.tx).SetShipmentETA(ctx, store.SetShipmentETAParams{
 		ID: sh.ID, TenantID: c.company.ID, EstimatedDelivery: &due,
 	})
 	if err != nil {
 		return sh, fmt.Errorf("when a load is expected: %w", err)
 	}
-	sh.EstimatedDelivery = &due
-	return sh, nil
+	return shipments.Shipment(now), nil
 }
 
 // confirmToken names a load in the link that its receiver confirms it with, and
