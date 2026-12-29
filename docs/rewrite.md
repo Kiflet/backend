@@ -472,7 +472,7 @@ would carry over. Each is fixed in a pull request of its own, with a test:
    customers and routes are sorted by a count only, and so are cut off after
    twenty at a different one each time; texts and loads of the same instant
    have no order either. Each needs a last column that settles it.
-7. **A setting that is neither true nor false counts as its default.**
+7. **A setting that is neither true nor false counts as its default** (fixed).
    `TRUST_PROXY=yes` leaves the proxy untrusted, so every request seems to
    come from it, and nothing says so (`internal/platform/config/env.go`,
    `yes`). The app should refuse to start, as it does for a bad number.
