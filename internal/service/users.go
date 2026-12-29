@@ -14,6 +14,7 @@ import (
 
 	"github.com/kiflet/backend/internal/db"
 	"github.com/kiflet/backend/internal/model"
+	"github.com/kiflet/backend/internal/modules/audit"
 	"github.com/kiflet/backend/internal/modules/driversync"
 	"github.com/kiflet/backend/internal/modules/fleet"
 	fleetdomain "github.com/kiflet/backend/internal/modules/fleet/domain"
@@ -528,7 +529,7 @@ func (s *UserService) SetActive(ctx context.Context, p *Principal, id uuid.UUID,
 				return err
 			}
 		}
-		action := "user_deactivated"
+		action := audit.Action("user_deactivated")
 		if active {
 			action = "user_reactivated"
 		}
@@ -602,14 +603,4 @@ func (s *UserService) Driver(ctx context.Context, tenantID, id uuid.UUID) (*Driv
 		d.Status = rows[0]
 	}
 	return d, nil
-}
-
-// Names are the names of users in any company, by ID, for the platform
-// admin's view of every company's audit log. A user deleted since is
-// missing.
-func (s *UserService) Names(ctx context.Context, p *Principal, ids []uuid.UUID) (map[uuid.UUID]string, error) {
-	if !p.IsPlatformAdmin() {
-		return nil, ErrUnauthorized
-	}
-	return s.users.Names(ctx, ids)
 }

@@ -14,13 +14,13 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/google/uuid"
 	gorillaws "github.com/gorilla/websocket"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 	"github.com/redis/go-redis/v9"
 
 	apihttp "github.com/kiflet/backend/internal/http"
-	notifydomain "github.com/kiflet/backend/internal/modules/notify/domain"
-	"github.com/kiflet/backend/internal/modules/tenancy"
+	"github.com/kiflet/backend/internal/modules/identity"
 	"github.com/kiflet/backend/internal/platform/api"
 	"github.com/kiflet/backend/internal/platform/config"
 	"github.com/kiflet/backend/internal/platform/database"
@@ -63,9 +63,15 @@ type Server struct {
 	// replays has a create run once for each Idempotency-Key.
 	replays apihttp.Replays
 	// ops are the operations of the modules rewritten so far.
-	ops      *api.ServerInterfaceWrapper
-	texts    TextCallbacks
-	previews func(company tenancy.Tenant) []notifydomain.Preview
+	ops       *api.ServerInterfaceWrapper
+	texts     TextCallbacks
+	companies Companies
+}
+
+// Companies are what the operator does to a company (tenancy/app.Companies),
+// whose page is still made of billing's parts too.
+type Companies interface {
+	SetActive(ctx context.Context, by identity.Actor, id uuid.UUID, active bool) error
 }
 
 // TextCallbacks answer the SMS provider's calls (notify/http.Callbacks).
@@ -78,9 +84,7 @@ type TextCallbacks interface {
 type Modules struct {
 	Operations *api.ServerInterfaceWrapper
 	Texts      TextCallbacks
-	// TextPreviews are what customers' texts say, for the settings page, which
-	// is not yet the tenancy module's (notify/domain.Wording).
-	TextPreviews func(company tenancy.Tenant) []notifydomain.Preview
+	Companies  Companies
 }
 
 // New builds the server.
@@ -97,7 +101,7 @@ func New(cfg *config.Config, svc *service.Services, pool *database.Pool, hub *we
 	s := &Server{
 		cfg: cfg, svc: svc, log: log, hub: hub, pool: pool, assets: assets, started: time.Now(), redis: rdb,
 		replays: apihttp.NewReplays(svc.Idempotency, log),
-		ops:     modules.Operations, texts: modules.Texts, previews: modules.TextPreviews,
+		ops:     modules.Operations, texts: modules.Texts, companies: modules.Companies,
 		mockSMS: cfg.SMS.Provider == config.Mock, mockMail: cfg.Mail.Provider == config.Mock,
 	}
 	s.driverConfig = sync.OnceValues(s.buildDriverConfig)

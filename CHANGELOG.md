@@ -790,6 +790,15 @@ What changed in each release, newest first.
   `internal/service/notify.go`. What an event means for a driver, and what a
   push says of it, are rules of their own, tested without a database. Nothing
   a customer or a driver reads changes.
+- **The audit and tenancy modules are rewritten** (`docs/rewrite.md`, step 5).
+  A company has a type of its own, without billing's columns; changing its
+  settings and suspending it are tenancy's, and the words for what is recorded
+  and what a record says changed are audit's, each with its operations of the
+  API. What clients see and the database keeps is the same, but for this: a
+  parameter of the audit log sent twice (`?after=x&after=y`) is refused, where
+  the first was taken; suspending a company and recording it are one
+  transaction; and a value that can't be kept in the log is said in the
+  server's, where it was left out in silence.
 - **Texts and email are in the notify module** (`docs/rewrite.md`, step 5):
   queueing them within a company's limits, sending and trying again, the
   provider's reports, the texts drivers send, and the page that lists them

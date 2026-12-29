@@ -1,42 +1,37 @@
-// Package tenancy is the tenancy module (docs/architecture.md, section 4):
-// the companies, their profile and settings. It owns tenants.
+// Package tenancy is the tenancy module (docs/architecture.md, section 4): the
+// companies, their profile and settings. It owns tenants, but for the columns
+// about a company's plan and what it owes, which are billing's.
 //
-// Other modules reach it only through Companies. A write within another
-// module's transaction takes that transaction as conn; a read may too, to
-// see what the transaction has written.
+// Its use cases are in app; whoever calls one declares the interface it needs.
 package tenancy
 
 import (
-	"context"
 	"time"
 
 	"github.com/google/uuid"
 
 	"github.com/kiflet/backend/internal/modules/tenancy/domain"
-	"github.com/kiflet/backend/internal/modules/tenancy/store"
-	"github.com/kiflet/backend/internal/platform/database"
+	"github.com/kiflet/backend/internal/platform/apperror"
 )
 
-// Tenant is a company.
-type Tenant = store.Tenant
+// ErrNoCompany is a company that isn't there.
+var ErrNoCompany = apperror.NotFound("Company not found.")
 
-// Settings is the company settings form (domain.Settings).
+// Settings are a company's profile and when its customers and drivers are
+// texted.
 type Settings = domain.Settings
 
-// SettingsOf is the settings form as a company's settings fill it.
-func SettingsOf(t Tenant) Settings {
-	s := Settings{
-		Name: t.Name, RegionCity: t.RegionCity, MaxActivePerDriver: int(t.MaxActivePerDriver),
-		SMSOnCreated: t.SmsOnCreated, SMSOnDispatched: t.SmsOnDispatched, SMSOnArrived: t.SmsOnArrived,
-		SMSOnDelivered: t.SmsOnDelivered, SMSOnCancelled: t.SmsOnCancelled, SMSOnDelayed: t.SmsOnDelayed,
-		SMSDriverOnAssign: t.SmsDriverOnAssign, AlertOnDelivery: t.AlertOnDelivery, CustomerLanguage: t.CustomerLanguage,
-	}
-	for to, v := range map[*string]*string{&s.TIN: t.Tin, &s.ContactPhone: t.ContactPhone, &s.ContactEmail: t.ContactEmail} {
-		if v != nil {
-			*to = *v
-		}
-	}
-	return s
+// Company is a trucking company that uses Kiflet, or Kiflet's own account,
+// which its operator signs in to.
+type Company struct {
+	ID      uuid.UUID
+	Version int32
+	// Active is false once the operator has suspended it.
+	Active    bool
+	CreatedAt time.Time
+	// Plan is the code of its plan, which billing changes.
+	Plan string
+	Settings
 }
 
 // NewCompany is a company signing up, on the plan given.
@@ -48,19 +43,4 @@ type NewCompany struct {
 	Plan         string
 	MaxDrivers   int32
 	TrialEndsAt  time.Time
-}
-
-// Companies is what other modules may call.
-type Companies interface {
-	// Get loads a company; one that isn't there is an apperror NotFound.
-	Get(ctx context.Context, conn database.Conn, id uuid.UUID) (Tenant, error)
-	// ForUpdate is Get, and holds the company until the transaction ends.
-	ForUpdate(ctx context.Context, conn database.Conn, id uuid.UUID) (Tenant, error)
-	// Create makes a company, with an address (its slug) of its own.
-	Create(ctx context.Context, conn database.Conn, c NewCompany) (Tenant, error)
-	// UpdateSettings checks and saves a company's settings, and returns
-	// the company before and after.
-	UpdateSettings(ctx context.Context, conn database.Conn, id uuid.UUID, in Settings) (before, after Tenant, err error)
-	// SetActive suspends or restores a company.
-	SetActive(ctx context.Context, conn database.Conn, id uuid.UUID, active bool) error
 }

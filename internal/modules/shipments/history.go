@@ -39,7 +39,7 @@ type Change struct {
 	// Company is the shipment's company as the publisher read it in this
 	// transaction: subscribers read its settings here instead of looking
 	// it up again (docs/audit-2026-11-19.md, D9).
-	Company tenancy.Tenant
+	Company tenancy.Company
 }
 
 // PODCheck is how the place a proof of delivery was recorded compares with

@@ -12,9 +12,7 @@ import (
 	"github.com/kiflet/backend/internal/db"
 	apihttp "github.com/kiflet/backend/internal/http"
 	"github.com/kiflet/backend/internal/model"
-	"github.com/kiflet/backend/internal/modules/tenancy"
 	"github.com/kiflet/backend/internal/platform/api"
-	"github.com/kiflet/backend/internal/platform/geo"
 	"github.com/kiflet/backend/internal/platform/text"
 	"github.com/kiflet/backend/internal/service"
 )
@@ -37,8 +35,8 @@ func (s *Server) mountSettingsAPI(r chi.Router) {
 			r.Get("/alert-recipients", s.apiAlertRecipients)
 			r.Put("/alert-recipients", s.apiSetAlertRecipients)
 
-			r.Get("/settings", s.apiSettings)
-			r.Patch("/settings", s.apiUpdateSettings)
+			r.Get("/settings", asStaff(s.ops.GetSettings))
+			r.Patch("/settings", asStaff(s.ops.UpdateSettings))
 			r.Post("/export", s.apiExport)
 
 			r.Get("/api-keys", s.apiKeys)
@@ -233,82 +231,8 @@ func (s *Server) apiSetAlertRecipients(w http.ResponseWriter, r *http.Request) {
 }
 
 // ---------------------------------------------------------------------------
-// The company's settings and its data
+// The company's data
 // ---------------------------------------------------------------------------
-
-func (s *Server) companySettings(r *http.Request) (int32, any, error) {
-	t, err := s.svc.Tenants.Get(r.Context(), principal(r).TenantID)
-	if err != nil {
-		return 0, nil, err
-	}
-	out := api.CompanySettings{
-		Name: t.Name, Tin: t.Tin, ContactPhone: t.ContactPhone, ContactEmail: t.ContactEmail, RegionCity: t.RegionCity,
-		SmsOnCreated: t.SmsOnCreated, SmsOnDispatched: t.SmsOnDispatched, SmsOnDelayed: t.SmsOnDelayed,
-		SmsOnArrived: t.SmsOnArrived, SmsOnDelivered: t.SmsOnDelivered, SmsOnCancelled: t.SmsOnCancelled,
-		CustomerLanguage: t.CustomerLanguage, SmsDriverOnAssign: t.SmsDriverOnAssign, MaxActivePerDriver: int(t.MaxActivePerDriver), AlertOnDelivery: t.AlertOnDelivery,
-		Languages: []api.LanguageOption{}, Previews: []api.TextPreview{}, Towns: townOptions(),
-		Plan: api.CodeLabel{Code: t.Plan, Label: model.PlanName(t.Plan)}, DriverAppUrl: s.cfg.PublicURL + "/driver", KeptDays: int(s.svc.Data.RetainShipments().Hours() / 24),
-	}
-	for _, l := range text.Languages {
-		out.Languages = append(out.Languages, api.LanguageOption{Code: l.Code, Name: l.Name})
-	}
-	for _, p := range s.previews(tenancy.Tenant(t)) {
-		out.Previews = append(out.Previews, api.TextPreview{
-			Text: officeCode(text.KindCustomerText, string(p.Text)), Language: p.Language, Body: p.Body, Characters: p.Characters, Parts: p.Parts,
-		})
-	}
-	return t.Version, out, nil
-}
-
-// townOptions are the towns a form offers.
-func townOptions() []api.TownOption {
-	out := []api.TownOption{}
-	for _, p := range geo.Places() {
-		out = append(out, api.TownOption{Name: p.Name, OtherNames: geo.OtherNames(p.Name), Region: p.Region, Lat: p.Lat, Lng: p.Lng})
-	}
-	return out
-}
-
-func (s *Server) apiSettings(w http.ResponseWriter, r *http.Request) {
-	s.writeCurrent(w, r, s.companySettings)
-}
-
-func (s *Server) apiUpdateSettings(w http.ResponseWriter, r *http.Request) {
-	var in api.CompanySettingsChange
-	if err := decodeJSON(r, &in); err != nil {
-		s.apiError(w, r, err)
-		return
-	}
-	_, err := s.svc.Tenants.UpdateSettings(ifMatch(r), principal(r), func(c *service.SettingsInput) {
-		setIf(&c.Name, in.Name)
-		setIf(&c.TIN, in.Tin)
-		setIf(&c.ContactPhone, in.ContactPhone)
-		setIf(&c.ContactEmail, in.ContactEmail)
-		setIf(&c.RegionCity, in.RegionCity)
-		setIf(&c.CustomerLanguage, in.CustomerLanguage)
-		setIf(&c.MaxActivePerDriver, in.MaxActivePerDriver)
-		setIf(&c.SMSOnCreated, in.SmsOnCreated)
-		setIf(&c.SMSOnDispatched, in.SmsOnDispatched)
-		setIf(&c.SMSOnDelayed, in.SmsOnDelayed)
-		setIf(&c.SMSOnArrived, in.SmsOnArrived)
-		setIf(&c.SMSOnDelivered, in.SmsOnDelivered)
-		setIf(&c.SMSOnCancelled, in.SmsOnCancelled)
-		setIf(&c.SMSDriverOnAssign, in.SmsDriverOnAssign)
-		setIf(&c.AlertOnDelivery, in.AlertOnDelivery)
-	}, clientInfo(r))
-	if err != nil {
-		s.changeRefused(w, r, err, func() (int32, any, error) { return s.companySettings(r) })
-		return
-	}
-	s.writeCurrent(w, r, s.companySettings)
-}
-
-// setIf changes a field a request names.
-func setIf[T any](to, v *T) {
-	if v != nil {
-		*to = *v
-	}
-}
 
 func (s *Server) apiExport(w http.ResponseWriter, r *http.Request) {
 	ex, err := s.svc.Data.Export(r.Context(), principal(r), clientInfo(r))

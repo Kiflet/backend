@@ -29,6 +29,9 @@ type Person struct {
 	Role string
 }
 
+// IsDriver reports whether they are a driver, and not of the office.
+func (p Person) IsDriver() bool { return p.Role == domain.RoleDriver }
+
 // NewUser is an account to create. Errors from a phone or email already in
 // use are the database's unique violations (users_phone_key,
 // users_email_key), for the caller to word.

@@ -11,7 +11,6 @@ import (
 	"github.com/kiflet/backend/internal/modules/identity"
 	"github.com/kiflet/backend/internal/modules/notify"
 	notifydomain "github.com/kiflet/backend/internal/modules/notify/domain"
-	"github.com/kiflet/backend/internal/modules/tenancy"
 	"github.com/kiflet/backend/internal/platform/database"
 )
 
@@ -41,7 +40,7 @@ type Pushes interface {
 }
 
 // TextAllowances are how many texts each company may send, by its plan.
-type TextAllowances struct{ Companies tenancy.Companies }
+type TextAllowances struct{ Companies Companies }
 
 // TextAllowance is a company's.
 func (a TextAllowances) TextAllowance(

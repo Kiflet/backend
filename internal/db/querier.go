@@ -212,6 +212,14 @@ type Querier interface {
 	GetPaymentByReference(ctx context.Context, reference string) (GetPaymentByReferenceRow, error)
 	// tenant: none, sync_metadata has no tenant_id: a row per driver, by the driver's ID, which belongs to one company.
 	GetSyncMetadata(ctx context.Context, driverID uuid.UUID) (SyncMetadatum, error)
+	// Every company with activity figures from other modules' tables (users,
+	// shipments, invoices), for the platform's companies page: a read model,
+	// which moves to reports with that module. The tenants table itself is the
+	// tenancy module's (internal/modules/tenancy).
+	// tenant: none, the company itself, by its ID; the caller holds it from the principal or the payment.
+	// A company with what it pays for, for the code that isn't in modules yet; the
+	// rest asks the tenancy module.
+	GetTenant(ctx context.Context, id uuid.UUID) (Tenant, error)
 	// Subscriptions, invoices and payments (FR-043 to FR-045).
 	// tenant: none, the company itself, by its ID; the caller holds it from the principal or the payment.
 	GetTenantForUpdate(ctx context.Context, id uuid.UUID) (Tenant, error)
@@ -361,10 +369,6 @@ type Querier interface {
 	// Paid periods that have ended, unless the last renewal is still unpaid or
 	// the company turned renewal off.
 	ListTenantsToRenew(ctx context.Context, periodEnd *time.Time) ([]Tenant, error)
-	// Every company with activity figures from other modules' tables (users,
-	// shipments, invoices), for the platform's companies page: a read model,
-	// which moves to reports with that module. The tenants table itself is the
-	// tenancy module's (internal/modules/tenancy).
 	// One company when id is given. A time there is none of is Go's zero time.
 	ListTenantsWithStats(ctx context.Context, id *uuid.UUID) ([]ListTenantsWithStatsRow, error)
 	ListTicketMessages(ctx context.Context, arg ListTicketMessagesParams) ([]SupportMessage, error)

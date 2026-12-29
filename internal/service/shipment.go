@@ -20,7 +20,6 @@ import (
 	"github.com/kiflet/backend/internal/modules/fleet"
 	fleetdomain "github.com/kiflet/backend/internal/modules/fleet/domain"
 	"github.com/kiflet/backend/internal/modules/shipments"
-	"github.com/kiflet/backend/internal/modules/tenancy"
 	"github.com/kiflet/backend/internal/platform/apperror"
 	"github.com/kiflet/backend/internal/platform/database"
 	"github.com/kiflet/backend/internal/platform/events"
@@ -1117,7 +1116,7 @@ func (s *ShipmentService) record(ctx context.Context, q *db.Queries, tx *databas
 		if err != nil {
 			return false, err
 		}
-		e.Company = tenancy.Tenant(t)
+		e.Company = companyOf(t)
 	}
 	fresh, err := s.shipmentData.Record(ctx, tx, a, sh, e)
 	if err != nil {

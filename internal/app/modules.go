@@ -5,7 +5,9 @@ import (
 	"time"
 
 	apihttp "github.com/kiflet/backend/internal/http"
+	"github.com/kiflet/backend/internal/model"
 	auditapp "github.com/kiflet/backend/internal/modules/audit/app"
+	audithttp "github.com/kiflet/backend/internal/modules/audit/http"
 	driversyncapp "github.com/kiflet/backend/internal/modules/driversync/app"
 	fleetapp "github.com/kiflet/backend/internal/modules/fleet/app"
 	fleethttp "github.com/kiflet/backend/internal/modules/fleet/http"
@@ -16,7 +18,9 @@ import (
 	notifyhttp "github.com/kiflet/backend/internal/modules/notify/http"
 	proofapp "github.com/kiflet/backend/internal/modules/proof/app"
 	shipmentsapp "github.com/kiflet/backend/internal/modules/shipments/app"
+	"github.com/kiflet/backend/internal/modules/tenancy"
 	tenancyapp "github.com/kiflet/backend/internal/modules/tenancy/app"
+	tenancyhttp "github.com/kiflet/backend/internal/modules/tenancy/http"
 	"github.com/kiflet/backend/internal/platform/config"
 	"github.com/kiflet/backend/internal/platform/database"
 	"github.com/kiflet/backend/internal/platform/events"
@@ -27,8 +31,8 @@ import (
 // modules are the ones of docs/architecture.md, section 4, that have moved
 // out of internal/service.
 type modules struct {
-	audit      *auditapp.Service
-	tenancy    tenancyapp.Service
+	audit      *auditapp.Log
+	companies  *tenancyapp.Companies
 	sessions   *identityapp.Sessions
 	codes      *identityapp.Codes
 	links      identityapp.Links
@@ -45,9 +49,10 @@ type modules struct {
 func newModules(
 	cfg *config.Config, pool *database.Pool, bus events.Bus, handoff *work.Handoff, outside providers, log *slog.Logger,
 ) modules {
+	auditLog := auditapp.NewLog(log)
 	m := modules{
-		audit:      auditapp.New(pool, log),
-		tenancy:    tenancyapp.New(),
+		audit:      auditLog,
+		companies:  tenancyapp.NewCompanies(tenancyapp.CompaniesDeps{DB: pool, Audit: auditLog}),
 		sessions:   identityapp.NewSessions(pool, nil, cfg.Support.Email),
 		codes:      identityapp.NewCodes(pool, cfg.Secret, nil),
 		links:      identityapp.NewLinks(pool),
@@ -62,7 +67,7 @@ func newModules(
 		Location: cfg.Timezone, Now: time.Now, Log: component(log, "push"),
 	})
 	m.texts = notifyapp.NewTexts(notifyapp.TextsDeps{
-		DB: pool, Provider: outside.sms, Work: handoff, Allowances: service.TextAllowances{Companies: m.tenancy},
+		DB: pool, Provider: outside.sms, Work: handoff, Allowances: service.TextAllowances{Companies: m.companies},
 		Now: time.Now, Log: log,
 	})
 	m.emails = notifyapp.NewEmails(notifyapp.EmailsDeps{
@@ -87,7 +92,8 @@ func newFleet(cfg *config.Config, pool *database.Pool, mods modules, services se
 			DB: pool, Audit: mods.audit, Alerts: services, Standing: services, Loads: services, Today: today,
 		}),
 		papers: fleetapp.NewPapers(fleetapp.PapersDeps{
-			DB: pool, Audit: mods.audit, Alerts: services, People: mods.users, Companies: mods.tenancy, Texts: services,
+			DB: pool, Audit: mods.audit, Alerts: services, People: mods.users,
+			Companies: mods.companies, Texts: services,
 			Today: today,
 		}),
 	}
@@ -116,7 +122,7 @@ func newNotify(
 		Site: cfg.PublicURL, Number: cfg.SMS.Number, Location: cfg.Timezone, Now: time.Now,
 	}
 	loadTexts := notifyapp.NewLoadTexts(notifyapp.LoadTextsDeps{
-		Texts: mods.texts, Drivers: mods.users, Companies: mods.tenancy, Wording: wording,
+		Texts: mods.texts, Drivers: mods.users, Companies: mods.companies, Wording: wording,
 	})
 	bus.Within("shipment.*", loadTexts.Changed)
 	inbox := notifyapp.NewInbox(notifyapp.InboxDeps{
@@ -135,17 +141,50 @@ func newNotify(
 	}
 }
 
+// newAuditLog makes the audit module's operations, which name people and
+// companies.
+func newAuditLog(cfg *config.Config, pool *database.Pool, mods modules) *audithttp.Handler {
+	return audithttp.New(audithttp.Deps{
+		Log:  auditapp.NewReader(auditapp.ReaderDeps{DB: pool, People: mods.users, Companies: mods.companies}),
+		Zone: cfg.Timezone,
+	})
+}
+
+// newSettings makes the tenancy module's operations. The settings page shows
+// what the notify module's texts say.
+func newSettings(cfg *config.Config, mods modules, wording notifydomain.Wording) *tenancyhttp.Handler {
+	return tenancyhttp.New(tenancyhttp.Deps{
+		Companies: mods.companies,
+		Previews: func(c tenancy.Company) []tenancyhttp.Preview {
+			var out []tenancyhttp.Preview
+			for _, p := range wording.Previews(c) {
+				out = append(out, tenancyhttp.Preview{
+					Text: string(p.Text), Language: p.Language, Body: p.Body, Characters: p.Characters, Parts: p.Parts,
+				})
+			}
+			return out
+		},
+		PlanName:  model.PlanName,
+		DriverApp: cfg.PublicURL + "/driver",
+		KeptDays:  cfg.RetainShipmentDays,
+	})
+}
+
 // operations are the API's operations that the modules implement.
 type operations struct {
 	apihttp.NotMoved
+	*auditOperations
 	*fleetOperations
 	*notifyOperations
+	*tenancyOperations
 }
 
 // These name the modules' Handlers, since each module's type has that name.
 type (
-	fleetOperations  = fleethttp.Handler
-	notifyOperations = notifyhttp.Handler
+	auditOperations   = audithttp.Handler
+	fleetOperations   = fleethttp.Handler
+	notifyOperations  = notifyhttp.Handler
+	tenancyOperations = tenancyhttp.Handler
 )
 
 // settings are what the business services need of the deployment's.

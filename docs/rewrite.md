@@ -392,7 +392,7 @@ A module comes after the ones it calls.
 |---:|---|---:|---:|---|
 | 1 | **fleet** (done) | 318 | 1 | vehicles, papers, the drivers' profile |
 | 2 | **notify** (done) | 1,430 | 3 | what gets queued work to its senders (`internal/platform/work`); texts, inbound ones too, and email; pushes, and what the texts about a load say |
-| 3 | identity, tenancy, audit | 2,126 | 3 | sign-in, sign-up, resets, the team and the drivers (their pages and accounts), settings |
+| 3 | **tenancy, audit** (done), identity | 2,126 | 3 | the settings, suspending a company, the log; then sign-in and resets; then sign-up, the team and the drivers (their pages and accounts) |
 | 4 | shipments | 2,388 | 3 | booking, assigning, status, import, the board |
 | 5 | proof, customer | 670 | 1 | recording and reviewing a delivery, tracking pages' data |
 | 6 | tracking | 624 | 1 | positions, trails, the map |
@@ -482,6 +482,10 @@ would carry over. Each is fixed in a pull request of its own, with a test:
    case, so it never finds them (`internal/modules/notify/http/callbacks.go`,
    `Received`), and a report counts twice. The delivery reports' callback
    reads both.
+9. **Four audited actions have no words.** Adding and removing a load's
+   document or charge is in the log as "document added" and so on, which is
+   its code, and the operator can't filter by them
+   (`internal/modules/audit/domain/actions.go`).
 
 The other errors dropped today are each looked at as their module moves.
 

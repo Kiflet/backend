@@ -15,7 +15,9 @@ var (
 	wording = Wording{
 		Site: "https://kiflet.example", Location: time.FixedZone("EAT", 3*60*60), Now: func() time.Time { return noon },
 	}
-	abay = tenancy.Tenant{Name: "Abay Trucking", CustomerLanguage: text.English, RegionCity: "Adama"}
+	abay = tenancy.Company{Settings: tenancy.Settings{
+		Name: "Abay Trucking", CustomerLanguage: text.English, RegionCity: "Adama",
+	}}
 )
 
 // aLoad is one from Addis Ababa to an address in Hawassa.
@@ -51,15 +53,18 @@ func TestCustomerTextOf(t *testing.T) {
 	}
 }
 
+// only is a company with these settings.
+func only(s tenancy.Settings) tenancy.Company { return tenancy.Company{Settings: s} }
+
 // TestSentBy: each text has its own setting.
 func TestSentBy(t *testing.T) {
 	for _, tt := range []struct {
 		text CustomerText
-		only tenancy.Tenant
+		only tenancy.Company
 	}{
-		{TextBooked, tenancy.Tenant{SmsOnCreated: true}}, {TextDispatched, tenancy.Tenant{SmsOnDispatched: true}},
-		{TextDelayed, tenancy.Tenant{SmsOnDelayed: true}}, {TextArrived, tenancy.Tenant{SmsOnArrived: true}},
-		{TextDelivered, tenancy.Tenant{SmsOnDelivered: true}}, {TextCancelled, tenancy.Tenant{SmsOnCancelled: true}},
+		{TextBooked, only(tenancy.Settings{SMSOnCreated: true})}, {TextDispatched, only(tenancy.Settings{SMSOnDispatched: true})},
+		{TextDelayed, only(tenancy.Settings{SMSOnDelayed: true})}, {TextArrived, only(tenancy.Settings{SMSOnArrived: true})},
+		{TextDelivered, only(tenancy.Settings{SMSOnDelivered: true})}, {TextCancelled, only(tenancy.Settings{SMSOnCancelled: true})},
 	} {
 		for _, text := range CustomerTexts() {
 			if got := text.SentBy(tt.only); got != (text == tt.text) {
@@ -67,7 +72,7 @@ func TestSentBy(t *testing.T) {
 			}
 		}
 	}
-	if CustomerText("painted").SentBy(tenancy.Tenant{SmsOnCreated: true}) {
+	if CustomerText("painted").SentBy(only(tenancy.Settings{SMSOnCreated: true})) {
 		t.Error("a text there is none of is sent")
 	}
 }
@@ -79,11 +84,11 @@ func TestCustomerWords(t *testing.T) {
 	expected.EstimatedDelivery, delivered.ActualDelivery = &due, &done
 	linked.ConfirmToken = new("abc")
 	reachable := abay
-	reachable.ContactPhone = new("0116000000")
+	reachable.ContactPhone = "0116000000"
 	same := func(s string) Told { return Told{Receiver: s, Booker: s} }
 	for name, tt := range map[string]struct {
 		text    CustomerText
-		company tenancy.Tenant
+		company tenancy.Company
 		load    shipments.Shipment
 		change  shipments.Change
 		want    Told
