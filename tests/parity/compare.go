@@ -49,7 +49,7 @@ func (p *pairs) match(older, newer string) bool {
 	p.learn(older, newer)
 	if shape(older) == "ET-" {
 		// Texts name a load by the end of its number.
-		p.learn(older[len(older)-4:], newer[len(newer)-4:])
+		p.learn(older[len(older)-endingLength:], newer[len(newer)-endingLength:])
 	}
 	return true
 }
@@ -74,19 +74,16 @@ func (p *pairs) unless(compare func() []string) []string {
 	return diffs
 }
 
-// ending finds what may be the end of a tracking number.
-var ending = regexp.MustCompile(`\b[0-9A-Z]{4}\b`)
-
 // known puts the values that stand for a text's own in their place: with
-// p.newer, the new app's for the old one's.
+// p.newer, the new app's for the old one's. What is made up is taken whole,
+// since a part of an ID may look like the end of a tracking number.
 func known(in map[string]string, s string) string {
-	put := func(v string) string {
+	return madeUpOrEnding.ReplaceAllStringFunc(s, func(v string) string {
 		if to, ok := in[v]; ok {
 			return to
 		}
 		return v
-	}
-	return ending.ReplaceAllStringFunc(madeUp.ReplaceAllStringFunc(s, put), put)
+	})
 }
 
 // madeUp finds the parts of a text that each app makes up: times, IDs,
@@ -104,12 +101,23 @@ var madeUp = regexp.MustCompile(strings.Join([]string{
 	`"[0-9a-f]{16}"`,
 }, "|"))
 
+// endingLength is how much of a tracking number a text names a load by.
+const endingLength = 4
+
+// madeUpOrEnding finds, besides, what may be the end of a tracking number.
+var madeUpOrEnding = regexp.MustCompile(madeUp.String() + `|\b[0-9A-Z]{4}\b`)
+
 // text says whether two texts are the same but for what each app makes up.
 func (p *pairs) text(older, newer string) bool {
 	if older == newer || known(p.newer, older) == newer {
 		return true
 	}
-	older = ending.ReplaceAllStringFunc(older, func(v string) string { return cmp.Or(p.newer[v], v) })
+	older = madeUpOrEnding.ReplaceAllStringFunc(older, func(v string) string {
+		if len(v) > endingLength { // made up: compared below
+			return v
+		}
+		return cmp.Or(p.newer[v], v)
+	})
 	olds, news := madeUp.FindAllStringIndex(older, -1), madeUp.FindAllStringIndex(newer, -1)
 	if len(olds) != len(news) {
 		return false

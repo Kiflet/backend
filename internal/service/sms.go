@@ -423,24 +423,31 @@ func (s *SMSService) DeliveryReport(ctx context.Context, messageID, status, deta
 		at = now
 	}
 	provider := s.sender.Name()
-	n, err := s.q.RecordSMSDelivery(ctx, db.RecordSMSDeliveryParams{
+	report := db.RecordSMSDeliveryParams{
 		Provider: &provider, ProviderMessageID: &messageID,
 		Delivery: &delivery, DeliveryAt: database.OrNull(at), LastError: toText(truncate(detail, 300)),
-	})
+	}
+	n, err := s.q.RecordSMSDelivery(ctx, report)
 	if err != nil {
 		return false, err
 	}
 	if n == 0 {
-		// Kept, then applied: the text may have been saved meanwhile, after
-		// the update above looked and before the sender looked for this.
-		keep := db.KeepEarlySMSReportParams{
+		kept, err := s.q.KeepEarlySMSReport(ctx, db.KeepEarlySMSReportParams{
 			Provider: provider, ProviderMessageID: messageID,
-			Delivery: delivery, DeliveryAt: at, LastError: toText(truncate(detail, 300)),
-		}
-		if err := s.q.KeepEarlySMSReport(ctx, keep); err != nil {
+			Delivery: delivery, DeliveryAt: at, LastError: report.LastError,
+		})
+		if err != nil {
 			return false, err
 		}
-		if n, err = s.q.ApplyEarlySMSReports(ctx); err != nil {
+		// The text may have been saved meanwhile: before the report was
+		// kept, which then it wasn't, or after, and before the sender
+		// looked for it.
+		if kept == 0 {
+			n, err = s.q.RecordSMSDelivery(ctx, report)
+		} else {
+			n, err = s.q.ApplyEarlySMSReports(ctx)
+		}
+		if err != nil {
 			return false, err
 		}
 	}
