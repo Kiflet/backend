@@ -20,32 +20,32 @@ const (
 	malformed = "x"
 )
 
-// examples finds the paths of real records for the operations on one, by
-// the start of their path: every one the demo company, the operator and the
-// other companies have.
+// examples finds the paths of real records for the operations on one, each with
+// its company, by the start of their path: every one the demo company, the
+// operator and the other companies have.
 var examples = map[string]string{
-	"/shipments/{ref}/pods/{pod}/media/{n}": `SELECT '/shipments/' || p.shipment_id || '/pods/' || p.id || '/media/' || n
+	"/shipments/{ref}/pods/{pod}/media/{n}": `SELECT '/shipments/' || p.shipment_id || '/pods/' || p.id || '/media/' || n, p.tenant_id
 		FROM proof_of_deliveries p, generate_series(0, 1) n ORDER BY p.recorded_at DESC, n LIMIT 20`,
-	"/shipments/{ref}/pods/{pod}":           `SELECT '/shipments/' || shipment_id || '/pods/' || id FROM proof_of_deliveries ORDER BY recorded_at DESC LIMIT 5`,
-	"/shipments/{ref}/documents/{document}": `SELECT '/shipments/' || shipment_id || '/documents/' || id FROM shipment_documents`,
-	"/shipments/{ref}/charges/{charge}":     `SELECT '/shipments/' || shipment_id || '/charges/' || id FROM shipment_charges`,
-	"/shipments/{ref}":                      `SELECT '/shipments/' || id FROM shipments UNION ALL (SELECT '/shipments/' || tracking_number FROM shipments LIMIT 2)`,
-	"/drivers/{id}/reports/{report}":        `SELECT '/drivers/' || driver_id || '/reports/' || id FROM driver_diagnostics`,
-	"/drivers/{id}":                         `SELECT '/drivers/' || id FROM users WHERE role = 'driver'`,
-	"/vehicles/{id}":                        `SELECT '/vehicles/' || id FROM vehicles`,
-	"/team/{id}":                            `SELECT '/team/' || id FROM users WHERE role <> 'driver'`,
-	"/tickets/{id}":                         `SELECT '/tickets/' || id FROM support_tickets`,
-	"/webhooks/{id}/deliveries/{delivery}":  `SELECT '/webhooks/' || endpoint_id || '/deliveries/' || id FROM webhook_deliveries LIMIT 5`,
-	"/webhooks/{id}":                        `SELECT '/webhooks/' || id FROM webhook_endpoints`,
-	"/invoices/{id}":                        `SELECT '/invoices/' || id FROM invoices`,
-	"/payments/{id}":                        `SELECT '/payments/' || id FROM payments`,
-	"/platform/companies/{id}":              `SELECT '/platform/companies/' || id FROM tenants`,
-	"/platform/invoices/{id}":               `SELECT '/platform/invoices/' || id FROM invoices`,
-	"/platform/payments/{id}":               `SELECT '/platform/payments/' || id FROM payments`,
-	"/alerts/{id}":                          `SELECT '/alerts/' || id FROM alerts LIMIT 5`,
-	"/views/{id}":                           `SELECT '/views/' || id FROM saved_filters`,
-	"/api-keys/{id}":                        `SELECT '/api-keys/' || id FROM api_keys`,
-	"/track/{number}":                       `SELECT '/track/' || tracking_number FROM shipments`,
+	"/shipments/{ref}/pods/{pod}":           `SELECT '/shipments/' || shipment_id || '/pods/' || id, tenant_id FROM proof_of_deliveries ORDER BY recorded_at DESC LIMIT 5`,
+	"/shipments/{ref}/documents/{document}": `SELECT '/shipments/' || shipment_id || '/documents/' || id, tenant_id FROM shipment_documents`,
+	"/shipments/{ref}/charges/{charge}":     `SELECT '/shipments/' || shipment_id || '/charges/' || id, tenant_id FROM shipment_charges`,
+	"/shipments/{ref}":                      `SELECT '/shipments/' || id, tenant_id FROM shipments UNION ALL (SELECT '/shipments/' || tracking_number, tenant_id FROM shipments LIMIT 2)`,
+	"/drivers/{id}/reports/{report}":        `SELECT '/drivers/' || driver_id || '/reports/' || id, tenant_id FROM driver_diagnostics`,
+	"/drivers/{id}":                         `SELECT '/drivers/' || id, tenant_id FROM users WHERE role = 'driver'`,
+	"/vehicles/{id}":                        `SELECT '/vehicles/' || id, tenant_id FROM vehicles`,
+	"/team/{id}":                            `SELECT '/team/' || id, tenant_id FROM users WHERE role <> 'driver'`,
+	"/tickets/{id}":                         `SELECT '/tickets/' || id, tenant_id FROM support_tickets`,
+	"/webhooks/{id}/deliveries/{delivery}":  `SELECT '/webhooks/' || endpoint_id || '/deliveries/' || id, tenant_id FROM webhook_deliveries LIMIT 5`,
+	"/webhooks/{id}":                        `SELECT '/webhooks/' || id, tenant_id FROM webhook_endpoints`,
+	"/invoices/{id}":                        `SELECT '/invoices/' || id, tenant_id FROM invoices`,
+	"/payments/{id}":                        `SELECT '/payments/' || id, tenant_id FROM payments`,
+	"/platform/companies/{id}":              `SELECT '/platform/companies/' || id, id FROM tenants`,
+	"/platform/invoices/{id}":               `SELECT '/platform/invoices/' || id, tenant_id FROM invoices`,
+	"/platform/payments/{id}":               `SELECT '/platform/payments/' || id, tenant_id FROM payments`,
+	"/alerts/{id}":                          `SELECT '/alerts/' || id, tenant_id FROM alerts LIMIT 5`,
+	"/views/{id}":                           `SELECT '/views/' || id, tenant_id FROM saved_filters`,
+	"/api-keys/{id}":                        `SELECT '/api-keys/' || id, tenant_id FROM api_keys`,
+	"/track/{number}":                       `SELECT '/track/' || tracking_number, tenant_id FROM shipments`,
 }
 
 // tokens are the operations on a link that was sent to someone, whose
@@ -81,7 +81,11 @@ func (r *run) paths(t *testing.T, template string) (real, wrong []string) {
 	if longest == "" || strings.Contains(rest, "{") {
 		return nil, wrong
 	}
-	rows, err := r.old.db.Query(t.Context(), examples[longest])
+	// Those of the operation's owner first: the wrong bodies are sent about the
+	// first, and one the caller can't see would be refused whatever they are.
+	rows, err := r.old.db.Query(t.Context(), `
+		SELECT path FROM (SELECT *, row_number() OVER () AS n FROM (`+examples[longest]+`) e (path, company)) example
+		ORDER BY company IS DISTINCT FROM (SELECT tenant_id FROM users WHERE email = $1), n`, inOffice[owner(template)])
 	if err != nil {
 		t.Fatalf("%s: %v", longest, err)
 	}
@@ -98,6 +102,9 @@ func (r *run) paths(t *testing.T, template string) (real, wrong []string) {
 	}
 	return real, wrong
 }
+
+// inOffice is somebody of the company whose records an owner's are.
+var inOffice = map[string]string{"admin": "demo@kiflet.et", "rival": "rahel@rival.example"}
 
 // owner is who an operation is for, of those who can call it.
 func owner(template string) string {
@@ -227,7 +234,18 @@ var words = map[string][]string{
 // bodies that are no JSON, that leave everything out, and with each field
 // of another type or far too long. They go one at a time, so that both apps
 // see them in the same order.
+//
+// What the old app got wrong and the new one has right is the only difference
+// there may be, and it has to be there (onPurpose).
 func (r *run) refusals(t *testing.T) {
+	r.mended = map[string]bool{}
+	defer func() {
+		for operation, change := range onPurpose {
+			if !r.mended[operation] {
+				t.Errorf("%s answers as it did before: want %s", operation, change)
+			}
+		}
+	}()
 	for op, def := range r.operations {
 		method, template, _ := strings.Cut(op, " ")
 		if method == http.MethodGet {
@@ -261,7 +279,11 @@ func (r *run) refusals(t *testing.T) {
 
 func (r *run) refuse(t *testing.T, by, method, path, body string, header map[string]string) {
 	older, newer := r.send(t, by, r.both(method, path, []byte(body), header))
-	if diffs := r.compare(older, newer); len(diffs) > 0 {
+	diffs, mended := unexpected(method+" "+path, r.compare(older, newer))
+	if mended {
+		r.mended[method+" "+path] = true
+	}
+	if len(diffs) > 0 {
 		t.Errorf("%s %s as %q with %.80q:\n\t%s", method, path, by, body, strings.Join(diffs[:min(len(diffs), 8)], "\n\t"))
 	}
 }

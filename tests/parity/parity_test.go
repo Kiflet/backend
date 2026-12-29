@@ -43,6 +43,8 @@ type run struct {
 	mu    sync.Mutex // guards pairs, in the readings that run at once
 	pairs *pairs
 	asked atomic.Int64
+	// mended are the operations whose answer had its difference made on purpose.
+	mended map[string]bool
 }
 
 // TestParity (operations): the app as it is answers as it did before the
