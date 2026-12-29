@@ -54,7 +54,8 @@ ORDER BY
   CASE WHEN sqlc.arg(sort)::text = 'priority' THEN
       CASE s.priority WHEN 'urgent' THEN 0 WHEN 'high' THEN 1 ELSE 2 END
   END ASC,
-  s.created_at DESC
+  -- The ID settles what is left, so that no load is on two pages or on none.
+  s.created_at DESC, s.id
 LIMIT sqlc.arg(row_limit) OFFSET sqlc.arg(row_offset);
 
 -- name: CountShipments :one

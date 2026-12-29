@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"errors"
 	"fmt"
+	"iter"
 	"log/slog"
 	"math"
 	"strconv"
@@ -774,18 +775,57 @@ var ShipmentSorts = []string{
 	"customer", "customer_desc", "tracking", "tracking_desc", "driver", "driver_desc", "route", "route_desc",
 }
 
-// Exported is a page of shipments for a file of them all, from the copy of
-// the database when there is one.
-func (s *ShipmentService) Exported(ctx context.Context, tenantID uuid.UUID, f ShipmentFilter) (rows []db.ListShipmentsRow, err error) {
-	err = s.pool.FromCopy(ctx, func(ctx context.Context) error {
-		rows, _, err = s.List(ctx, tenantID, f)
-		return err
-	})
-	return rows, err
+// exportPage is how many shipments a file of them all is read at a time. Each
+// page sorts them all again, so it is large.
+const exportPage = 5000
+
+// Exported is every shipment a filter finds, in its order, for a file of them,
+// from the copy of the database when there is one. Its page is left out. An
+// error is the last thing it gives.
+func (s *ShipmentService) Exported(ctx context.Context, tenantID uuid.UUID, f ShipmentFilter) iter.Seq2[db.ListShipmentsRow, error] {
+	return func(yield func(db.ListShipmentsRow, error) bool) {
+		list := listParams(tenantID, f)
+		list.RowLimit, list.RowOffset = exportPage, 0
+		for {
+			var rows []db.ListShipmentsRow
+			err := s.pool.FromCopy(ctx, func(ctx context.Context) (err error) {
+				rows, err = s.q.ListShipments(ctx, list)
+				return err
+			})
+			if err != nil {
+				yield(db.ListShipmentsRow{}, err)
+				return
+			}
+			for _, row := range rows {
+				if !yield(row, nil) {
+					return
+				}
+			}
+			if len(rows) < exportPage {
+				return
+			}
+			list.RowOffset += exportPage
+		}
+	}
 }
 
 // List returns a page of shipments and the total matching.
 func (s *ShipmentService) List(ctx context.Context, tenantID uuid.UUID, f ShipmentFilter) ([]db.ListShipmentsRow, int64, error) {
+	list := listParams(tenantID, f)
+	rows, err := s.q.ListShipments(ctx, list)
+	if err != nil {
+		return nil, 0, err
+	}
+	total, err := s.q.CountShipments(ctx, db.CountShipmentsParams{
+		TenantID: list.TenantID, Statuses: list.Statuses, DriverID: list.DriverID, VehicleID: list.VehicleID,
+		Priority: list.Priority, DateFrom: list.DateFrom, DateTo: list.DateTo, Origin: list.Origin,
+		Destination: list.Destination, Query: list.Query,
+	})
+	return rows, total, err
+}
+
+// listParams are a filter as ListShipments takes it.
+func listParams(tenantID uuid.UUID, f ShipmentFilter) db.ListShipmentsParams {
 	limit, offset := pageBounds(f.Page, f.PerPage)
 	statuses := []string{}
 	for _, st := range f.Statuses {
@@ -813,7 +853,7 @@ func (s *ShipmentService) List(ctx context.Context, tenantID uuid.UUID, f Shipme
 		query = local
 	}
 
-	list := db.ListShipmentsParams{
+	return db.ListShipmentsParams{
 		TenantID:    tenantID,
 		Statuses:    statuses,
 		DriverID:    database.OrNull(toUUID(f.DriverID)),
@@ -828,16 +868,6 @@ func (s *ShipmentService) List(ctx context.Context, tenantID uuid.UUID, f Shipme
 		RowLimit:    limit,
 		RowOffset:   offset,
 	}
-	rows, err := s.q.ListShipments(ctx, list)
-	if err != nil {
-		return nil, 0, err
-	}
-	total, err := s.q.CountShipments(ctx, db.CountShipmentsParams{
-		TenantID: list.TenantID, Statuses: list.Statuses, DriverID: list.DriverID, VehicleID: list.VehicleID,
-		Priority: list.Priority, DateFrom: list.DateFrom, DateTo: list.DateTo, Origin: list.Origin,
-		Destination: list.Destination, Query: list.Query,
-	})
-	return rows, total, err
 }
 
 // escapeLike neutralises LIKE wildcards in a search term.

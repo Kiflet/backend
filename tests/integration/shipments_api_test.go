@@ -3,6 +3,7 @@
 package integration
 
 import (
+	"fmt"
 	"maps"
 	"net/http"
 	"slices"
@@ -365,4 +366,40 @@ func TestSavedViewsAPI(t *testing.T) {
 	dispatcher.refused("a colleague's view", http.StatusNotFound, "not_found", "DELETE", path+"/"+renewed.Id.String(), nil, nil)
 	office.call(http.StatusOK, "DELETE", path+"/"+renewed.Id.String(), nil, nil)
 	office.refused("removed already", http.StatusNotFound, "not_found", "DELETE", path+"/"+renewed.Id.String(), nil, nil)
+}
+
+// TestWholeSpreadsheet (FR-031): the shipments' spreadsheet has every load,
+// each once, however many there are and however alike (AC-031.5).
+func TestWholeSpreadsheet(t *testing.T) {
+	const loads = 10_050 // more than two pages of them
+	office := newEnv(t).company("Endless Freight")
+	tenant := office.tenant()
+	exec(t, `INSERT INTO shipments (tenant_id, tracking_number, origin_address, destination_address, customer_name, customer_phone)
+		SELECT $1, 'ET-20261229-' || lpad(n::text, 10, '0'), 'Main depot', 'Customer warehouse', 'Abyssinia Traders', '0911223344'
+		FROM generate_series(1, $2::int) n`, tenant, loads)
+	t.Cleanup(func() { exec(t, `DELETE FROM shipments WHERE tenant_id = $1`, tenant) })
+
+	for _, sort := range []string{"created_desc", "status", "customer"} {
+		_, file := office.fetch(shipmentsPath + ".csv?sort=" + sort)
+		rows, seen := readCSV(t, file)[1:], map[string]bool{}
+		for _, row := range rows {
+			seen[row[0]] = true
+		}
+		if len(rows) != loads || len(seen) != loads {
+			t.Errorf("sorted by %s: %d rows of %d loads, want %d of each", sort, len(rows), len(seen), loads)
+		}
+	}
+
+	// Nor is one on two pages of the list.
+	seen := map[string]bool{}
+	for page := 1; page <= 5; page++ {
+		var list api.ShipmentBoard
+		office.call(http.StatusOK, "GET", fmt.Sprintf("%s/board?sort=status&per_page=100&page=%d", shipmentsPath, page), nil, &list)
+		for _, sh := range list.Shipments {
+			seen[sh.Id.String()] = true
+		}
+	}
+	if len(seen) != 500 {
+		t.Errorf("five pages of 100 have %d loads between them", len(seen))
+	}
 }
