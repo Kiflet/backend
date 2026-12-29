@@ -45,6 +45,18 @@ func toText(s string) *string {
 	return &s
 }
 
+// truncate is s, or its first n letters when it is longer.
+func truncate(s string, n int) string {
+	if len(s) <= n {
+		return s
+	}
+	r := []rune(s)
+	if len(r) <= n {
+		return s
+	}
+	return string(r[:n])
+}
+
 // toNumeric converts a float to pgtype.Numeric, preserving zero.
 //
 // pgtype.Numeric.Scan accepts only strings and nil — handed a float64 it always

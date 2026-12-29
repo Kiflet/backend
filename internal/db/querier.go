@@ -37,8 +37,6 @@ type Querier interface {
 	AddBroadcastRecipient(ctx context.Context, arg AddBroadcastRecipientParams) error
 	// A stored file of a proof: position 0 is the signature, 1, 2… the photos.
 	AddPODMedia(ctx context.Context, arg AddPODMediaParams) error
-	// tenant: none, opting out is the phone's, from every company's texts.
-	AddSMSOptOut(ctx context.Context, phone string) error
 	AddSupportMessage(ctx context.Context, arg AddSupportMessageParams) (SupportMessage, error)
 	// tenant: none, a setting for this transaction, not a table.
 	// Lets this transaction change the append-only audit log and shipment
@@ -59,13 +57,6 @@ type Querier interface {
 	// A person who has left: what identifies them goes, their history stays
 	// (AC-041.6).
 	AnonymiseUser(ctx context.Context, arg AnonymiseUserParams) (uuid.UUID, error)
-	// tenant: none, the reports are matched to their texts by message ID.
-	// The kept reports whose texts are now recorded as sent: applied as
-	// RecordSMSDelivery would have, then deleted.
-	ApplyEarlySMSReports(ctx context.Context) (int64, error)
-	// tenant: none, the outbound queue, which sends every company's mail.
-	// As ClaimSMSByIDs (notify.email).
-	ClaimEmailsByIDs(ctx context.Context, ids []uuid.UUID) ([]Email, error)
 	// The next events to publish, oldest first. Run in a transaction that
 	// marks them sent or failed before it commits; SKIP LOCKED lets a second
 	// relay take others instead of waiting.
@@ -75,49 +66,21 @@ type Querier interface {
 	// asked since checked_before. No row means another check is under way or
 	// was recent.
 	ClaimPaymentCheck(ctx context.Context, arg ClaimPaymentCheckParams) (Payment, error)
-	// tenant: none, the outbound queue, which sends every company's mail.
-	// The same five-minute lease as ClaimQueuedSMS.
-	ClaimQueuedEmails(ctx context.Context, limit int32) ([]Email, error)
-	// tenant: none, the outbound queue, which sends every company's texts.
-	// SKIP LOCKED lets several API replicas drain the queue without sending the
-	// same message twice.
-	// The claim is a five-minute lease: next_attempt_at moves to when the row may
-	// be reclaimed if this process dies before recording the outcome. Codes
-	// and passwords, which someone is waiting for, are claimed apart from the
-	// other texts (codes), by a sender of their own.
-	ClaimQueuedSMS(ctx context.Context, arg ClaimQueuedSMSParams) ([]SmsMessage, error)
 	// tenant: none, the webhook queue, which delivers every company's events.
 	// The five-minute lease of ClaimQueuedEmails. A paused endpoint's messages
 	// wait for it.
 	ClaimQueuedWebhooks(ctx context.Context, limit int32) ([]WebhookDelivery, error)
-	// tenant: none, the outbound queue, which sends every company's texts.
-	// ClaimQueuedSMS for the messages RabbitMQ named (notify.sms): those still
-	// queued and due. One sent already, held by another worker or waiting for
-	// a retry is left alone.
-	ClaimSMSByIDs(ctx context.Context, ids []uuid.UUID) ([]SmsMessage, error)
 	// tenant: none, the webhook queue, which delivers every company's events.
 	// As ClaimSMSByIDs (webhook.deliver); a paused endpoint's wait.
 	ClaimWebhooksByIDs(ctx context.Context, ids []uuid.UUID) ([]WebhookDelivery, error)
 	CountActiveAPIKeys(ctx context.Context, tenantID uuid.UUID) (int64, error)
 	CountAlerts(ctx context.Context, arg CountAlertsParams) (int64, error)
-	// tenant: none, a limit across the platform, on texted codes.
-	// Verification codes queued or sent across the platform, for the daily
-	// budget.
-	CountCodesTextedSince(ctx context.Context, createdAt time.Time) (int64, error)
 	CountHeldPODs(ctx context.Context, arg CountHeldPODsParams) (int64, error)
 	CountOpenRenewals(ctx context.Context, tenantID *uuid.UUID) (int64, error)
-	CountSMSByTenant(ctx context.Context, tenantID *uuid.UUID) (int64, error)
 	// In SMS parts: a long text counts as several.
 	CountSMSSentBetween(ctx context.Context, arg CountSMSSentBetweenParams) (int64, error)
-	// In SMS parts: a long text counts as several.
-	CountSMSSentSince(ctx context.Context, arg CountSMSSentSinceParams) (int64, error)
-	// tenant: none, a limit on one phone number, before any company is known.
-	CountSMSToPhoneSince(ctx context.Context, arg CountSMSToPhoneSinceParams) (int64, error)
 	CountSavedFilters(ctx context.Context, arg CountSavedFiltersParams) (int64, error)
 	CountShipments(ctx context.Context, arg CountShipmentsParams) (int64, error)
-	// A company's texts queued or sent since a time, in SMS parts, for its
-	// limits.
-	CountTenantSMSSegmentsSince(ctx context.Context, arg CountTenantSMSSegmentsSinceParams) (int64, error)
 	// tenant: none, the platform's own page, for operators.
 	CountTicketsByStatus(ctx context.Context) ([]CountTicketsByStatusRow, error)
 	// One person's badge: open alerts raised since they last opened the list.
@@ -167,14 +130,8 @@ type Querier interface {
 	DeleteOldAlerts(ctx context.Context, createdAt time.Time) error
 	// tenant: none, retention, across every company.
 	DeleteOldBroadcasts(ctx context.Context, createdAt time.Time) error
-	// tenant: none, retention of the platform's own table.
-	DeleteOldEarlySMSReports(ctx context.Context, before time.Time) error
-	// tenant: none, retention, across every company.
-	DeleteOldEmails(ctx context.Context, createdAt time.Time) error
 	// tenant: none, retention, across every company.
 	DeleteOldProcessedMessages(ctx context.Context, before time.Time) error
-	// tenant: none, retention, across every company.
-	DeleteOldSMS(ctx context.Context, createdAt time.Time) error
 	// tenant: none, retention, across every company.
 	DeleteOldWebhookDeliveries(ctx context.Context, createdAt time.Time) error
 	// tenant: none, loads the caller has already chosen (one company's, or those past retention), by ID.
@@ -191,18 +148,9 @@ type Querier interface {
 	// Retention: drops each day's partition that ends before the cut-off, and
 	// deletes older rows from the default partition. Returns how many days.
 	DropOldTrackingPartitions(ctx context.Context, before time.Time) (int32, error)
-	// tenant: none, the outbound queue, which sends every company's mail.
-	DueEmailIDs(ctx context.Context, maxMessages int32) ([]uuid.UUID, error)
-	// tenant: none, the outbound queue, which sends every company's texts.
-	// Messages due to be sent, for the sweeper to hand to RabbitMQ: retries
-	// whose time has come, and any whose message was lost. codes as in
-	// ClaimQueuedSMS.
-	DueSMSIDs(ctx context.Context, arg DueSMSIDsParams) ([]uuid.UUID, error)
 	// tenant: none, the webhook queue, which delivers every company's events.
 	// Not a paused endpoint's: they would go round until it is resumed.
 	DueWebhookIDs(ctx context.Context, maxMessages int32) ([]uuid.UUID, error)
-	EnqueueEmail(ctx context.Context, arg EnqueueEmailParams) (Email, error)
-	EnqueueSMS(ctx context.Context, arg EnqueueSMSParams) (SmsMessage, error)
 	// A message to one endpoint, whatever it asked for: a test.
 	EnqueueWebhookTo(ctx context.Context, arg EnqueueWebhookToParams) (WebhookDelivery, error)
 	// One message to each of the company's endpoints that asked for this
@@ -278,13 +226,6 @@ type Querier interface {
 	// Where a claimed message goes, read as it is sent: a changed address or
 	// secret applies to messages still waiting.
 	GetWebhookTarget(ctx context.Context, id uuid.UUID) (GetWebhookTargetRow, error)
-	// tenant: none, opting out is the phone's, from every company's texts.
-	IsPhoneOptedOut(ctx context.Context, phone string) (bool, error)
-	// tenant: none, a provider's report names its message, not a company.
-	// A report that found no text: kept until the text is recorded as sent.
-	// One for a text already recorded isn't kept: none, then, says to look for
-	// the text again. Delivered is final here too.
-	KeepEarlySMSReport(ctx context.Context, arg KeepEarlySMSReportParams) (int64, error)
 	// tenant: none, the whole database's backups, which scripts/backup.sh records.
 	LastBackup(ctx context.Context) (*time.Time, error)
 	// tenant: none, the platform's background jobs, which serve every company.
@@ -377,7 +318,6 @@ type Querier interface {
 	// that can be told from GPS alone (FR-033). The episode, the six-hour
 	// window of the latest fix, raises at most one alert per load that often.
 	ListRouteDeviations(ctx context.Context) ([]ListRouteDeviationsRow, error)
-	ListSMSByTenant(ctx context.Context, arg ListSMSByTenantParams) ([]ListSMSByTenantRow, error)
 	ListSavedFilters(ctx context.Context, arg ListSavedFiltersParams) ([]SavedFilter, error)
 	// A truck carries several shipments at once and its pings are attributed to
 	// only one of them, so a shipment's route is the driver's track over the time
@@ -452,12 +392,6 @@ type Querier interface {
 	// positions wait in the default partition. Returns how many it made.
 	MaintainTrackingPartitions(ctx context.Context, arg MaintainTrackingPartitionsParams) (int32, error)
 	MarkAlertsSeen(ctx context.Context, arg MarkAlertsSeenParams) error
-	// tenant: none, the outbound queue, which sends every company's mail.
-	MarkEmailFailed(ctx context.Context, arg MarkEmailFailedParams) error
-	// tenant: none, the outbound queue, which sends every company's mail.
-	MarkEmailRetry(ctx context.Context, arg MarkEmailRetryParams) error
-	// tenant: none, the outbound queue, which sends every company's mail.
-	MarkEmailSent(ctx context.Context, arg MarkEmailSentParams) error
 	// A plan's period runs from when it is paid for, so a subscription invoice
 	// gets its dates on payment, and a renewal paid after read-only mode began
 	// has them moved to the payment.
@@ -473,14 +407,6 @@ type Querier interface {
 	MarkOutboxSent(ctx context.Context, ids []uuid.UUID) error
 	// tenant: none, an operator's action on any company's payment.
 	MarkPaymentRefunded(ctx context.Context, arg MarkPaymentRefundedParams) error
-	// tenant: none, the outbound queue, which sends every company's texts.
-	MarkSMSFailed(ctx context.Context, arg MarkSMSFailedParams) error
-	// tenant: none, the outbound queue, which sends every company's texts.
-	MarkSMSRetry(ctx context.Context, arg MarkSMSRetryParams) error
-	// tenant: none, the outbound queue, which sends every company's texts.
-	MarkSMSSent(ctx context.Context, arg MarkSMSSentParams) error
-	// tenant: none, the outbound queue, which sends every company's texts.
-	MarkSMSSkipped(ctx context.Context, arg MarkSMSSkippedParams) error
 	// tenant: none, the webhook queue, which delivers every company's events.
 	MarkWebhookDelivered(ctx context.Context, arg MarkWebhookDeliveredParams) error
 	// tenant: none, the webhook queue, which delivers every company's events.
@@ -504,30 +430,11 @@ type Querier interface {
 	OutboxWaiting(ctx context.Context) ([]OutboxWaitingRow, error)
 	// tenant: none, the platform's background jobs, which serve every company.
 	RecordJobRun(ctx context.Context, arg RecordJobRunParams) error
-	// For messages that are logged rather than sent through the queue: inbound
-	// messages, and outbound ones refused before queueing. An inbound message
-	// the provider sent before (the same ID) is not recorded again: no row.
-	RecordSMS(ctx context.Context, arg RecordSMSParams) (SmsMessage, error)
-	// tenant: none, a provider's report names its message, not a company.
-	// A provider's delivery report. Its message IDs are unique per provider, so
-	// this finds one company's text. Delivered is final; a text reported
-	// undelivered may still arrive when the network tries again. The error is
-	// the report's reason, none once delivered.
-	RecordSMSDelivery(ctx context.Context, arg RecordSMSDeliveryParams) (int64, error)
-	// tenant: none, the outbound queue, which sends every company's mail.
-	// As ReleaseSMS.
-	ReleaseEmails(ctx context.Context, ids []uuid.UUID) error
 	// tenant: none, the platform's background jobs, which serve every company.
 	ReleaseJob(ctx context.Context, name string) error
-	// tenant: none, the outbound queue, which sends every company's texts.
-	// Hands back messages claimed but not yet attempted when the process stops,
-	// so the next one sends them at once instead of after the lease.
-	ReleaseSMS(ctx context.Context, ids []uuid.UUID) error
 	// tenant: none, the webhook queue, which delivers every company's events.
 	// As ReleaseEmails.
 	ReleaseWebhooks(ctx context.Context, ids []uuid.UUID) error
-	// tenant: none, opting out is the phone's, from every company's texts.
-	RemoveSMSOptOut(ctx context.Context, phone string) error
 	// Why shipments were cancelled, and how many of them after the cargo had
 	// left: a refused or returned load cost a trip.
 	ReportCancellations(ctx context.Context, arg ReportCancellationsParams) ([]ReportCancellationsRow, error)
@@ -546,11 +453,6 @@ type Querier interface {
 	ReportDriverPerformance(ctx context.Context, arg ReportDriverPerformanceParams) ([]ReportDriverPerformanceRow, error)
 	ReportRoutes(ctx context.Context, arg ReportRoutesParams) ([]ReportRoutesRow, error)
 	ReportSummary(ctx context.Context, arg ReportSummaryParams) (ReportSummaryRow, error)
-	// tenant: none, the outbound queue, which sends every company's mail.
-	RequeueStuckEmails(ctx context.Context) error
-	// tenant: none, the outbound queue, which sends every company's texts.
-	// A process that died mid-send leaves rows in 'sending' past their lease.
-	RequeueStuckSMS(ctx context.Context) error
 	// tenant: none, the webhook queue, which delivers every company's events.
 	RequeueStuckWebhooks(ctx context.Context) error
 	// Sends a message again, from the start of its retries.
@@ -575,9 +477,6 @@ type Querier interface {
 	SetDriverPositions(ctx context.Context, arg SetDriverPositionsParams) ([]uuid.UUID, error)
 	// tenant: none, the company itself, by its ID; the caller holds it from the principal or the payment.
 	SetEnterpriseOffer(ctx context.Context, arg SetEnterpriseOfferParams) error
-	// Files an inbound message under the company and shipment it turned out to
-	// be about, once the sender is known.
-	SetInboundSubject(ctx context.Context, arg SetInboundSubjectParams) error
 	// tenant: none, a payment the caller has already found, by its ID.
 	SetPaymentProviderRef(ctx context.Context, arg SetPaymentProviderRefParams) error
 	// tenant: none, the company itself, by its ID; the caller holds it from the principal or the payment.

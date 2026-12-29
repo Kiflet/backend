@@ -20,3 +20,7 @@ func IsOnRoad(status string) bool { return domain.IsOnRoad(status) }
 
 // IsFinal reports whether nothing follows this status.
 func IsFinal(status string) bool { return domain.IsFinalStatus(status) }
+
+// ErrSameStatus is a change to the status a load has already, which whoever
+// asked may take as done.
+var ErrSameStatus = domain.ErrSameStatus

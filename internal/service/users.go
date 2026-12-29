@@ -18,6 +18,7 @@ import (
 	"github.com/kiflet/backend/internal/modules/fleet"
 	fleetdomain "github.com/kiflet/backend/internal/modules/fleet/domain"
 	"github.com/kiflet/backend/internal/modules/identity"
+	"github.com/kiflet/backend/internal/modules/notify"
 	"github.com/kiflet/backend/internal/modules/shipments"
 	"github.com/kiflet/backend/internal/platform/apperror"
 	"github.com/kiflet/backend/internal/platform/database"
@@ -229,8 +230,8 @@ func (s *UserService) CreateDriver(ctx context.Context, p *Principal, in PersonI
 			u.LicenceExpiresOn = licence
 		}
 		out.User, out.Credential = u, pin
-		s.enqueueSMS(ctx, q, tx, outboundSMS{
-			TenantID: p.TenantID, Phone: *v.phone, Purpose: PurposeCredential, Sensitive: true,
+		s.texts.Queue(ctx, tx, notify.Text{
+			TenantID: p.TenantID, Phone: *v.phone, Purpose: notify.Credential,
 			Body: fmt.Sprintf("%s added you as a driver. On your phone open %s/driver and sign in with %s and PIN %s.",
 				tenant.Name, s.cfg.BaseURL, *v.phone, pin),
 		})
@@ -377,8 +378,8 @@ func (s *UserService) CreateStaff(ctx context.Context, p *Principal, in PersonIn
 			if v.email != nil {
 				login = *v.email
 			}
-			s.enqueueSMS(ctx, q, tx, outboundSMS{
-				TenantID: p.TenantID, Phone: *v.phone, Purpose: PurposeCredential, Sensitive: true,
+			s.texts.Queue(ctx, tx, notify.Text{
+				TenantID: p.TenantID, Phone: *v.phone, Purpose: notify.Credential,
 				Body: fmt.Sprintf("%s: your dashboard account is ready. Sign in at %s/login as %s with temporary password %s.",
 					p.TenantName, s.cfg.BaseURL, login, pw),
 			})

@@ -1,7 +1,8 @@
 // Package notify is the notify module (docs/architecture.md, section 4):
-// how Kiflet reaches people who aren't looking at it. So far it holds the
-// pushes to drivers' phones, and owns push_tokens; texts and email move
-// here from internal/service with phase 4 of docs/migration.md.
+// how Kiflet reaches people who aren't looking at it: texts, email, and
+// pushes to drivers' phones. It also reads the texts that drivers send. It owns
+// sms_messages, sms_opt_outs, sms_early_reports, emails and push_tokens. What a
+// text about a load says is still internal/service's.
 //
 // A push only says that something is new, by the load's reference: it may
 // show on a locked screen, so no customer's name or number is in it. The

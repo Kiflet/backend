@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kiflet/backend/internal/modules/shipments"
 	"github.com/kiflet/backend/internal/platform/api"
 	"github.com/kiflet/backend/internal/service"
 )
@@ -22,7 +23,7 @@ func TestSMSTexts(t *testing.T) {
 	office := e.company("Texting Transport")
 	driverID, phone, pin := office.addDriver("Bereket Assefa")
 	shipmentID, tracking := office.book("Addis Ababa", "Adama", driverID)
-	ref := service.ShortRef(tracking)
+	ref := shipments.ShortRef(tracking)
 
 	e.received("sms", phone, "text ET "+ref+" 1 to 6060")
 
@@ -53,7 +54,7 @@ func TestSMSTexts(t *testing.T) {
 
 	// The webhook reports the outcome too.
 	_, next := office.book("Addis Ababa", "Bishoftu", driverID)
-	nextRef := service.ShortRef(next)
+	nextRef := shipments.ShortRef(next)
 	for _, c := range []struct{ body, want string }{
 		{"ET " + nextRef + " 3", "refused"}, // arrived before setting off
 		{"ET " + nextRef + " 1", "recorded"},
@@ -66,7 +67,7 @@ func TestSMSTexts(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		var out service.InboundResult
+		var out api.SmsSimulated
 		err = json.NewDecoder(res.Body).Decode(&out)
 		res.Body.Close()
 		if err != nil {
@@ -154,8 +155,8 @@ func TestInboundSMSOnceAndRepliesLimited(t *testing.T) {
 	e := newEnv(t)
 	office := e.company("Echo Freight")
 	_, phone, _ := office.addDriver("Auto Reply")
-	inbound := func(id, body string) service.InboundResult {
-		var out service.InboundResult
+	inbound := func(id, body string) api.SmsSimulated {
+		var out api.SmsSimulated
 		if code := e.api("POST", "/api/callbacks/sms/inbound", "", map[string]string{"message_id": id, "from": phone, "message": body}, &out); code != http.StatusOK {
 			t.Fatalf("inbound: status %d", code)
 		}
@@ -258,4 +259,34 @@ func TestExpiredCodesAreNotSent(t *testing.T) {
 	if why := scalar[string](t, `SELECT last_error FROM sms_messages WHERE phone = $1`, phone); !strings.Contains(why, "expired") {
 		t.Errorf("failed because %q", why)
 	}
+}
+
+// TestOptingOutOfTexts (FR-037): a phone that texts STOP (AC-037.4) gets no
+// more texts, from any company, until it texts START.
+func TestOptingOutOfTexts(t *testing.T) {
+	e := newEnv(t)
+	office, other := e.company("Quiet Freight"), e.company("Silent Freight")
+	customer := phoneNumber()
+	say := func(word, outcome string) {
+		t.Helper()
+		var out api.SmsSimulated
+		office.call(http.StatusOK, "POST", "/api/v1/sms/simulate", fields{"from": customer, "body": word}, &out)
+		if out.Outcome != outcome {
+			t.Errorf("%s: %+v, want %s", word, out, outcome)
+		}
+	}
+	state := func(tracking string) string {
+		return scalar[string](t, `SELECT m.status || COALESCE(': ' || m.last_error, '') FROM sms_messages m
+			JOIN shipments s ON s.id = m.shipment_id WHERE s.tracking_number = $1 AND m.phone = $2`, tracking, customer)
+	}
+
+	say("Stop", "opted_out")
+	for _, b := range []*browser{office, other} {
+		_, tracking := b.bookFor("Addis Ababa", "Adama", "", customer)
+		within(t, 10*time.Second, "the text skipped", func() bool { return state(tracking) == "skipped: recipient opted out" })
+	}
+	say("start", "opted_in")
+	_, tracking := office.bookFor("Addis Ababa", "Adama", "", customer)
+	e.received("sms", customer, tracking)
+	within(t, 10*time.Second, "the text sent", func() bool { return state(tracking) == "sent" })
 }

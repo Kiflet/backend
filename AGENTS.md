@@ -85,9 +85,10 @@ the plan, not from those.
   module's transaction takes that transaction as a `database.Conn`
   (`internal/platform/database`; from `internal/service`, `q.Conn()`).
   **Fleet is written the way all of them will be** (`docs/rewrite.md`,
-  section 5): its root has types and errors, and whoever calls it declares
-  the interface they need (`internal/service/fleet.go`). The others still
-  have one interface each in `<name>.go`.
+  section 5), and so are notify's texts and email: its root has types and
+  errors, and whoever calls it declares the interface they need
+  (`internal/service/fleet.go`, `messages.go`). The others still have one
+  interface each in `<name>.go`.
   `internal/modules/boundaries_test.go` checks what each imports: the
   platform packages, `pkg/`, its own packages and other modules' root
   packages, never `internal/service`, `db` or `model`; and `internal/http`
@@ -98,8 +99,9 @@ the plan, not from those.
   which `shipments.History.Record` writes and publishes on the bus as
   `shipment.<type>` (booking, assigning and status changes still in
   `internal/service`), driversync's feed, proof's uploads (the
-  proofs themselves still in `internal/service`), notify's pushes to
-  drivers' phones (texts and email still in `internal/service`) and
+  proofs themselves still in `internal/service`), notify's texts,
+  email and pushes to drivers' phones (what the texts about a load say is
+  still in `internal/service/notify.go`) and
   customer: tracking and confirming a delivery, for the pages and the API.
 - `internal/service`: the business rules not yet in a module. Handlers
   stay thin.
