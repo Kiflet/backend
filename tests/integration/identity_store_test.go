@@ -9,10 +9,12 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 
 	auditapp "github.com/kiflet/backend/internal/modules/audit/app"
 	"github.com/kiflet/backend/internal/modules/identity"
 	identityapp "github.com/kiflet/backend/internal/modules/identity/app"
+	identitydomain "github.com/kiflet/backend/internal/modules/identity/domain"
 	identitystore "github.com/kiflet/backend/internal/modules/identity/store"
 	tenancyapp "github.com/kiflet/backend/internal/modules/tenancy/app"
 )
@@ -142,5 +144,68 @@ func TestLinksOfAnotherCompany(t *testing.T) {
 		if got := works(); err != nil || got != c.works {
 			t.Errorf("used up by %s: works %t, %v", c.company, got, err)
 		}
+	}
+}
+
+// TestPeopleOfAnotherCompany (FR-004): an administrator sees and changes the
+// people of their own company alone.
+func TestPeopleOfAnotherCompany(t *testing.T) {
+	e := newEnv(t)
+	ours, theirs := e.company("Hiring Freight"), e.company("Staffed Freight")
+	ctx, us, them := t.Context(), uuid.MustParse(ours.tenant()), uuid.MustParse(theirs.tenant())
+	owner := scalar[uuid.UUID](t, `SELECT id FROM users WHERE email = $1`, theirs.email)
+	stored := func() string {
+		return scalar[string](t, `SELECT jsonb_agg(to_jsonb(u) ORDER BY id)::text FROM users u WHERE tenant_id = $1`, them)
+	}
+	was := stored()
+	access, _ := accessOf()
+	team := identityapp.NewTeam(identityapp.TeamDeps{
+		DB: inTx{pool}, Access: access, Accounts: identityapp.NewAccounts(inTx{pool}, access),
+	})
+
+	admin := identity.Actor{UserID: uuid.New(), TenantID: us, Role: "admin"}
+	list, err := team.List(ctx, us, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for group, people := range list {
+		for _, p := range people {
+			if p.TenantID != us {
+				t.Errorf("%s of theirs is listed as a %s of ours", p.Name, group)
+			}
+		}
+	}
+	if _, err := team.Member(ctx, us, owner); !errors.Is(err, identity.ErrNoUser) {
+		t.Errorf("their owner: %v", err)
+	}
+	change := identityapp.MemberChange{ID: owner, Apply: func(d *identitydomain.Details) { d.Name = "Taken Over" }}
+	if _, err := team.Change(ctx, admin, change); !errors.Is(err, identity.ErrNoStaff) {
+		t.Errorf("another name for their owner: %v", err)
+	}
+	if err := team.SetActive(ctx, admin, owner, false); !errors.Is(err, identity.ErrNoUser) {
+		t.Errorf("their owner, deactivated: %v", err)
+	}
+
+	q := identitystore.New(pool)
+	_, err = q.UpdateUserProfile(ctx, identitystore.UpdateUserProfileParams{ID: owner, TenantID: us, FullName: "Taken Over"})
+	if !errors.Is(err, pgx.ErrNoRows) {
+		t.Errorf("their owner's details, changed by us: %v", err)
+	}
+	if err := q.SetUserRole(ctx, identitystore.SetUserRoleParams{ID: owner, TenantID: us, Role: "dispatcher"}); err != nil {
+		t.Error(err)
+	}
+	if err := q.SetUserActive(ctx, identitystore.SetUserActiveParams{ID: owner, TenantID: us}); err != nil {
+		t.Error(err)
+	}
+	if now := stored(); now != was {
+		t.Errorf("theirs were %s and are %s", was, now)
+	}
+
+	users := identityapp.NewUsers(pool)
+	if found, err := users.People(ctx, us, []uuid.UUID{owner}); err != nil || len(found) != 0 {
+		t.Errorf("their owner is one of ours: %v, %v", found, err)
+	}
+	if n, err := users.CountStaff(ctx, pool, us); err != nil || n != 1 {
+		t.Errorf("we are %d, %v", n, err)
 	}
 }

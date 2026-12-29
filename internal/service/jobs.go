@@ -309,7 +309,7 @@ func (j *Jobs) Retention(ctx context.Context) error {
 		some("uploads no delivery used", int64(n), err)
 	}
 	part("broadcasts", j.q.DeleteOldBroadcasts(ctx, before(retainBroadcasts)))
-	part("sign-ups", j.signups.DeleteExpired(ctx, now))
+	part("sign-ups", j.access.DeleteOldSignUps(ctx, now))
 	part("sessions", j.sessions.DeleteExpired(ctx))
 	part("codes", j.codes.DeleteExpired(ctx))
 	return errors.Join(errs...)

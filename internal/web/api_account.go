@@ -26,7 +26,7 @@ func (s *Server) mountAccountAPI(r chi.Router, signIn func(http.Handler) http.Ha
 
 		r.Group(func(r chi.Router) {
 			r.Use(s.requireOwnPassword)
-			r.Patch("/me", s.apiUpdateMe)
+			r.Patch("/me", asStaff(s.ops.UpdateMe))
 			r.Post("/me/verify-email", asStaff(s.ops.ResendEmailVerification))
 			r.Get("/me/sessions", s.ops.ListSessions)
 			r.Post("/me/sessions/{id}/revoke", asStaff(s.ops.RevokeSession))
@@ -57,29 +57,6 @@ func asStaff(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		next(w, r.WithContext(identity.WithActor(r.Context(), actor(r))))
 	}
-}
-
-func (s *Server) apiUpdateMe(w http.ResponseWriter, r *http.Request) {
-	var in api.MyDetails
-	if err := decodeJSON(r, &in); err != nil {
-		s.apiError(w, r, err)
-		return
-	}
-	p := principal(r)
-	u, err := s.svc.Users.UpdateStaff(r.Context(), p, p.UserID, func(person *service.PersonInput) {
-		for to, v := range map[*string]*string{&person.FullName: in.FullName, &person.Phone: in.Phone, &person.Email: in.Email} {
-			if v != nil {
-				*to = *v
-			}
-		}
-	}, clientInfo(r))
-	if err != nil {
-		s.apiError(w, r, err)
-		return
-	}
-	now := *p
-	now.Name, now.Phone, now.Email, now.EmailVerified = u.FullName, deref(u.Phone), deref(u.Email), u.EmailVerifiedAt != nil
-	s.apiMe(w, withPrincipal(r, &now))
 }
 
 // done answers an action that returns nothing.

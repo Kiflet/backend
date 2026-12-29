@@ -392,7 +392,7 @@ A module comes after the ones it calls.
 |---:|---|---:|---:|---|
 | 1 | **fleet** (done) | 318 | 1 | vehicles, papers, the drivers' profile |
 | 2 | **notify** (done) | 1,430 | 3 | what gets queued work to its senders (`internal/platform/work`); texts, inbound ones too, and email; pushes, and what the texts about a load say |
-| 3 | **tenancy, audit, sign-in** (done), the rest of identity | 2,126 | 3 | the settings, suspending a company, the log; then sign-in and resets; then sign-up, the team and the drivers (their pages and accounts) |
+| 3 | **tenancy, audit, identity** (done), the drivers in fleet | 2,126 | 4 | the settings, suspending a company, the log; then sign-in and resets; then sign-up, the team and one's own details; then the drivers' pages and accounts |
 | 4 | shipments | 2,388 | 3 | booking, assigning, status, import, the board |
 | 5 | proof, customer | 670 | 1 | recording and reviewing a delivery, tracking pages' data |
 | 6 | tracking | 624 | 1 | positions, trails, the map |
@@ -415,9 +415,12 @@ same way. What it settled:
   billing, texts, a vehicle's loads) it declares as small interfaces, which
   `internal/service` implements in one type (`ForFleet`). Each part goes when
   the module it belongs to is written.
-- **The drivers' page and accounts wait for identity:** they are mostly about
-  the person who signs in. Fleet has what is its own of them: the usual
-  vehicle, the licence and its reminders, and the settings of the app.
+- **The drivers' pages and accounts wait for identity,** and then come to
+  fleet, which calls identity and never the other way round. Identity opens,
+  changes and closes any account (`identity/app.Accounts`), the office's and a
+  driver's, in the transaction of whoever asks. Fleet has what is a driver's
+  own: the usual vehicle, the licence and its reminders, the settings of the
+  app, and how many the plan allows.
 - **A page of a module's own records is its query,** though it reads other
   modules' tables (the vehicles page counts loads). Reports keeps the pages
   that belong to no one module.
@@ -486,6 +489,11 @@ would carry over. Each is fixed in a pull request of its own, with a test:
    document or charge is in the log as "document added" and so on, which is
    its code, and the operator can't filter by them
    (`internal/modules/audit/domain/actions.go`).
+10. **Adding someone to the team without saying their role is an internal
+    error.** No role passes the check, since it is the same as the one a new
+    person has, which is none; the database then refuses it. It should be
+    refused with "Choose a role."
+    (`internal/modules/identity/domain/details.go`, `CheckStaff`).
 
 The other errors dropped today are each looked at as their module moves.
 

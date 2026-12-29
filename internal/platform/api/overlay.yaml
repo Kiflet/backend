@@ -7,6 +7,7 @@
 # - A date or an ID that can't be read is refused by name, beside its field.
 #   As a Date or a UUID it would fail with the whole body, so those a person
 #   types or picks are strings here, which the use case reads.
+# - A yes or no that is left out must be refused, not read as no.
 overlay: 1.0.0
 info:
   title: Kiflet API, for its Go types
@@ -26,3 +27,5 @@ actions:
   update: {x-go-type: 'Optional[Party]', x-go-type-skip-optional-pointer: true}
 - target: $.components.schemas.ShipmentChange.properties['planned_pickup', 'estimated_delivery']
   update: {x-go-type: 'Optional[string]', x-go-type-skip-optional-pointer: true}
+- target: $.components.schemas.ActiveChange.properties.active
+  update: {x-go-type: 'Optional[bool]'}

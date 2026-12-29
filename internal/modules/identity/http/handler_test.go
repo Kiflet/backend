@@ -33,11 +33,29 @@ var (
 type played struct {
 	fails error
 	asked string
+	// who is who the team's operations find, and stale has a change of them
+	// refused as one of an old copy.
+	who   identity.Account
+	stale bool
+	// lost has reading fail once something has been changed.
+	lost bool
+	// invoice is a new company's first.
+	invoice *uuid.UUID
+	// cookie is what the browser sends.
+	cookie string
 }
 
 func (p *played) ask(words ...string) error {
 	p.asked = strings.Join(words, " ")
 	return p.fails
+}
+
+// readBack is how reading goes once something has been changed.
+func (p *played) readBack() error {
+	if p.lost && p.asked != "" {
+		return errLost
+	}
+	return nil
 }
 
 func (p *played) in(words ...string) (*identity.SignedIn, error) {
@@ -115,7 +133,11 @@ func (p *played) EndOthers(_ context.Context, userID, keep uuid.UUID) error {
 // call sends a request, of who if they are signed in.
 func (p *played) call(t *testing.T, who *identity.Principal, method, path, body string) *httptest.ResponseRecorder {
 	t.Helper()
-	h := New(Deps{Access: p, Sessions: p, Cookies: Cookies{Secure: true}})
+	h := New(Deps{
+		Access: p, Sessions: p, Team: (*office)(p), Details: p, SignUp: (*newcomers)(p), Frame: p.frame(),
+		Options: api.GetSignupOptions200JSONResponse{Towns: []string{"Gondar"}, TrialDays: 14, Plans: []api.PlanOption{}},
+		Cookies: Cookies{Secure: true}, Site: "https://kiflet.example",
+	})
 	ops := apihttp.Operations(struct {
 		apihttp.NotMoved
 		*Handler
@@ -130,6 +152,12 @@ func (p *played) call(t *testing.T, who *identity.Principal, method, path, body 
 		"POST /driver/pin-reset/request": ops.RequestDriverPINReset, "POST /driver/pin-reset/confirm": ops.ConfirmDriverPINReset,
 		"GET /password/reset/{token}": ops.GetPasswordReset, "POST /password/reset/{token}": ops.ResetPassword,
 		"POST /email/verify/{token}": ops.VerifyEmail, "POST /me/sessions/{id}/revoke": ops.RevokeSession,
+		"GET /me": ops.GetMe, "PATCH /me": ops.UpdateMe,
+		"GET /team": ops.ListTeam, "POST /team": ops.InviteStaff, "GET /team/{id}": ops.GetStaff, "PATCH /team/{id}": ops.UpdateStaff,
+		"POST /team/{id}/active": ops.SetStaffActive, "POST /team/{id}/reset": ops.ResetStaffPassword,
+		"POST /team/{id}/anonymise": ops.AnonymiseStaff,
+		"GET /signup/options":       ops.GetSignupOptions, "POST /signup": ops.StartSignup, "GET /signup": ops.GetSignup,
+		"POST /signup/resend": ops.ResendSignupCode, "POST /signup/verify": ops.VerifySignup,
 	} {
 		mux.HandleFunc(route, op)
 	}
@@ -141,7 +169,10 @@ func (p *played) call(t *testing.T, who *identity.Principal, method, path, body 
 	r := httptest.NewRequestWithContext(ctx, method, path, strings.NewReader(body))
 	r.Header.Set("Content-Type", "application/json")
 	w := httptest.NewRecorder()
-	mux.ServeHTTP(w, r)
+	if p.cookie != "" {
+		r.Header.Set("Cookie", p.cookie)
+	}
+	ReadSignUp(mux).ServeHTTP(w, r)
 	return w
 }
 

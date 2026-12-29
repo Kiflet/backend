@@ -18,6 +18,7 @@ import (
 // TestChoosing a password or a PIN: the current one is asked for, except of
 // someone who signed in with a temporary one.
 func TestChoosing(t *testing.T) {
+	t.Parallel() // passwords take long to hash
 	temporary := func(p *played) { p.person.PasswordResetRequired = true }
 	for name, c := range map[string]struct {
 		role, current, chosen string
@@ -94,6 +95,7 @@ func admin(p *played) identity.Actor {
 
 // TestGivingATemporaryOne is who may, to whom, and how it is passed on.
 func TestGivingATemporaryOne(t *testing.T) {
+	t.Parallel() // passwords take long to hash
 	const drivers = "Abay Freight: your temporary driver app PIN is "
 	const offices = "Abay Freight: your temporary dashboard password is "
 	for name, c := range map[string]struct {

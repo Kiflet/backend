@@ -7,31 +7,6 @@ import (
 	"github.com/kiflet/backend/internal/modules/customer"
 )
 
-// signupCookie holds the sign-up waiting for its SMS code, so only the
-// browser that filled in the form can finish it.
-const signupCookie = "signup"
-
-func (s *Server) signupToken(r *http.Request) string {
-	if c, err := r.Cookie(signupCookie); err == nil {
-		return c.Value
-	}
-	return ""
-}
-
-func (s *Server) setSignupCookie(w http.ResponseWriter, token string) {
-	http.SetCookie(w, &http.Cookie{
-		Name: signupCookie, Value: token, Path: "/signup", MaxAge: 3600,
-		HttpOnly: true, Secure: s.cfg.SecureCookies(), SameSite: http.SameSiteLaxMode,
-	})
-}
-
-func (s *Server) clearSignupCookie(w http.ResponseWriter) {
-	http.SetCookie(w, &http.Cookie{
-		Name: signupCookie, Path: "/signup", MaxAge: -1,
-		HttpOnly: true, Secure: s.cfg.SecureCookies(), SameSite: http.SameSiteLaxMode,
-	})
-}
-
 // lookupCookie proves that the visitor holds a phone, on the tracking pages
 // only: this app's and, as they move, Kiflet/web's.
 const lookupCookie = "lookup"

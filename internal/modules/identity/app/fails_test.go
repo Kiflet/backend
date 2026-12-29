@@ -5,13 +5,17 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/google/uuid"
+
 	"github.com/kiflet/backend/internal/modules/identity"
 	"github.com/kiflet/backend/internal/modules/identity/domain"
+	"github.com/kiflet/backend/internal/modules/identity/store"
 )
 
 // TestWhenAQueryFails runs each use case with each of its queries failing in
 // turn: the caller is told of it, and nothing is saved in part.
 func TestWhenAQueryFails(t *testing.T) {
+	t.Parallel() // passwords take long to hash
 	ctx := t.Context()
 	in := func(in *identity.SignedIn, err error) error {
 		if err == nil && in == nil {
@@ -84,6 +88,39 @@ func TestWhenAQueryFails(t *testing.T) {
 		}},
 		"a temporary password": {domain.RoleDispatcher, "", func(p *played) error {
 			_, err := p.access().GiveTemporary(ctx, admin(p), p.person.ID)
+			return err
+		}},
+		"the team": {domain.RoleAdmin, "", func(p *played) error {
+			_, err := p.team().List(ctx, p.person.TenantID, "")
+			return err
+		}},
+		"someone on it": {domain.RoleDispatcher, "", func(p *played) error {
+			_, err := p.team().Member(ctx, p.person.TenantID, p.person.ID)
+			return err
+		}},
+		"inviting someone": {domain.RoleAdmin, "", func(p *played) error {
+			_, err := p.team().Invite(ctx, admin(p), dawit)
+			return err
+		}},
+		"another name, address and role": {domain.RoleAdmin, "", func(p *played) error {
+			p.office = []store.User{{ID: uuid.New(), Role: domain.RoleAdmin, IsActive: true}}
+			_, err := p.team().Change(ctx, admin(p), MemberChange{ID: p.person.ID, Apply: func(d *domain.Details) { *d = dawit }})
+			return err
+		}},
+		"deactivating someone": {domain.RoleDispatcher, "", func(p *played) error {
+			return p.team().SetActive(ctx, admin(p), p.person.ID, false)
+		}},
+		"letting them back in": {domain.RoleDispatcher, "", func(p *played) error {
+			p.person.IsActive = false
+			return p.team().SetActive(ctx, admin(p), p.person.ID, true)
+		}},
+		"another code for a sign-up": {domain.RoleAdmin, "", func(p *played) error {
+			p.waiting = gondar
+			return p.signUp().Resend(ctx, "token")
+		}},
+		"the sign-up that waits": {domain.RoleAdmin, "", func(p *played) error {
+			p.waiting = gondar
+			_, err := p.signUp().Waiting(ctx, "token")
 			return err
 		}},
 	} {

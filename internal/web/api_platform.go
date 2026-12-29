@@ -67,7 +67,7 @@ func companyRef(id uuid.UUID, name string) api.CompanyRef {
 func companyRow(t db.ListTenantsWithStatsRow, now time.Time) api.CompanyRow {
 	out := api.CompanyRow{
 		Id: t.ID, Name: t.Name, City: t.RegionCity, Phone: t.ContactPhone, Since: t.CreatedAt.UTC(), Active: t.IsActive,
-		Plan: planCode(t.Plan), Standing: *standing(service.CompanyStanding(t, now), false), PeriodEnd: utc(t.PeriodEnd),
+		Plan: planCode(t.Plan), Standing: *Standing(service.CompanyStanding(t, now), false), PeriodEnd: utc(t.PeriodEnd),
 		Drivers: api.Allowance{Used: int(t.Drivers), Allowed: int(t.MaxDrivers)}, Staff: int(t.Staff),
 		Shipments30Days: int(t.Shipments30d), LastShipmentAt: utcSet(t.LastShipmentAt),
 	}

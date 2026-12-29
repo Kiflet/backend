@@ -802,12 +802,19 @@ What changed in each release, newest first.
 - **Signing in is rewritten, in the identity module** (`docs/rewrite.md`,
   step 5): signing in and out, sessions, codes, links by email, forgotten
   passwords and PINs, choosing a new one and giving a temporary one, with
-  their part of the API (`internal/modules/identity/http`). Sign-up, the team
-  and the drivers' accounts follow. The API is as it was. A new password or
-  PIN, its entry in the log and the end of the other sessions are now one
-  transaction wherever they happen; the link in an email resets the password
-  of an operator whose own company is suspended, as a code already did; and a
-  fault while a PIN is reset is told as one, not as a wrong code.
+  their part of the API (`internal/modules/identity/http`). The API is as it
+  was. A new password or PIN, its entry in the log and the end of the other
+  sessions are now one transaction wherever they happen; the link in an email
+  resets the password of an operator whose own company is suspended, as a code
+  already did; and a fault while a PIN is reset is told as one, not as a wrong
+  code.
+- **So are signing up, the office's team and one's own details**
+  (`docs/rewrite.md`, step 5), with the dashboard's frame (`GET /me`) and who
+  sees which page. Opening, changing and closing an account is one thing
+  (`identity/app.Accounts`), which the drivers' pages use too; those pages
+  move to fleet next. What clients see and the database keeps is the same, but
+  for this: the team's search sent twice (`?q=a&q=b`) is refused, where the
+  first was taken.
 - **Texts and email are in the notify module** (`docs/rewrite.md`, step 5):
   queueing them within a company's limits, sending and trying again, the
   provider's reports, the texts drivers send, and the page that lists them

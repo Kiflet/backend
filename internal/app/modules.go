@@ -37,7 +37,7 @@ type modules struct {
 	sessions   *identityapp.Sessions
 	codes      *identityapp.Codes
 	access     *identityapp.Access
-	signups    identityapp.Signups
+	accounts   *identityapp.Accounts
 	users      identityapp.Users
 	shipments  shipmentsapp.Service
 	driversync *driversyncapp.Service
@@ -57,7 +57,6 @@ func newModules(
 		sessions: identityapp.NewSessions(identityapp.SessionsDeps{
 			DB: pool, Now: time.Now, SupportEmail: cfg.Support.Email, Log: log,
 		}),
-		signups:    identityapp.NewSignups(pool),
 		users:      identityapp.NewUsers(pool),
 		shipments:  shipmentsapp.New(bus),
 		driversync: driversyncapp.New(pool, bus),
@@ -80,9 +79,15 @@ func newModules(
 	m.access = identityapp.NewAccess(identityapp.AccessDeps{
 		DB: pool, Sessions: m.sessions, Codes: m.codes, Companies: m.companies, Audit: auditLog,
 		Texts: m.texts, Emails: m.emails, Now: time.Now,
-		Names: identityapp.Names{App: cfg.AppName, Site: cfg.PublicURL, SupportEmail: cfg.Support.Email},
+		Names: names(cfg),
 	})
+	m.accounts = identityapp.NewAccounts(pool, m.access)
 	return m
+}
+
+// names are what the identity module's texts and email call the product.
+func names(cfg *config.Config) identityapp.Names {
+	return identityapp.Names{App: cfg.AppName, Site: cfg.PublicURL, SupportEmail: cfg.Support.Email}
 }
 
 // fleetModule is the fleet module's use cases and its operations.

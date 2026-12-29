@@ -61,7 +61,7 @@ func (a *Access) emailReset(ctx context.Context, email string, from identity.Cli
 		return err
 	}
 	return a.db.InTx(ctx, func(ctx context.Context, tx *database.Tx) error {
-		link, err := a.newLink(ctx, tx, u, linkNewPassword)
+		link, err := a.newLink(ctx, tx, accountOf(u), linkNewPassword)
 		if err != nil {
 			return err
 		}

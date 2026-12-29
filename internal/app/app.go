@@ -43,8 +43,11 @@ type App struct {
 	Services *service.Services
 	// Vehicles is the fleet module's, for the demo data.
 	Vehicles *fleetapp.Vehicles
-	// Access is the identity module's, for the load test's phones.
+	// Access, SignUp and Team are the identity module's: for the load test's
+	// phones, and for the demo data's companies and people.
 	Access *identityapp.Access
+	SignUp *identityapp.SignUp
+	Team   *identityapp.Team
 	// Work gets queued texts, email and webhooks to their senders.
 	Work  *work.Handoff
 	web   *web.Server
@@ -89,8 +92,8 @@ func New(cfg *config.Config, raw *pgxpool.Pool, log *slog.Logger, opts Options) 
 		Sessions:      mods.sessions,
 		Codes:         mods.codes,
 		Access:        mods.access,
-		Signups:       mods.signups,
 		Users:         mods.users,
+		Accounts:      mods.accounts,
 		Fleet:         fleetapp.Fleet{},
 		Shipments:     mods.shipments,
 		ShipmentFiles: mods.shipments,
@@ -115,12 +118,11 @@ func New(cfg *config.Config, raw *pgxpool.Pool, log *slog.Logger, opts Options) 
 	svc.Jobs.CheckPapers = fleet.papers.Check
 	notify := newNotify(cfg, conns.pool, bus, mods, svc.ForNotify, log)
 	cookies := identityhttp.Cookies{Secure: cfg.SecureCookies()}
+	people := newIdentity(cfg, conns.pool, mods, svc, cookies, log)
 	ops := apihttp.Operations(operations{
 		auditOperations: newAuditLog(cfg, conns.pool, mods), fleetOperations: fleet.operations,
-		identityOperations: identityhttp.New(identityhttp.Deps{
-			Access: mods.access, Sessions: mods.sessions, Cookies: cookies,
-		}),
-		notifyOperations: notify.operations, tenancyOperations: newSettings(cfg, mods, notify.wording),
+		identityOperations: people.operations, notifyOperations: notify.operations,
+		tenancyOperations: newSettings(cfg, mods, notify.wording),
 	}, apihttp.NewErrors(log))
 	served := web.Modules{
 		Operations: ops, Texts: notify.callbacks, Companies: mods.companies,
@@ -136,7 +138,8 @@ func New(cfg *config.Config, raw *pgxpool.Pool, log *slog.Logger, opts Options) 
 	}
 	log.Info("roles", slog.String("roles", cfg.Roles.String()))
 	return &App{
-		Services: svc, Vehicles: fleet.vehicles, Access: mods.access, Work: handoff,
+		Services: svc, Vehicles: fleet.vehicles, Access: mods.access,
+		SignUp: people.signUp, Team: people.team, Work: handoff,
 		web: srv, roles: cfg.Roles, loops: w.loops(), conns: conns,
 	}, nil
 }

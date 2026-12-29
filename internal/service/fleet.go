@@ -80,12 +80,7 @@ func (f ForFleet) PaperRenewed(
 
 // RequireWritable refuses a company whose account is read-only.
 func (f ForFleet) RequireWritable(ctx context.Context, conn database.Conn, tenantID uuid.UUID) error {
-	q := db.New(conn)
-	t, err := f.core.tenant(ctx, q, tenantID)
-	if err != nil {
-		return err
-	}
-	return f.core.requireWritable(ctx, q, t)
+	return f.core.requireWritableCompany(ctx, conn, tenantID)
 }
 
 // TextDriver queues a text from the office to a driver.

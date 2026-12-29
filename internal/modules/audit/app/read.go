@@ -15,7 +15,7 @@ import (
 // pageLength is how many actions one page has.
 const pageLength = 50
 
-// people finds who is named in a log (identity.Users).
+// people finds who is named in a log (identity/app.Users).
 type people interface {
 	// People are a company's own, by ID; one of another company, or deleted
 	// since, is missing.
