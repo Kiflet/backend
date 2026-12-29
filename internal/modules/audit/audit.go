@@ -14,6 +14,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/kiflet/backend/internal/modules/identity"
 	"github.com/kiflet/backend/internal/platform/database"
 )
 
@@ -47,6 +48,12 @@ type Entry struct {
 	NewValue   any
 	IP         string
 	UserAgent  string
+}
+
+// By is the entry of something that a did.
+func (e Entry) By(a identity.Actor) Entry {
+	e.TenantID, e.UserID, e.IP, e.UserAgent = a.TenantID, a.UserID, a.IP, a.UserAgent
+	return e
 }
 
 // Record is an action recorded.

@@ -19,6 +19,7 @@ import (
 	"github.com/redis/go-redis/v9"
 
 	apihttp "github.com/kiflet/backend/internal/http"
+	"github.com/kiflet/backend/internal/platform/api"
 	"github.com/kiflet/backend/internal/platform/config"
 	"github.com/kiflet/backend/internal/platform/database"
 	"github.com/kiflet/backend/internal/service"
@@ -59,11 +60,13 @@ type Server struct {
 	redis redis.UniversalClient
 	// replays has a create run once for each Idempotency-Key.
 	replays apihttp.Replays
+	// ops are the operations of the modules rewritten so far.
+	ops *api.ServerInterfaceWrapper
 }
 
 // New builds the server.
 // rdb, when not nil, shares the request limits between instances.
-func New(cfg *config.Config, svc *service.Services, pool *database.Pool, hub *websocket.Hub, rdb redis.UniversalClient, log *slog.Logger) (*Server, error) {
+func New(cfg *config.Config, svc *service.Services, pool *database.Pool, hub *websocket.Hub, rdb redis.UniversalClient, ops *api.ServerInterfaceWrapper, log *slog.Logger) (*Server, error) {
 	var root fs.FS = embedded
 	if cfg.HTTP.DevReload {
 		root = os.DirFS("internal/web")
@@ -75,6 +78,7 @@ func New(cfg *config.Config, svc *service.Services, pool *database.Pool, hub *we
 	s := &Server{
 		cfg: cfg, svc: svc, log: log, hub: hub, pool: pool, assets: assets, started: time.Now(), redis: rdb,
 		replays: apihttp.NewReplays(svc.Idempotency, log),
+		ops:     ops,
 		mockSMS: svc.SMS.ProviderName() == "mock", mockMail: svc.Mail.ProviderName() == "mock",
 	}
 	s.driverConfig = sync.OnceValues(s.buildDriverConfig)

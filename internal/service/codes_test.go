@@ -59,11 +59,11 @@ func TestEveryCodeHasWords(t *testing.T) {
 		{text.Office, text.KindService, HealthServices},
 		{text.Office, text.KindServiceState, ServiceStates},
 		{text.Office, text.KindConnection, []string{"live", "stale", "offline", "never"}},
-		{text.Office, text.KindDriverGroup, slices.Concat([]string{"all"}, fleet.DriverGroups)},
-		{text.Office, text.KindVehicleGroup, slices.Concat([]string{"all", "papers"}, fleet.VehicleGroups)},
-		{text.Office, text.KindVehicleType, fleet.VehicleTypes},
+		{text.Office, text.KindDriverGroup, append([]string{"all"}, codesOf(fleet.DriverGroups)...)},
+		{text.Office, text.KindVehicleGroup, codesOf(fleet.Tabs())},
+		{text.Office, text.KindVehicleType, codesOf(fleet.VehicleTypes)},
 		{text.Office, text.KindPaper, []string{"licence", "insurance", "inspection"}},
-		{text.Office, text.KindPaperState, []string{PaperValid, PaperDue, PaperLapsed}},
+		{text.Office, text.KindPaperState, codesOf([]fleet.PaperState{fleet.PaperValid, fleet.PaperDue, fleet.PaperLapsed})},
 		{text.Office, text.KindRoleHelp, model.StaffRoles},
 		{text.Office, text.KindShipmentTab, shipdomain.Tabs},
 		{text.Office, text.KindCannotTake, []string{CannotTakeLicence, CannotTakeLimit}},
@@ -94,4 +94,13 @@ func TestEveryCodeHasWords(t *testing.T) {
 			}
 		}
 	}
+}
+
+// codesOf are typed codes as the words are kept by.
+func codesOf[T ~string](codes []T) []string {
+	out := make([]string, len(codes))
+	for i, c := range codes {
+		out[i] = string(c)
+	}
+	return out
 }

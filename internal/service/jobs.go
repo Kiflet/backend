@@ -25,6 +25,10 @@ type Jobs struct {
 	billing *BillingService
 	data    *DataService
 	keys    *idempotency.Keys
+
+	// CheckPapers is the fleet module's daily check of the papers that run
+	// out. internal/app sets it, since that module is made with ForFleet.
+	CheckPapers func(context.Context) error
 }
 
 const (

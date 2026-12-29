@@ -85,7 +85,7 @@ func (s *Server) overview(r *http.Request) (*api.Overview, error) {
 	if err != nil {
 		return nil, err
 	}
-	vehicles, err := s.svc.Vehicles.Count(ctx, tenant.ID)
+	vehicles, err := s.svc.Fleet.CountInService(ctx, s.pool, tenant.ID)
 	if err != nil {
 		return nil, err
 	}

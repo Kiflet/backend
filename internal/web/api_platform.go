@@ -14,6 +14,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/kiflet/backend/internal/db"
+	apihttp "github.com/kiflet/backend/internal/http"
 	"github.com/kiflet/backend/internal/model"
 	"github.com/kiflet/backend/internal/modules/audit"
 	"github.com/kiflet/backend/internal/platform/api"
@@ -107,7 +108,7 @@ func (s *Server) apiPlatformCompanies(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 	out.Total = len(all)
-	shown, now := pageOf(all, page, perPage), time.Now()
+	shown, now := apihttp.OnPage(all, page, perPage), time.Now()
 	out.Companies = make([]api.CompanyRow, len(shown))
 	for i, t := range shown {
 		out.Companies[i] = companyRow(t, now)
@@ -383,7 +384,7 @@ func (s *Server) apiPlatformTickets(w http.ResponseWriter, r *http.Request) {
 		s.apiError(w, r, err)
 		return
 	}
-	out := api.PlatformTickets{Tabs: tabs(text.KindTicketTab, service.TicketTabs, counts), Page: page, PerPage: perPage, Total: counts[tab], Tickets: make([]api.PlatformTicket, len(list))}
+	out := api.PlatformTickets{Tabs: apihttp.Tabs(text.KindTicketTab, service.TicketTabs, counts), Page: page, PerPage: perPage, Total: counts[tab], Tickets: make([]api.PlatformTicket, len(list))}
 	for i, t := range list {
 		out.Tickets[i] = api.PlatformTicket{Company: companyRef(t.TenantID, t.TenantName), Ticket: ticketSummary(db.ListCompanyTicketsRow{
 			ID: t.ID, Number: t.Number, Subject: t.Subject, Status: t.Status, CreatedAt: t.CreatedAt, UpdatedAt: t.UpdatedAt, OpenedByName: t.OpenedByName, Messages: t.Messages,

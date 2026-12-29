@@ -18,6 +18,7 @@ import (
 	"github.com/kiflet/backend/internal/db"
 	"github.com/kiflet/backend/internal/model"
 	"github.com/kiflet/backend/internal/modules/fleet"
+	fleetdomain "github.com/kiflet/backend/internal/modules/fleet/domain"
 	"github.com/kiflet/backend/internal/modules/shipments"
 	"github.com/kiflet/backend/internal/modules/tenancy"
 	"github.com/kiflet/backend/internal/platform/apperror"
@@ -606,8 +607,8 @@ func (s *ShipmentService) Assign(ctx context.Context, a Actor, id uuid.UUID, dri
 		if cur.DriverID != nil && database.OrZero(cur.DriverID) != driver.ID {
 			ev.PreviousDriverID = database.OrZero(cur.DriverID)
 		}
-		if v, err := s.vehicle(ctx, q, a.TenantID, vid); err == nil {
-			ev.Details = map[string]any{"vehicle": v.PlateNumber}
+		if v, err := s.fleet.Vehicle(ctx, q.Conn(), a.TenantID, vid); err == nil {
+			ev.Details = map[string]any{"vehicle": v.Plate}
 		}
 		s.event(ctx, q, tx, a, out, ev)
 		return nil
@@ -666,7 +667,7 @@ func (s *ShipmentService) assignableDriver(ctx context.Context, q *db.Queries, t
 	if !d.IsActive {
 		return db.User{}, invalid("driver_id", d.FullName+" is deactivated.")
 	}
-	if err := s.licenceLapsed(d); err != nil {
+	if err := fleetdomain.MayDrive(d.FullName, d.LicenceExpiresOn, s.Today()); err != nil {
 		return db.User{}, err
 	}
 	active, err := s.shipmentData.CountActiveForDriver(ctx, q.Conn(), shipments.DriverCount{DriverID: database.OrNull(d.ID), TenantID: tenant.ID})
@@ -711,27 +712,27 @@ func (s *ShipmentService) assignableVehicle(ctx context.Context, q *db.Queries, 
 	if id == uuid.Nil {
 		return uuid.Nil, nil
 	}
-	v, err := s.vehicle(ctx, q, tenantID, id)
+	v, err := s.fleet.Vehicle(ctx, q.Conn(), tenantID, id)
 	if err != nil {
 		return refuse("Choose a vehicle.")
 	}
-	if !v.IsActive {
-		return refuse(v.PlateNumber + " is out of service.")
+	if !v.InService {
+		return refuse(v.Plate + " is out of service.")
 	}
 	load, err := q.GetVehicleLoad(ctx, db.GetVehicleLoadParams{TenantID: tenantID, VehicleID: database.OrNull(v.ID), DriverID: driver.ID, Exclude: database.OrNull(shipment)})
 	if err != nil {
 		return uuid.Nil, err
 	}
 	if load.OtherDriver != "" {
-		return refuse(fmt.Sprintf("%s is on %s's trip. Choose another vehicle, or finish or reassign that trip first.", v.PlateNumber, load.OtherDriver))
+		return refuse(fmt.Sprintf("%s is on %s's trip. Choose another vehicle, or finish or reassign that trip first.", v.Plate, load.OtherDriver))
 	}
-	if capacity, ok := numericFloat(v.CapacityKg); ok && capacity > 0 && load.WeightKg+weightKg > capacity {
+	if v.CapacityKg > 0 && load.WeightKg+weightKg > v.CapacityKg {
 		kg := func(x float64) string { return grouped(int64(math.Round(x))) }
 		if load.WeightKg > 0 {
 			return refuse(fmt.Sprintf("%s carries up to %s kg and already has %s kg on board: this load would take it to %s kg.",
-				v.PlateNumber, kg(capacity), kg(load.WeightKg), kg(load.WeightKg+weightKg)))
+				v.Plate, kg(v.CapacityKg), kg(load.WeightKg), kg(load.WeightKg+weightKg)))
 		}
-		return refuse(fmt.Sprintf("%s carries up to %s kg; this load is %s kg.", v.PlateNumber, kg(capacity), kg(weightKg)))
+		return refuse(fmt.Sprintf("%s carries up to %s kg; this load is %s kg.", v.Plate, kg(v.CapacityKg), kg(weightKg)))
 	}
 	return v.ID, nil
 }
@@ -901,7 +902,7 @@ type ShipmentDetail struct {
 	Driver   *db.User
 	// LastSync is when the driver's phone last synced.
 	LastSync *time.Time
-	Vehicle  *db.Vehicle
+	Vehicle  *fleet.Vehicle
 	Events   []shipments.Event
 	POD      *db.GetPODByShipmentIDRow
 	// Route is the trip's newest routePoints positions, oldest first.
@@ -950,7 +951,7 @@ func (s *ShipmentService) detail(ctx context.Context, tenantID, id uuid.UUID, po
 		}
 	}
 	if sh.VehicleID != nil {
-		if v, err := s.vehicle(ctx, s.q, tenantID, *sh.VehicleID); err == nil {
+		if v, err := s.fleet.Vehicle(ctx, s.q.Conn(), tenantID, *sh.VehicleID); err == nil {
 			d.Vehicle = &v
 		} else if !IsNotFound(err) {
 			return nil, err

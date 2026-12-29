@@ -41,7 +41,9 @@ const (
 	// AlertRecordingStopped is a driver's app no longer recording a trip,
 	// though its load is on the road.
 	AlertRecordingStopped = "recording_stopped"
-	// AlertLicenceDue, AlertInsuranceDue and AlertInspectionDue are in papers.go.
+	AlertLicenceDue       = "licence_due"
+	AlertInsuranceDue     = "insurance_due"
+	AlertInspectionDue    = "inspection_due"
 )
 
 // Severities.

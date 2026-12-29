@@ -266,8 +266,8 @@ What moving audit, tenancy, identity, fleet and part of shipments taught:
   its driver profile columns (`vehicle_id`, `licence_expires_on`, the app
   settings) are fleet's, and fleet's store has their queries.
 - **Pages that gather from several modules are read models:** the
-  platform's companies (`tenants.sql`), the vehicles and drivers pages
-  (`vehicles.sql`, `drivers.sql`), the shipment lists, the map and the
+  platform's companies (`tenants.sql`), the drivers page
+  (`drivers.sql`), the shipment lists, the map and the
   overdue checks (`shipments.sql`) stay in `sqlc/queries` until reports
   moves; the modules own the tables.
 - **A module's types replace the `db` ones** when no query outside it
@@ -279,7 +279,7 @@ What moving audit, tenancy, identity, fleet and part of shipments taught:
   allowance updates, the company's deletion, and joins in the billing,
   dashboard, shipments, platform, sessions, accounts and api queries);
   `users` (joins for names and drivers in the alerts, billing, dashboard,
-  pod, reports, shipments, tracking, vehicles, platform and driver queries,
+  pod, reports, shipments, tracking, platform and driver queries, and fleet's,
   and anonymising people).
 - **The events bus** has two kinds of subscriber: `Within` runs in the
   publisher's transaction, for what must commit with the change (a webhook

@@ -46,3 +46,19 @@ RETURNING *;
 
 -- name: CountVehiclesByTenant :one
 SELECT COUNT(*) FROM vehicles WHERE tenant_id = $1 AND is_active;
+
+-- name: ListVehiclesWithDrivers :many
+-- The vehicles page: each vehicle with its drivers and what it carries, read
+-- from identity's and shipments' tables, since the page is of the fleet.
+SELECT sqlc.embed(v),
+       COALESCE((SELECT string_agg(u.full_name, ', ' ORDER BY u.full_name)
+        FROM users u WHERE u.vehicle_id = v.id AND u.is_active), '')::text AS driver_names,
+       (SELECT COUNT(*) FROM shipments s
+        WHERE s.vehicle_id = v.id
+          AND s.status IN ('assigned', 'in_transit', 'delayed', 'arrived', 'issue'))::bigint AS active_shipments,
+       EXISTS (SELECT 1 FROM shipments s
+               WHERE s.vehicle_id = v.id AND s.tenant_id = v.tenant_id
+                 AND s.status IN ('in_transit', 'delayed', 'arrived', 'issue'))::bool AS on_road
+FROM vehicles v
+WHERE v.tenant_id = $1
+ORDER BY v.is_active DESC, v.plate_number;
