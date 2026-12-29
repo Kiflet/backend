@@ -276,7 +276,29 @@ func (p *pairs) tree(at string, older, newer any) (diffs []string) {
 // which release and which migrations it runs.
 var measured = []string{
 	".version", ".database.schema_needed", ".database.schema_version",
-	".database.reply_ms", ".database.size_bytes", ".database.connections_used",
+	".database.reply_ms", ".database.size_bytes", ".database.connections_open", ".database.connections_used",
+}
+
+// onPurpose are the faults of the old app that have been put right since, each
+// in a pull request of its own (docs/rewrite.md, section 10), by the operation
+// and the only difference it makes to what that answers.
+var onPurpose = map[string]string{
+	// Someone added to the team without a role.
+	"POST /team": `error.fields.role: new, "Choose a role."`,
+}
+
+// unexpected are the differences in an operation's answer but for the one made
+// on purpose, and whether that was among them.
+func unexpected(operation string, diffs []string) (rest []string, mended bool) {
+	expected, changed := onPurpose[operation]
+	for _, d := range diffs {
+		if changed && d == expected {
+			mended = true
+		} else {
+			rest = append(rest, d)
+		}
+	}
+	return rest, mended
 }
 
 // tie is a list whose order says nothing about items with the same count:
