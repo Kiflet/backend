@@ -16,7 +16,6 @@ import (
 
 	"github.com/kiflet/backend/internal/modules/audit"
 	"github.com/kiflet/backend/internal/modules/fleet"
-	fleetdomain "github.com/kiflet/backend/internal/modules/fleet/domain"
 	"github.com/kiflet/backend/internal/modules/identity"
 	"github.com/kiflet/backend/internal/modules/shipments"
 	"github.com/kiflet/backend/internal/modules/shipments/domain"
@@ -54,6 +53,7 @@ type played struct {
 	// fails are the errors of what is asked of anyone, by its name.
 	fails map[string]error
 
+	looked    int      // at the clock, which moves on each time
 	ran       []string // all that was asked, in order
 	happened  []shipments.Change
 	audited   []audit.Entry
@@ -64,6 +64,8 @@ type played struct {
 func waiting() *played {
 	company, truck := uuid.New(), uuid.New()
 	licence := time.Date(2027, 1, 5, 0, 0, 0, 0, time.UTC)
+	vehicle := fleet.Vehicle{ID: truck}
+	vehicle.Plate, vehicle.CapacityKg, vehicle.InService = "3-A1 AA", 10_000, true
 	return &played{
 		load: store.Shipment{
 			ID: uuid.New(), TenantID: company, TrackingNumber: "ET-20261201-AAAAAAAAAA", Version: 3,
@@ -75,10 +77,8 @@ func waiting() *played {
 			CargoDescription: new("Cement"), CargoWeight: new(4000.0), CargoValueSantim: 125_050,
 			EstimatedDelivery: new(now.Add(30 * time.Hour)),
 		},
-		driver: fleet.Driver{ID: uuid.New(), Name: "Abebe", Active: true, LicenceUntil: &licence, VehicleID: &truck},
-		vehicle: fleet.Vehicle{
-			ID: truck, Vehicle: fleetdomain.Vehicle{Plate: "3-A1 AA", CapacityKg: 10_000, InService: true},
-		},
+		driver:  fleet.Driver{ID: uuid.New(), Name: "Abebe", Active: true, LicenceUntil: &licence, VehicleID: &truck},
+		vehicle: vehicle,
 		company: tenancy.Company{ID: company, Active: true, Settings: tenancy.Settings{MaxActivePerDriver: 2}},
 	}
 }
@@ -93,8 +93,13 @@ func given(status string) *played {
 func (p *played) dispatch() *Dispatch {
 	return NewDispatch(DispatchDeps{
 		DB: p, Loads: New(p), Companies: p, Standing: p, Fleet: p, Audit: p,
-		Now: func() time.Time { return now }, Zone: zone,
+		Now: p.clock, Zone: zone,
 	})
+}
+
+func (p *played) clock() time.Time {
+	p.looked++
+	return now.Add(time.Duration(p.looked-1) * time.Microsecond)
 }
 
 // office is who gives the company's loads to its drivers.

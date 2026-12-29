@@ -17,7 +17,6 @@ import (
 
 	apihttp "github.com/kiflet/backend/internal/http"
 	"github.com/kiflet/backend/internal/modules/fleet"
-	fleetdomain "github.com/kiflet/backend/internal/modules/fleet/domain"
 	"github.com/kiflet/backend/internal/modules/identity"
 	"github.com/kiflet/backend/internal/modules/shipments"
 	"github.com/kiflet/backend/internal/modules/shipments/app"
@@ -98,16 +97,16 @@ func (o *office) Estimate(_ context.Context, _ uuid.UUID, from, to, leaves strin
 
 func (o *office) Options(_ context.Context, _, id uuid.UUID) (app.Options, error) {
 	o.options = id
+	tanker, plain := fleet.Vehicle{ID: truck}, fleet.Vehicle{}
+	tanker.Plate, tanker.Type, tanker.CapacityKg = "3-A1 AA", "tanker", 9000
+	plain.Plate = "3-A2 AA"
 	return app.Options{
 		Company: tenancy.Company{Settings: tenancy.Settings{MaxActivePerDriver: 2, RegionCity: "Adama", SMSOnCreated: true}},
 		Drivers: []app.DriverChoice{
 			{DriverToAssign: fleet.DriverToAssign{Driver: fleet.Driver{ID: driver, Name: "Abebe", VehicleID: &truck}, Loads: 1}},
 			{DriverToAssign: fleet.DriverToAssign{Driver: fleet.Driver{Name: "Bekele"}}, CannotTake: domain.CannotTakeLicence},
 		},
-		Vehicles: []fleet.Vehicle{
-			{ID: truck, Vehicle: fleetdomain.Vehicle{Plate: "3-A1 AA", Type: fleetdomain.Tanker, CapacityKg: 9000}},
-			{Vehicle: fleetdomain.Vehicle{Plate: "3-A2 AA"}},
-		},
+		Vehicles: []fleet.Vehicle{tanker, plain},
 	}, o.fails
 }
 
@@ -384,7 +383,7 @@ func TestGetShipmentOptions(t *testing.T) {
 		d[1].DisabledReason.Code != domain.CannotTakeLicence || d[1].VehicleId != nil {
 		t.Errorf("drivers: %+v", d)
 	}
-	if v := got.Vehicles; len(v) != 2 || v[0].Type.Code != string(fleetdomain.Tanker) || *v[0].CapacityKg != 9000 ||
+	if v := got.Vehicles; len(v) != 2 || v[0].Type.Code != "tanker" || *v[0].CapacityKg != 9000 ||
 		v[1].Type != nil || v[1].CapacityKg != nil {
 		t.Errorf("vehicles: %+v", v)
 	}
@@ -410,7 +409,8 @@ func TestImport(t *testing.T) {
 		t.Errorf("the guide: %+v", guide)
 	}
 	w := o.call(t, http.MethodGet, "/shipments/import/template.csv", "", nil)
-	if w.Body.String() != string(domain.ImportTemplate()) || w.Header().Get("Content-Type") != "text/csv; charset=utf-8" {
+	if w.Body.String() != string(domain.ImportTemplate()) || w.Header().Get("Content-Type") != "text/csv; charset=utf-8" ||
+		w.Header().Get("Cache-Control") != "" {
 		t.Errorf("the template: %v %q", w.Header(), w.Body)
 	}
 	var checked api.CheckImport200JSONResponse

@@ -36,8 +36,10 @@ func (h *Handler) GetImportGuide(
 // template is the file to start an import from.
 type template struct{}
 
-// VisitDownloadImportTemplateResponse writes it.
+// VisitDownloadImportTemplateResponse writes it. It is the same for everyone, and
+// may be kept.
 func (template) VisitDownloadImportTemplateResponse(w http.ResponseWriter) error {
+	w.Header().Del("Cache-Control")
 	w.Header().Set("Content-Type", "text/csv; charset=utf-8")
 	w.Header().Set("Content-Disposition", `attachment; filename="shipments-import.csv"`)
 	_, err := w.Write(domain.ImportTemplate())

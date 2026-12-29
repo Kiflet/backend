@@ -56,7 +56,7 @@ func TestBook(t *testing.T) {
 	if got := p.types(); !slices.Equal(got, []string{"created"}) {
 		t.Fatalf("its history: %v", got)
 	}
-	if c := p.happened[0]; !c.Public || c.To != domain.StatusPending || !c.OccurredAt.Equal(now) || c.Company.ID != p.company.ID {
+	if c := p.happened[0]; !c.Public || c.To != domain.StatusPending || c.OccurredAt.Before(now) || c.Company.ID != p.company.ID {
 		t.Errorf("what happened: %+v", c)
 	}
 }
@@ -78,6 +78,9 @@ func TestBookForDriver(t *testing.T) {
 	}
 	if c := p.happened[1]; c.DriverID != p.driver.ID || !c.NewDriver || !c.Public {
 		t.Errorf("what the driver is told: %+v", c)
+	}
+	if first, then := p.happened[0].OccurredAt, p.happened[1].OccurredAt; !then.After(first) {
+		t.Errorf("booked at %v and assigned at %v: the history can't tell which came first", first, then)
 	}
 	// Two loads given at once are counted one after the other.
 	if held, counted := slices.Index(p.ran, "HoldDriver"), slices.Index(p.ran, "CountActiveShipmentsByDriver"); held > counted {
@@ -283,7 +286,7 @@ func TestAssignMany(t *testing.T) {
 func TestReopen(t *testing.T) {
 	p := given(domain.StatusCancelled)
 	sh, err := p.dispatch().Reopen(t.Context(), p.office(), p.load.ID, versions.Expected{3})
-	if err != nil || sh.Status != domain.StatusAssigned || *sh.DriverID != p.driver.ID || !sh.StatusChangedAt.Equal(now) {
+	if err != nil || sh.Status != domain.StatusAssigned || *sh.DriverID != p.driver.ID || sh.StatusChangedAt == nil {
 		t.Fatalf("with its driver: %+v, %v", sh, err)
 	}
 	if c := p.happened[0]; len(p.happened) != 1 || c.Note != "Reopened" || c.DriverID != p.driver.ID || !c.VisibleToDriver {
@@ -383,7 +386,7 @@ func TestEstimate(t *testing.T) {
 	p.hours = slices.Repeat([]float64{5}, 20)
 	for _, leaves := range []string{"", "2026-01-01T08:00:00+03:00"} {
 		if e, err := p.dispatch().Estimate(t.Context(), p.company.ID, "Addis Ababa", "Adama", leaves); err != nil ||
-			!e.FromHistory || e.Hours != 5 || !e.Leaves.Equal(now) {
+			!e.FromHistory || e.Hours != 5 || !e.Leaves.Truncate(time.Second).Equal(now) {
 			t.Errorf("by their own trips, leaving at %q: %+v, %v", leaves, e, err)
 		}
 	}

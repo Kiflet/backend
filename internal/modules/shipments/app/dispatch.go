@@ -135,9 +135,10 @@ func (c change) hold(ctx context.Context, id uuid.UUID, expected versions.Expect
 }
 
 // record keeps what happened in the load's history, and tells the rest of the
-// app. sh is the load as it is after it.
+// app. sh is the load as it is after it. Each thing that a change does has a time
+// of its own, which the history is in the order of.
 func (c change) record(ctx context.Context, sh shipments.Shipment, happened shipments.Change) error {
-	happened.Company, happened.OccurredAt = c.company, c.now
+	happened.Company, happened.OccurredAt = c.company, c.Dispatch.now()
 	if _, err := c.loads.Record(ctx, c.tx, c.by, sh, happened); err != nil {
 		return fmt.Errorf("record that a load was %s: %w", happened.Type, err)
 	}
