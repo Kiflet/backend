@@ -1270,9 +1270,10 @@ func (q *Queries) SetShipmentDriver(ctx context.Context, arg SetShipmentDriverPa
 	return i, err
 }
 
-const setShipmentETA = `-- name: SetShipmentETA :exec
+const setShipmentETA = `-- name: SetShipmentETA :one
 UPDATE shipments SET estimated_delivery = $3
 WHERE id = $1 AND tenant_id = $2 AND NOT eta_manual
+RETURNING id, tenant_id, tracking_number, origin_address, destination_address, customer_name, customer_phone, cargo_description, cargo_weight, cargo_value, special_instructions, driver_id, vehicle_id, status, status_note, status_reason, estimated_delivery, actual_delivery, created_at, updated_at, created_by, status_changed_at, priority, origin_city, destination_city, origin_lat, origin_lng, destination_lat, destination_lng, destination_precise, picked_up_at, confirm_token, customer_confirmed_at, customer_feedback, eta_manual, planned_pickup_at, anonymised_at, consignee_name, consignee_phone, cargo_pieces, cargo_unit, cargo_value_santim, version
 `
 
 type SetShipmentETAParams struct {
@@ -1282,9 +1283,55 @@ type SetShipmentETAParams struct {
 }
 
 // Recalculated estimates never overwrite one a dispatcher entered by hand.
-func (q *Queries) SetShipmentETA(ctx context.Context, arg SetShipmentETAParams) error {
-	_, err := q.db.Exec(ctx, setShipmentETA, arg.ID, arg.TenantID, arg.EstimatedDelivery)
-	return err
+func (q *Queries) SetShipmentETA(ctx context.Context, arg SetShipmentETAParams) (Shipment, error) {
+	row := q.db.QueryRow(ctx, setShipmentETA, arg.ID, arg.TenantID, arg.EstimatedDelivery)
+	var i Shipment
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.TrackingNumber,
+		&i.OriginAddress,
+		&i.DestinationAddress,
+		&i.CustomerName,
+		&i.CustomerPhone,
+		&i.CargoDescription,
+		&i.CargoWeight,
+		&i.CargoValue,
+		&i.SpecialInstructions,
+		&i.DriverID,
+		&i.VehicleID,
+		&i.Status,
+		&i.StatusNote,
+		&i.StatusReason,
+		&i.EstimatedDelivery,
+		&i.ActualDelivery,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.CreatedBy,
+		&i.StatusChangedAt,
+		&i.Priority,
+		&i.OriginCity,
+		&i.DestinationCity,
+		&i.OriginLat,
+		&i.OriginLng,
+		&i.DestinationLat,
+		&i.DestinationLng,
+		&i.DestinationPrecise,
+		&i.PickedUpAt,
+		&i.ConfirmToken,
+		&i.CustomerConfirmedAt,
+		&i.CustomerFeedback,
+		&i.EtaManual,
+		&i.PlannedPickupAt,
+		&i.AnonymisedAt,
+		&i.ConsigneeName,
+		&i.ConsigneePhone,
+		&i.CargoPieces,
+		&i.CargoUnit,
+		&i.CargoValueSantim,
+		&i.Version,
+	)
+	return i, err
 }
 
 const setShipmentMoveTime = `-- name: SetShipmentMoveTime :one

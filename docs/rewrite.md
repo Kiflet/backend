@@ -502,6 +502,11 @@ would carry over. Each is fixed in a pull request of its own, with a test:
     a new person has, which is none; the database then refuses it. It should be
     refused with "Choose a role."
     (`internal/modules/identity/domain/details.go`, `CheckStaff`).
+11. **A load that leaves is answered with a version that is already old**
+    (fixed). When it arrives is worked out after its status is stored, which
+    raises its version again, so the next change from that copy was refused as
+    if someone else had changed the load
+    (`internal/modules/shipments/app/moves.go`, `expect`).
 12. **A company's own system isn't told that its filter is wrong.** `GET
     /shipments` passes over a `driver_id`, a `priority` or a `sort` that it
     can't read, so every load passes for those that were asked for
