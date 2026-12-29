@@ -18,6 +18,7 @@ import (
 	"github.com/kiflet/backend/internal/platform/config"
 	"github.com/kiflet/backend/internal/platform/database"
 	"github.com/kiflet/backend/internal/platform/events"
+	"github.com/kiflet/backend/internal/platform/work"
 	"github.com/kiflet/backend/internal/service"
 	"github.com/kiflet/backend/internal/web"
 	"github.com/kiflet/backend/pkg/console"
@@ -40,8 +41,10 @@ type App struct {
 	Services *service.Services
 	// Vehicles is the fleet module's, for the demo data.
 	Vehicles *fleetapp.Vehicles
-	web      *web.Server
-	roles    config.Roles
+	// Work gets queued texts, email and webhooks to their senders.
+	Work  *work.Handoff
+	web   *web.Server
+	roles config.Roles
 	// loops are the background work Run does.
 	loops []loop
 	conns *connections
@@ -71,10 +74,11 @@ func New(cfg *config.Config, raw *pgxpool.Pool, log *slog.Logger, opts Options) 
 	// The bus writes every event to the outbox when RabbitMQ is there to
 	// carry it on; without it nothing would read them.
 	bus := events.New(conns.broker != nil, nil, log)
-	mods := newModules(cfg, conns.pool, bus, outside, log)
+	queues := newQueues(cfg.Queues, conns.broker)
+	handoff := newHandoff(cfg.Roles, queues, conns, log)
+	mods := newModules(cfg, conns.pool, bus, handoff, outside, log)
 	tell := tellLoop(cfg, conns.broker, bus, mods.pushes, component(log, "push"))
 	live := newLive(cfg.Queues, conns, hub, component(log, "live"))
-	queues := newQueues(cfg.Queues, conns.broker)
 	svc := service.New(service.Deps{
 		Audit:         mods.audit,
 		Tenancy:       mods.tenancy,
@@ -89,6 +93,8 @@ func New(cfg *config.Config, raw *pgxpool.Pool, log *slog.Logger, opts Options) 
 		Feed:          mods.driversync,
 		Devices:       mods.driversync,
 		Pushes:        mods.pushes,
+		Texts:         mods.texts,
+		Emails:        mods.emails,
 		Uploads:       mods.uploads,
 		Bus:           bus,
 		Pool:          conns.pool,
@@ -96,28 +102,30 @@ func New(cfg *config.Config, raw *pgxpool.Pool, log *slog.Logger, opts Options) 
 		Log:           log,
 		Publisher:     live,
 		Positions:     queues.positions,
-		RemoteWorkers: !cfg.Roles.Has("worker"),
-		Work:          queues.work,
+		Work:          handoff,
 		Storage:       outside.storage,
-		SMS:           smsSender{outside.sms},
-		Mail:          mailSender{outside.mail},
 		Payments:      outside.payments,
 		Settings:      settings(cfg),
 	})
 	fleet := newFleet(cfg, conns.pool, mods, svc.ForFleet)
 	svc.Jobs.CheckPapers = fleet.papers.Check
-	ops := apihttp.Operations(operations{fleetOperations: fleet.operations}, apihttp.NewErrors(log))
-	srv, err := web.New(cfg, svc, conns.pool, hub, conns.redis, ops, log)
+	notify := newNotify(cfg, conns.pool, bus, mods, svc.ForNotify, log)
+	ops := apihttp.Operations(operations{
+		fleetOperations: fleet.operations, notifyOperations: notify.operations,
+	}, apihttp.NewErrors(log))
+	served := web.Modules{Operations: ops, Texts: notify.callbacks, TextPreviews: notify.wording.Previews}
+	srv, err := web.New(cfg, svc, conns.pool, hub, conns.redis, served, log)
 	if err != nil {
 		return nil, err
 	}
 	w := workers{
-		cfg: cfg, conns: conns, live: live, queues: queues,
-		tell: tell, svc: svc, noJobs: opts.NoJobs, log: log,
+		cfg: cfg, conns: conns, live: live, queues: queues, work: handoff,
+		tell: tell, texts: mods.texts, emails: mods.emails, svc: svc, noJobs: opts.NoJobs, log: log,
 	}
 	log.Info("roles", slog.String("roles", cfg.Roles.String()))
 	return &App{
-		Services: svc, Vehicles: fleet.vehicles, web: srv, roles: cfg.Roles, loops: w.loops(), conns: conns,
+		Services: svc, Vehicles: fleet.vehicles, Work: handoff,
+		web: srv, roles: cfg.Roles, loops: w.loops(), conns: conns,
 	}, nil
 }
 

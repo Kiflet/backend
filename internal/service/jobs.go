@@ -128,7 +128,7 @@ func (j *Jobs) jobs() map[string]func(context.Context) error {
 		"stop_check":      j.CheckStops,
 		"recording_check": j.CheckRecording,
 		"outbox_requeue": func(ctx context.Context) error {
-			if err := errors.Join(j.q.RequeueStuckSMS(ctx), j.q.RequeueStuckEmails(ctx), j.q.RequeueStuckWebhooks(ctx)); err != nil {
+			if err := errors.Join(j.texts.RequeueStuck(ctx), j.emails.RequeueStuck(ctx), j.q.RequeueStuckWebhooks(ctx)); err != nil {
 				return err
 			}
 			return errors.Join(j.observeOutbox(ctx), j.observeDatabase(ctx))
@@ -296,10 +296,9 @@ func (j *Jobs) Retention(ctx context.Context) error {
 	part("sent events", j.q.DeleteSentOutboxEvents(ctx, new(before(retainOutbox))))
 	part("messages handled", j.q.DeleteOldProcessedMessages(ctx, before(retainProcessed)))
 	part("alerts", j.q.DeleteOldAlerts(ctx, before(retainAlerts)))
-	part("early SMS reports", j.q.DeleteOldEarlySMSReports(ctx, before(retainEarlySMSReports)))
 	part("idempotency keys", j.keys.Prune(ctx))
-	part("texts", j.q.DeleteOldSMS(ctx, before(retainSMS)))
-	part("email", j.q.DeleteOldEmails(ctx, before(retainEmail)))
+	part("texts", j.texts.DeleteOld(ctx, before(retainSMS), before(retainEarlySMSReports)))
+	part("email", j.emails.DeleteOld(ctx, before(retainEmail)))
 	part("webhook deliveries", j.q.DeleteOldWebhookDeliveries(ctx, before(retainWebhooks)))
 	part("email links", j.links.DeleteOld(ctx, now.Add(-retainLinks)))
 	drivers, err := j.feed.Prune(ctx, now.Add(-driversync.Retention))

@@ -15,6 +15,7 @@ import (
 
 	"github.com/kiflet/backend/internal/db"
 	"github.com/kiflet/backend/internal/modules/identity"
+	"github.com/kiflet/backend/internal/modules/notify"
 	"github.com/kiflet/backend/internal/platform/database"
 	"github.com/kiflet/backend/pkg/metrics"
 )
@@ -61,8 +62,8 @@ func (c *core) issueCode(ctx context.Context, tenantID uuid.UUID, phone, purpose
 			return err
 		}
 		if text != nil {
-			c.enqueueSMS(ctx, q, tx, outboundSMS{
-				TenantID: tenantID, Phone: phone, Body: text(code), Purpose: PurposeOTP, Sensitive: true,
+			c.texts.Queue(ctx, tx, notify.Text{
+				TenantID: tenantID, Phone: phone, Body: text(code), Purpose: notify.Code,
 			})
 		}
 		return nil
@@ -78,7 +79,7 @@ func (c *core) withinCodeBudget(ctx context.Context, q *db.Queries) error {
 	if budget <= 0 {
 		return nil
 	}
-	sent, err := q.CountCodesTextedSince(ctx, c.now().Add(-24*time.Hour))
+	sent, err := c.texts.CodesSince(ctx, q.Conn(), c.now().Add(-24*time.Hour))
 	if err != nil {
 		return err
 	}

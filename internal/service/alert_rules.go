@@ -10,6 +10,7 @@ import (
 
 	"github.com/kiflet/backend/internal/db"
 	"github.com/kiflet/backend/internal/modules/driversync"
+	"github.com/kiflet/backend/internal/modules/notify"
 	"github.com/kiflet/backend/internal/platform/database"
 	"github.com/kiflet/backend/internal/platform/geo"
 	"github.com/kiflet/backend/pkg/logger"
@@ -17,9 +18,6 @@ import (
 
 // AlertLongStop is a truck on the road standing still outside a town.
 const AlertLongStop = "long_stop"
-
-// PurposeAlert is an alert texted to the office.
-const PurposeAlert = "alert"
 
 // AlertRules are what a company is alerted about on the road, and when
 // (D-Alerts). A company that never changed them has DefaultAlertRules,
@@ -237,7 +235,9 @@ func (c *core) smsAlert(ctx context.Context, q *db.Queries, tx *database.Tx, a d
 		body += " " + c.cfg.BaseURL + "/app/shipments/" + a.ShipmentID.String()
 	}
 	for _, r := range to {
-		c.enqueueSMS(ctx, q, tx, outboundSMS{TenantID: a.TenantID, ShipmentID: database.OrZero(a.ShipmentID), Phone: deref(r.Phone), Body: body, Purpose: PurposeAlert})
+		c.texts.Queue(ctx, tx, notify.Text{
+			TenantID: a.TenantID, ShipmentID: database.OrZero(a.ShipmentID), Phone: deref(r.Phone), Body: body, Purpose: notify.OfficeAlert,
+		})
 	}
 }
 

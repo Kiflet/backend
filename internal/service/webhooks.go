@@ -31,6 +31,7 @@ import (
 	"github.com/kiflet/backend/internal/platform/database"
 	"github.com/kiflet/backend/internal/platform/events"
 	"github.com/kiflet/backend/internal/platform/text"
+	"github.com/kiflet/backend/internal/platform/work"
 	"github.com/kiflet/backend/pkg/logger"
 	"github.com/kiflet/backend/pkg/metrics"
 	"github.com/kiflet/backend/pkg/tracing"
@@ -76,11 +77,10 @@ var webhookBackoff = []time.Duration{time.Minute, 5 * time.Minute, 30 * time.Min
 type WebhookService struct {
 	*core
 	client *http.Client
-	wake   chan struct{}
 }
 
 func newWebhookService(c *core) *WebhookService {
-	return &WebhookService{core: c, client: webhookClient(c.cfg.PrivateWebhooks), wake: make(chan struct{}, 1)}
+	return &WebhookService{core: c, client: webhookClient(c.cfg.PrivateWebhooks)}
 }
 
 // webhookClient is the client messages go out with. It follows no
@@ -330,7 +330,7 @@ func (s *WebhookService) SetActive(ctx context.Context, p *Principal, id uuid.UU
 	action := "webhook_paused"
 	if active {
 		action = "webhook_resumed"
-		s.kick()
+		s.work.Wake(ctx, work.Webhooks)
 	}
 	s.audit(ctx, s.q, p.Actor(SourceDashboard, ci.IP, ci.UserAgent), action, "webhook", e.ID, nil, map[string]any{"url": e.Url})
 	return nil
@@ -388,7 +388,7 @@ func (s *WebhookService) SendTest(ctx context.Context, p *Principal, id uuid.UUI
 	if err != nil {
 		return err
 	}
-	s.handOff(ctx, WorkWebhooks, []uuid.UUID{row.ID}, s.kick)
+	s.work.Give(ctx, work.Webhooks, []uuid.UUID{row.ID})
 	return nil
 }
 
@@ -405,7 +405,7 @@ func (s *WebhookService) Resend(ctx context.Context, p *Principal, endpointID, d
 	if err != nil {
 		return err
 	}
-	s.handOff(ctx, WorkWebhooks, []uuid.UUID{row.ID}, s.kick)
+	s.work.Give(ctx, work.Webhooks, []uuid.UUID{row.ID})
 	return nil
 }
 
@@ -476,48 +476,48 @@ func (c *core) enqueueWebhooks(ctx context.Context, q *db.Queries, tx *database.
 		sent = append(sent, ids...)
 	}
 	if len(sent) > 0 {
-		tx.AfterCommit(func() { c.handOff(ctx, WorkWebhooks, sent, c.webhooks.kick) })
-	}
-}
-
-// kick wakes the sender, here or in the worker processes.
-func (s *WebhookService) kick() {
-	s.poke()
-	s.wakeWorkers("webhooks")
-}
-
-// poke wakes this process's sender.
-func (s *WebhookService) poke() {
-	select {
-	case s.wake <- struct{}{}:
-	default:
+		tx.AfterCommit(func() { c.work.Give(ctx, work.Webhooks, sent) })
 	}
 }
 
 // Run sends queued messages until ctx ends.
 func (s *WebhookService) Run(ctx context.Context) {
-	if s.queued(WorkWebhooks) {
-		s.sweep(ctx, WorkWebhooks, s.wake, 10*time.Second, s.q.DueWebhookIDs)
-		return
+	s.work.Run(ctx, work.Sender{Kind: work.Webhooks, Every: 10 * time.Second, Send: s.drain, Due: s.q.DueWebhookIDs})
+}
+
+// DeliverQueued sends the webhooks a webhook.deliver message names,
+// webhookSenders at a time, stopping as the notify module's Texts.Deliver does.
+func (s *WebhookService) DeliverQueued(ctx context.Context, ids []uuid.UUID) error {
+	batch, err := s.q.ClaimWebhooksByIDs(context.WithoutCancel(ctx), ids)
+	if err != nil {
+		return err
 	}
-	tick := time.NewTicker(10 * time.Second)
-	defer tick.Stop()
-	for {
-		s.drain(ctx)
+	var wg sync.WaitGroup
+	slots := make(chan struct{}, webhookSenders)
+	for i, m := range batch {
 		select {
+		case slots <- struct{}{}:
 		case <-ctx.Done():
-			return
-		case <-tick.C:
-		case <-s.wake:
 		}
+		if ctx.Err() != nil {
+			wg.Wait()
+			s.release(batch[i:])
+			return ctx.Err()
+		}
+		wg.Go(func() {
+			defer func() { <-slots }()
+			s.deliver(ctx, m)
+		})
 	}
+	wg.Wait()
+	return nil
 }
 
 // webhookSenders is how many messages go out at once, so that one slow
 // receiver doesn't hold up every other company's.
 const webhookSenders = 8
 
-// drain sends what is due, stopping as MailService.drain does.
+// drain sends what is due, stopping as the notify module's email does.
 func (s *WebhookService) drain(ctx context.Context) {
 	for ctx.Err() == nil {
 		batch, err := s.q.ClaimQueuedWebhooks(context.WithoutCancel(ctx), 20)

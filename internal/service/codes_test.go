@@ -8,6 +8,7 @@ import (
 	"github.com/kiflet/backend/internal/modules/driversync"
 	fleet "github.com/kiflet/backend/internal/modules/fleet/domain"
 	identity "github.com/kiflet/backend/internal/modules/identity/domain"
+	notifydomain "github.com/kiflet/backend/internal/modules/notify/domain"
 	shipdomain "github.com/kiflet/backend/internal/modules/shipments/domain"
 	"github.com/kiflet/backend/internal/platform/text"
 )
@@ -76,11 +77,11 @@ func TestEveryCodeHasWords(t *testing.T) {
 		{text.Office, text.KindInvoiceKind, InvoiceKinds},
 		{text.Office, text.KindCycle, []string{model.CycleMonthly, model.CycleAnnual}},
 		{text.Office, text.KindAlertChannel, []string{ChannelAll, ChannelProblems, ChannelOwn, ChannelNone}},
-		{text.Office, text.KindCustomerText, CustomerTexts},
+		{text.Office, text.KindCustomerText, codesOf(notifydomain.CustomerTexts())},
 		{text.Office, text.KindWebhookEvent, append([]string{WebhookTest}, WebhookEvents...)},
 		{text.Office, text.KindWebhookState, WebhookStates},
-		{text.Office, text.KindSMSState, SMSStates},
-		{text.Office, text.KindSMSCode, SMSCodes},
+		{text.Office, text.KindSMSState, codesOf(notifydomain.States)},
+		{text.Office, text.KindSMSCode, codesOf(notifydomain.ReportCodes())},
 		{text.Driver, text.KindMove, moves},
 		{text.Driver, text.KindRefusal, driversync.Refusals},
 		{text.Driver, text.KindRemoval, []string{driversync.Reassigned, driversync.Unassigned, driversync.Cancelled}},

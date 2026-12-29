@@ -11,6 +11,7 @@ import (
 
 	"github.com/kiflet/backend/internal/db"
 	"github.com/kiflet/backend/internal/model"
+	"github.com/kiflet/backend/internal/modules/notify"
 	"github.com/kiflet/backend/internal/modules/shipments"
 	"github.com/kiflet/backend/internal/platform/database"
 )
@@ -489,9 +490,9 @@ func (s *ShipmentService) Note(ctx context.Context, a Actor, id uuid.UUID, text 
 				if err != nil {
 					return err
 				}
-				s.enqueueSMS(ctx, q, tx, outboundSMS{
-					TenantID: a.TenantID, ShipmentID: sh.ID, Phone: *d.Phone, Purpose: PurposeDriverMessage,
-					Body: fmt.Sprintf("%s (%s) re %s: %s", tenant.Name, a.Name, ShortRef(sh.TrackingNumber), truncate(text, 400)),
+				s.texts.Queue(ctx, tx, notify.Text{
+					TenantID: a.TenantID, ShipmentID: sh.ID, Phone: *d.Phone, Purpose: notify.DriverMessage,
+					Body: fmt.Sprintf("%s (%s) re %s: %s", tenant.Name, a.Name, shipments.ShortRef(sh.TrackingNumber), truncate(text, 400)),
 				})
 				sent = true
 			}

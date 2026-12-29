@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kiflet/backend/internal/platform/work"
 	"github.com/kiflet/backend/internal/sandbox"
-	"github.com/kiflet/backend/internal/service"
 )
 
 // TestStoppingWhileSending (operations): a stopping app, as on a deploy,
@@ -73,12 +73,12 @@ func TestCodesDontWait(t *testing.T) {
 	p.faults(map[string]any{"sms_slow": true})
 	exec(t, `INSERT INTO sms_messages (tenant_id, direction, phone, body, purpose)
 		SELECT $1, 'outbound', phone, 'Your load is on its way', 'driver_assigned' FROM unnest($2::text[]) phone`, tenant, customers)
-	e.svc.Wake(service.WorkSMS)
+	e.app.Work.WakeHere(work.Texts)
 	within(t, 5*time.Second, "the first texts sent", func() bool { return sent(customers...) > 0 })
 
 	waiting := phoneNumber()
 	exec(t, `INSERT INTO sms_messages (direction, phone, body, purpose, sensitive) VALUES ('outbound', $1, '123456 is your Kiflet code', 'otp', true)`, waiting)
-	e.svc.Wake(service.WorkCodes)
+	e.app.Work.WakeHere(work.Codes)
 	within(t, 4*time.Second, "the code sent", func() bool { return sent(waiting) == 1 })
 	if n := sent(customers...); n == int64(len(customers)) {
 		t.Error("the code waited for every other text")

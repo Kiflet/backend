@@ -11,6 +11,7 @@ import (
 
 	"github.com/kiflet/backend/internal/db"
 	"github.com/kiflet/backend/internal/model"
+	"github.com/kiflet/backend/internal/modules/notify"
 	"github.com/kiflet/backend/internal/platform/database"
 )
 
@@ -90,7 +91,7 @@ func (s *BillingService) issueInvoice(ctx context.Context, q *db.Queries, tx *da
 	if s.cfg.BankDetails != "" {
 		paragraphs = append(paragraphs, "To pay by bank transfer: "+s.cfg.BankDetails+". Quote "+inv.Number+" as the reference.")
 	}
-	return inv, s.emailBilling(ctx, q, tx, t.ID, EmailInvoice, fmt.Sprintf("Invoice %s from %s", inv.Number, s.cfg.AppName), paragraphs...)
+	return inv, s.emailBilling(ctx, q, tx, t.ID, notify.EmailInvoice, fmt.Sprintf("Invoice %s from %s", inv.Number, s.cfg.AppName), paragraphs...)
 }
 
 func (c *core) invoiceURL(inv db.Invoice) string {

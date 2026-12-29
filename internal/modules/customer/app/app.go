@@ -94,8 +94,8 @@ func (s *Service) Track(ctx context.Context, number, lang string) (*customer.Tra
 		StatusLabel:    text.Status(lang, sh.Status),
 		CompanyName:    company.Name,
 		CompanyPhone:   deref(company.ContactPhone),
-		Origin:         place(sh.OriginCity, sh.OriginAddress),
-		Destination:    place(sh.DestinationCity, sh.DestinationAddress),
+		Origin:         shipments.Place(sh.OriginCity, sh.OriginAddress),
+		Destination:    shipments.Place(sh.DestinationCity, sh.DestinationAddress),
 		ETA:            sh.EstimatedDelivery,
 		DeliveredAt:    sh.ActualDelivery,
 		Confirmed:      sh.CustomerConfirmedAt != nil,
@@ -375,7 +375,8 @@ func (s *Service) Answer(ctx context.Context, token string, received bool, note 
 		if change.Company, err = s.Companies.Get(ctx, tx, sh.TenantID); err != nil {
 			return err
 		}
-		_, err = s.Shipments.Record(ctx, tx, identity.Actor{TenantID: sh.TenantID, Name: receiver(sh), Source: identity.SourceCustomer}, sh, change)
+		name, _ := shipments.Receiver(sh)
+		_, err = s.Shipments.Record(ctx, tx, identity.Actor{TenantID: sh.TenantID, Name: name, Source: identity.SourceCustomer}, sh, change)
 		return err
 	})
 }
@@ -391,23 +392,6 @@ func (s *Service) ProofFile(ctx context.Context, token string, n int) (string, e
 		return "", customer.ErrNoFile
 	}
 	return key, err
-}
-
-// receiver is who takes delivery, and so whom the link went to: whoever
-// was named for it, else the customer who booked.
-func receiver(sh shipments.Shipment) string {
-	if sh.ConsigneePhone != nil {
-		return deref(sh.ConsigneeName)
-	}
-	return sh.CustomerName
-}
-
-// place is a town, or the address of a load booked without one.
-func place(city *string, address string) string {
-	if city != nil && *city != "" {
-		return *city
-	}
-	return address
 }
 
 func deref(s *string) string {

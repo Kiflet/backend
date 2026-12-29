@@ -6,7 +6,9 @@ import (
 
 	"github.com/google/uuid"
 
+	notifyapp "github.com/kiflet/backend/internal/modules/notify/app"
 	"github.com/kiflet/backend/internal/platform/config"
+	"github.com/kiflet/backend/internal/platform/work"
 	"github.com/kiflet/backend/internal/service"
 )
 
@@ -20,9 +22,12 @@ type workers struct {
 	conns  *connections
 	live   liveUpdates
 	queues queues
+	work   *work.Handoff
 	// tell sends the drivers' pushes, nil when no loop of this process does.
-	tell loop
-	svc  *service.Services
+	tell   loop
+	texts  *notifyapp.Texts
+	emails *notifyapp.Emails
+	svc    *service.Services
 	// noJobs leaves out the scheduler (Options).
 	noJobs bool
 	log    *slog.Logger
@@ -65,8 +70,8 @@ func (w workers) loops() []loop {
 // senders send the texts, email and webhooks waiting in Postgres, woken when
 // another process queues one.
 func (w workers) senders() []loop {
-	listener := &workListener{direct: w.conns.direct, svc: w.svc, log: component(w.log, "work")}
-	return []loop{w.svc.SMS.Run, w.svc.Mail.Run, w.svc.Webhooks.Run, listener.Run}
+	listener := &workListener{direct: w.conns.direct, work: w.work, log: component(w.log, "work")}
+	return []loop{w.texts.Run, w.emails.Run, w.svc.Webhooks.Run, listener.Run}
 }
 
 // consumers take from RabbitMQ the work the settings send through it.
@@ -78,11 +83,11 @@ func (w workers) consumers() []loop {
 			b.Consume(ctx, "tracking.ingest", trackingPrefetch, storePositions(w.svc.Tracking))
 		})
 	}
-	for kind, deliver := range map[string]func(context.Context, []uuid.UUID) error{
-		service.WorkSMS:      w.svc.SMS.DeliverQueued,
-		service.WorkCodes:    w.svc.SMS.DeliverQueued,
-		service.WorkMail:     w.svc.Mail.DeliverQueued,
-		service.WorkWebhooks: w.svc.Webhooks.DeliverQueued,
+	for kind, deliver := range map[work.Kind]func(context.Context, []uuid.UUID) error{
+		work.Texts:    w.texts.Deliver,
+		work.Codes:    w.texts.Deliver,
+		work.Mail:     w.emails.Deliver,
+		work.Webhooks: w.svc.Webhooks.DeliverQueued,
 	} {
 		if w.queues.senders[kind] {
 			out = append(out, func(ctx context.Context) {

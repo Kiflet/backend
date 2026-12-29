@@ -12,9 +12,9 @@ import (
 	"github.com/kiflet/backend/internal/db"
 	apihttp "github.com/kiflet/backend/internal/http"
 	"github.com/kiflet/backend/internal/model"
+	"github.com/kiflet/backend/internal/modules/tenancy"
 	"github.com/kiflet/backend/internal/platform/api"
 	"github.com/kiflet/backend/internal/platform/geo"
-	"github.com/kiflet/backend/internal/platform/phone"
 	"github.com/kiflet/backend/internal/platform/text"
 	"github.com/kiflet/backend/internal/service"
 )
@@ -58,8 +58,8 @@ func (s *Server) mountSettingsAPI(r chi.Router) {
 			r.Get("/webhooks/{id}/deliveries", s.apiWebhookDeliveries)
 			r.Post("/webhooks/{id}/deliveries/{delivery}/resend", s.apiResendWebhook)
 
-			r.Get("/sms", s.apiSMS)
-			r.Post("/sms/simulate", s.apiSimulateSMS)
+			r.With(apihttp.ReadablePages).Get("/sms", s.ops.ListSms)
+			r.Post("/sms/simulate", s.ops.SimulateSms)
 		})
 	})
 }
@@ -252,8 +252,10 @@ func (s *Server) companySettings(r *http.Request) (int32, any, error) {
 	for _, l := range text.Languages {
 		out.Languages = append(out.Languages, api.LanguageOption{Code: l.Code, Name: l.Name})
 	}
-	for _, p := range s.svc.Tenants.SMSPreviews(t) {
-		out.Previews = append(out.Previews, api.TextPreview{Text: officeCode(text.KindCustomerText, p.Text), Language: p.Lang, Body: p.Body, Characters: p.Chars, Parts: int(p.Parts)})
+	for _, p := range s.previews(tenancy.Tenant(t)) {
+		out.Previews = append(out.Previews, api.TextPreview{
+			Text: officeCode(text.KindCustomerText, string(p.Text)), Language: p.Language, Body: p.Body, Characters: p.Characters, Parts: p.Parts,
+		})
 	}
 	return t.Version, out, nil
 }
@@ -558,65 +560,6 @@ func (s *Server) apiResendWebhook(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.done(w, r, s.svc.Webhooks.Resend(r.Context(), principal(r), id, delivery))
-}
-
-// ---------------------------------------------------------------------------
-// The text messages
-// ---------------------------------------------------------------------------
-
-func (s *Server) apiSMS(w http.ResponseWriter, r *http.Request) {
-	page, perPage := askedPage(r)
-	rows, total, err := s.svc.SMS.Log(r.Context(), principal(r).TenantID, page, perPage)
-	if err != nil {
-		s.apiError(w, r, err)
-		return
-	}
-	out := api.SmsLog{
-		Messages: make([]api.SmsMessage, len(rows)), Page: page, PerPage: perPage, Total: int(total),
-		ReportCodes: apihttp.Codes(text.KindSMSCode, service.SMSCodes), CanSimulate: s.mockSMS,
-	}
-	if n := s.cfg.SMS.Number; n != "" {
-		out.Number = &n
-	}
-	for i, m := range rows {
-		msg := api.SmsMessage{
-			Id: m.ID, Incoming: m.Direction == "inbound", Phone: phone.Mask(m.Phone), Status: officeCode(text.KindSMSState, service.SMSState(m.Status, m.Delivery)),
-			Error: m.LastError, Attempts: int(m.Attempts), Parts: int(m.Segments), At: m.CreatedAt.UTC(),
-		}
-		if !m.Sensitive {
-			msg.Body = &m.Body
-		}
-		if m.ShipmentID != nil {
-			msg.Shipment = &api.ShipmentRef{Id: *m.ShipmentID, TrackingNumber: deref(m.TrackingNumber)}
-		}
-		if deref(m.Delivery) == service.SMSDelivered {
-			msg.DeliveredAt = utc(m.DeliveryAt)
-		}
-		out.Messages[i] = msg
-	}
-	writeJSON(w, http.StatusOK, out)
-}
-
-func (s *Server) apiSimulateSMS(w http.ResponseWriter, r *http.Request) {
-	if !s.mockSMS {
-		s.apiNotFound(w, r)
-		return
-	}
-	var in api.SmsSimulation
-	if err := decodeJSON(r, &in); err != nil {
-		s.apiError(w, r, err)
-		return
-	}
-	res, err := s.svc.SMS.Inbound(r.Context(), service.InboundSMS{From: in.From, Body: in.Body})
-	if err != nil {
-		s.apiError(w, r, err)
-		return
-	}
-	out := api.SmsSimulated{Outcome: res.Outcome, Detail: res.Detail}
-	if res.Reply != "" {
-		out.Reply = &res.Reply
-	}
-	writeJSON(w, http.StatusOK, out)
 }
 
 // alertRecipient is one member of staff as "who gets them" shows them.
