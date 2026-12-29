@@ -1,220 +1,164 @@
-// Package app is the identity module's implementation.
+// Package app is the identity module's use cases, on Postgres. Access is how
+// people prove who they are, Sessions how they stay signed in, and Codes what
+// is sent to a phone to prove whose it is.
 package app
 
 import (
 	"context"
-	"crypto/rand"
-	"crypto/sha256"
-	"encoding/base64"
-	"encoding/hex"
-	"errors"
+	"fmt"
+	"log/slog"
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5"
 
 	"github.com/kiflet/backend/internal/modules/identity"
-	"github.com/kiflet/backend/internal/modules/identity/domain"
 	"github.com/kiflet/backend/internal/modules/identity/store"
 	"github.com/kiflet/backend/internal/platform/database"
 )
 
 const (
-	// Drivers stay signed in while they use the app: a driver days into a
-	// trip without signal must not come back to a login screen.
-	apiSessionTTL = 30 * 24 * time.Hour
-	// Dashboard sessions end after eight idle hours, or last thirty days
-	// with "remember me" (NFR security).
-	webIdleTimeout = 8 * time.Hour
-	webRememberTTL = 30 * 24 * time.Hour
-
-	touchInterval = time.Minute
+	// A driver stays signed in while they use the app: days into a trip
+	// without signal, they must not come back to a sign-in screen.
+	driverSessionTTL = 30 * 24 * time.Hour
+	// The dashboard's sessions end after eight hours without use, or last
+	// thirty days for someone who asked to be remembered.
+	idleTimeout = 8 * time.Hour
+	rememberTTL = 30 * 24 * time.Hour
+	// touchEvery is how often a session in use is written down as used.
+	touchEvery = time.Minute
 )
 
-// Sessions is identity.Sessions on Postgres.
+// How much is kept of what a phone or a browser says it is.
+const (
+	maxDeviceID  = 100
+	maxUserAgent = 300
+)
+
+// Sessions are who is signed in, and where.
 type Sessions struct {
-	q   *store.Queries
-	now func() time.Time
-	// supportEmail is where a suspended company's people are told to write.
+	db           database.Conn
+	now          func() time.Time
 	supportEmail string
+	log          *slog.Logger
 }
 
-var _ identity.Sessions = (*Sessions)(nil)
-
-// NewSessions is the sessions, reading through conn (the pool).
-func NewSessions(conn database.Conn, now func() time.Time, supportEmail string) *Sessions {
-	if now == nil {
-		now = time.Now
-	}
-	return &Sessions{q: store.New(conn), now: now, supportEmail: supportEmail}
+// SessionsDeps are what Sessions need.
+type SessionsDeps struct {
+	DB  database.Conn
+	Now func() time.Time
+	// SupportEmail is where a suspended company's people are told to write.
+	SupportEmail string
+	Log          *slog.Logger
 }
 
-func (s *Sessions) Start(ctx context.Context, conn database.Conn, userID, tenantID uuid.UUID, kind string, remember bool, ci identity.ClientInfo) (*identity.LoginResult, error) {
-	token := randomToken(32)
-	now := s.now()
-	var expires time.Time
-	switch {
-	case kind == identity.SessionAPI:
-		expires = now.Add(apiSessionTTL)
-	case remember:
-		expires = now.Add(webRememberTTL)
-	default:
-		expires = now.Add(webIdleTimeout)
-	}
-	sess, err := store.New(conn).CreateSession(ctx, store.CreateSessionParams{
-		UserID:           userID,
-		TenantID:         tenantID,
+// NewSessions makes Sessions.
+func NewSessions(d SessionsDeps) *Sessions {
+	return &Sessions{db: d.DB, now: d.Now, supportEmail: d.SupportEmail, log: d.Log}
+}
+
+// Start signs someone in who has proved who they are, in the transaction of
+// conn if it has one.
+func (s *Sessions) Start(ctx context.Context, conn database.Conn, n identity.NewSession) (*identity.SignedIn, error) {
+	token := newToken()
+	row, err := store.New(conn).CreateSession(ctx, store.CreateSessionParams{
+		UserID:           n.UserID,
+		TenantID:         n.TenantID,
 		RefreshTokenHash: HashToken(token),
-		DeviceID:         text(truncate(ci.DeviceID, 100)),
-		UserAgent:        text(truncate(ci.UserAgent, 300)),
-		IpAddress:        text(ci.IP),
-		ExpiresAt:        expires,
-		Kind:             kind,
-		Remember:         remember,
+		DeviceID:         database.OrNull(cut(n.From.DeviceID, maxDeviceID)),
+		UserAgent:        database.OrNull(cut(n.From.UserAgent, maxUserAgent)),
+		IpAddress:        database.OrNull(n.From.IP),
+		ExpiresAt:        s.now().Add(lasts(n.Kind, n.Remember)),
+		Kind:             string(n.Kind),
+		Remember:         n.Remember,
 	})
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("start a session: %w", err)
 	}
-	p, err := s.authenticate(ctx, store.New(conn), token, kind)
+	who, err := s.authenticate(ctx, conn, token, n.Kind)
 	if err != nil {
 		return nil, err
 	}
-	return &identity.LoginResult{Token: token, ExpiresAt: sess.ExpiresAt, Principal: p}, nil
+	return &identity.SignedIn{Token: token, ExpiresAt: row.ExpiresAt, Principal: who}, nil
 }
 
-func (s *Sessions) Authenticate(ctx context.Context, token, kind string) (*identity.Principal, error) {
-	return s.authenticate(ctx, s.q, token, kind)
+// lasts is how long a session goes on from its last use.
+func lasts(kind identity.SessionKind, remember bool) time.Duration {
+	switch {
+	case kind == identity.SessionAPI:
+		return driverSessionTTL
+	case remember:
+		return rememberTTL
+	default:
+		return idleTimeout
+	}
 }
 
-func (s *Sessions) authenticate(ctx context.Context, q *store.Queries, token, kind string) (*identity.Principal, error) {
-	if token == "" {
-		return nil, identity.ErrSessionRevoked
-	}
-	row, err := q.GetSessionPrincipal(ctx, store.GetSessionPrincipalParams{RefreshTokenHash: HashToken(token), Kind: kind})
-	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, identity.ErrSessionRevoked
-	}
-	if err != nil {
-		return nil, err
-	}
-	if !row.UserActive {
-		_ = q.RevokeAllUserSessions(ctx, row.UserID)
-		return nil, identity.ErrAccountInactive
-	}
-	if !row.TenantActive && row.Role != domain.RolePlatformAdmin {
-		return nil, identity.Suspended(s.supportEmail)
-	}
-
-	now := s.now()
-	lastSeen := database.OrZero(row.LastSeenAt)
-	if kind == identity.SessionWeb && !row.Remember && row.LastSeenAt != nil && now.Sub(lastSeen) > webIdleTimeout {
-		_ = q.RevokeSession(ctx, row.SessionID)
-		return nil, identity.ErrSessionIdle
-	}
-	if row.LastSeenAt == nil || now.Sub(lastSeen) > touchInterval {
-		expires := row.ExpiresAt
-		switch {
-		case kind == identity.SessionAPI:
-			expires = now.Add(apiSessionTTL)
-		case !row.Remember:
-			expires = now.Add(webIdleTimeout)
-		}
-		_ = q.TouchSession(ctx, store.TouchSessionParams{ID: row.SessionID, ExpiresAt: expires})
-	}
-
-	return &identity.Principal{
-		SessionID:            row.SessionID,
-		UserID:               row.UserID,
-		TenantID:             row.TenantID,
-		Role:                 row.Role,
-		Name:                 row.FullName,
-		Phone:                deref(row.Phone),
-		Email:                deref(row.Email),
-		TenantName:           row.TenantName,
-		TenantPlan:           row.TenantPlan,
-		TrialEnds:            row.TrialEndsAt,
-		SubscriptionEnds:     database.OrNull(row.SubscriptionEndsAt),
-		DebtNumber:           row.DebtNumber,
-		DebtDue:              database.OrNull(row.DebtDueAt),
-		MustChangeCredential: row.PasswordResetRequired,
-		EmailVerified:        row.EmailVerified,
-	}, nil
-}
-
+// Active says whether a session still lets its holder in: not signed out or
+// expired, the person active, and their company not suspended. What stays open
+// asks it now and then, like the dashboard's live updates.
 func (s *Sessions) Active(ctx context.Context, id uuid.UUID) (bool, error) {
-	return s.q.SessionStillValid(ctx, id)
+	ok, err := store.New(s.db).SessionStillValid(ctx, id)
+	if err != nil {
+		return false, fmt.Errorf("check a session: %w", err)
+	}
+	return ok, nil
 }
 
+// List is where someone is signed in, the last used first.
 func (s *Sessions) List(ctx context.Context, userID uuid.UUID) ([]identity.Session, error) {
-	rows, err := s.q.ListActiveSessionsByUser(ctx, userID)
+	rows, err := store.New(s.db).ListActiveSessionsByUser(ctx, userID)
+	if err != nil {
+		return nil, fmt.Errorf("list a person's sessions: %w", err)
+	}
 	out := make([]identity.Session, len(rows))
 	for i, r := range rows {
 		out[i] = identity.Session{
-			ID: r.ID, UserID: r.UserID, DeviceID: deref(r.DeviceID), UserAgent: deref(r.UserAgent),
-			IP: deref(r.IpAddress), Kind: r.Kind, Remember: r.Remember,
-			CreatedAt: r.CreatedAt, LastSeen: database.OrZero(r.LastSeenAt), ExpiresAt: r.ExpiresAt,
+			ID: r.ID, UserAgent: database.OrZero(r.UserAgent), IP: database.OrZero(r.IpAddress),
+			CreatedAt: r.CreatedAt, LastSeen: r.LastSeenAt,
 		}
 	}
-	return out, err
+	return out, nil
 }
 
-func (s *Sessions) End(ctx context.Context, id uuid.UUID) error {
-	return s.q.RevokeSession(ctx, id)
+// End ends one of a person's sessions; the ID of somebody else's does nothing.
+func (s *Sessions) End(ctx context.Context, userID, id uuid.UUID) error {
+	err := store.New(s.db).RevokeSessionByUser(ctx, store.RevokeSessionByUserParams{ID: id, UserID: userID})
+	if err != nil {
+		return fmt.Errorf("end a session: %w", err)
+	}
+	return nil
 }
 
-func (s *Sessions) EndUsers(ctx context.Context, userID, id uuid.UUID) error {
-	return s.q.RevokeSessionByUser(ctx, store.RevokeSessionByUserParams{ID: id, UserID: userID})
-}
-
+// EndAll signs a person out everywhere.
 func (s *Sessions) EndAll(ctx context.Context, conn database.Conn, userID uuid.UUID) error {
-	return store.New(conn).RevokeAllUserSessions(ctx, userID)
+	if err := store.New(conn).RevokeAllUserSessions(ctx, userID); err != nil {
+		return fmt.Errorf("end a person's sessions: %w", err)
+	}
+	return nil
 }
 
-func (s *Sessions) EndOthers(ctx context.Context, conn database.Conn, userID, keep uuid.UUID) error {
-	return store.New(conn).RevokeOtherUserSessions(ctx, store.RevokeOtherUserSessionsParams{UserID: userID, ID: keep})
+// EndOthers signs a person out everywhere but in one session.
+func (s *Sessions) EndOthers(ctx context.Context, userID, keep uuid.UUID) error {
+	return endOthers(ctx, s.db, userID, keep)
 }
 
+func endOthers(ctx context.Context, conn database.Conn, userID, keep uuid.UUID) error {
+	err := store.New(conn).RevokeOtherUserSessions(ctx, store.RevokeOtherUserSessionsParams{UserID: userID, ID: keep})
+	if err != nil {
+		return fmt.Errorf("end a person's other sessions: %w", err)
+	}
+	return nil
+}
+
+// DeleteExpired removes sessions a week after they ended.
 func (s *Sessions) DeleteExpired(ctx context.Context) error {
-	return s.q.DeleteExpiredSessions(ctx)
+	return store.New(s.db).DeleteExpiredSessions(ctx)
 }
 
-// HashToken is how a session's token is kept: only its hash is stored.
-func HashToken(token string) string {
-	sum := sha256.Sum256([]byte(token))
-	return hex.EncodeToString(sum[:])
-}
-
-// randomToken is n random bytes, URL-safe base64 encoded.
-func randomToken(n int) string {
-	b := make([]byte, n)
-	if _, err := rand.Read(b); err != nil {
-		panic(err) // the system's randomness is gone
+// cut is at most the first n characters of s.
+func cut(s string, n int) string {
+	if letters := []rune(s); len(letters) > n {
+		return string(letters[:n])
 	}
-	return base64.RawURLEncoding.EncodeToString(b)
-}
-
-func text(s string) *string {
-	if s == "" {
-		return nil
-	}
-	return &s
-}
-
-func deref(s *string) string {
-	if s == nil {
-		return ""
-	}
-	return *s
-}
-
-// truncate cuts s to at most n characters.
-func truncate(s string, n int) string {
-	if len(s) <= n {
-		return s
-	}
-	r := []rune(s)
-	if len(r) <= n {
-		return s
-	}
-	return string(r[:n])
+	return s
 }

@@ -15,6 +15,7 @@ import (
 	"github.com/kiflet/backend/internal/db"
 	apihttp "github.com/kiflet/backend/internal/http"
 	"github.com/kiflet/backend/internal/model"
+	identityhttp "github.com/kiflet/backend/internal/modules/identity/http"
 	"github.com/kiflet/backend/internal/modules/shipments"
 	"github.com/kiflet/backend/internal/modules/shipments/domain"
 	"github.com/kiflet/backend/internal/platform/api"
@@ -60,7 +61,7 @@ func (s *Server) requireCaller(perKey func(http.Handler) http.Handler) func(http
 			next.ServeHTTP(w, r)
 		}))))
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if _, err := r.Cookie(sessionCookie); err == nil && r.Header.Get("Authorization") == "" {
+			if _, err := r.Cookie(identityhttp.CookieName); err == nil && r.Header.Get("Authorization") == "" {
 				person.ServeHTTP(w, r)
 				return
 			}

@@ -804,6 +804,15 @@ What changed in each release, newest first.
   the first was taken; suspending a company and recording it are one
   transaction; and a value that can't be kept in the log is said in the
   server's, where it was left out in silence.
+- **Signing in is rewritten, in the identity module** (`docs/rewrite.md`,
+  step 5): signing in and out, sessions, codes, links by email, forgotten
+  passwords and PINs, choosing a new one and giving a temporary one, with
+  their part of the API (`internal/modules/identity/http`). Sign-up, the team
+  and the drivers' accounts follow. The API is as it was. A new password or
+  PIN, its entry in the log and the end of the other sessions are now one
+  transaction wherever they happen; the link in an email resets the password
+  of an operator whose own company is suspended, as a code already did; and a
+  fault while a PIN is reset is told as one, not as a wrong code.
 - **Texts and email are in the notify module** (`docs/rewrite.md`, step 5):
   queueing them within a company's limits, sending and trying again, the
   provider's reports, the texts drivers send, and the page that lists them

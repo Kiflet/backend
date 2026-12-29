@@ -40,15 +40,9 @@ var (
 )
 
 var (
-	ErrAccountLocked      = &Error{Kind: KindForbidden, Code: "account_locked", Message: "Too many failed attempts. The account is locked for 15 minutes."}
-	ErrInvalidCredentials = &Error{Kind: KindUnauthorized, Message: "Incorrect login details."}
-	ErrAccountInactive    = identity.ErrAccountInactive
-	ErrSessionRevoked     = identity.ErrSessionRevoked
-	ErrWrongApp           = &Error{Kind: KindForbidden, Code: "wrong_app", Message: "Drivers sign in through the driver app."}
 	ErrNotDriver          = &Error{Kind: KindForbidden, Message: "Only drivers can use the driver app."}
-	ErrSamePassword       = &Error{Kind: KindInvalid, Field: "new_password", Message: "Choose a password different from the current one."}
 	ErrUnauthorized       = identity.ErrNotAllowed
-	errAnonymised         = &Error{Kind: KindConflict, Message: "This person's details were removed, so the account can't be used again. Add them as a new person instead."}
+	errAnonymised         = identity.ErrAnonymised
 	errShipmentAnonymised = &Error{Kind: KindConflict, Message: "This shipment's customer and delivery details were removed after the keeping period, so it can't be changed. Book a new shipment instead."}
 	ErrNotAssigned        = &Error{Kind: KindForbidden, Message: "This shipment is not assigned to you."}
 	ErrStaleUpdate        = &Error{Kind: KindConflict, Message: "The shipment was changed while you were offline, so this update was not applied."}

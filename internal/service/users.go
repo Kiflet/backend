@@ -19,6 +19,7 @@ import (
 	"github.com/kiflet/backend/internal/modules/fleet"
 	fleetdomain "github.com/kiflet/backend/internal/modules/fleet/domain"
 	"github.com/kiflet/backend/internal/modules/identity"
+	identityapp "github.com/kiflet/backend/internal/modules/identity/app"
 	"github.com/kiflet/backend/internal/modules/notify"
 	"github.com/kiflet/backend/internal/modules/shipments"
 	"github.com/kiflet/backend/internal/platform/apperror"
@@ -209,10 +210,7 @@ func (s *UserService) CreateDriver(ctx context.Context, p *Principal, in PersonI
 		if err != nil {
 			return err
 		}
-		pin := randomDigits(6)
-		for checkPIN(pin) != nil {
-			pin = randomDigits(6)
-		}
+		pin := identityapp.TemporaryPIN()
 		h, err := hash.PIN(pin)
 		if err != nil {
 			return err
@@ -291,7 +289,7 @@ func (s *UserService) UpdateDriver(ctx context.Context, p *Principal, id uuid.UU
 			return s.duplicateUser(ctx, p.TenantID, v, err)
 		}
 		if emailChanged(cur, out) {
-			if err := s.sendEmailVerification(ctx, q, tx, out, "Your "+s.cfg.AppName+" account at "+p.TenantName+" now uses this email address."); err != nil {
+			if err := s.access.AskToConfirm(ctx, tx, identity.User(out), "Your "+s.cfg.AppName+" account at "+p.TenantName+" now uses this email address."); err != nil {
 				return err
 			}
 		}
@@ -361,7 +359,7 @@ func (s *UserService) CreateStaff(ctx context.Context, p *Principal, in PersonIn
 		if err := s.requireWritable(ctx, q, tenant); err != nil {
 			return err
 		}
-		pw := temporaryPassword()
+		pw := identityapp.TemporaryPassword()
 		h, err := hash.Password(pw)
 		if err != nil {
 			return err
@@ -393,7 +391,7 @@ func (s *UserService) CreateStaff(ctx context.Context, p *Principal, in PersonIn
 		}
 		intro := fmt.Sprintf("%s added you to %s on %s. Sign in at %s/login with this email address. %s",
 			p.Name, p.TenantName, s.cfg.AppName, s.cfg.BaseURL, password)
-		if err := s.sendEmailVerification(ctx, q, tx, u, intro); err != nil {
+		if err := s.access.AskToConfirm(ctx, tx, identity.User(u), intro); err != nil {
 			return err
 		}
 		s.audit(ctx, q, p.Actor(SourceDashboard, ci.IP, ci.UserAgent), "staff_created", "user", u.ID, nil,
@@ -430,7 +428,7 @@ func (s *UserService) UpdateStaff(ctx context.Context, p *Principal, id uuid.UUI
 			return s.duplicateUser(ctx, p.TenantID, v, err)
 		}
 		if emailChanged(cur, out) {
-			if err := s.sendEmailVerification(ctx, q, tx, out, "Your "+s.cfg.AppName+" account at "+p.TenantName+" now uses this email address."); err != nil {
+			if err := s.access.AskToConfirm(ctx, tx, identity.User(out), "Your "+s.cfg.AppName+" account at "+p.TenantName+" now uses this email address."); err != nil {
 				return err
 			}
 		}
@@ -603,4 +601,10 @@ func (s *UserService) Driver(ctx context.Context, tenantID, id uuid.UUID) (*Driv
 		d.Status = rows[0]
 	}
 	return d, nil
+}
+
+// emailChanged reports whether an edit gave an account a new address that
+// now needs confirming.
+func emailChanged(before, after db.User) bool {
+	return after.Email != nil && after.EmailVerifiedAt == nil && (before.Email == nil || *before.Email != *after.Email)
 }

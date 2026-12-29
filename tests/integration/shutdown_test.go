@@ -36,7 +36,7 @@ func TestStoppingWhileSending(t *testing.T) {
 	exec(t, `INSERT INTO sms_messages (tenant_id, direction, phone, body, purpose)
 		SELECT $1, 'outbound', phone, 'Your load is on its way', 'driver_assigned' FROM unnest($2::text[]) phone`, tenant, phones)
 	within(t, 10*time.Second, "the outbox taking the texts", func() bool { return state() == "6 sending 1" })
-	time.Sleep(300 * time.Millisecond) // the first are with the gateway
+	within(t, 10*time.Second, "the first four being with the gateway", func() bool { return p.inHand.Load() == 4 })
 	stopped := time.Now()
 	e.stop()
 	if took := time.Since(stopped); took < time.Second {

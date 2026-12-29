@@ -13,6 +13,7 @@ import (
 
 	"github.com/google/uuid"
 
+	identityapp "github.com/kiflet/backend/internal/modules/identity/app"
 	"github.com/kiflet/backend/internal/platform/api"
 	"github.com/kiflet/backend/internal/service"
 )
@@ -283,11 +284,12 @@ func TestLiveFeedSessionCheck(t *testing.T) {
 	e := newEnv(t)
 	ctx := everyone
 	office := e.company("Live Feed Logistics")
+	sessions := identityapp.NewSessions(identityapp.SessionsDeps{DB: pool})
 	session := scalar[uuid.UUID](t, `SELECT s.id FROM sessions s JOIN users u ON u.id = s.user_id
 		WHERE u.email = $1 AND s.revoked_at IS NULL ORDER BY s.created_at DESC LIMIT 1`, office.email)
 	active := func(want bool, when string) {
 		t.Helper()
-		ok, err := e.svc.Auth.SessionActive(ctx, session)
+		ok, err := sessions.Active(ctx, session)
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -3,9 +3,9 @@ package app
 import (
 	"context"
 	"errors"
+	"fmt"
 	"time"
 
-	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
 	"github.com/kiflet/backend/internal/modules/identity"
@@ -14,49 +14,66 @@ import (
 	"github.com/kiflet/backend/internal/platform/database"
 )
 
-// Links is identity.Links on Postgres.
-type Links struct{ q *store.Queries }
+// linksPerHour is how many links of one kind a person is sent.
+const linksPerHour = 3
 
-var _ identity.Links = Links{}
+// linkKind is what a link in an email is for.
+type linkKind struct {
+	// purpose is what it is kept as, and page what it opens.
+	purpose, page string
+	works         time.Duration
+}
 
-// NewLinks is the email links, read through conn (the pool).
-func NewLinks(conn database.Conn) Links { return Links{q: store.New(conn)} }
+var (
+	linkNewPassword = linkKind{purpose: "password_reset", page: "/reset/", works: time.Hour}
+	linkConfirm     = linkKind{purpose: "email_verify", page: "/verify-email/", works: 7 * 24 * time.Hour}
+)
 
-func (Links) Create(ctx context.Context, conn database.Conn, tenantID, userID uuid.UUID, purpose, email string, expires time.Time) (string, error) {
-	token := randomToken(32)
+// newLink is the address of a new link for u, sent to their email address.
+func (a *Access) newLink(ctx context.Context, conn database.Conn, u store.User, kind linkKind) (string, error) {
+	token := newToken()
 	err := store.New(conn).CreateEmailToken(ctx, store.CreateEmailTokenParams{
-		TenantID: tenantID, UserID: userID, Purpose: purpose, Email: email,
-		TokenHash: HashToken(token), ExpiresAt: expires,
+		TenantID: u.TenantID, UserID: u.ID, Purpose: kind.purpose, Email: *u.Email,
+		TokenHash: HashToken(token), ExpiresAt: a.now().Add(kind.works),
 	})
-	return token, err
+	if err != nil {
+		return "", fmt.Errorf("keep a link: %w", err)
+	}
+	return a.names.Site + kind.page + token, nil
 }
 
-func (l Links) Sent(ctx context.Context, tenantID, userID uuid.UUID, purpose string, since time.Time) (int64, error) {
-	return l.q.CountEmailTokensSince(ctx, store.CountEmailTokensSinceParams{
-		TenantID: tenantID, UserID: userID, Purpose: purpose, CreatedAt: since,
+// sentTooMany says whether u was sent as many links of a kind as an hour allows.
+func (a *Access) sentTooMany(ctx context.Context, u store.User, kind linkKind) (bool, error) {
+	n, err := store.New(a.db).CountEmailTokensSince(ctx, store.CountEmailTokensSinceParams{
+		TenantID: u.TenantID, UserID: u.ID, Purpose: kind.purpose, CreatedAt: a.now().Add(-time.Hour),
 	})
+	if err != nil {
+		return false, fmt.Errorf("count a person's links: %w", err)
+	}
+	return n >= linksPerHour, nil
 }
 
-func (Links) Find(ctx context.Context, conn database.Conn, token, purpose string) (identity.Link, error) {
-	t, err := store.New(conn).GetEmailToken(ctx, store.GetEmailTokenParams{TokenHash: HashToken(token), Purpose: purpose})
+// findLink is the link that a token stands for, held until conn's transaction
+// ends if it has one. It counts only while it goes to its person's current
+// address, and drivers have none to reset by. Whether their company is active
+// is for the caller to ask.
+func findLink(ctx context.Context, conn database.Conn, token string, kind linkKind) (store.GetEmailTokenRow, error) {
+	l, err := store.New(conn).GetEmailToken(ctx, store.GetEmailTokenParams{
+		TokenHash: HashToken(token), Purpose: kind.purpose,
+	})
 	if errors.Is(err, pgx.ErrNoRows) {
-		return identity.Link{}, identity.ErrLinkExpired
+		return l, identity.ErrLinkExpired
 	}
 	if err != nil {
-		return identity.Link{}, err
+		return l, fmt.Errorf("find a link: %w", err)
 	}
-	// A link counts only while it goes to the person's current address,
-	// and drivers have none to reset by.
-	if !t.IsActive || t.Role == domain.RoleDriver || t.CurrentEmail == nil || *t.CurrentEmail != t.Email {
-		return identity.Link{}, identity.ErrLinkExpired
+	if !l.IsActive || l.Role == domain.RoleDriver || l.CurrentEmail == nil || *l.CurrentEmail != l.Email {
+		return l, identity.ErrLinkExpired
 	}
-	return identity.Link{ID: t.ID, TenantID: t.TenantID, UserID: t.UserID, Email: t.Email, FullName: t.FullName, Role: t.Role}, nil
+	return l, nil
 }
 
-func (Links) ExpireAll(ctx context.Context, conn database.Conn, tenantID, userID uuid.UUID, purpose string) error {
-	return store.New(conn).ExpireEmailTokens(ctx, store.ExpireEmailTokensParams{TenantID: tenantID, UserID: userID, Purpose: purpose})
-}
-
-func (l Links) DeleteOld(ctx context.Context, before time.Time) error {
-	return l.q.DeleteOldEmailTokens(ctx, before)
+// DeleteOldLinks removes the links made before a time.
+func (a *Access) DeleteOldLinks(ctx context.Context, before time.Time) error {
+	return store.New(a.db).DeleteOldEmailTokens(ctx, before)
 }

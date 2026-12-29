@@ -13,6 +13,7 @@ import (
 	"github.com/kiflet/backend/internal/db"
 	"github.com/kiflet/backend/internal/model"
 	"github.com/kiflet/backend/internal/modules/identity"
+	identitydomain "github.com/kiflet/backend/internal/modules/identity/domain"
 	"github.com/kiflet/backend/internal/modules/shipments"
 	"github.com/kiflet/backend/internal/modules/tenancy"
 	"github.com/kiflet/backend/internal/platform/apperror"
@@ -36,7 +37,6 @@ type Companies interface {
 // platform operator's view across them.
 type TenantService struct {
 	*core
-	auth    *AuthService
 	billing *BillingService
 }
 
@@ -91,7 +91,7 @@ func (in SignupInput) validate() (newCompany, error) {
 	if strings.TrimSpace(in.Email) == "" {
 		bad.Add("email", "Enter your email address.")
 	}
-	if err := checkPassword(in.Password); err != nil {
+	if err := identitydomain.CheckPassword(in.Password); err != nil {
 		bad.Add("password", err.Error())
 	}
 	c.plan, c.cycle = in.Plan, in.Cycle
@@ -127,7 +127,7 @@ func (s *TenantService) StartSignup(ctx context.Context, in SignupInput) (token 
 	// Whether the email or phone is already registered is told only once
 	// the code comes back (CompleteSignup), to someone who holds the phone:
 	// telling it here would let anyone check who has an account.
-	if err := s.issueCode(ctx, uuid.Nil, *c.admin.phone, codePurposeSignup, s.signupText); err != nil {
+	if err := s.codes.Send(ctx, s.signupCode(*c.admin.phone)); err != nil {
 		return "", err
 	}
 	return s.signups.Hold(ctx, identity.NewSignup{
@@ -137,8 +137,10 @@ func (s *TenantService) StartSignup(ctx context.Context, in SignupInput) (token 
 	})
 }
 
-func (s *TenantService) signupText(code string) string {
-	return fmt.Sprintf("%s: your sign-up code is %s. It expires in 10 minutes. Never share it.", s.cfg.AppName, code)
+func (s *TenantService) signupCode(phone string) identity.NewCode {
+	return identity.NewCode{Phone: phone, Purpose: identity.CodeSignup, Words: func(code string) string {
+		return fmt.Sprintf("%s: your sign-up code is %s. It expires in 10 minutes. Never share it.", s.cfg.AppName, code)
+	}}
 }
 
 // PendingSignup is a sign-up waiting for its code.
@@ -152,12 +154,12 @@ func (s *TenantService) ResendSignupCode(ctx context.Context, token string) erro
 	if err != nil {
 		return err
 	}
-	return s.issueCode(ctx, uuid.Nil, ps.Phone, codePurposeSignup, s.signupText)
+	return s.codes.Send(ctx, s.signupCode(ps.Phone))
 }
 
 // SignupResult is a company just created, with its admin signed in.
 type SignupResult struct {
-	*LoginResult
+	*identity.SignedIn
 	// Invoice is the first period's invoice, when the company chose to pay
 	// for a plan straight away.
 	Invoice *db.Invoice
@@ -181,11 +183,11 @@ func (s *TenantService) CompleteSignup(ctx context.Context, token, code string, 
 		// The try is counted whatever happens next, but the code is used
 		// up only with the company: if creating it fails, the same code
 		// can be entered again.
-		codeID, err := s.verifyCode(ctx, ps.Phone, codePurposeSignup, strings.TrimSpace(code))
+		codeID, err := s.codes.Verify(ctx, ps.Phone, identity.CodeSignup, strings.TrimSpace(code))
 		if err != nil {
 			return err
 		}
-		if err := s.consumeCode(ctx, q, codeID); err != nil {
+		if err := s.codes.Consume(ctx, tx, codeID); err != nil {
 			return err
 		}
 		if err := s.signupClash(ctx, q, ps.Email, ps.Phone); err != nil {
@@ -198,7 +200,7 @@ func (s *TenantService) CompleteSignup(ctx context.Context, token, code string, 
 		if err != nil {
 			return err
 		}
-		if err := s.sendEmailVerification(ctx, q, tx, admin,
+		if err := s.access.AskToConfirm(ctx, tx, identity.User(admin),
 			fmt.Sprintf("Welcome to %s. %s is set up, with a free trial for the next %d days.", s.cfg.AppName, ps.Company, model.TrialDays)); err != nil {
 			return err
 		}
@@ -208,11 +210,11 @@ func (s *TenantService) CompleteSignup(ctx context.Context, token, code string, 
 	if err != nil {
 		return nil, err
 	}
-	login, err := s.auth.startSession(ctx, admin, SessionWeb, false, ci)
+	login, err := s.signIn(ctx, admin, ci)
 	if err != nil {
 		return nil, err
 	}
-	res := &SignupResult{LoginResult: login}
+	res := &SignupResult{SignedIn: login}
 	if plan != "" && plan != model.PlanTrial {
 		// The company exists whatever happens here: a failure leaves it on
 		// the trial, from which the plan can be chosen again.
@@ -229,7 +231,7 @@ func (s *TenantService) CompleteSignup(ctx context.Context, token, code string, 
 // CreateCompany registers a company whose admin's phone and email have been
 // checked some other way: the demo data and the platform operator's own
 // account. Self-service sign-up goes through StartSignup and CompleteSignup.
-func (s *TenantService) CreateCompany(ctx context.Context, in SignupInput, ci ClientInfo) (*LoginResult, error) {
+func (s *TenantService) CreateCompany(ctx context.Context, in SignupInput, ci ClientInfo) (*identity.SignedIn, error) {
 	c, err := in.validate()
 	if err != nil {
 		return nil, err
@@ -245,7 +247,14 @@ func (s *TenantService) CreateCompany(ctx context.Context, in SignupInput, ci Cl
 	if err != nil {
 		return nil, err
 	}
-	return s.auth.startSession(ctx, admin, SessionWeb, false, ci)
+	return s.signIn(ctx, admin, ci)
+}
+
+// signIn signs a new company's admin in to the dashboard.
+func (s *TenantService) signIn(ctx context.Context, admin db.User, ci ClientInfo) (*identity.SignedIn, error) {
+	return s.sessions.Start(ctx, s.pool, identity.NewSession{
+		UserID: admin.ID, TenantID: admin.TenantID, Kind: identity.SessionWeb, From: ci,
+	})
 }
 
 // signupClash refuses a sign-up whose email or phone already has an
@@ -284,7 +293,7 @@ func (s *TenantService) createCompany(ctx context.Context, q *db.Queries, c newC
 	if err != nil {
 		return admin, s.duplicateUser(ctx, tenant.ID, c.admin, err)
 	}
-	s.audit(ctx, q, userActor(admin, ci), "company_signup", "tenant", tenant.ID, nil, map[string]any{"name": c.name})
+	s.audit(ctx, q, Actor{UserID: admin.ID, TenantID: tenant.ID, Name: admin.FullName, Role: admin.Role, IP: ci.IP, UserAgent: ci.UserAgent}, "company_signup", "tenant", tenant.ID, nil, map[string]any{"name": c.name})
 	return admin, nil
 }
 

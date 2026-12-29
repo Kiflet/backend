@@ -15,6 +15,8 @@ import (
 
 	apihttp "github.com/kiflet/backend/internal/http"
 	fleetapp "github.com/kiflet/backend/internal/modules/fleet/app"
+	identityapp "github.com/kiflet/backend/internal/modules/identity/app"
+	identityhttp "github.com/kiflet/backend/internal/modules/identity/http"
 	"github.com/kiflet/backend/internal/platform/config"
 	"github.com/kiflet/backend/internal/platform/database"
 	"github.com/kiflet/backend/internal/platform/events"
@@ -41,6 +43,8 @@ type App struct {
 	Services *service.Services
 	// Vehicles is the fleet module's, for the demo data.
 	Vehicles *fleetapp.Vehicles
+	// Access is the identity module's, for the load test's phones.
+	Access *identityapp.Access
 	// Work gets queued texts, email and webhooks to their senders.
 	Work  *work.Handoff
 	web   *web.Server
@@ -84,7 +88,7 @@ func New(cfg *config.Config, raw *pgxpool.Pool, log *slog.Logger, opts Options) 
 		Companies:     mods.companies,
 		Sessions:      mods.sessions,
 		Codes:         mods.codes,
-		Links:         mods.links,
+		Access:        mods.access,
 		Signups:       mods.signups,
 		Users:         mods.users,
 		Fleet:         fleetapp.Fleet{},
@@ -110,11 +114,18 @@ func New(cfg *config.Config, raw *pgxpool.Pool, log *slog.Logger, opts Options) 
 	fleet := newFleet(cfg, conns.pool, mods, svc.ForFleet)
 	svc.Jobs.CheckPapers = fleet.papers.Check
 	notify := newNotify(cfg, conns.pool, bus, mods, svc.ForNotify, log)
+	cookies := identityhttp.Cookies{Secure: cfg.SecureCookies()}
 	ops := apihttp.Operations(operations{
 		auditOperations: newAuditLog(cfg, conns.pool, mods), fleetOperations: fleet.operations,
+		identityOperations: identityhttp.New(identityhttp.Deps{
+			Access: mods.access, Sessions: mods.sessions, Cookies: cookies,
+		}),
 		notifyOperations: notify.operations, tenancyOperations: newSettings(cfg, mods, notify.wording),
 	}, apihttp.NewErrors(log))
-	served := web.Modules{Operations: ops, Texts: notify.callbacks, Companies: mods.companies}
+	served := web.Modules{
+		Operations: ops, Texts: notify.callbacks, Companies: mods.companies,
+		Sessions: mods.sessions, Access: mods.access, Cookies: cookies,
+	}
 	srv, err := web.New(cfg, svc, conns.pool, hub, conns.redis, served, log)
 	if err != nil {
 		return nil, err
@@ -125,7 +136,7 @@ func New(cfg *config.Config, raw *pgxpool.Pool, log *slog.Logger, opts Options) 
 	}
 	log.Info("roles", slog.String("roles", cfg.Roles.String()))
 	return &App{
-		Services: svc, Vehicles: fleet.vehicles, Work: handoff,
+		Services: svc, Vehicles: fleet.vehicles, Access: mods.access, Work: handoff,
 		web: srv, roles: cfg.Roles, loops: w.loops(), conns: conns,
 	}, nil
 }

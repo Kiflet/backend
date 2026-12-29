@@ -23,6 +23,7 @@ import (
 	"regexp"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -82,6 +83,8 @@ type keyFiles struct {
 type providers struct {
 	t   *testing.T
 	url string
+	// inHand is how many of the app's calls the SMS gateway is answering.
+	inHand atomic.Int32
 }
 
 // sandboxed starts a sandbox and an app whose SMS, telebirr and CBE Birr
@@ -120,7 +123,14 @@ func sandboxed(t *testing.T, change ...func(*sandbox.Config)) (*env, *providers)
 		if err != nil {
 			t.Fatal(err)
 		}
-		srv := httptest.NewServer(sb.Handler())
+		answers := sb.Handler()
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if strings.HasPrefix(r.URL.Path, "/ethiotelecom/") {
+				p.inHand.Add(1)
+				defer p.inHand.Add(-1)
+			}
+			answers.ServeHTTP(w, r)
+		}))
 		t.Cleanup(srv.Close)
 		t.Cleanup(sb.Close)
 		p.url = srv.URL

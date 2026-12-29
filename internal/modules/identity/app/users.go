@@ -3,7 +3,6 @@ package app
 import (
 	"context"
 	"errors"
-	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -101,29 +100,14 @@ func (Users) SetActive(ctx context.Context, conn database.Conn, tenantID, id uui
 	return store.New(conn).SetUserActive(ctx, store.SetUserActiveParams{ID: id, TenantID: tenantID, IsActive: active})
 }
 
-func (Users) FailedLogin(ctx context.Context, conn database.Conn, id uuid.UUID) (int32, error) {
-	u, err := store.New(conn).IncrementFailedLoginAttempts(ctx, id)
-	return u.FailedLoginAttempts, err
-}
-
-func (Users) Lock(ctx context.Context, conn database.Conn, id uuid.UUID, until time.Time) error {
-	return store.New(conn).LockUserAccount(ctx, store.LockUserAccountParams{ID: id, LockedUntil: new(until)})
-}
-
-func (Users) LoggedIn(ctx context.Context, conn database.Conn, id uuid.UUID) error {
-	return store.New(conn).RecordSuccessfulLogin(ctx, id)
-}
-
+// SetPassword and SetPIN keep the hash of one that somebody was given or, for
+// the demo's people, has.
 func (Users) SetPassword(ctx context.Context, conn database.Conn, id uuid.UUID, hash string, mustChange bool) error {
-	return store.New(conn).UpdatePassword(ctx, store.UpdatePasswordParams{ID: id, PasswordHash: &hash, PasswordResetRequired: mustChange})
+	return setPassword(ctx, conn, id, hash, mustChange)
 }
 
 func (Users) SetPIN(ctx context.Context, conn database.Conn, id uuid.UUID, hash string, mustChange bool) error {
-	return store.New(conn).UpdatePIN(ctx, store.UpdatePINParams{ID: id, PinHash: &hash, PasswordResetRequired: mustChange})
-}
-
-func (Users) ResetPassword(ctx context.Context, conn database.Conn, tenantID, id uuid.UUID, hash string) error {
-	return store.New(conn).ResetUserPassword(ctx, store.ResetUserPasswordParams{ID: id, TenantID: tenantID, PasswordHash: &hash})
+	return setPIN(ctx, conn, id, hash, mustChange)
 }
 
 func (Users) VerifyEmail(ctx context.Context, conn database.Conn, tenantID, id uuid.UUID, email string) (bool, error) {

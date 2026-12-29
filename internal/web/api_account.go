@@ -22,15 +22,15 @@ func (s *Server) mountAccountAPI(r chi.Router, signIn func(http.Handler) http.Ha
 		r.Use(appOnly, s.requireSession)
 		// What someone with a password they were given may do is choose
 		// their own.
-		r.With(signIn).Post("/me/password", s.apiChangePassword)
+		r.With(signIn).Post("/me/password", asStaff(s.ops.ChangePassword))
 
 		r.Group(func(r chi.Router) {
 			r.Use(s.requireOwnPassword)
 			r.Patch("/me", s.apiUpdateMe)
-			r.Post("/me/verify-email", s.apiResendVerification)
-			r.Get("/me/sessions", s.apiSessions)
-			r.Post("/me/sessions/{id}/revoke", s.apiRevokeSession)
-			r.Post("/me/sessions/revoke-others", s.apiRevokeOtherSessions)
+			r.Post("/me/verify-email", asStaff(s.ops.ResendEmailVerification))
+			r.Get("/me/sessions", s.ops.ListSessions)
+			r.Post("/me/sessions/{id}/revoke", asStaff(s.ops.RevokeSession))
+			r.Post("/me/sessions/revoke-others", s.ops.RevokeOtherSessions)
 
 			// Kiflet's operator answers any company's question; the rest is
 			// for the company's own people.
@@ -82,15 +82,6 @@ func (s *Server) apiUpdateMe(w http.ResponseWriter, r *http.Request) {
 	s.apiMe(w, withPrincipal(r, &now))
 }
 
-func (s *Server) apiChangePassword(w http.ResponseWriter, r *http.Request) {
-	var in api.PasswordChange
-	if err := decodeJSON(r, &in); err != nil {
-		s.apiError(w, r, err)
-		return
-	}
-	s.done(w, r, s.svc.Auth.ChangePassword(r.Context(), principal(r), deref(in.CurrentPassword), in.NewPassword, clientInfo(r)))
-}
-
 // done answers an action that returns nothing.
 func (s *Server) done(w http.ResponseWriter, r *http.Request, err error) {
 	if err != nil {
@@ -98,10 +89,6 @@ func (s *Server) done(w http.ResponseWriter, r *http.Request, err error) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
-}
-
-func (s *Server) apiResendVerification(w http.ResponseWriter, r *http.Request) {
-	s.done(w, r, s.svc.Auth.ResendVerification(r.Context(), principal(r)))
 }
 
 func (s *Server) apiAlertEmails(w http.ResponseWriter, r *http.Request) {
@@ -133,41 +120,6 @@ func (s *Server) apiSetAlertEmails(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.writeAlertEmails(w, in.Codes)
-}
-
-func (s *Server) apiSessions(w http.ResponseWriter, r *http.Request) {
-	p := principal(r)
-	list, err := s.svc.Auth.Sessions(r.Context(), p)
-	if err != nil {
-		s.apiError(w, r, err)
-		return
-	}
-	out := api.Sessions{Sessions: make([]api.BrowserSession, len(list))}
-	for i, l := range list {
-		out.Sessions[i] = api.BrowserSession{
-			Id: l.ID, Current: l.ID == p.SessionID, Device: device(l.UserAgent), Ip: l.IP,
-			StartedAt: l.CreatedAt.UTC(), LastActiveAt: utcSet(l.LastSeen),
-		}
-	}
-	writeJSON(w, http.StatusOK, out)
-}
-
-func (s *Server) apiRevokeSession(w http.ResponseWriter, r *http.Request) {
-	id, err := pathID(r, "id")
-	if err != nil {
-		s.apiNotFound(w, r)
-		return
-	}
-	p := principal(r)
-	if id == p.SessionID {
-		s.apiSignOut(w, r)
-		return
-	}
-	s.done(w, r, s.svc.Auth.RevokeSession(r.Context(), p, id))
-}
-
-func (s *Server) apiRevokeOtherSessions(w http.ResponseWriter, r *http.Request) {
-	s.done(w, r, s.svc.Auth.RevokeOtherSessions(r.Context(), principal(r)))
 }
 
 // apiNotFound answers for a path whose ID isn't one.

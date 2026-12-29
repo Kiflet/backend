@@ -5,11 +5,8 @@ package service
 
 import (
 	"context"
-	"crypto/rand"
-	"encoding/base64"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"log/slog"
 	"time"
 
@@ -42,7 +39,7 @@ type Settings struct {
 	BaseURL string
 	// Location is the operating time zone for "today", reports and SMS times.
 	Location *time.Location
-	// Secret keys the HMAC that protects one-time codes and lookup cookies.
+	// Secret keys the HMAC that protects the lookup cookies.
 	Secret []byte
 	// SMSNumber is the number or short code drivers text status updates to.
 	SMSNumber string
@@ -54,9 +51,6 @@ type Settings struct {
 	// RetainShipments is how long a finished shipment keeps its customer
 	// and delivery details (FR-041). Zero means a year.
 	RetainShipments time.Duration
-	// CodesPerDay is how many verification codes the platform texts in 24
-	// hours at most; zero means no limit.
-	CodesPerDay int
 	// PrivateWebhooks lets webhooks go to private and loopback addresses
 	// and over plain HTTP, for development and tests. Off, they reach only
 	// the public internet over HTTPS.
@@ -85,9 +79,9 @@ type Deps struct {
 	// (internal/modules).
 	Audit     AuditLog
 	Companies Companies
-	Sessions  identity.Sessions
-	Codes     identity.Codes
-	Links     identity.Links
+	Sessions  Sessions
+	Codes     Codes
+	Access    Access
 	Signups   identity.Signups
 	Users     identity.Users
 	Fleet     Fleet
@@ -125,7 +119,6 @@ type Deps struct {
 
 // Services is the business layer.
 type Services struct {
-	Auth      *AuthService
 	Shipments *ShipmentService
 	// Customers is the customer module: tracking, and confirming a delivery.
 	Customers customer.Customers
@@ -169,7 +162,7 @@ func New(d Deps) *Services {
 	if d.Publisher == nil {
 		d.Publisher = nopPublisher{}
 	}
-	c := &core{pool: d.Pool, direct: d.Direct, q: db.New(d.Pool), log: d.Log, pub: d.Publisher, now: d.Now, cfg: d.Settings, auditLog: d.Audit, companies: d.Companies, sessions: d.Sessions, codes: d.Codes, links: d.Links, signups: d.Signups, users: d.Users, fleet: d.Fleet, shipmentData: d.Shipments, shipmentFiles: d.ShipmentFiles, feed: d.Feed, devices: d.Devices, pushes: d.Pushes, texts: d.Texts, emails: d.Emails, uploads: d.Uploads,
+	c := &core{pool: d.Pool, direct: d.Direct, q: db.New(d.Pool), log: d.Log, pub: d.Publisher, now: d.Now, cfg: d.Settings, auditLog: d.Audit, companies: d.Companies, sessions: d.Sessions, codes: d.Codes, access: d.Access, signups: d.Signups, users: d.Users, fleet: d.Fleet, shipmentData: d.Shipments, shipmentFiles: d.ShipmentFiles, feed: d.Feed, devices: d.Devices, pushes: d.Pushes, texts: d.Texts, emails: d.Emails, uploads: d.Uploads,
 		positions: d.Positions, bus: d.Bus, work: d.Work}
 
 	s := &Services{Uploads: d.Uploads}
@@ -186,11 +179,10 @@ func New(d Deps) *Services {
 	s.Shipments = &ShipmentService{core: c, media: s.Media}
 	s.Customers = newCustomers(s.Shipments)
 	s.ForNotify = ForNotify{shipments: s.Shipments}
-	s.Auth = &AuthService{core: c}
 	s.Users = &UserService{core: c}
 	s.Fleet, s.ForFleet = d.Fleet, ForFleet{core: c}
 	s.Billing = &BillingService{core: c, providers: d.Payments}
-	s.Tenants = &TenantService{core: c, auth: s.Auth, billing: s.Billing}
+	s.Tenants = &TenantService{core: c, billing: s.Billing}
 	s.Reports = &ReportService{core: c}
 	s.Tracking = &TrackingService{core: c}
 	s.Sync = &SyncService{core: c, shipments: s.Shipments, media: s.Media, tracking: s.Tracking}
@@ -217,9 +209,9 @@ type core struct {
 	// companies is the tenancy module; tenant has what a company pays for
 	// as well.
 	companies Companies
-	sessions  identity.Sessions
-	codes     identity.Codes
-	links     identity.Links
+	sessions  Sessions
+	codes     Codes
+	access    Access
 	signups   identity.Signups
 	users     identity.Users
 	fleet     Fleet
@@ -293,15 +285,6 @@ const (
 
 // SystemActor is the platform acting on its own, such as a scheduled check.
 var SystemActor = identity.SystemActor
-
-// randomToken returns n random bytes, URL-safe base64 encoded.
-func randomToken(n int) string {
-	b := make([]byte, n)
-	if _, err := rand.Read(b); err != nil {
-		panic(fmt.Sprintf("crypto/rand: %v", err))
-	}
-	return base64.RawURLEncoding.EncodeToString(b)
-}
 
 // isNoRows reports whether a query found nothing.
 // A person or shipment that isn't there counts too (identity.ErrNoUser,
