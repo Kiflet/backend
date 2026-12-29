@@ -583,6 +583,10 @@ func resultFor(r SyncResult, err error) SyncResult {
 		return r
 	}
 	r.OK = false
+	if database.Unstorable(err) {
+		r.Code, r.Message = driversync.RefusedInvalid, "This has a character that can't be kept."
+		return r
+	}
 	de, ok := AsError(err)
 	if !ok {
 		r.Retry = true

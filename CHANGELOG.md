@@ -118,6 +118,12 @@ What changed in each release, newest first.
   text is being saved.** The report looked for its text, found none, and was
   then not kept because the text had just been saved, so the text stayed
   without a report for good.
+- **A text with a character the database can't keep is a bad value** (400), and
+  not a fault of ours (500): a NUL (`"\u0000"`), or bytes that aren't UTF-8 in
+  an address. A driver's note, report or delivery with one is refused for good,
+  where the phone was told to send it again and did so for ever. When a load's
+  history can't be written, the error is now the reason, and not that the
+  change failed at its end.
 - The API's specification says that adding a vehicle, inviting a colleague
   and bringing one back can be refused with a 402, which is what they answer
   while the company is read-only (its trial over, or an invoice long unpaid).
