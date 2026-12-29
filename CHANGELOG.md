@@ -99,6 +99,17 @@ What changed in each release, newest first.
   phone each ended the person's other sessions as a separate step, whose
   failure nobody was told of: the old sessions stayed signed in. Each is one
   transaction now.
+- **The shipments' spreadsheet has every shipment.** It stopped at 10,000
+  without saying so in the file, and those alike in what they were sorted by (a
+  status, a customer) could be in it twice or not at all. The shipments' list
+  has the same settled order, so that none is on two pages.
+- **A setting that must be true or false is refused when it is neither.**
+  `TRUST_PROXY=yes` counted as its default, false, so that every request seemed
+  to come from the proxy, and nothing said so. The app now doesn't start, and
+  names the setting, as it does for a bad number. Those of its kind are
+  `TRUST_PROXY`, `AUTO_MIGRATE`, `ALLOW_MOCK_PROVIDERS`,
+  `WEBHOOK_PRIVATE_TARGETS`, `S3_USE_SSL`, `S3_FORCE_PATH_STYLE` and
+  `DEV_RELOAD`: check a deployment's `.env` before it is updated.
 - **The API's specification documents `Location`** on the answers to booking a
   load and adding a driver, a vehicle or a colleague, which have always sent
   it. The integration tests now fail on a `Location` or `ETag` an operation
@@ -107,6 +118,12 @@ What changed in each release, newest first.
   text is being saved.** The report looked for its text, found none, and was
   then not kept because the text had just been saved, so the text stayed
   without a report for good.
+- **A text with a character the database can't keep is a bad value** (400), and
+  not a fault of ours (500): a NUL (`"\u0000"`), or bytes that aren't UTF-8 in
+  an address. A driver's note, report or delivery with one is refused for good,
+  where the phone was told to send it again and did so for ever. When a load's
+  history can't be written, the error is now the reason, and not that the
+  change failed at its end.
 - The API's specification says that adding a vehicle, inviting a colleague
   and bringing one back can be refused with a 402, which is what they answer
   while the company is read-only (its trial over, or an invoice long unpaid).

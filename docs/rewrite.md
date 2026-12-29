@@ -454,15 +454,15 @@ would carry over. Each is fixed in a pull request of its own, with a test:
    (`internal/service/auth.go:106`, `278`, `357`). If it fails, the old
    sessions stay signed in and nobody is told. The new password or PIN and
    the end of the old sessions belong in one transaction.
-2. **The shipments CSV stops at 10,000 rows without saying so**
+2. **The shipments CSV stops at 10,000 rows without saying so** (fixed)
    (`internal/web/app_shipments.go`, `shipmentCSV`). It should export every
    row.
 3. **A failure to close a load's alerts hides its cause**
    (`internal/service/alerts.go:101`). The error is dropped, and the change
    then fails at its commit with an error about something else. It should
    be returned.
-4. **A NUL character in a text is an internal error.** `"\u0000"` is valid
-   JSON, and Postgres keeps no such text: sent in almost any field, it is
+4. **A NUL character in a text is an internal error** (fixed). `"\u0000"` is
+   valid JSON, and Postgres keeps no such text: sent in almost any field, it is
    answered 500. It should be refused like any other bad value.
 5. **A dashboard can miss an update in its first instant.** An instance asks
    RabbitMQ for a company's live updates once its first dashboard has
@@ -470,9 +470,10 @@ would carry over. Each is fixed in a pull request of its own, with a test:
    The connection should open once updates reach it.
 6. **Lists change their order from one look to the next.** The reports'
    customers and routes are sorted by a count only, and so are cut off after
-   twenty at a different one each time; texts and loads of the same instant
-   have no order either. Each needs a last column that settles it.
-7. **A setting that is neither true nor false counts as its default.**
+   twenty at a different one each time; texts of the same instant have no
+   order either, nor had loads (fixed). Each needs a last column that settles
+   it.
+7. **A setting that is neither true nor false counts as its default** (fixed).
    `TRUST_PROXY=yes` leaves the proxy untrusted, so every request seems to
    come from it, and nothing says so (`internal/platform/config/env.go`,
    `yes`). The app should refuse to start, as it does for a bad number.

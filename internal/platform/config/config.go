@@ -94,8 +94,12 @@ func loadApp(c *Config) (err error) {
 	}
 	c.RedisURL = text("REDIS_URL", "")
 	c.SandboxURL = address("SANDBOX_URL")
-	c.AllowMockProviders = yes("ALLOW_MOCK_PROVIDERS", false)
-	c.PrivateWebhooks = yes("WEBHOOK_PRIVATE_TARGETS", !c.IsProduction())
+	if c.AllowMockProviders, err = yes("ALLOW_MOCK_PROVIDERS", false); err != nil {
+		return err
+	}
+	if c.PrivateWebhooks, err = yes("WEBHOOK_PRIVATE_TARGETS", !c.IsProduction()); err != nil {
+		return err
+	}
 	if c.Timezone, err = time.LoadLocation(text("APP_TIMEZONE", "Africa/Addis_Ababa")); err != nil {
 		return fmt.Errorf("APP_TIMEZONE: %w", err)
 	}

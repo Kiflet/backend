@@ -289,19 +289,23 @@ func (s *ShipmentService) RecordPOD(ctx context.Context, a Actor, id uuid.UUID, 
 
 		if held != "" {
 			details["pod_id"], details["reason"] = podID.String(), held
-			s.event(ctx, q, tx, a, cur, shipments.Change{
+			if err := s.event(ctx, q, tx, a, cur, shipments.Change{
 				Type: "pod_held", Lat: in.Lat, Lng: in.Lng, OccurredAt: recorded, DriverID: database.OrZero(driverID),
 				Note: "Received by " + in.RecipientName, Details: details,
-			})
+			}); err != nil {
+				return err
+			}
 			result = heldForReview(held)
 			return nil
 		}
 
-		s.event(ctx, q, tx, a, cur, shipments.Change{
+		if err := s.event(ctx, q, tx, a, cur, shipments.Change{
 			Type: "pod_recorded", Lat: in.Lat, Lng: in.Lng, OccurredAt: recorded,
 			Note: "Received by " + in.RecipientName, Details: details,
 			POD: &shipments.PODCheck{Driver: database.OrZero(driverID), HaveFix: haveFix, Verified: verified, Distance: distance, Reason: in.LocationReason},
-		})
+		}); err != nil {
+			return err
+		}
 		if cur.Status == model.StatusDelivered {
 			// The office confirmed it first, by phone or from the driver's
 			// SMS; this is the proof it lacked.
@@ -361,19 +365,23 @@ func (s *ShipmentService) AcceptHeldPOD(ctx context.Context, a Actor, id, podID 
 				return err
 			}
 			// The previous driver's app drops the shipment on its next sync.
-			s.event(ctx, q, tx, a, cur, shipments.Change{
+			if err := s.event(ctx, q, tx, a, cur, shipments.Change{
 				Type: "assigned", DriverID: pod.DriverID, PreviousDriverID: database.OrZero(previous),
 				Note: "Credited with the delivery",
-			})
+			}); err != nil {
+				return err
+			}
 		}
 		if err := q.ReviewPOD(ctx, db.ReviewPODParams{Status: PODAccepted, ReviewedBy: database.OrNull(a.UserID), ID: podID, TenantID: a.TenantID}); err != nil {
 			return err
 		}
-		s.event(ctx, q, tx, a, cur, shipments.Change{
+		if err := s.event(ctx, q, tx, a, cur, shipments.Change{
 			Type: "pod_accepted", DriverID: pod.DriverID,
 			Note:    "Received by " + pod.RecipientName,
 			Details: map[string]any{"pod_id": podID.String(), "driver": pod.DriverName},
-		})
+		}); err != nil {
+			return err
+		}
 		s.audit(ctx, q, a, "pod_accepted", "shipment", id, map[string]any{"status": cur.Status}, map[string]any{"pod_id": podID.String()})
 		out, err = s.applyStatus(ctx, q, tx, a, cur, StatusChange{
 			Status: model.StatusDelivered, By: model.ActorReview, recipient: pod.RecipientName,
@@ -407,11 +415,13 @@ func (s *ShipmentService) DismissHeldPOD(ctx context.Context, a Actor, id, podID
 		if err := q.ReviewPOD(ctx, db.ReviewPODParams{Status: PODDismissed, ReviewedBy: database.OrNull(a.UserID), ID: podID, TenantID: a.TenantID}); err != nil {
 			return err
 		}
-		s.event(ctx, q, tx, a, cur, shipments.Change{
+		if err := s.event(ctx, q, tx, a, cur, shipments.Change{
 			Type: "pod_dismissed", DriverID: pod.DriverID,
 			Note:    "Received by " + pod.RecipientName,
 			Details: map[string]any{"pod_id": podID.String(), "driver": pod.DriverName},
-		})
+		}); err != nil {
+			return err
+		}
 		s.audit(ctx, q, a, "pod_dismissed", "shipment", id, nil, map[string]any{"pod_id": podID.String()})
 		return nil
 	})

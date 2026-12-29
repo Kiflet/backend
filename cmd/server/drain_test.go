@@ -37,7 +37,13 @@ func TestDrain(t *testing.T) {
 	if closes, err := ask(kept); err != nil || !closes {
 		t.Errorf("stopping, on the connection it had: closes %v, %v", closes, err)
 	}
-	if _, err := ask(&http.Client{Transport: &http.Transport{}}); err == nil {
-		t.Error("stopping: took a new connection")
+	// The listener closes just after it says that it is stopping.
+	for giveUp := time.Now().Add(5 * time.Second); ; time.Sleep(time.Millisecond) {
+		if _, err := ask(&http.Client{Transport: &http.Transport{}}); err != nil {
+			break
+		}
+		if time.Now().After(giveUp) {
+			t.Fatal("stopping: still takes new connections")
+		}
 	}
 }

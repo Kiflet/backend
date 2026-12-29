@@ -19,10 +19,12 @@ type HTTP struct {
 }
 
 func loadHTTP(c *Config) (err error) {
-	c.HTTP = HTTP{
-		Port:       text("PORT", "8080"),
-		TrustProxy: yes("TRUST_PROXY", false),
-		DevReload:  yes("DEV_RELOAD", false),
+	c.HTTP = HTTP{Port: text("PORT", "8080")}
+	if c.HTTP.TrustProxy, err = yes("TRUST_PROXY", false); err != nil {
+		return err
+	}
+	if c.HTTP.DevReload, err = yes("DEV_RELOAD", false); err != nil {
+		return err
 	}
 	c.HTTP.DriverAPIPerAddress, err = number("DRIVER_API_PER_ADDRESS", 12000, atLeast(0),
 		"a number of requests a minute, or 0 for no limit")

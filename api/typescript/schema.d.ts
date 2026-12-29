@@ -8465,7 +8465,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Every shipment that matches, up to 10,000, in UTF-8 with a byte order mark for Excel */
+            /** @description Every shipment that matches, in UTF-8 with a byte order mark for Excel */
             200: {
                 headers: {
                     /** @description The file's name. */

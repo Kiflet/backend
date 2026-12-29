@@ -5,7 +5,7 @@ import (
 	"crypto/rand"
 	"errors"
 	"fmt"
-	"log/slog"
+	"iter"
 	"math"
 	"strconv"
 	"strings"
@@ -25,7 +25,6 @@ import (
 	"github.com/kiflet/backend/internal/platform/events"
 	"github.com/kiflet/backend/internal/platform/geo"
 	"github.com/kiflet/backend/internal/platform/phone"
-	"github.com/kiflet/backend/pkg/logger"
 )
 
 // ShipmentService owns the shipment lifecycle: creation, edits, assignment,
@@ -413,9 +412,13 @@ func (s *ShipmentService) book(ctx context.Context, q *db.Queries, tx *database.
 		return out, err
 	}
 
-	s.event(ctx, q, tx, a, out, shipments.Change{Type: "created", To: model.StatusPending, Public: true})
+	if err := s.event(ctx, q, tx, a, out, shipments.Change{Type: "created", To: model.StatusPending, Public: true}); err != nil {
+		return out, err
+	}
 	if driver != nil {
-		s.event(ctx, q, tx, a, out, shipments.Change{Type: "assigned", To: model.StatusAssigned, DriverID: driver.ID, Public: true, NewDriver: true})
+		if err := s.event(ctx, q, tx, a, out, shipments.Change{Type: "assigned", To: model.StatusAssigned, DriverID: driver.ID, Public: true, NewDriver: true}); err != nil {
+			return out, err
+		}
 	}
 	return out, nil
 }
@@ -506,7 +509,9 @@ func (s *ShipmentService) Update(ctx context.Context, a Actor, id uuid.UUID, cha
 			ev.VisibleToDriver = true
 			ev.Note = "Shipment details updated: " + strings.Join(changed, ", ")
 		}
-		s.event(ctx, q, tx, a, out, ev)
+		if err := s.event(ctx, q, tx, a, out, ev); err != nil {
+			return err
+		}
 		return nil
 	})
 	return out, err
@@ -609,7 +614,9 @@ func (s *ShipmentService) Assign(ctx context.Context, a Actor, id uuid.UUID, dri
 		if v, err := s.fleet.Vehicle(ctx, q.Conn(), a.TenantID, vid); err == nil {
 			ev.Details = map[string]any{"vehicle": v.Plate}
 		}
-		s.event(ctx, q, tx, a, out, ev)
+		if err := s.event(ctx, q, tx, a, out, ev); err != nil {
+			return err
+		}
 		return nil
 	})
 	return out, err
@@ -636,9 +643,11 @@ func (s *ShipmentService) Unassign(ctx context.Context, a Actor, id uuid.UUID) (
 		if err != nil {
 			return err
 		}
-		s.event(ctx, q, tx, a, out, shipments.Change{
+		if err := s.event(ctx, q, tx, a, out, shipments.Change{
 			Type: "unassigned", From: cur.Status, To: model.StatusPending, PreviousDriverID: database.OrZero(cur.DriverID),
-		})
+		}); err != nil {
+			return err
+		}
 		return nil
 	})
 	return out, err
@@ -773,18 +782,57 @@ var ShipmentSorts = []string{
 	"customer", "customer_desc", "tracking", "tracking_desc", "driver", "driver_desc", "route", "route_desc",
 }
 
-// Exported is a page of shipments for a file of them all, from the copy of
-// the database when there is one.
-func (s *ShipmentService) Exported(ctx context.Context, tenantID uuid.UUID, f ShipmentFilter) (rows []db.ListShipmentsRow, err error) {
-	err = s.pool.FromCopy(ctx, func(ctx context.Context) error {
-		rows, _, err = s.List(ctx, tenantID, f)
-		return err
-	})
-	return rows, err
+// exportPage is how many shipments a file of them all is read at a time. Each
+// page sorts them all again, so it is large.
+const exportPage = 5000
+
+// Exported is every shipment a filter finds, in its order, for a file of them,
+// from the copy of the database when there is one. Its page is left out. An
+// error is the last thing it gives.
+func (s *ShipmentService) Exported(ctx context.Context, tenantID uuid.UUID, f ShipmentFilter) iter.Seq2[db.ListShipmentsRow, error] {
+	return func(yield func(db.ListShipmentsRow, error) bool) {
+		list := listParams(tenantID, f)
+		list.RowLimit, list.RowOffset = exportPage, 0
+		for {
+			var rows []db.ListShipmentsRow
+			err := s.pool.FromCopy(ctx, func(ctx context.Context) (err error) {
+				rows, err = s.q.ListShipments(ctx, list)
+				return err
+			})
+			if err != nil {
+				yield(db.ListShipmentsRow{}, err)
+				return
+			}
+			for _, row := range rows {
+				if !yield(row, nil) {
+					return
+				}
+			}
+			if len(rows) < exportPage {
+				return
+			}
+			list.RowOffset += exportPage
+		}
+	}
 }
 
 // List returns a page of shipments and the total matching.
 func (s *ShipmentService) List(ctx context.Context, tenantID uuid.UUID, f ShipmentFilter) ([]db.ListShipmentsRow, int64, error) {
+	list := listParams(tenantID, f)
+	rows, err := s.q.ListShipments(ctx, list)
+	if err != nil {
+		return nil, 0, err
+	}
+	total, err := s.q.CountShipments(ctx, db.CountShipmentsParams{
+		TenantID: list.TenantID, Statuses: list.Statuses, DriverID: list.DriverID, VehicleID: list.VehicleID,
+		Priority: list.Priority, DateFrom: list.DateFrom, DateTo: list.DateTo, Origin: list.Origin,
+		Destination: list.Destination, Query: list.Query,
+	})
+	return rows, total, err
+}
+
+// listParams are a filter as ListShipments takes it.
+func listParams(tenantID uuid.UUID, f ShipmentFilter) db.ListShipmentsParams {
 	limit, offset := pageBounds(f.Page, f.PerPage)
 	statuses := []string{}
 	for _, st := range f.Statuses {
@@ -812,7 +860,7 @@ func (s *ShipmentService) List(ctx context.Context, tenantID uuid.UUID, f Shipme
 		query = local
 	}
 
-	list := db.ListShipmentsParams{
+	return db.ListShipmentsParams{
 		TenantID:    tenantID,
 		Statuses:    statuses,
 		DriverID:    database.OrNull(toUUID(f.DriverID)),
@@ -827,16 +875,6 @@ func (s *ShipmentService) List(ctx context.Context, tenantID uuid.UUID, f Shipme
 		RowLimit:    limit,
 		RowOffset:   offset,
 	}
-	rows, err := s.q.ListShipments(ctx, list)
-	if err != nil {
-		return nil, 0, err
-	}
-	total, err := s.q.CountShipments(ctx, db.CountShipmentsParams{
-		TenantID: list.TenantID, Statuses: list.Statuses, DriverID: list.DriverID, VehicleID: list.VehicleID,
-		Priority: list.Priority, DateFrom: list.DateFrom, DateTo: list.DateTo, Origin: list.Origin,
-		Destination: list.Destination, Query: list.Query,
-	})
-	return rows, total, err
 }
 
 // escapeLike neutralises LIKE wildcards in a search term.
@@ -1057,27 +1095,34 @@ func (s *ShipmentService) DeliveredSince(ctx context.Context, tenantID uuid.UUID
 // History
 // ---------------------------------------------------------------------------
 
-// event records a change in a shipment's history and publishes it, in
-// the transaction of the change; false when the device sent it before. sh
-// is the shipment as it is after the change.
-func (s *ShipmentService) event(ctx context.Context, q *db.Queries, tx *database.Tx, a Actor, sh shipments.Shipment, e shipments.Change) bool {
+// event records a change in a shipment's history and publishes it, in the
+// transaction of the change, which fails without it. sh is the shipment as it
+// is after the change.
+func (s *ShipmentService) event(ctx context.Context, q *db.Queries, tx *database.Tx, a Actor, sh shipments.Shipment, e shipments.Change) error {
+	_, err := s.record(ctx, q, tx, a, sh, e)
+	return err
+}
+
+// record is event, and says whether the change is new: false when the device
+// sent it before.
+func (s *ShipmentService) record(ctx context.Context, q *db.Queries, tx *database.Tx, a Actor, sh shipments.Shipment, e shipments.Change) (bool, error) {
 	if e.OccurredAt.IsZero() {
 		e.OccurredAt = s.now()
 	}
 	// The company rides on the event, read once in the transaction
 	// (audit D9).
 	if e.Company.ID == uuid.Nil {
-		if t, err := s.tenantIn(ctx, q, tx, sh.TenantID); err == nil {
-			e.Company = companyOf(t)
+		t, err := s.tenantIn(ctx, q, tx, sh.TenantID)
+		if err != nil {
+			return false, err
 		}
+		e.Company = companyOf(t)
 	}
-	recorded, err := s.shipmentData.Record(ctx, tx, a, sh, e)
+	fresh, err := s.shipmentData.Record(ctx, tx, a, sh, e)
 	if err != nil {
-		// A failed write spoils the transaction, so the change fails with
-		// it: no change goes in without its event.
-		s.log.ErrorContext(ctx, "record shipment event", logger.Err(err), slog.String("type", e.Type))
+		return false, fmt.Errorf("record shipment event %s: %w", e.Type, err)
 	}
-	return recorded
+	return fresh, nil
 }
 
 // liveShipment tells the company's dashboards that a shipment changed,
