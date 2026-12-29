@@ -156,7 +156,7 @@ func (c *core) alertsFor(ctx context.Context, tx *database.Tx, ev events.Event) 
 					to = " to " + e.Recipient
 				}
 				raise(database.OrZero(sh.DriverID), AlertDelivered, SeverityInfo, fmt.Sprintf("%s was delivered%s in %s.",
-					sh.TrackingNumber, to, place(sh.DestinationCity, sh.DestinationAddress)))
+					sh.TrackingNumber, to, shipments.Place(sh.DestinationCity, sh.DestinationAddress)))
 			}
 		}
 

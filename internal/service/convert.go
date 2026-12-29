@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math"
 	"strconv"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -43,6 +44,10 @@ func toText(s string) *string {
 		return nil
 	}
 	return &s
+}
+
+func (c *core) formatWhen(t time.Time) string {
+	return t.In(c.cfg.Location).Format("Mon 2 Jan 15:04")
 }
 
 // truncate is s, or its first n letters when it is longer.

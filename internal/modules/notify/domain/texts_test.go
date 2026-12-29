@@ -110,3 +110,11 @@ func TestLetter(t *testing.T) {
 		t.Errorf("to no one by name: %q, want %q", got, want)
 	}
 }
+
+func TestCut(t *testing.T) {
+	for in, want := range map[string]string{"": "", "abc": "abc", "abcd": "abc", "ሀሁ": "ሀሁ", "ሀሁሂሃ": "ሀሁሂ"} {
+		if got := Cut(in, 3); got != want {
+			t.Errorf("Cut(%q, 3) = %q, want %q", in, got, want)
+		}
+	}
+}

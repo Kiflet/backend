@@ -22,7 +22,7 @@ func (t *Texts) Report(ctx context.Context, r notify.TextReport) (bool, error) {
 	}
 	why := ""
 	if delivery == domain.Undelivered {
-		if why = cut(r.Detail, errorLength); why == "" {
+		if why = domain.Cut(r.Detail, errorLength); why == "" {
 			why = "the network could not deliver it"
 		}
 	}

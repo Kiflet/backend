@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kiflet/backend/internal/platform/api"
 	"github.com/kiflet/backend/internal/platform/text"
 	"github.com/kiflet/backend/internal/service"
 )
@@ -23,7 +24,7 @@ func pushToken() string { return fmt.Sprintf("ExponentPushToken[%d]", rand.Int64
 // pushTo registers a token for the driver's phone.
 func (d *driverApp) pushTo(token string) int {
 	d.e.t.Helper()
-	return d.e.api(http.MethodPost, "/api/v1/driver/push-token", d.token, service.PushToken{Token: token, Platform: "android", DeviceID: d.device}, nil)
+	return d.e.api(http.MethodPost, "/api/v1/driver/push-token", d.token, api.PushToken{Token: token, Platform: "android", DeviceId: d.device}, nil)
 }
 
 // pushesTo is how many notifications a token has been sent.
@@ -128,17 +129,17 @@ func TestPushTokens(t *testing.T) {
 	if st := next.pushTo(now); st != http.StatusOK || holder(now) != nextID {
 		t.Errorf("signed in on by another driver: status %d, held by %q", st, holder(now))
 	}
-	for name, bad := range map[string]service.PushToken{
-		"not a token":    {Token: "hello", Platform: "android", DeviceID: "d"},
-		"the PWA":        {Token: pushToken(), Platform: "pwa", DeviceID: "d"},
-		"a long device":  {Token: pushToken(), Platform: "ios", DeviceID: strings.Repeat("d", 101)},
+	for name, bad := range map[string]api.PushToken{
+		"not a token":    {Token: "hello", Platform: "android", DeviceId: "d"},
+		"the PWA":        {Token: pushToken(), Platform: "pwa", DeviceId: "d"},
+		"a long device":  {Token: pushToken(), Platform: "ios", DeviceId: strings.Repeat("d", 101)},
 		"nothing at all": {},
 	} {
 		if st := e.api(http.MethodPost, "/api/v1/driver/push-token", d.token, bad, nil); st != http.StatusBadRequest {
 			t.Errorf("%s: status %d", name, st)
 		}
 	}
-	if st := e.api(http.MethodPost, "/api/v1/driver/push-token", "", service.PushToken{}, nil); st != http.StatusUnauthorized {
+	if st := e.api(http.MethodPost, "/api/v1/driver/push-token", "", api.PushToken{}, nil); st != http.StatusUnauthorized {
 		t.Errorf("without a token: status %d", st)
 	}
 }

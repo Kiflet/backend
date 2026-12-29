@@ -22,7 +22,6 @@ import (
 	"github.com/kiflet/backend/internal/modules/customer"
 	"github.com/kiflet/backend/internal/modules/driversync"
 	"github.com/kiflet/backend/internal/modules/identity"
-	"github.com/kiflet/backend/internal/modules/notify"
 	"github.com/kiflet/backend/internal/modules/proof"
 	"github.com/kiflet/backend/internal/modules/shipments"
 	"github.com/kiflet/backend/internal/modules/tenancy"
@@ -103,9 +102,8 @@ type Deps struct {
 	Feed driversync.Feed
 	// Devices are the same module's: the drivers' phones.
 	Devices driversync.Devices
-	// Pushes are the notify module's: notifications on drivers' phones.
-	Pushes notify.Pushes
-	// Texts and Emails are the same module's.
+	// Pushes, Texts and Emails are the notify module's.
+	Pushes Pushes
 	Texts  Texts
 	Emails Emails
 	// Uploads are the proof module's: files a driver's app is about to
@@ -189,7 +187,6 @@ func New(d Deps) *Services {
 	c.alerts = s.Alerts
 	s.Media = &MediaService{core: c, store: d.Storage, pod: podStorage(d.Storage)}
 	s.Shipments = &ShipmentService{core: c, media: s.Media}
-	c.bus.Within("shipment.*", s.Shipments.notifyFor)
 	s.Customers = newCustomers(s.Shipments)
 	s.ForNotify = ForNotify{shipments: s.Shipments}
 	s.Auth = &AuthService{core: c}
@@ -233,7 +230,7 @@ type core struct {
 	shipmentFiles shipments.Files
 	feed          driversync.Feed
 	devices       driversync.Devices
-	pushes        notify.Pushes
+	pushes        Pushes
 	texts         Texts
 	emails        Emails
 	uploads       proof.Uploads

@@ -12,6 +12,7 @@ import (
 	"github.com/kiflet/backend/internal/db"
 	apihttp "github.com/kiflet/backend/internal/http"
 	"github.com/kiflet/backend/internal/model"
+	"github.com/kiflet/backend/internal/modules/tenancy"
 	"github.com/kiflet/backend/internal/platform/api"
 	"github.com/kiflet/backend/internal/platform/geo"
 	"github.com/kiflet/backend/internal/platform/text"
@@ -251,8 +252,10 @@ func (s *Server) companySettings(r *http.Request) (int32, any, error) {
 	for _, l := range text.Languages {
 		out.Languages = append(out.Languages, api.LanguageOption{Code: l.Code, Name: l.Name})
 	}
-	for _, p := range s.svc.Tenants.SMSPreviews(t) {
-		out.Previews = append(out.Previews, api.TextPreview{Text: officeCode(text.KindCustomerText, p.Text), Language: p.Lang, Body: p.Body, Characters: p.Chars, Parts: int(p.Parts)})
+	for _, p := range s.previews(tenancy.Tenant(t)) {
+		out.Previews = append(out.Previews, api.TextPreview{
+			Text: officeCode(text.KindCustomerText, string(p.Text)), Language: p.Language, Body: p.Body, Characters: p.Characters, Parts: p.Parts,
+		})
 	}
 	return t.Version, out, nil
 }

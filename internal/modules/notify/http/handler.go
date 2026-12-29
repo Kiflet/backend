@@ -1,5 +1,5 @@
 // Package http is the notify module's side of the network: the operations of
-// the API about texts, and the SMS provider's own calls. Each reads its
+// the API about texts and pushes, and the SMS provider's own calls. Each reads its
 // request, calls one use case and writes the answer; who may call an operation
 // is internal/web's router's to check.
 package http
@@ -30,8 +30,14 @@ type inbox interface {
 	Receive(ctx context.Context, in notify.ReceivedText) (notify.Handled, error)
 }
 
+// phones keep where to reach drivers' phones (app.Pushes).
+type phones interface {
+	Register(ctx context.Context, p notify.Phone) error
+}
+
 // Handler answers the operations.
 type Handler struct {
+	phones  phones
 	log     textLog
 	inbox   inbox
 	number  string
@@ -40,8 +46,9 @@ type Handler struct {
 
 // Deps are what a Handler needs.
 type Deps struct {
-	Log   textLog
-	Inbox inbox
+	Log    textLog
+	Inbox  inbox
+	Phones phones
 	// Number is the one drivers text, if there is one.
 	Number string
 	// StandIn is set when the provider only pretends to send texts, which is
@@ -51,7 +58,7 @@ type Deps struct {
 
 // New makes a Handler.
 func New(d Deps) *Handler {
-	return &Handler{log: d.Log, inbox: d.Inbox, number: d.Number, standIn: d.StandIn}
+	return &Handler{phones: d.Phones, log: d.Log, inbox: d.Inbox, number: d.Number, standIn: d.StandIn}
 }
 
 // Callbacks answer the SMS provider's calls. They aren't of the API, so not in

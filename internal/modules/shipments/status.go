@@ -15,6 +15,12 @@ const (
 	StatusCancelled = domain.StatusCancelled
 )
 
+// PriorityNormal is a load's priority unless someone raised it.
+const PriorityNormal = domain.PriorityNormal
+
+// IsActive reports whether a load in this status is a driver's work.
+func IsActive(status string) bool { return domain.IsActiveStatus(status) }
+
 // IsOnRoad reports whether a load in this status is being driven.
 func IsOnRoad(status string) bool { return domain.IsOnRoad(status) }
 

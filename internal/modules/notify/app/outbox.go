@@ -1,3 +1,5 @@
+// Package app is the notify module's use cases: texts (Texts, LoadTexts and
+// Inbox), email (Emails) and pushes to drivers' phones (Pushes).
 package app
 
 import (
@@ -71,15 +73,6 @@ func kept(secret bool, body string) string {
 		return "[redacted]"
 	}
 	return body
-}
-
-// cut is s, or its first n letters when it is longer.
-func cut(s string, n int) string {
-	if len(s) <= n {
-		return s
-	}
-	letters := []rune(s)
-	return string(letters[:min(n, len(letters))])
 }
 
 // isDuplicate says whether a row wasn't stored because there is one like it.

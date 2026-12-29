@@ -768,6 +768,11 @@ What changed in each release, newest first.
   see and the database keeps is the same, but for one thing: a parameter of
   the vehicles' list sent twice (`?tab=all&tab=road`) is refused, where the
   first was taken.
+- **The notify module is rewritten too** (`docs/rewrite.md`, step 5), and has
+  the words of the texts about a load, which were in
+  `internal/service/notify.go`. What an event means for a driver, and what a
+  push says of it, are rules of their own, tested without a database. Nothing
+  a customer or a driver reads changes.
 - **Texts and email are in the notify module** (`docs/rewrite.md`, step 5):
   queueing them within a company's limits, sending and trying again, the
   provider's reports, the texts drivers send, and the page that lists them
