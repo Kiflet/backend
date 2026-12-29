@@ -9,6 +9,7 @@ import (
 	"github.com/kiflet/backend/internal/db"
 	"github.com/kiflet/backend/internal/modules/fleet"
 	fleetdomain "github.com/kiflet/backend/internal/modules/fleet/domain"
+	"github.com/kiflet/backend/internal/modules/notify"
 	"github.com/kiflet/backend/internal/platform/database"
 )
 
@@ -89,9 +90,7 @@ func (f ForFleet) RequireWritable(ctx context.Context, conn database.Conn, tenan
 
 // TextDriver queues a text from the office to a driver.
 func (f ForFleet) TextDriver(ctx context.Context, tx *database.Tx, tenantID uuid.UUID, phone, body string) {
-	f.core.enqueueSMS(ctx, db.New(tx), tx, outboundSMS{
-		TenantID: tenantID, Phone: phone, Purpose: PurposeDriverMessage, Body: body,
-	})
+	f.core.texts.Queue(ctx, tx, notify.Text{TenantID: tenantID, Phone: phone, Purpose: notify.DriverMessage, Body: body})
 }
 
 // RecentLoads are the latest loads a vehicle carried, newest first.

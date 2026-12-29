@@ -768,6 +768,17 @@ What changed in each release, newest first.
   see and the database keeps is the same, but for one thing: a parameter of
   the vehicles' list sent twice (`?tab=all&tab=road`) is refused, where the
   first was taken.
+- **Texts and email are in the notify module** (`docs/rewrite.md`, step 5):
+  queueing them within a company's limits, sending and trying again, the
+  provider's reports, the texts drivers send, and the page that lists them
+  move from `internal/service/sms.go` and `mail.go`, and their handlers from
+  `internal/web`. Whether a message holds a secret now follows from what it is
+  for, where each caller used to say so. What clients see and the database
+  keeps is the same, but for two things: `page` or `per_page` sent twice to the
+  texts' list is refused, where the first was taken, and a database error in
+  finding whose number a text came from is answered as one, where the sender
+  was taken for a stranger. Errors in storing what became of a message were
+  dropped and are now logged.
 - **`internal/http` has what every operation shares** (`docs/rewrite.md`,
   step 3), once each: the shape of answers and errors, `Idempotency-Key`,
   `ETag` and `If-Match`, and the server generated from the specification, to

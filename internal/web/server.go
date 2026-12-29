@@ -61,12 +61,25 @@ type Server struct {
 	// replays has a create run once for each Idempotency-Key.
 	replays apihttp.Replays
 	// ops are the operations of the modules rewritten so far.
-	ops *api.ServerInterfaceWrapper
+	ops   *api.ServerInterfaceWrapper
+	texts TextCallbacks
+}
+
+// TextCallbacks answer the SMS provider's calls (notify/http.Callbacks).
+type TextCallbacks interface {
+	Received(w http.ResponseWriter, r *http.Request)
+	Reported(w http.ResponseWriter, r *http.Request)
+}
+
+// Modules is what the server serves of the modules rewritten so far.
+type Modules struct {
+	Operations *api.ServerInterfaceWrapper
+	Texts      TextCallbacks
 }
 
 // New builds the server.
 // rdb, when not nil, shares the request limits between instances.
-func New(cfg *config.Config, svc *service.Services, pool *database.Pool, hub *websocket.Hub, rdb redis.UniversalClient, ops *api.ServerInterfaceWrapper, log *slog.Logger) (*Server, error) {
+func New(cfg *config.Config, svc *service.Services, pool *database.Pool, hub *websocket.Hub, rdb redis.UniversalClient, modules Modules, log *slog.Logger) (*Server, error) {
 	var root fs.FS = embedded
 	if cfg.HTTP.DevReload {
 		root = os.DirFS("internal/web")
@@ -78,8 +91,8 @@ func New(cfg *config.Config, svc *service.Services, pool *database.Pool, hub *we
 	s := &Server{
 		cfg: cfg, svc: svc, log: log, hub: hub, pool: pool, assets: assets, started: time.Now(), redis: rdb,
 		replays: apihttp.NewReplays(svc.Idempotency, log),
-		ops:     ops,
-		mockSMS: svc.SMS.ProviderName() == "mock", mockMail: svc.Mail.ProviderName() == "mock",
+		ops:     modules.Operations, texts: modules.Texts,
+		mockSMS: cfg.SMS.Provider == config.Mock, mockMail: cfg.Mail.Provider == config.Mock,
 	}
 	s.driverConfig = sync.OnceValues(s.buildDriverConfig)
 	for _, p := range svc.Billing.Providers() {
@@ -230,8 +243,8 @@ func (s *Server) Handler() http.Handler {
 	r.Route("/api/callbacks", func(r chi.Router) {
 		r.Use(general)
 		r.Use(s.decompressBody)
-		r.Post("/sms/inbound", s.apiSMSInbound)
-		r.Post("/sms/status", s.apiSMSStatus)
+		r.Post("/sms/inbound", s.texts.Received)
+		r.Post("/sms/status", s.texts.Reported)
 		// Each payment provider's calls: how a payment went, and for one
 		// whose payers pay by reference, the look-ups before it.
 		for _, p := range s.svc.Billing.Providers() {

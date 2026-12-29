@@ -13,6 +13,7 @@ import (
 
 	"github.com/kiflet/backend/internal/db"
 	"github.com/kiflet/backend/internal/model"
+	"github.com/kiflet/backend/internal/modules/notify"
 	"github.com/kiflet/backend/internal/platform/database"
 	"github.com/kiflet/backend/internal/platform/phone"
 	"github.com/kiflet/backend/pkg/logger"
@@ -473,7 +474,7 @@ func (s *BillingService) settle(ctx context.Context, q *db.Queries, tx *database
 		paragraphs = append(paragraphs, fmt.Sprintf("You're now on the %s plan, with up to %d drivers.", model.PlanName(sub.Plan), sub.MaxDrivers))
 	}
 	paragraphs = append(paragraphs, "The invoice, marked paid, is here: "+s.invoiceURL(inv))
-	return s.emailBilling(ctx, q, tx, t.ID, EmailReceipt, "Receipt for invoice "+inv.Number, paragraphs...)
+	return s.emailBilling(ctx, q, tx, t.ID, notify.EmailReceipt, "Receipt for invoice "+inv.Number, paragraphs...)
 }
 
 // termsOrDefault is planTerms for a plan already paid for. Should the

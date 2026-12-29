@@ -9,6 +9,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/kiflet/backend/internal/db"
+	"github.com/kiflet/backend/internal/modules/notify"
 	"github.com/kiflet/backend/internal/platform/apperror"
 	"github.com/kiflet/backend/internal/platform/database"
 )
@@ -237,14 +238,16 @@ func (s *SupportService) tellPlatform(ctx context.Context, q *db.Queries, tx *da
 		what = "opened"
 	}
 	for _, a := range admins {
-		s.enqueueEmail(ctx, q, tx, outboundEmail{
+		s.emails.Queue(ctx, tx, notify.Email{
 			To:      a.Email,
+			Name:    a.FullName,
 			Subject: fmt.Sprintf("[#%d] %s — %s", number, subject, p.TenantName),
-			Body: s.emailBody(a.FullName,
+			Paragraphs: []string{
 				fmt.Sprintf("%s of %s %s ticket #%d:", p.Name, p.TenantName, what, number),
 				quote(body),
-				"Answer it at "+s.cfg.BaseURL+"/app/platform/support/"+id.String()),
-			Purpose: EmailSupport,
+				"Answer it at " + s.cfg.BaseURL + "/app/platform/support/" + id.String(),
+			},
+			Purpose: notify.EmailSupport,
 		})
 	}
 	return nil
@@ -267,15 +270,17 @@ func (s *SupportService) tellCompany(ctx context.Context, q *db.Queries, tx *dat
 		}
 	}
 	for _, r := range list {
-		s.enqueueEmail(ctx, q, tx, outboundEmail{
+		s.emails.Queue(ctx, tx, notify.Email{
 			TenantID: t.TenantID,
 			To:       r.email,
+			Name:     r.name,
 			Subject:  fmt.Sprintf("Re: [#%d] %s", t.Number, t.Subject),
-			Body: s.emailBody(r.name,
+			Paragraphs: []string{
 				fmt.Sprintf("%s support answered ticket #%d:", s.cfg.AppName, t.Number),
 				quote(body),
-				"Reply at "+s.cfg.BaseURL+"/app/help/"+t.ID.String()),
-			Purpose: EmailSupport,
+				"Reply at " + s.cfg.BaseURL + "/app/help/" + t.ID.String(),
+			},
+			Purpose: notify.EmailSupport,
 		})
 	}
 	return nil

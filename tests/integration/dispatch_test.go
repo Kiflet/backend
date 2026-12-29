@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kiflet/backend/internal/modules/shipments"
 	"github.com/kiflet/backend/internal/platform/api"
 	"github.com/kiflet/backend/internal/service"
 )
@@ -189,7 +190,7 @@ func TestNewDestinationTextsTheDriver(t *testing.T) {
 	d := e.signIn(phone, pin)
 	office.edit(shipmentID, fields{"destination": fields{"city": "Hawassa", "address": "Customer warehouse"}})
 	sms := e.received("sms", phone, "now goes to Hawassa")
-	if !strings.Contains(sms.Body, service.ShortRef(tracking)) {
+	if !strings.Contains(sms.Body, shipments.ShortRef(tracking)) {
 		t.Errorf("SMS %q should name the shipment", sms.Body)
 	}
 	resp, _ := d.sync(service.SyncRequest{})

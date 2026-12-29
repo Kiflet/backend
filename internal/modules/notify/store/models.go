@@ -3,3 +3,48 @@
 //   sqlc v1.30.0
 
 package store
+
+import (
+	"time"
+
+	"github.com/google/uuid"
+)
+
+type Email struct {
+	ID            uuid.UUID  `db:"id" json:"id"`
+	TenantID      *uuid.UUID `db:"tenant_id" json:"tenant_id"`
+	ToAddress     string     `db:"to_address" json:"to_address"`
+	Subject       string     `db:"subject" json:"subject"`
+	Body          string     `db:"body" json:"body"`
+	Purpose       string     `db:"purpose" json:"purpose"`
+	Sensitive     bool       `db:"sensitive" json:"sensitive"`
+	Status        string     `db:"status" json:"status"`
+	Attempts      int32      `db:"attempts" json:"attempts"`
+	LastError     *string    `db:"last_error" json:"last_error"`
+	Provider      *string    `db:"provider" json:"provider"`
+	NextAttemptAt time.Time  `db:"next_attempt_at" json:"next_attempt_at"`
+	SentAt        *time.Time `db:"sent_at" json:"sent_at"`
+	CreatedAt     time.Time  `db:"created_at" json:"created_at"`
+}
+
+type SmsMessage struct {
+	ID                uuid.UUID  `db:"id" json:"id"`
+	TenantID          *uuid.UUID `db:"tenant_id" json:"tenant_id"`
+	ShipmentID        *uuid.UUID `db:"shipment_id" json:"shipment_id"`
+	Direction         string     `db:"direction" json:"direction"`
+	Phone             string     `db:"phone" json:"phone"`
+	Body              string     `db:"body" json:"body"`
+	Purpose           string     `db:"purpose" json:"purpose"`
+	Sensitive         bool       `db:"sensitive" json:"sensitive"`
+	Status            string     `db:"status" json:"status"`
+	Attempts          int32      `db:"attempts" json:"attempts"`
+	LastError         *string    `db:"last_error" json:"last_error"`
+	Provider          *string    `db:"provider" json:"provider"`
+	NextAttemptAt     time.Time  `db:"next_attempt_at" json:"next_attempt_at"`
+	SentAt            *time.Time `db:"sent_at" json:"sent_at"`
+	CreatedAt         time.Time  `db:"created_at" json:"created_at"`
+	ProviderMessageID *string    `db:"provider_message_id" json:"provider_message_id"`
+	Delivery          *string    `db:"delivery" json:"delivery"`
+	DeliveryAt        *time.Time `db:"delivery_at" json:"delivery_at"`
+	Segments          int32      `db:"segments" json:"segments"`
+}

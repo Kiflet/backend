@@ -58,7 +58,7 @@ func newTextedTrip(t *testing.T, name string) *textedTrip {
 // text sends the code for this load by SMS, and checks what came of it.
 func (r *textedTrip) text(code, outcome string) {
 	r.t.Helper()
-	var out service.InboundResult
+	var out api.SmsSimulated
 	body := map[string]string{"from": r.phone, "message": "ET " + r.tracking[len(r.tracking)-4:] + " " + code}
 	if status := r.e.api("POST", "/api/callbacks/sms/inbound", "", body, &out); status != http.StatusOK || out.Outcome != outcome {
 		r.t.Fatalf("text %q: status %d, %+v, want %s", code, status, out, outcome)

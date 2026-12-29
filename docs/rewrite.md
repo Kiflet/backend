@@ -391,7 +391,7 @@ A module comes after the ones it calls.
 | | Module | Lines in `internal/service` | Pull requests | Takes in |
 |---:|---|---:|---:|---|
 | 1 | **fleet** (done) | 318 | 1 | vehicles, papers, the drivers' profile |
-| 2 | notify | 1,430 | 2 | the text and email senders, inbound texts, templates |
+| 2 | notify (texts and email done) | 1,430 | 3 | what gets queued work to its senders (`internal/platform/work`); texts, inbound ones too, and email; pushes, and what the texts about a load say |
 | 3 | identity, tenancy, audit | 2,126 | 3 | sign-in, sign-up, resets, the team and the drivers (their pages and accounts), settings |
 | 4 | shipments | 2,388 | 3 | booking, assigning, status, import, the board |
 | 5 | proof, customer | 670 | 1 | recording and reviewing a delivery, tracking pages' data |
@@ -424,6 +424,10 @@ same way. What it settled:
 - **A change is a function given the record as it is** (`VehicleChange.Apply`),
   so that a field left out stays as it is without the use case knowing what
   the request looked like.
+
+Notify settled one more. **Two modules that need each other are joined by the
+one that is made first** (`notify/app.Texts.WhenPaused`): texts tell the
+office when a company has used them up, by an alert, and alerts are texted.
 
 ### Step 6: the rest up to the rules (3)
 
@@ -472,6 +476,11 @@ would carry over. Each is fixed in a pull request of its own, with a test:
    `TRUST_PROXY=yes` leaves the proxy untrusted, so every request seems to
    come from it, and nothing says so (`internal/platform/config/env.go`,
    `yes`). The app should refuse to start, as it does for a bad number.
+8. **A text sent again under `messageId` or `MessageSid` is handled again.**
+   The inbound callback looks for those names among names it has put in lower
+   case, so it never finds them (`internal/modules/notify/http/callbacks.go`,
+   `Received`), and a report counts twice. The delivery reports' callback
+   reads both.
 
 The other errors dropped today are each looked at as their module moves.
 

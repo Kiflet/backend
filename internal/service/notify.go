@@ -11,6 +11,8 @@ import (
 
 	"github.com/kiflet/backend/internal/db"
 	"github.com/kiflet/backend/internal/model"
+	"github.com/kiflet/backend/internal/modules/notify"
+	notifydomain "github.com/kiflet/backend/internal/modules/notify/domain"
 	"github.com/kiflet/backend/internal/modules/shipments"
 	"github.com/kiflet/backend/internal/platform/database"
 	"github.com/kiflet/backend/internal/platform/events"
@@ -124,13 +126,13 @@ func receiver(sh shipments.Shipment) (name, phone string) {
 // notifyCustomer texts the people a shipment is for: toReceiver goes to
 // whoever takes delivery, and toCustomer to the customer who booked, when
 // that is someone else. An empty text is not sent.
-func (s *ShipmentService) notifyCustomer(ctx context.Context, q *db.Queries, tx *database.Tx, t db.Tenant, sh shipments.Shipment, toReceiver, toCustomer string) {
+func (s *ShipmentService) notifyCustomer(ctx context.Context, tx *database.Tx, t db.Tenant, sh shipments.Shipment, toReceiver, toCustomer string) {
 	send := func(phone, body string) {
 		if body == "" {
 			return
 		}
-		s.enqueueSMS(ctx, q, tx, outboundSMS{
-			TenantID: t.ID, ShipmentID: sh.ID, Phone: phone, Body: body, Purpose: PurposeCustomerUpdate,
+		s.texts.Queue(ctx, tx, notify.Text{
+			TenantID: t.ID, ShipmentID: sh.ID, Phone: phone, Body: body, Purpose: notify.CustomerUpdate,
 		})
 	}
 	_, to := receiver(sh)
@@ -166,9 +168,9 @@ func (s *ShipmentService) notifyFor(ctx context.Context, tx *database.Tx, ev eve
 			return err
 		}
 	}
-	driverText := func(id uuid.UUID, body, purpose string) {
+	driverText := func(id uuid.UUID, body string, purpose notify.Purpose) {
 		if d, err := s.user(ctx, q, sh.TenantID, id); err == nil && d.Phone != nil {
-			s.enqueueSMS(ctx, q, tx, outboundSMS{
+			s.texts.Queue(ctx, tx, notify.Text{
 				TenantID: sh.TenantID, ShipmentID: sh.ID, Phone: *d.Phone, Purpose: purpose, Body: body,
 			})
 		}
@@ -178,12 +180,12 @@ func (s *ShipmentService) notifyFor(ctx context.Context, tx *database.Tx, ev eve
 	case "created":
 		if t.SmsOnCreated {
 			body := s.customerCreatedText(t, sh)
-			s.notifyCustomer(ctx, q, tx, t, sh, body, body)
+			s.notifyCustomer(ctx, tx, t, sh, body, body)
 		}
 
 	case "assigned":
 		if t.SmsDriverOnAssign {
-			driverText(e.DriverID, s.driverAssignedText(t, sh), PurposeDriverAssigned)
+			driverText(e.DriverID, s.driverAssignedText(t, sh), notify.DriverAssigned)
 		}
 		// A load handed over on the road: the driver who had it stops.
 		if e.PreviousDriverID != uuid.Nil && model.IsOnRoad(e.From) {
@@ -192,28 +194,28 @@ func (s *ShipmentService) notifyFor(ctx context.Context, tx *database.Tx, ev eve
 				return err
 			}
 			driverText(e.PreviousDriverID, fmt.Sprintf("%s: shipment %s has been handed to %s.",
-				t.Name, ShortRef(sh.TrackingNumber), to.FullName), PurposeDriverMessage)
+				t.Name, shipments.ShortRef(sh.TrackingNumber), to.FullName), notify.DriverMessage)
 		}
 
 	case "edited":
 		// A new drop-off matters enough to text (FR-011 AC-011.4): the
 		// driver may be on the road with the app closed.
 		driverText(e.DriverID, fmt.Sprintf("%s: shipment %s now goes to %s. %s.",
-			t.Name, ShortRef(sh.TrackingNumber), place(sh.DestinationCity, sh.DestinationAddress), meet(sh)), PurposeDriverMessage)
+			t.Name, shipments.ShortRef(sh.TrackingNumber), place(sh.DestinationCity, sh.DestinationAddress), meet(sh)), notify.DriverMessage)
 
 	case "status_changed":
 		if e.To != model.StatusCancelled {
 			toReceiver, toCustomer := s.customerStatusText(t, sh, e.To, e.FirstDeparture, e.Reason, e.Recipient)
-			s.notifyCustomer(ctx, q, tx, t, sh, toReceiver, toCustomer)
+			s.notifyCustomer(ctx, tx, t, sh, toReceiver, toCustomer)
 			return nil
 		}
 		if t.SmsOnCancelled {
 			body := s.customerCancelledText(t, sh)
-			s.notifyCustomer(ctx, q, tx, t, sh, body, body)
+			s.notifyCustomer(ctx, tx, t, sh, body, body)
 		}
 		if e.DriverID != uuid.Nil && model.IsActiveStatus(e.From) {
 			driverText(e.DriverID, fmt.Sprintf("%s: shipment %s (%s) is CANCELLED: %s. Do not deliver it; call the office.",
-				t.Name, ShortRef(sh.TrackingNumber), deref(sh.DestinationCity), model.ReasonLabel(e.Reason)), PurposeDriverMessage)
+				t.Name, shipments.ShortRef(sh.TrackingNumber), deref(sh.DestinationCity), model.ReasonLabel(e.Reason)), notify.DriverMessage)
 		}
 	}
 	return nil
@@ -241,7 +243,7 @@ func meet(sh shipments.Shipment) string {
 
 // driverAssignedText tells a driver of a load they have been given.
 func (s *ShipmentService) driverAssignedText(t db.Tenant, sh shipments.Shipment) string {
-	ref := ShortRef(sh.TrackingNumber)
+	ref := shipments.ShortRef(sh.TrackingNumber)
 	cargo := ""
 	if sh.CargoDescription != nil {
 		cargo = " " + truncate(*sh.CargoDescription, 40) + "."
@@ -321,7 +323,7 @@ func (s *TenantService) SMSPreviews(t db.Tenant) []SMSPreview {
 			case TextCancelled:
 				body = s.customerCancelledText(t, sh)
 			}
-			out = append(out, SMSPreview{Text: code, Lang: l.Code, Body: body, Chars: utf8.RuneCountInString(body), Parts: smsParts(body)})
+			out = append(out, SMSPreview{Text: code, Lang: l.Code, Body: body, Chars: utf8.RuneCountInString(body), Parts: notifydomain.Parts(body)})
 		}
 	}
 	return out

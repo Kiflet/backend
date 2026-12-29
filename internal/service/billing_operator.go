@@ -10,6 +10,7 @@ import (
 
 	"github.com/kiflet/backend/internal/db"
 	"github.com/kiflet/backend/internal/model"
+	"github.com/kiflet/backend/internal/modules/notify"
 	"github.com/kiflet/backend/internal/platform/database"
 	"github.com/kiflet/backend/pkg/payments"
 )
@@ -107,7 +108,7 @@ func (s *BillingService) MarkRefunded(ctx context.Context, p *Principal, payment
 		if pay.AmountSantim != pay.InvoiceTotal {
 			why = fmt.Sprintf("it wasn't the %s invoice %s asks for", money(pay.InvoiceTotal), pay.InvoiceNumber)
 		}
-		return s.emailBilling(ctx, q, tx, database.OrZero(pay.TenantID), EmailBilling, "Refund of "+money(pay.AmountSantim),
+		return s.emailBilling(ctx, q, tx, database.OrZero(pay.TenantID), notify.EmailBilling, "Refund of "+money(pay.AmountSantim),
 			fmt.Sprintf("We've sent back the %s paid on %s (reference %s): %s. The refund's reference is %s.",
 				money(pay.AmountSantim), s.date(database.OrZero(pay.CompletedAt)), pay.Reference, why, reference))
 	})
@@ -144,7 +145,7 @@ func (s *BillingService) VoidInvoice(ctx context.Context, p *Principal, invoiceI
 		if reason != "" {
 			paragraphs = append(paragraphs, "Reason: "+reason)
 		}
-		return s.emailBilling(ctx, q, tx, database.OrZero(row.TenantID), EmailBilling, "Invoice "+row.Number+" cancelled", paragraphs...)
+		return s.emailBilling(ctx, q, tx, database.OrZero(row.TenantID), notify.EmailBilling, "Invoice "+row.Number+" cancelled", paragraphs...)
 	})
 }
 
@@ -177,7 +178,7 @@ func (s *BillingService) ExtendTrial(ctx context.Context, p *Principal, tenantID
 		}
 		s.audit(ctx, q, p.Actor(SourceDashboard, ci.IP, ci.UserAgent), "trial_extended", "tenant", t.ID,
 			map[string]any{"trial_ends": t.TrialEndsAt}, map[string]any{"trial_ends": end, "company": t.Name})
-		return s.emailBilling(ctx, q, tx, t.ID, EmailBilling, "Your free trial is extended",
+		return s.emailBilling(ctx, q, tx, t.ID, notify.EmailBilling, "Your free trial is extended",
 			fmt.Sprintf("Your free trial of %s now ends on %s. Everything works as before until then.", s.cfg.AppName, s.when(end)),
 			"Plans and prices are on the Billing page: "+s.cfg.BaseURL+"/app/billing")
 	})
@@ -250,7 +251,7 @@ func (s *BillingService) SetEnterpriseOffer(ctx context.Context, p *Principal, t
 		if t.Plan == model.PlanEnterprise {
 			next = "The new limits apply now, and the new price from your next billing period."
 		}
-		return s.emailBilling(ctx, q, tx, t.ID, EmailBilling, "Your Enterprise terms", intro, next)
+		return s.emailBilling(ctx, q, tx, t.ID, notify.EmailBilling, "Your Enterprise terms", intro, next)
 	})
 }
 

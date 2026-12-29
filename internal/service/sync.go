@@ -872,7 +872,7 @@ func toDriverShipment(sh shipments.Shipment, plate string) DriverShipment {
 	return DriverShipment{
 		ID:                 sh.ID.String(),
 		TrackingNumber:     sh.TrackingNumber,
-		Ref:                ShortRef(sh.TrackingNumber),
+		Ref:                shipments.ShortRef(sh.TrackingNumber),
 		Status:             sh.Status,
 		StatusReason:       deref(sh.StatusReason),
 		Priority:           sh.Priority,

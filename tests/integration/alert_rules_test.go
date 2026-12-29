@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kiflet/backend/internal/modules/shipments"
 	"github.com/kiflet/backend/internal/platform/api"
 	"github.com/kiflet/backend/internal/service"
 )
@@ -242,7 +243,7 @@ func TestAlertsFromTheRoad(t *testing.T) {
 	if r := d.status(clientID(), second, "in_transit"); !r.OK {
 		t.Fatalf("depart: %+v", r)
 	}
-	office.call(http.StatusOK, "POST", "/api/v1/sms/simulate", fields{"from": phone, "body": "ET " + service.ShortRef(tracking) + " 4"}, nil)
+	office.call(http.StatusOK, "POST", "/api/v1/sms/simulate", fields{"from": phone, "body": "ET " + shipments.ShortRef(tracking) + " 4"}, nil)
 	if got := alert(second, "delivered_without_pod"); !strings.Contains(got, "without a signature") {
 		t.Fatalf("delivered by SMS: alert %q", got)
 	}

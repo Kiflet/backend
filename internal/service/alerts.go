@@ -12,6 +12,7 @@ import (
 
 	"github.com/kiflet/backend/internal/db"
 	"github.com/kiflet/backend/internal/model"
+	"github.com/kiflet/backend/internal/modules/notify"
 	"github.com/kiflet/backend/internal/modules/shipments"
 	"github.com/kiflet/backend/internal/platform/database"
 	"github.com/kiflet/backend/internal/platform/events"
@@ -284,11 +285,13 @@ func (c *core) emailAlert(ctx context.Context, q *db.Queries, tx *database.Tx, a
 		link = c.cfg.BaseURL + "/app/drivers/" + a.DriverID.String()
 	}
 	for _, r := range to {
-		c.enqueueEmail(ctx, q, tx, outboundEmail{
-			TenantID: a.TenantID, To: deref(r.Email), Purpose: EmailAlert,
+		c.emails.Queue(ctx, tx, notify.Email{
+			TenantID: a.TenantID, To: deref(r.Email), Name: r.FullName, Purpose: notify.EmailAlert,
 			Subject: AlertLabel(a.AlertType) + ": " + truncate(a.Message, 80),
-			Body: c.emailBody(r.FullName, a.Message, "Open it in "+c.cfg.AppName+": "+link,
-				"You get this because you chose to have these alerts emailed. Change that under Account in "+c.cfg.AppName+"."),
+			Paragraphs: []string{
+				a.Message, "Open it in " + c.cfg.AppName + ": " + link,
+				"You get this because you chose to have these alerts emailed. Change that under Account in " + c.cfg.AppName + ".",
+			},
 		})
 	}
 }
