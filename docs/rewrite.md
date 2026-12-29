@@ -311,7 +311,14 @@ that is a pull request of its own, before or after.
    something, then all 73 `GET` operations as each kind of caller with
    every value of their parameters, then some 2,000 that must be refused.
    It fails on any difference in the status, the headers or the body, and
-   then on any difference in the rows the two stored. CI runs it.
+   then on any difference in the rows the two stored. The faults put right on
+   purpose (section 10) are listed in it, each as the one difference it makes,
+   and it fails when one of those is no longer there. CI runs it.
+
+   One difference it doesn't look for: the generated server reads the body
+   before anyone looks for the record, so a body that isn't JSON, sent about a
+   record that isn't there, is refused for the body (400) and no longer for the
+   record (404).
 3. **Every answer is checked against the specification**, as today.
 4. **Stored and queued JSON stays the same.** During a deploy old and new
    processes read each other's messages, and history, webhooks and
@@ -490,8 +497,8 @@ would carry over. Each is fixed in a pull request of its own, with a test:
    its code, and the operator can't filter by them
    (`internal/modules/audit/domain/actions.go`).
 10. **Adding someone to the team without saying their role is an internal
-    error.** No role passes the check, since it is the same as the one a new
-    person has, which is none; the database then refuses it. It should be
+    error** (fixed). No role passes the check, since it is the same as the one
+    a new person has, which is none; the database then refuses it. It should be
     refused with "Choose a role."
     (`internal/modules/identity/domain/details.go`, `CheckStaff`).
 
