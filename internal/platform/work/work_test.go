@@ -113,6 +113,12 @@ func TestWake(t *testing.T) {
 		t.Error("want the email's sender woken, once, and no other")
 	}
 	h.WakeHere("letters") // from a later version, perhaps
+	h.WakeAllHere()
+	for _, k := range []Kind{Texts, Codes, Mail, Webhooks} {
+		if !woken(h, k) {
+			t.Errorf("all woken, but not %s", k)
+		}
+	}
 
 	h = New(nil, &others{err: errAway}, logTo(&log))
 	h.Wake(t.Context(), Mail)
