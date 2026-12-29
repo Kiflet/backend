@@ -18,8 +18,8 @@ import (
 	"github.com/kiflet/backend/internal/platform/phone"
 )
 
-// ShipmentService owns the shipment lifecycle: creation, edits, assignment,
-// status changes, proof of delivery and the customer's view of it.
+// ShipmentService is what the shipments module (shipments/app.Dispatch) doesn't
+// do yet: status changes, proof of delivery, and the pages about loads.
 type ShipmentService struct {
 	*core
 	media *MediaService
@@ -394,11 +394,4 @@ func contains(list []string, v string) bool {
 		}
 	}
 	return false
-}
-
-func derefInt(p *int32) int32 {
-	if p == nil {
-		return 0
-	}
-	return *p
 }

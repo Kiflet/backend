@@ -393,7 +393,7 @@ A module comes after the ones it calls.
 | 1 | **fleet** (done) | 318 | 1 | vehicles, papers, the drivers' profile |
 | 2 | **notify** (done) | 1,430 | 3 | what gets queued work to its senders (`internal/platform/work`); texts, inbound ones too, and email; pushes, and what the texts about a load say |
 | 3 | **tenancy, audit, identity, the drivers in fleet** (done) | 2,126 | 4 | the settings, suspending a company, the log; then sign-in and resets; then sign-up, the team and one's own details; then the drivers' pages and accounts |
-| 4 | shipments | 2,388 | 3 | booking, assigning, status, import, the board |
+| 4 | shipments (the first of 3 done) | 2,388 | 3 | booking, editing, importing, assigning and reopening; then status changes, cancelling and notes; then the board and a load's page |
 | 5 | proof, customer | 670 | 1 | recording and reviewing a delivery, tracking pages' data |
 | 6 | tracking | 624 | 1 | positions, trails, the map |
 | 7 | messaging, driversync | 1,124 | 2 | broadcasts, the driver app's sync |

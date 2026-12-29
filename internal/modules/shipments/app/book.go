@@ -86,7 +86,7 @@ func newRow(d domain.Details) store.CreateShipmentParams {
 		CargoDescription:    database.OrNull(d.Goods.Description),
 		CargoWeight:         database.OrNull(d.Goods.WeightKg),
 		CargoValueSantim:    d.Goods.ValueSantim,
-		CargoPieces:         database.OrNull(int32(d.Goods.Pieces)), //nolint:gosec // a million at most
+		CargoPieces:         database.OrNull(int32(d.Goods.Pieces)),
 		CargoUnit:           database.OrNull(d.Goods.Unit),
 		SpecialInstructions: database.OrNull(d.Instructions),
 		PlannedPickupAt:     d.Pickup,

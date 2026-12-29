@@ -125,13 +125,22 @@ func newFleet(cfg *config.Config, pool *database.Pool, mods modules, svc *servic
 	return f
 }
 
-// newDispatch makes what the office does with its loads. It needs billing, which
+// shipmentsModule is what the office does with its loads, and its operations.
+type shipmentsModule struct {
+	dispatch   *shipmentsapp.Dispatch
+	operations *shipmentshttp.Handler
+}
+
+// newShipments makes the part of the shipments module that needs billing, which
 // is still in internal/service, so it is made after it.
-func newDispatch(cfg *config.Config, pool *database.Pool, mods modules, svc *service.Services) *shipmentsapp.Dispatch {
-	return shipmentsapp.NewDispatch(shipmentsapp.DispatchDeps{
+func newShipments(cfg *config.Config, pool *database.Pool, mods modules, svc *service.Services) shipmentsModule {
+	d := shipmentsapp.NewDispatch(shipmentsapp.DispatchDeps{
 		DB: pool, Loads: mods.shipments, Companies: mods.companies, Standing: svc.ForFleet, Fleet: fleetapp.Fleet{},
 		Audit: mods.audit, Now: time.Now, Zone: cfg.Timezone,
 	})
+	return shipmentsModule{dispatch: d, operations: shipmentshttp.New(shipmentshttp.Deps{
+		Bookings: d, Imports: d, Assignments: d, Site: cfg.PublicURL,
+	})}
 }
 
 // notifyModule is the notify module's operations, the SMS provider's calls and

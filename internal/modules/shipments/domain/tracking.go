@@ -20,7 +20,7 @@ const trackingCode = 10
 // refuses the second.
 func NewTrackingNumber(day time.Time) string {
 	code := make([]byte, trackingCode)
-	_, _ = rand.Read(code) //nolint:errcheck // it never fails
+	rand.Read(code)
 	// 256 is a multiple of 32, so that every character is as likely.
 	for i, b := range code {
 		code[i] = trackingAlphabet[int(b)%len(trackingAlphabet)]

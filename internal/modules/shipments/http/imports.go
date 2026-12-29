@@ -24,7 +24,8 @@ func (h *Handler) GetImportGuide(
 	}
 	columns := domain.ImportColumns()
 	out := api.GetImportGuide200JSONResponse{
-		Columns: make([]api.ImportColumn, len(columns)), MaxRows: domain.MaxImportRows, TextsCustomer: company.SMSOnCreated,
+		Columns: make([]api.ImportColumn, len(columns)),
+		MaxRows: domain.MaxImportRows, TextsCustomer: company.SMSOnCreated,
 	}
 	for i, c := range columns {
 		out.Columns[i] = api.ImportColumn{Name: c.Name, Required: c.Required, Help: c.Help}
@@ -63,7 +64,8 @@ func (h *Handler) CheckImport(
 		return nil, err
 	}
 	out := api.CheckImport200JSONResponse{
-		Bad: read.Bad, IgnoredColumns: append([]string{}, read.Ignored...), Rows: make([]api.ImportLine, len(read.Rows)),
+		Bad: read.Bad, Rows: make([]api.ImportLine, len(read.Rows)),
+		IgnoredColumns: append([]string{}, read.Ignored...),
 	}
 	for i, row := range read.Rows {
 		out.Rows[i] = lineOf(row)
@@ -74,8 +76,10 @@ func (h *Handler) CheckImport(
 func lineOf(row domain.ImportRow) api.ImportLine {
 	b := row.Booking
 	line := api.ImportLine{
-		Line: row.Line, Origin: b.Origin.Town, Destination: b.Destination.Town, DestinationAddress: b.Destination.Address,
-		Customer: b.Customer.Name, CustomerPhone: b.Customer.Phone, Receiver: b.Receiver.Name, ReceiverPhone: b.Receiver.Phone,
+		Line: row.Line, Origin: b.Origin.Town,
+		Destination: b.Destination.Town, DestinationAddress: b.Destination.Address,
+		Customer: b.Customer.Name, CustomerPhone: b.Customer.Phone,
+		Receiver: b.Receiver.Name, ReceiverPhone: b.Receiver.Phone,
 		Cargo: b.Cargo.Description, WeightKg: b.Cargo.WeightKg, PlannedPickup: apihttp.UTC(b.Pickup),
 		Problems: make([]api.ImportProblem, len(row.Problems)),
 	}

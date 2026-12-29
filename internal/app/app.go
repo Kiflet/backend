@@ -18,7 +18,6 @@ import (
 	identityapp "github.com/kiflet/backend/internal/modules/identity/app"
 	identityhttp "github.com/kiflet/backend/internal/modules/identity/http"
 	shipmentsapp "github.com/kiflet/backend/internal/modules/shipments/app"
-	shipmentshttp "github.com/kiflet/backend/internal/modules/shipments/http"
 	"github.com/kiflet/backend/internal/platform/config"
 	"github.com/kiflet/backend/internal/platform/database"
 	"github.com/kiflet/backend/internal/platform/events"
@@ -121,17 +120,14 @@ func New(cfg *config.Config, raw *pgxpool.Pool, log *slog.Logger, opts Options) 
 	})
 	fleet := newFleet(cfg, conns.pool, mods, svc)
 	svc.Jobs.CheckPapers = fleet.papers.Check
-	dispatch := newDispatch(cfg, conns.pool, mods, svc)
+	loads := newShipments(cfg, conns.pool, mods, svc)
 	notify := newNotify(cfg, conns.pool, bus, mods, svc.ForNotify, log)
 	cookies := identityhttp.Cookies{Secure: cfg.SecureCookies()}
 	people := newIdentity(cfg, conns.pool, mods, svc, cookies, log)
 	ops := apihttp.Operations(operations{
 		auditOperations: newAuditLog(cfg, conns.pool, mods), fleetOperations: fleet.operations,
 		identityOperations: people.operations, notifyOperations: notify.operations,
-		shipmentsOperations: shipmentshttp.New(shipmentshttp.Deps{
-			Bookings: dispatch, Imports: dispatch, Assignments: dispatch, Site: cfg.PublicURL,
-		}),
-		tenancyOperations: newSettings(cfg, mods, notify.wording),
+		shipmentsOperations: loads.operations, tenancyOperations: newSettings(cfg, mods, notify.wording),
 	}, apihttp.NewErrors(log))
 	served := web.Modules{
 		Operations: ops, Texts: notify.callbacks, Companies: mods.companies,
@@ -147,7 +143,7 @@ func New(cfg *config.Config, raw *pgxpool.Pool, log *slog.Logger, opts Options) 
 	}
 	log.Info("roles", slog.String("roles", cfg.Roles.String()))
 	return &App{
-		Services: svc, Dispatch: dispatch, Vehicles: fleet.vehicles, Drivers: fleet.drivers, Access: mods.access,
+		Services: svc, Dispatch: loads.dispatch, Vehicles: fleet.vehicles, Drivers: fleet.drivers, Access: mods.access,
 		SignUp: people.signUp, Team: people.team, Work: handoff,
 		web: srv, roles: cfg.Roles, loops: w.loops(), conns: conns,
 	}, nil

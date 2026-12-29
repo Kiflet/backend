@@ -166,3 +166,18 @@ func TestParamError(t *testing.T) {
 		}
 	}
 }
+
+// TestLanguage: an operation is told which language the request asks for.
+func TestLanguage(t *testing.T) {
+	for asked, want := range map[string]string{"": "en", "am": "am", "am-ET,am;q=0.9": "am", "fr": "en"} {
+		var got string
+		r := httptest.NewRequest(http.MethodGet, "/", nil)
+		r.Header.Set("Accept-Language", asked)
+		inLanguage(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+			got = Language(r.Context())
+		})).ServeHTTP(httptest.NewRecorder(), r)
+		if got != want {
+			t.Errorf("%q is answered in %q, want %q", asked, got, want)
+		}
+	}
+}

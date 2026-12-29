@@ -224,6 +224,6 @@ func ImportTemplate() []byte {
 	var b bytes.Buffer
 	b.WriteString(byteOrderMark)
 	w := csv.NewWriter(&b)
-	_ = w.WriteAll([][]string{names, example}) //nolint:errcheck // a buffer takes everything
+	w.WriteAll([][]string{names, example}) //nolint:errcheck // a buffer takes everything
 	return b.Bytes()
 }

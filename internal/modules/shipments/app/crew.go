@@ -85,7 +85,7 @@ func (c change) vehicle(ctx context.Context, chosen string, driver fleet.Driver,
 			return nil, nil
 		}
 		usual, err := c.vehicleFor(ctx, *driver.VehicleID, driver, l)
-		if _, cannot := apperror.As(err); cannot {
+		if why, cannot := apperror.As(err); cannot && why.Field == "vehicle_id" {
 			return nil, nil
 		}
 		return usual, err

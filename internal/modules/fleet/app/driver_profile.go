@@ -27,7 +27,8 @@ func (Fleet) HoldDriver(
 		return fleet.Driver{}, fmt.Errorf("hold a driver: %w", err)
 	}
 	return fleet.Driver{
-		ID: row.ID, Name: row.FullName, Active: row.IsActive, LicenceUntil: row.LicenceExpiresOn, VehicleID: row.VehicleID,
+		ID: row.ID, Name: row.FullName, Active: row.IsActive,
+		LicenceUntil: row.LicenceExpiresOn, VehicleID: row.VehicleID,
 	}, nil
 }
 

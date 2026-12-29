@@ -116,7 +116,8 @@ func (h *Handler) GetEstimate(
 		return nil, err
 	}
 	return api.GetEstimate200JSONResponse{
-		RoadKm: e.RoadKM, Hours: e.Hours, LeavesAt: e.Leaves.UTC(), ArrivesAt: e.Arrives.UTC(), FromHistory: e.FromHistory,
+		RoadKm: e.RoadKM, Hours: e.Hours, FromHistory: e.FromHistory,
+		LeavesAt: e.Leaves.UTC(), ArrivesAt: e.Arrives.UTC(),
 	}, nil
 }
 

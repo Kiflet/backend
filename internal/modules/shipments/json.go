@@ -128,7 +128,8 @@ func AsJSON(s Shipment, site, lang string) JSON {
 			City: valueOf(s.OriginCity), Address: s.OriginAddress, Lat: s.OriginLat, Lng: s.OriginLng,
 		},
 		Destination: PlaceJSON{
-			City: valueOf(s.DestinationCity), Address: s.DestinationAddress, Lat: s.DestinationLat, Lng: s.DestinationLng,
+			City: valueOf(s.DestinationCity), Address: s.DestinationAddress,
+			Lat: s.DestinationLat, Lng: s.DestinationLng,
 		},
 		Customer: PartyJSON{Name: s.CustomerName, Phone: s.CustomerPhone},
 		Cargo: CargoJSON{
