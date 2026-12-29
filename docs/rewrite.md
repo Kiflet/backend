@@ -481,9 +481,9 @@ would carry over. Each is fixed in a pull request of its own, with a test:
    `TRUST_PROXY=yes` leaves the proxy untrusted, so every request seems to
    come from it, and nothing says so (`internal/platform/config/env.go`,
    `yes`). The app should refuse to start, as it does for a bad number.
-8. **A text sent again under `messageId` or `MessageSid` is handled again.**
-   The inbound callback looks for those names among names it has put in lower
-   case, so it never finds them (`internal/modules/notify/http/callbacks.go`,
+8. **A text sent again under `messageId` or `MessageSid` is handled again**
+   (fixed). The inbound callback looks for those names among names it has put in
+   lower case, so it never finds them (`internal/modules/notify/http/callbacks.go`,
    `Received`), and a report counts twice. The delivery reports' callback
    reads both.
 9. **Four audited actions have no words.** Adding and removing a load's

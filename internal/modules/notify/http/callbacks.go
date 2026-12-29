@@ -18,6 +18,9 @@ import (
 // SMS providers differ in what they call each thing, so the common names are
 // all read. A name is in lower case here, whatever its case in the call.
 
+// idOf is the provider's name for a text, by which one sent again is known.
+func idOf(said fields) string { return said.first("message_id", "messageid", "messagesid", "id") }
+
 // Received takes a text sent to Kiflet's number. Any answer to it goes out as
 // a text of its own.
 func (c *Callbacks) Received(w http.ResponseWriter, r *http.Request) {
@@ -27,7 +30,7 @@ func (c *Callbacks) Received(w http.ResponseWriter, r *http.Request) {
 	}
 	in := notify.ReceivedText{
 		From: said.first("from", "phone", "msisdn", "sender"), Body: said.first("body", "message", "text", "content"),
-		MessageID: said.first("message_id", "id"),
+		MessageID: idOf(said),
 	}
 	if in.From == "" || in.Body == "" {
 		c.fail(w, r, apperror.Invalid("", "from and body are required."))
@@ -58,7 +61,7 @@ func (c *Callbacks) Reported(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	report := notify.TextReport{
-		MessageID: said.first("message_id", "messageid", "messagesid", "id"),
+		MessageID: idOf(said),
 		Status:    said.first("status", "messagestatus"),
 		Detail:    said.first("error", "error_message", "reason"),
 	}

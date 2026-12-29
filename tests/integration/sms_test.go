@@ -155,18 +155,22 @@ func TestInboundSMSOnceAndRepliesLimited(t *testing.T) {
 	e := newEnv(t)
 	office := e.company("Echo Freight")
 	_, phone, _ := office.addDriver("Auto Reply")
-	inbound := func(id, body string) api.SmsSimulated {
+	named := func(name, id, body string) api.SmsSimulated {
+		t.Helper()
 		var out api.SmsSimulated
-		if code := e.api("POST", "/api/callbacks/sms/inbound", "", map[string]string{"message_id": id, "from": phone, "message": body}, &out); code != http.StatusOK {
+		if code := e.api("POST", "/api/callbacks/sms/inbound", "", map[string]string{name: id, "from": phone, "message": body}, &out); code != http.StatusOK {
 			t.Fatalf("inbound: status %d", code)
 		}
 		return out
 	}
+	inbound := func(id, body string) api.SmsSimulated { return named("message_id", id, body) }
 	if out := inbound("MSG-1", "HELP"); out.Outcome != "replied" {
 		t.Fatalf("first delivery: %+v", out)
 	}
-	if out := inbound("MSG-1", "HELP"); out.Outcome != "duplicate" {
-		t.Errorf("the same message again: %+v", out)
+	for _, name := range []string{"message_id", "messageId", "MessageSid"} { // as providers call it
+		if out := named(name, "MSG-1", "HELP"); out.Outcome != "duplicate" {
+			t.Errorf("the same message again, by its %s: %+v", name, out)
+		}
 	}
 	if n := scalar[int64](t, `SELECT COUNT(*) FROM sms_messages WHERE phone = $1 AND direction = 'inbound'`, phone); n != 1 {
 		t.Errorf("%d inbound messages recorded, want 1", n)
