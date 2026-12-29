@@ -25,6 +25,8 @@ var (
 	now     = time.Date(2026, time.November, 19, 15, 0, 0, 0, time.FixedZone("EAT", 3*60*60))
 	company = uuid.New()
 	load    = uuid.New()
+	person  = uuid.New()
+	session = uuid.New()
 )
 
 // played is the use cases, played: it answers with what it is given and
@@ -39,6 +41,7 @@ type played struct {
 	page, length int
 	received     []notify.ReceivedText
 	reported     []notify.TextReport
+	phones       []notify.Phone
 }
 
 func (p *played) Log(_ context.Context, tenantID uuid.UUID, page, length int) ([]domain.LoggedText, int, error) {
@@ -56,20 +59,26 @@ func (p *played) Report(_ context.Context, r notify.TextReport) (bool, error) {
 	return p.change, p.fails
 }
 
+func (p *played) Register(_ context.Context, phone notify.Phone) error {
+	p.phones = append(p.phones, phone)
+	return p.fails
+}
+
 func quiet() *slog.Logger { return slog.New(slog.DiscardHandler) }
 
-// call sends an operation a request from the company's admin.
+// call sends an operation a request from someone of the company.
 func (p *played) call(t *testing.T, standIn bool, method, path, body string) *httptest.ResponseRecorder {
 	t.Helper()
 	ops := apihttp.Operations(struct {
 		apihttp.NotMoved
 		*Handler
-	}{Handler: New(Deps{Log: p, Inbox: p, Number: "6060", StandIn: standIn})}, apihttp.NewErrors(quiet()))
+	}{Handler: New(Deps{Log: p, Inbox: p, Phones: p, Number: "6060", StandIn: standIn})}, apihttp.NewErrors(quiet()))
 	r := chi.NewRouter()
 	r.With(apihttp.ReadablePages).Get("/sms", ops.ListSms)
 	r.Post("/sms/simulate", ops.SimulateSms)
+	r.Post("/driver/push-token", ops.RegisterPushToken)
 
-	ctx := identity.WithPrincipal(t.Context(), &identity.Principal{TenantID: company, Role: "admin"})
+	ctx := identity.WithPrincipal(t.Context(), &identity.Principal{TenantID: company, UserID: person, SessionID: session, Role: "admin"})
 	req := httptest.NewRequestWithContext(ctx, method, path, strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 	w := httptest.NewRecorder()
@@ -253,5 +262,25 @@ func TestReported(t *testing.T) {
 	w := p.called(t, providerCall{body: `{"id":"M1","status":"delivered"}`}, func(c *Callbacks) http.HandlerFunc { return c.Reported })
 	if w.Code != http.StatusInternalServerError {
 		t.Errorf("a fault: %d %s", w.Code, w.Body)
+	}
+}
+
+func TestRegisterPushToken(t *testing.T) {
+	const body = `{"token":"ExponentPushToken[a]","platform":"android","device_id":"phone"}`
+	p := &played{}
+	w := p.call(t, false, http.MethodPost, "/driver/push-token", body)
+	if w.Code != http.StatusOK || strings.TrimSpace(w.Body.String()) != `{"ok":true}` {
+		t.Errorf("%d %s", w.Code, w.Body)
+	}
+	want := notify.Phone{ //nolint:gosec // not a credential
+		TenantID: company, DriverID: person, SessionID: session, DeviceID: "phone", Platform: "android",
+		Token: "ExponentPushToken[a]",
+	}
+	if len(p.phones) != 1 || p.phones[0] != want {
+		t.Errorf("registered %+v, want %+v", p.phones, want)
+	}
+	p.fails = errors.New("the database is down")
+	if w := p.call(t, false, http.MethodPost, "/driver/push-token", body); w.Code != http.StatusInternalServerError {
+		t.Errorf("when the database is down: %d %s", w.Code, w.Body)
 	}
 }

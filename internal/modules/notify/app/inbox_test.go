@@ -35,11 +35,3 @@ func TestOutcomeOf(t *testing.T) {
 		}
 	}
 }
-
-func TestCut(t *testing.T) {
-	for in, want := range map[string]string{"": "", "abc": "abc", "abcd": "abc", "ሀሁ": "ሀሁ", "ሀሁሂሃ": "ሀሁሂ"} {
-		if got := cut(in, 3); got != want {
-			t.Errorf("cut(%q, 3) = %q, want %q", in, got, want)
-		}
-	}
-}

@@ -330,20 +330,6 @@ func (s *Server) apiDriverDiagnostics(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusCreated, map[string]string{"id": id.String()})
 }
 
-// apiPushToken keeps where to notify the driver's phone.
-func (s *Server) apiPushToken(w http.ResponseWriter, r *http.Request) {
-	var req service.PushToken
-	if err := decodeJSON(r, &req); err != nil {
-		s.apiError(w, r, err)
-		return
-	}
-	if err := s.svc.Sync.RegisterPush(r.Context(), principal(r), req); err != nil {
-		s.apiError(w, r, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
-}
-
 // apiPrepareUploads gives the driver's app a key and a URL for each file
 // of a delivery it is about to send (the proof module's uploads). Asked
 // again for the same files, it gives the same keys, with fresh URLs.

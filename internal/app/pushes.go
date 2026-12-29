@@ -23,10 +23,15 @@ const (
 	pushTries = 3
 )
 
+// teller sends drivers what events mean for them (notify/app.Pushes).
+type teller interface {
+	Tell(ctx context.Context, events []notify.Event) []error
+}
+
 // tellLoop is how drivers' pushes are sent: by the workers, from RabbitMQ's
 // queue of events, or without it by the process a change was made in, from
 // the bus. Nil when this process sends none.
-func tellLoop(cfg *config.Config, b *broker.Broker, bus events.Bus, p notify.Pushes, log *slog.Logger) loop {
+func tellLoop(cfg *config.Config, b *broker.Broker, bus events.Bus, p teller, log *slog.Logger) loop {
 	if b != nil {
 		// Even with no one to send them: the queue fills with every event.
 		if !cfg.Roles.Has("worker") {
@@ -45,7 +50,7 @@ func tellLoop(cfg *config.Config, b *broker.Broker, bus events.Bus, p notify.Pus
 
 // tellDrivers is the consumer of notify.push, which RabbitMQ gives every
 // shipment event and broadcast: most mean nothing to a driver.
-func tellDrivers(p notify.Pushes, log *slog.Logger) broker.Handler {
+func tellDrivers(p teller, log *slog.Logger) broker.Handler {
 	return func(ctx context.Context, batch []broker.Delivery) error {
 		evs := make([]notify.Event, len(batch))
 		for i, d := range batch {
@@ -67,13 +72,13 @@ func tellDrivers(p notify.Pushes, log *slog.Logger) broker.Handler {
 // in sends its pushes, once the change is committed. Those waiting when it
 // stops are lost, and the phones sync as they would have.
 type localPushes struct {
-	pushes  notify.Pushes
+	pushes  teller
 	log     *slog.Logger
 	waiting chan notify.Event
 	retry   time.Duration
 }
 
-func newLocalPushes(p notify.Pushes, log *slog.Logger) *localPushes {
+func newLocalPushes(p teller, log *slog.Logger) *localPushes {
 	return &localPushes{pushes: p, log: log, waiting: make(chan notify.Event, 1000), retry: 5 * time.Second}
 }
 

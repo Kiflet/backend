@@ -109,11 +109,11 @@ func New(cfg *config.Config, raw *pgxpool.Pool, log *slog.Logger, opts Options) 
 	})
 	fleet := newFleet(cfg, conns.pool, mods, svc.ForFleet)
 	svc.Jobs.CheckPapers = fleet.papers.Check
-	notify := newNotify(cfg, conns.pool, mods, svc.ForNotify, log)
+	notify := newNotify(cfg, conns.pool, bus, mods, svc.ForNotify, log)
 	ops := apihttp.Operations(operations{
 		fleetOperations: fleet.operations, notifyOperations: notify.operations,
 	}, apihttp.NewErrors(log))
-	served := web.Modules{Operations: ops, Texts: notify.callbacks}
+	served := web.Modules{Operations: ops, Texts: notify.callbacks, TextPreviews: notify.wording.Previews}
 	srv, err := web.New(cfg, svc, conns.pool, hub, conns.redis, served, log)
 	if err != nil {
 		return nil, err

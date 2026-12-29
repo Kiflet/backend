@@ -391,7 +391,7 @@ A module comes after the ones it calls.
 | | Module | Lines in `internal/service` | Pull requests | Takes in |
 |---:|---|---:|---:|---|
 | 1 | **fleet** (done) | 318 | 1 | vehicles, papers, the drivers' profile |
-| 2 | notify (texts and email done) | 1,430 | 3 | what gets queued work to its senders (`internal/platform/work`); texts, inbound ones too, and email; pushes, and what the texts about a load say |
+| 2 | **notify** (done) | 1,430 | 3 | what gets queued work to its senders (`internal/platform/work`); texts, inbound ones too, and email; pushes, and what the texts about a load say |
 | 3 | identity, tenancy, audit | 2,126 | 3 | sign-in, sign-up, resets, the team and the drivers (their pages and accounts), settings |
 | 4 | shipments | 2,388 | 3 | booking, assigning, status, import, the board |
 | 5 | proof, customer | 670 | 1 | recording and reviewing a delivery, tracking pages' data |

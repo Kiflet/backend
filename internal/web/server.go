@@ -19,6 +19,8 @@ import (
 	"github.com/redis/go-redis/v9"
 
 	apihttp "github.com/kiflet/backend/internal/http"
+	notifydomain "github.com/kiflet/backend/internal/modules/notify/domain"
+	"github.com/kiflet/backend/internal/modules/tenancy"
 	"github.com/kiflet/backend/internal/platform/api"
 	"github.com/kiflet/backend/internal/platform/config"
 	"github.com/kiflet/backend/internal/platform/database"
@@ -61,8 +63,9 @@ type Server struct {
 	// replays has a create run once for each Idempotency-Key.
 	replays apihttp.Replays
 	// ops are the operations of the modules rewritten so far.
-	ops   *api.ServerInterfaceWrapper
-	texts TextCallbacks
+	ops      *api.ServerInterfaceWrapper
+	texts    TextCallbacks
+	previews func(company tenancy.Tenant) []notifydomain.Preview
 }
 
 // TextCallbacks answer the SMS provider's calls (notify/http.Callbacks).
@@ -75,6 +78,9 @@ type TextCallbacks interface {
 type Modules struct {
 	Operations *api.ServerInterfaceWrapper
 	Texts      TextCallbacks
+	// TextPreviews are what customers' texts say, for the settings page, which
+	// is not yet the tenancy module's (notify/domain.Wording).
+	TextPreviews func(company tenancy.Tenant) []notifydomain.Preview
 }
 
 // New builds the server.
@@ -91,7 +97,7 @@ func New(cfg *config.Config, svc *service.Services, pool *database.Pool, hub *we
 	s := &Server{
 		cfg: cfg, svc: svc, log: log, hub: hub, pool: pool, assets: assets, started: time.Now(), redis: rdb,
 		replays: apihttp.NewReplays(svc.Idempotency, log),
-		ops:     modules.Operations, texts: modules.Texts,
+		ops:     modules.Operations, texts: modules.Texts, previews: modules.TextPreviews,
 		mockSMS: cfg.SMS.Provider == config.Mock, mockMail: cfg.Mail.Provider == config.Mock,
 	}
 	s.driverConfig = sync.OnceValues(s.buildDriverConfig)
@@ -209,7 +215,7 @@ func (s *Server) Handler() http.Handler {
 				r.With(s.requireAppVersion).Post("/driver/pin", s.apiChangePIN)
 				r.With(s.requireAppVersion).Post("/driver/sync", s.apiSync)
 				r.With(s.requireAppVersion).Post("/driver/uploads", s.apiPrepareUploads)
-				r.Post("/driver/push-token", s.apiPushToken)
+				r.Post("/driver/push-token", s.ops.RegisterPushToken)
 				r.Post("/driver/diagnostics", asActor(s.replays.Once(s.apiDriverDiagnostics)))
 			})
 		})

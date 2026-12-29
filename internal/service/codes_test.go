@@ -77,7 +77,7 @@ func TestEveryCodeHasWords(t *testing.T) {
 		{text.Office, text.KindInvoiceKind, InvoiceKinds},
 		{text.Office, text.KindCycle, []string{model.CycleMonthly, model.CycleAnnual}},
 		{text.Office, text.KindAlertChannel, []string{ChannelAll, ChannelProblems, ChannelOwn, ChannelNone}},
-		{text.Office, text.KindCustomerText, CustomerTexts},
+		{text.Office, text.KindCustomerText, codesOf(notifydomain.CustomerTexts())},
 		{text.Office, text.KindWebhookEvent, append([]string{WebhookTest}, WebhookEvents...)},
 		{text.Office, text.KindWebhookState, WebhookStates},
 		{text.Office, text.KindSMSState, codesOf(notifydomain.States)},

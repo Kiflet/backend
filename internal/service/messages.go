@@ -33,6 +33,13 @@ type Emails interface {
 	DeleteOld(ctx context.Context, before time.Time) error
 }
 
+// Pushes is what it needs of the module's pushes to drivers' phones
+// (notify/app.Pushes).
+type Pushes interface {
+	CheckReceipts(ctx context.Context) error
+	Forget(ctx context.Context, conn database.Conn, tenantID, driverID uuid.UUID) error
+}
+
 // TextAllowances are how many texts each company may send, by its plan.
 type TextAllowances struct{ Companies tenancy.Companies }
 

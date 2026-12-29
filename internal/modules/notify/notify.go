@@ -1,8 +1,7 @@
 // Package notify is the notify module (docs/architecture.md, section 4):
 // how Kiflet reaches people who aren't looking at it: texts, email, and
 // pushes to drivers' phones. It also reads the texts that drivers send. It owns
-// sms_messages, sms_opt_outs, sms_early_reports, emails and push_tokens. What a
-// text about a load says is still internal/service's.
+// sms_messages, sms_opt_outs, sms_early_reports, emails and push_tokens.
 //
 // A push only says that something is new, by the load's reference: it may
 // show on a locked screen, so no customer's name or number is in it. The
@@ -10,22 +9,22 @@
 package notify
 
 import (
-	"context"
 	"encoding/json"
 	"time"
 
 	"github.com/google/uuid"
-
-	"github.com/kiflet/backend/internal/platform/database"
 )
 
-// What a push is about: its data's "type", which the app opens the load or
-// the messages by.
+// PushKind is what a push is about: its data's "type", which the app opens the
+// load or the messages by.
+type PushKind string
+
+// The kinds of push.
 const (
-	PushAssigned  = "load_assigned"
-	PushChanged   = "load_changed"
-	PushCancelled = "load_cancelled" // or taken from the driver: "reason" says which
-	PushMessage   = "message"
+	PushAssigned  PushKind = "load_assigned"
+	PushChanged   PushKind = "load_changed"
+	PushCancelled PushKind = "load_cancelled" // or taken from the driver: "reason" says which
+	PushMessage   PushKind = "message"
 )
 
 // The app's notification channels a push shows in (Kiflet/mobile's
@@ -64,19 +63,4 @@ type Phone struct {
 	DeviceID  string
 	Platform  string // android or ios
 	Token     string
-}
-
-// Pushes are the notifications to drivers' phones.
-type Pushes interface {
-	// Register keeps where to reach a phone, for as long as its sign-in.
-	Register(ctx context.Context, p Phone) error
-	// Tell sends drivers what events mean for them, and says for each
-	// whether it must be tried again. An event that means nothing to a
-	// driver, or came too long ago, is done.
-	Tell(ctx context.Context, evs []Event) []error
-	// CheckReceipts asks what became of the pushes sent a while ago, and
-	// lets go of the phones that no longer have the app.
-	CheckReceipts(ctx context.Context) error
-	// Forget deletes a driver's tokens, in conn's transaction.
-	Forget(ctx context.Context, conn database.Conn, tenantID, driverID uuid.UUID) error
 }

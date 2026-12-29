@@ -149,7 +149,7 @@ func (b *Inbox) driverOf(ctx context.Context, number string) (identity.User, boo
 func (b *Inbox) record(ctx context.Context, from string, in notify.ReceivedText) (uuid.UUID, error) {
 	provider := b.texts.provider.Name()
 	return b.q.RecordReceivedText(ctx, store.RecordReceivedTextParams{
-		Phone: from, Body: cut(in.Body, receivedLength), Provider: &provider,
+		Phone: from, Body: domain.Cut(in.Body, receivedLength), Provider: &provider,
 		ProviderMessageID: database.OrNull(strings.TrimSpace(in.MessageID)),
 	})
 }
