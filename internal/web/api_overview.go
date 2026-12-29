@@ -12,9 +12,12 @@ import (
 
 	"github.com/kiflet/backend/internal/db"
 	"github.com/kiflet/backend/internal/model"
+	fleetroot "github.com/kiflet/backend/internal/modules/fleet"
 	fleetapp "github.com/kiflet/backend/internal/modules/fleet/app"
 	fleet "github.com/kiflet/backend/internal/modules/fleet/domain"
+	shipmentsapp "github.com/kiflet/backend/internal/modules/shipments/app"
 	"github.com/kiflet/backend/internal/modules/shipments/domain"
+	shipmentshttp "github.com/kiflet/backend/internal/modules/shipments/http"
 	"github.com/kiflet/backend/internal/platform/api"
 	"github.com/kiflet/backend/internal/platform/database"
 	"github.com/kiflet/backend/internal/platform/geo"
@@ -63,7 +66,7 @@ func (s *Server) overview(r *http.Request) (*api.Overview, error) {
 	if err != nil {
 		return nil, err
 	}
-	counts, err := s.svc.Shipments.StatusCounts(ctx, tenant.ID)
+	counts, err := s.board.Counts(ctx, tenant.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -94,7 +97,7 @@ func (s *Server) overview(r *http.Request) (*api.Overview, error) {
 
 	in := func(statuses []string) (n int) {
 		for _, st := range statuses {
-			n += int(counts[st])
+			n += counts[st]
 		}
 		return n
 	}
@@ -147,8 +150,8 @@ func (s *Server) overview(r *http.Request) (*api.Overview, error) {
 // company's shipments in some statuses.
 func (s *Server) overviewBoard(r *http.Request, tab string, in func([]string) int, pins []service.DriverPin, readOnly bool, now time.Time) (api.OverviewBoard, error) {
 	b := domain.BoardOf(tab)
-	rows, total, err := s.svc.Shipments.List(r.Context(), principal(r).TenantID, service.ShipmentFilter{Statuses: b.Statuses, Sort: b.Sort, PerPage: overviewRows})
-	out := api.OverviewBoard{Tab: tab, ListTab: b.Tab, Total: int(total), Tabs: make([]api.BoardTab, len(domain.Boards)), Shipments: make([]api.BoardShipment, len(rows))}
+	found, total, err := s.board.List(r.Context(), principal(r).TenantID, shipmentsapp.Filter{Statuses: b.Statuses, Sort: b.Sort}, 1, overviewRows)
+	out := api.OverviewBoard{Tab: tab, ListTab: b.Tab, Total: total, Tabs: make([]api.BoardTab, len(domain.Boards))}
 	if err != nil {
 		return out, err
 	}
@@ -160,10 +163,11 @@ func (s *Server) overviewBoard(r *http.Request, tab string, in func([]string) in
 			out.Tabs[i].Count = &n
 		}
 	}
-	progress := progressFrom(pins, rows)
-	for i, row := range rows {
-		out.Shipments[i] = s.boardShipment(row, progress[row.Shipment.ID.String()], readOnly, now)
+	seen := make(map[uuid.UUID]fleetroot.Position, len(pins))
+	for _, pin := range pins {
+		seen[uuidOf(pin.ID)] = fleetroot.Position{Lat: pin.Lat, Lng: pin.Lng, At: pin.At}
 	}
+	out.Shipments = shipmentshttp.BoardView{Site: s.cfg.PublicURL, ReadOnly: readOnly, Now: now, Seen: seen}.Loads(found)
 	return out, nil
 }
 

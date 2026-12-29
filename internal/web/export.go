@@ -16,6 +16,7 @@ import (
 	"github.com/kiflet/backend/internal/model"
 	"github.com/kiflet/backend/internal/platform/database"
 	"github.com/kiflet/backend/internal/platform/money"
+	"github.com/kiflet/backend/internal/platform/spreadsheet"
 	"github.com/kiflet/backend/internal/platform/text"
 	"github.com/kiflet/backend/internal/service"
 	"github.com/kiflet/backend/pkg/logger"
@@ -130,11 +131,11 @@ it from the shipment's page while it is kept.
 		return []string{
 			sh.TrackingNumber, model.StatusLabel(sh.Status), reasonText(sh.StatusReason), sh.Priority,
 			ts(database.OrNull(sh.CreatedAt)), ts(sh.PlannedPickupAt), ts(sh.PickedUpAt), ts(sh.EstimatedDelivery), ts(sh.ActualDelivery),
-			sh.OriginCity, csvSafe(sh.OriginAddress), sh.DestinationCity, csvSafe(sh.DestinationAddress),
-			csvSafe(sh.CustomerName), csvSafe(sh.CustomerPhone), csvSafe(sh.ConsigneeName), csvSafe(sh.ConsigneePhone),
-			csvSafe(sh.CargoDescription), csvSafe(pieces(sh.CargoPieces, sh.CargoUnit)), numStr(sh.CargoWeightKg), money.Text(sh.CargoValueSantim), csvSafe(sh.SpecialInstructions),
-			csvSafe(sh.DriverName), sh.VehiclePlate,
-			ts(sh.CustomerConfirmedAt), csvSafe(sh.CustomerFeedback), ts(sh.AnonymisedAt),
+			sh.OriginCity, spreadsheet.Text(sh.OriginAddress), sh.DestinationCity, spreadsheet.Text(sh.DestinationAddress),
+			spreadsheet.Text(sh.CustomerName), spreadsheet.Text(sh.CustomerPhone), spreadsheet.Text(sh.ConsigneeName), spreadsheet.Text(sh.ConsigneePhone),
+			spreadsheet.Text(sh.CargoDescription), spreadsheet.Text(pieces(sh.CargoPieces, sh.CargoUnit)), spreadsheet.Number(sh.CargoWeightKg), money.Text(sh.CargoValueSantim), spreadsheet.Text(sh.SpecialInstructions),
+			spreadsheet.Text(sh.DriverName), sh.VehiclePlate,
+			ts(sh.CustomerConfirmedAt), spreadsheet.Text(sh.CustomerFeedback), ts(sh.AnonymisedAt),
 		}
 	})
 	if err != nil {
@@ -146,8 +147,8 @@ it from the shipment's page while it is kept.
 		e := ex.Events[i]
 		return []string{
 			e.TrackingNumber, ts(database.OrNull(e.OccurredAt)), strings.ReplaceAll(e.EventType, "_", " "),
-			statusText(e.FromStatus), statusText(e.ToStatus), reasonText(e.Reason), csvSafe(e.Note),
-			csvSafe(e.ActorName), e.Source, coord(e.Latitude), coord(e.Longitude),
+			statusText(e.FromStatus), statusText(e.ToStatus), reasonText(e.Reason), spreadsheet.Text(e.Note),
+			spreadsheet.Text(e.ActorName), e.Source, coord(e.Latitude), coord(e.Longitude),
 		}
 	})
 	if err != nil {
@@ -166,9 +167,9 @@ it from the shipment's page while it is kept.
 			near = yesNo(*pod.LocationVerified)
 		}
 		return []string{
-			pod.TrackingNumber, pod.Status, ts(database.OrNull(pod.RecordedAt)), ts(pod.SyncedAt), csvSafe(pod.RecipientName), csvSafe(pod.RecipientPhone),
-			csvSafe(pod.DriverName), lat, lng, near, numStr(pod.MismatchMeters), reasonText(pod.LocationReason),
-			csvSafe(pod.DeliveryNotes), strings.Join(podFiles[i], " "),
+			pod.TrackingNumber, pod.Status, ts(database.OrNull(pod.RecordedAt)), ts(pod.SyncedAt), spreadsheet.Text(pod.RecipientName), spreadsheet.Text(pod.RecipientPhone),
+			spreadsheet.Text(pod.DriverName), lat, lng, near, spreadsheet.Number(pod.MismatchMeters), reasonText(pod.LocationReason),
+			spreadsheet.Text(pod.DeliveryNotes), strings.Join(podFiles[i], " "),
 		}
 	})
 	if err != nil {
@@ -179,7 +180,7 @@ it from the shipment's page while it is kept.
 	}, len(ex.People), func(i int) []string {
 		u := ex.People[i]
 		return []string{
-			csvSafe(u.FullName), model.RoleLabel(u.Role), u.Phone, csvSafe(u.Email), yesNo(u.IsActive), u.VehiclePlate,
+			spreadsheet.Text(u.FullName), model.RoleLabel(u.Role), u.Phone, spreadsheet.Text(u.Email), yesNo(u.IsActive), u.VehiclePlate,
 			formDay(u.LicenceExpiresOn), ts(database.OrNull(u.CreatedAt)), ts(u.LastLoginAt), ts(u.AnonymisedAt),
 		}
 	})
@@ -188,7 +189,7 @@ it from the shipment's page while it is kept.
 	}
 	err = writeCSV(zw, "vehicles.csv", []string{"Plate", "Type", "Capacity (kg)", "Active", "Insurance valid to", "Inspection due", "Added"}, len(ex.Vehicles), func(i int) []string {
 		v := ex.Vehicles[i]
-		return []string{v.PlateNumber, text.Label(text.English, text.Office, text.KindVehicleType, deref(v.VehicleType)), numStr(v.CapacityKg), yesNo(v.IsActive),
+		return []string{v.PlateNumber, text.Label(text.English, text.Office, text.KindVehicleType, deref(v.VehicleType)), spreadsheet.Number(v.CapacityKg), yesNo(v.IsActive),
 			formDay(v.InsuranceExpiresOn), formDay(v.InspectionDueOn), ts(database.OrNull(v.CreatedAt))}
 	})
 	if err != nil {
@@ -197,14 +198,14 @@ it from the shipment's page while it is kept.
 
 	err = writeCSV(zw, "documents.csv", []string{"Tracking number", "Kind", "Name", "Size (bytes)", "Added by", "Added", "File"}, len(ex.Documents), func(i int) []string {
 		d := ex.Documents[i]
-		return []string{d.TrackingNumber, service.DocumentKindLabel(d.Kind), csvSafe(d.Name), strconv.Itoa(int(d.SizeBytes)), csvSafe(d.UploadedByName), ts(database.OrNull(d.CreatedAt)), docFiles[i]}
+		return []string{d.TrackingNumber, service.DocumentKindLabel(d.Kind), spreadsheet.Text(d.Name), strconv.Itoa(int(d.SizeBytes)), spreadsheet.Text(d.UploadedByName), ts(database.OrNull(d.CreatedAt)), docFiles[i]}
 	})
 	if err != nil {
 		return err
 	}
 	err = writeCSV(zw, "charges.csv", []string{"Tracking number", "Item", "Amount (ETB)", "Added"}, len(ex.Charges), func(i int) []string {
 		c := ex.Charges[i]
-		return []string{c.TrackingNumber, csvSafe(c.Description), money.Text(c.AmountSantim), ts(database.OrNull(c.CreatedAt))}
+		return []string{c.TrackingNumber, spreadsheet.Text(c.Description), money.Text(c.AmountSantim), ts(database.OrNull(c.CreatedAt))}
 	})
 	if err != nil {
 		return err

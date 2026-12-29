@@ -849,6 +849,15 @@ What changed in each release, newest first.
   JSON is refused before anyone looks for the load it is about (400, where a
   load that isn't there was 404); and a vehicle whose ID is all zeroes is
   refused, where the load went without one.
+- **The list of loads is in the shipments module** (`docs/rewrite.md`, step 5),
+  the third of its parts, now five: the board with its tabs and filters, the
+  plain list for a company's own systems, the spreadsheet of every load, what the
+  list can be narrowed by, and the views people save. The overview shows its first
+  loads the same way. What the files people download have in common is in one
+  place (`internal/platform/spreadsheet`), and an answer that fails once it has
+  begun is cut off in one place (`internal/http`, `Unfinished`). Clients see no
+  difference, but that a parameter sent twice is refused, where the first was
+  taken.
 - **How a load gets on is in the shipments module** (`docs/rewrite.md`,
   step 5), the second of its three parts: the statuses that the office, the
   driver's app and the driver's texts give it, its delivery, cancelling it, and

@@ -3,7 +3,6 @@ package service
 import (
 	"context"
 	"fmt"
-	"iter"
 	"strings"
 	"time"
 
@@ -15,7 +14,6 @@ import (
 	"github.com/kiflet/backend/internal/modules/shipments"
 	"github.com/kiflet/backend/internal/platform/database"
 	"github.com/kiflet/backend/internal/platform/events"
-	"github.com/kiflet/backend/internal/platform/phone"
 )
 
 // ShipmentService is what the shipments module doesn't do yet: the pages about
@@ -39,123 +37,6 @@ func (s *ShipmentService) lock(ctx context.Context, q *db.Queries, tenantID, id 
 // ---------------------------------------------------------------------------
 // Queries
 // ---------------------------------------------------------------------------
-
-// ShipmentFilter narrows the shipment list (FR-031).
-type ShipmentFilter struct {
-	Statuses    []string
-	DriverID    string
-	VehicleID   string
-	Priority    string
-	From, To    *time.Time
-	Origin      string
-	Destination string
-	Query       string
-	Sort        string
-	Page        int
-	PerPage     int
-}
-
-// ShipmentSorts are the accepted sort keys: those of ListShipments, and
-// created_desc, its order without one.
-var ShipmentSorts = []string{
-	"created_desc", "created_asc", "updated_desc", "eta_asc", "eta_desc", "status", "status_desc", "priority",
-	"customer", "customer_desc", "tracking", "tracking_desc", "driver", "driver_desc", "route", "route_desc",
-}
-
-// exportPage is how many shipments a file of them all is read at a time. Each
-// page sorts them all again, so it is large.
-const exportPage = 5000
-
-// Exported is every shipment a filter finds, in its order, for a file of them,
-// from the copy of the database when there is one. Its page is left out. An
-// error is the last thing it gives.
-func (s *ShipmentService) Exported(ctx context.Context, tenantID uuid.UUID, f ShipmentFilter) iter.Seq2[db.ListShipmentsRow, error] {
-	return func(yield func(db.ListShipmentsRow, error) bool) {
-		list := listParams(tenantID, f)
-		list.RowLimit, list.RowOffset = exportPage, 0
-		for {
-			var rows []db.ListShipmentsRow
-			err := s.pool.FromCopy(ctx, func(ctx context.Context) (err error) {
-				rows, err = s.q.ListShipments(ctx, list)
-				return err
-			})
-			if err != nil {
-				yield(db.ListShipmentsRow{}, err)
-				return
-			}
-			for _, row := range rows {
-				if !yield(row, nil) {
-					return
-				}
-			}
-			if len(rows) < exportPage {
-				return
-			}
-			list.RowOffset += exportPage
-		}
-	}
-}
-
-// List returns a page of shipments and the total matching.
-func (s *ShipmentService) List(ctx context.Context, tenantID uuid.UUID, f ShipmentFilter) ([]db.ListShipmentsRow, int64, error) {
-	list := listParams(tenantID, f)
-	rows, err := s.q.ListShipments(ctx, list)
-	if err != nil {
-		return nil, 0, err
-	}
-	total, err := s.q.CountShipments(ctx, db.CountShipmentsParams{
-		TenantID: list.TenantID, Statuses: list.Statuses, DriverID: list.DriverID, VehicleID: list.VehicleID,
-		Priority: list.Priority, DateFrom: list.DateFrom, DateTo: list.DateTo, Origin: list.Origin,
-		Destination: list.Destination, Query: list.Query,
-	})
-	return rows, total, err
-}
-
-// listParams are a filter as ListShipments takes it.
-func listParams(tenantID uuid.UUID, f ShipmentFilter) db.ListShipmentsParams {
-	limit, offset := pageBounds(f.Page, f.PerPage)
-	statuses := []string{}
-	for _, st := range f.Statuses {
-		if model.IsValidStatus(st) {
-			statuses = append(statuses, st)
-		}
-	}
-	if !contains(ShipmentSorts, f.Sort) {
-		f.Sort = "created_desc"
-	}
-	var from, to *time.Time
-	if f.From != nil {
-		from = database.OrNull(*f.From)
-	}
-	if f.To != nil {
-		to = database.OrNull(*f.To)
-	}
-	var priority *string
-	if contains(model.Priorities, f.Priority) {
-		priority = &f.Priority
-	}
-	// Phones are stored as 09…: a number typed as +251… finds them too.
-	query := strings.TrimSpace(f.Query)
-	if local, err := phone.Normalize(query); err == nil {
-		query = local
-	}
-
-	return db.ListShipmentsParams{
-		TenantID:    tenantID,
-		Statuses:    statuses,
-		DriverID:    database.OrNull(toUUID(f.DriverID)),
-		VehicleID:   database.OrNull(toUUID(f.VehicleID)),
-		Priority:    priority,
-		DateFrom:    from,
-		DateTo:      to,
-		Origin:      toText(strings.TrimSpace(f.Origin)),
-		Destination: toText(strings.TrimSpace(f.Destination)),
-		Query:       toText(database.EscapeLike(query)),
-		Sort:        f.Sort,
-		RowLimit:    limit,
-		RowOffset:   offset,
-	}
-}
 
 // Get loads one shipment of a tenant.
 func (s *ShipmentService) Get(ctx context.Context, tenantID, id uuid.UUID) (shipments.Shipment, error) {
@@ -315,19 +196,6 @@ func shipmentWindow(sh shipments.Shipment, now time.Time) (time.Time, time.Time)
 // Activity is the dashboard's recent-events feed.
 func (s *ShipmentService) Activity(ctx context.Context, tenantID uuid.UUID, limit int32) ([]shipments.ActivityEntry, error) {
 	return s.shipmentData.Activity(ctx, s.q.Conn(), shipments.ActivityQuery{TenantID: tenantID, Limit: limit})
-}
-
-// StatusCounts returns how many shipments are in each status.
-func (s *ShipmentService) StatusCounts(ctx context.Context, tenantID uuid.UUID) (map[string]int64, error) {
-	rows, err := s.shipmentData.CountByStatus(ctx, s.q.Conn(), tenantID)
-	if err != nil {
-		return nil, err
-	}
-	out := make(map[string]int64, len(rows))
-	for _, r := range rows {
-		out[r.Status] = r.Total
-	}
-	return out, nil
 }
 
 // DeliveredSince counts deliveries since a moment, for "delivered today".

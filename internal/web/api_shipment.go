@@ -78,21 +78,6 @@ func partID(r *http.Request, name, missing string) (uuid.UUID, error) {
 	return id, nil
 }
 
-// officeActions are what the office may do to a shipment now. readOnly is
-// the company's standing: work under way goes on, and new work doesn't.
-func officeActions(sh shipments.Shipment, readOnly bool) []string {
-	out := []string{}
-	for _, a := range domain.Actions(sh.Status) {
-		switch {
-		case a == domain.ActionReopen && (readOnly || sh.AnonymisedAt != nil):
-		case a == domain.ActionAssign && readOnly && sh.Status == model.StatusPending:
-		default:
-			out = append(out, a)
-		}
-	}
-	return out
-}
-
 // ---------------------------------------------------------------------------
 // The page
 // ---------------------------------------------------------------------------
@@ -125,9 +110,9 @@ func (s *Server) apiShipmentOverview(w http.ResponseWriter, r *http.Request, sh 
 	sh = d.Shipment
 	now := time.Now()
 	out := shipmentOverview{Shipment: s.toAPIShipment(r, sh), ShipmentOverview: api.ShipmentOverview{
-		OriginPinned: shipments.OriginPinned(sh), DestinationPinned: sh.DestinationPrecise, DueByOffice: sh.EtaManual, Late: late(sh, now),
+		OriginPinned: shipments.OriginPinned(sh), DestinationPinned: sh.DestinationPrecise, DueByOffice: sh.EtaManual, Late: domain.Late(sh.Status, sh.EstimatedDelivery, now),
 		DetailsRemovedAt: utc(sh.AnonymisedAt), Trip: tripJSON(d), ToReview: make([]api.DeliveryProof, len(review)),
-		Actions: officeActions(sh, service.StandingOf(p, now).ReadOnly()), Moves: []api.StatusOption{}, CancelReasons: []api.CodeLabel{},
+		Actions: domain.OfficeActions(sh.Status, domain.Standing{ReadOnly: service.StandingOf(p, now).ReadOnly(), Forgotten: sh.AnonymisedAt != nil}), Moves: []api.StatusOption{}, CancelReasons: []api.CodeLabel{},
 		QuickMessages: service.QuickMessages, EventCount: len(d.Events), DocumentCount: len(documents),
 	}}
 	if len(d.Events) > 0 {
@@ -177,12 +162,6 @@ func (s *Server) apiShipmentOverview(w http.ResponseWriter, r *http.Request, sh 
 	}
 	writeVersioned(w, http.StatusOK, sh.Version, out)
 	return nil
-}
-
-// late reports whether a shipment is past its due time and still to be
-// delivered.
-func late(sh shipments.Shipment, now time.Time) bool {
-	return sh.EstimatedDelivery != nil && !model.IsFinalStatus(sh.Status) && now.After(*sh.EstimatedDelivery)
 }
 
 func tripJSON(d *service.ShipmentDetail) api.Trip {

@@ -17,7 +17,9 @@ import (
 	"github.com/kiflet/backend/internal/db"
 	"github.com/kiflet/backend/internal/model"
 	"github.com/kiflet/backend/internal/modules/driversync"
+	"github.com/kiflet/backend/internal/modules/fleet"
 	"github.com/kiflet/backend/internal/modules/shipments"
+	"github.com/kiflet/backend/internal/modules/shipments/domain"
 	"github.com/kiflet/backend/internal/platform/database"
 	"github.com/kiflet/backend/internal/platform/geo"
 	"github.com/kiflet/backend/pkg/logger"
@@ -104,6 +106,20 @@ func (s *TrackingService) Drivers(ctx context.Context, tenantID uuid.UUID) ([]Dr
 		})
 	}
 	return pins, nil
+}
+
+// LastPositions are where the company's active drivers were last seen, within a
+// week, by their IDs.
+func (s *TrackingService) LastPositions(ctx context.Context, tenantID uuid.UUID) (map[uuid.UUID]fleet.Position, error) {
+	locs, err := s.q.GetLatestDriverLocations(ctx, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	at := make(map[uuid.UUID]fleet.Position, len(locs))
+	for _, l := range locs {
+		at[l.DriverID] = fleet.Position{Lat: l.Latitude, Lng: l.Longitude, At: l.RecordedAt}
+	}
+	return at, nil
 }
 
 // PinsByDriver finds a driver's pin by their ID.
@@ -461,24 +477,16 @@ func (t *truck) follow() *Ping {
 // at 100. It is nil when it can't be told: the load isn't under way, an end
 // has no coordinates, or the driver has sent no position.
 func Progress(sh shipments.Shipment, pos *DriverPin) *int {
-	full := 100
-	switch sh.Status {
-	case model.StatusArrived, model.StatusDelivered:
-		return &full
-	case model.StatusInTransit, model.StatusDelayed, model.StatusIssue:
-	default:
+	var at *domain.Pin
+	if pos != nil {
+		at = &domain.Pin{Lat: pos.Lat, Lng: pos.Lng}
+	}
+	return domain.Progress(sh.Status, pinOf(sh.OriginLat, sh.OriginLng), pinOf(sh.DestinationLat, sh.DestinationLng), at)
+}
+
+func pinOf(lat, lng *float64) *domain.Pin {
+	if lat == nil || lng == nil {
 		return nil
 	}
-	if pos == nil || sh.OriginLat == nil || sh.OriginLng == nil || sh.DestinationLat == nil || sh.DestinationLng == nil {
-		return nil
-	}
-	whole := geo.DistanceMeters(*sh.OriginLat, *sh.OriginLng, *sh.DestinationLat, *sh.DestinationLng)
-	if whole < 1000 {
-		return nil
-	}
-	left := geo.DistanceMeters(pos.Lat, pos.Lng, *sh.DestinationLat, *sh.DestinationLng)
-	// Short of arriving, a load is never shown as done, nor as not started.
-	p := int(math.Round(100 * (1 - left/whole)))
-	p = max(1, min(p, 99))
-	return &p
+	return &domain.Pin{Lat: *lat, Lng: *lng}
 }

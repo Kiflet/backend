@@ -61,6 +61,27 @@ type DriverToAssign struct {
 	Loads int64
 }
 
+// Names are everyone who drives or has driven for a company, and every vehicle it
+// has or had: what its loads can be looked for by.
+type Names struct {
+	Drivers  []DriverName
+	Vehicles []VehicleName
+}
+
+// DriverName is a driver by name.
+type DriverName struct {
+	ID   uuid.UUID
+	Name string
+	// Active is false once they have left.
+	Active bool
+}
+
+// VehicleName is a vehicle by its plate.
+type VehicleName struct {
+	ID    uuid.UUID
+	Plate string
+}
+
 // AppSettings are the settings a driver chooses in their app. Nil leaves one
 // as it is.
 type AppSettings struct {

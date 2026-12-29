@@ -4,14 +4,12 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"net/http"
-	"strconv"
 	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
 
 	apihttp "github.com/kiflet/backend/internal/http"
-	"github.com/kiflet/backend/internal/model"
 	fleetapp "github.com/kiflet/backend/internal/modules/fleet/app"
 	"github.com/kiflet/backend/internal/modules/identity"
 	"github.com/kiflet/backend/internal/modules/shipments"
@@ -36,7 +34,9 @@ type apiRoute struct {
 
 // publicAPI is every route of the public API, under /api/v1.
 var publicAPI = []apiRoute{
-	{http.MethodGet, "/shipments", func(s *Server) http.HandlerFunc { return s.apiShipmentList }},
+	{http.MethodGet, "/shipments", func(s *Server) http.HandlerFunc {
+		return apihttp.ReadablePages(http.HandlerFunc(s.ops.ListShipments)).ServeHTTP
+	}},
 	{http.MethodPost, "/shipments", func(s *Server) http.HandlerFunc { return s.replays.Once(s.ops.CreateShipment) }},
 	{http.MethodGet, "/shipments/{ref}", func(s *Server) http.HandlerFunc { return s.apiShipmentGet }},
 	{http.MethodPatch, "/shipments/{ref}", func(s *Server) http.HandlerFunc { return s.ops.UpdateShipment }},
@@ -123,52 +123,6 @@ func (s *Server) apiFind(r *http.Request) (shipments.Shipment, error) {
 		return s.svc.Shipments.Get(r.Context(), apiActor(r).TenantID, id)
 	}
 	return s.svc.Shipments.ByNumber(r.Context(), apiActor(r).TenantID, ref)
-}
-
-func (s *Server) apiShipmentList(w http.ResponseWriter, r *http.Request) {
-	q := r.URL.Query()
-	page, _ := strconv.Atoi(q.Get("page"))
-	perPage, _ := strconv.Atoi(q.Get("per_page"))
-	if perPage <= 0 || perPage > 100 {
-		perPage = 50
-	}
-	if page < 1 {
-		page = 1
-	}
-	f := service.ShipmentFilter{
-		DriverID: q.Get("driver_id"), Priority: q.Get("priority"), Query: q.Get("q"), Sort: q.Get("sort"), Page: page, PerPage: perPage,
-	}
-	if st := q.Get("status"); st != "" {
-		for _, one := range strings.Split(st, ",") {
-			if !model.IsValidStatus(one) {
-				s.apiError(w, r, &service.Error{Kind: service.KindInvalid, Field: "status", Message: "Unknown status " + strconv.Quote(one) + "."})
-				return
-			}
-			f.Statuses = append(f.Statuses, one)
-		}
-	}
-	for name, to := range map[string]**time.Time{"created_from": &f.From, "created_to": &f.To} {
-		v := q.Get(name)
-		if v == "" {
-			continue
-		}
-		t, err := time.Parse(time.RFC3339, v)
-		if err != nil {
-			s.apiError(w, r, &service.Error{Kind: service.KindInvalid, Field: name, Message: "Write " + name + " as 2026-11-20T08:00:00+03:00."})
-			return
-		}
-		*to = &t
-	}
-	rows, total, err := s.svc.Shipments.List(r.Context(), apiActor(r).TenantID, f)
-	if err != nil {
-		s.apiError(w, r, err)
-		return
-	}
-	data := make([]apiShipment, 0, len(rows))
-	for _, row := range rows {
-		data = append(data, s.toAPIShipment(r, shipments.Shipment(row.Shipment)))
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"data": data, "page": page, "per_page": perPage, "total": total})
 }
 
 func (s *Server) apiShipmentGet(w http.ResponseWriter, r *http.Request) {

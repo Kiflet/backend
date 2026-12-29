@@ -55,6 +55,27 @@ func TestErrorsInAmharic(t *testing.T) {
 	}
 }
 
+// TestUnfinished: an answer that fails once it has begun is cut off, and only the
+// log says why.
+func TestUnfinished(t *testing.T) {
+	var log strings.Builder
+	w, full := httptest.NewRecorder(), errors.New("disk full")
+	defer func() {
+		if stopped, _ := recover().(error); !errors.Is(stopped, http.ErrAbortHandler) {
+			t.Errorf("stopped with %v, want %v", stopped, http.ErrAbortHandler)
+		}
+		if w.Body.Len() != 0 || !strings.Contains(log.String(), "disk full") {
+			t.Errorf("answered %q, logged %q", w.Body, log.String())
+		}
+	}()
+	err := Unfinished(full)
+	if !errors.Is(err, full) {
+		t.Errorf("%v isn't %v", err, full)
+	}
+	NewErrors(slog.New(slog.NewTextHandler(&log, nil))).
+		Write(w, httptest.NewRequest(http.MethodGet, "/x", http.NoBody), text.English, fmt.Errorf("a file: %w", err))
+}
+
 // TestLogPath: a link that works for whoever holds it isn't in the log.
 func TestLogPath(t *testing.T) {
 	got := map[string]string{}

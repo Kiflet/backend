@@ -299,6 +299,24 @@ func TestDriversPage(t *testing.T) {
 }
 
 // TestDriverOf: what isn't stored of a driver is nothing, and not a zero.
+func TestNames(t *testing.T) {
+	p := someone()
+	names, err := Fleet{}.Names(t.Context(), p, p.company.ID)
+	if err != nil || len(names.Drivers) != 1 || names.Drivers[0] != (fleet.DriverName{ID: p.account.ID, Name: "Abebe", Active: true}) {
+		t.Errorf("drivers: %+v, %v", names.Drivers, err)
+	}
+	if len(names.Vehicles) != 1 || names.Vehicles[0].Plate != "3-A1 AA" {
+		t.Errorf("vehicles: %+v", names.Vehicles)
+	}
+	for _, query := range []string{"ListDrivers", "ListVehiclesWithDrivers"} {
+		p := someone()
+		p.fails = map[string]error{query: errors.New("the database is down")}
+		if _, err := (Fleet{}).Names(t.Context(), p, p.company.ID); err == nil {
+			t.Errorf("without %s, no error", query)
+		}
+	}
+}
+
 func TestDriverOf(t *testing.T) {
 	if d := driverOf(store.ListDriversRow{}); d.Vehicle != nil || d.Load != nil || d.App != nil || d.Position != nil {
 		t.Errorf("a driver just added: %+v", d)

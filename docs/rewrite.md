@@ -349,7 +349,7 @@ To undo a step, revert its pull request: no step changes the schema.
 
 ## 9. The steps
 
-About 35 pull requests. The lines are today's.
+About 37 pull requests. The lines are today's.
 
 ### Step 1: the rules (1 pull request, done)
 
@@ -391,7 +391,7 @@ shorter, and it is empty at the end.
 It came first because the tests had moved to the API: what they covered of
 the pages fell below the coverage floor, and the floor isn't lowered.
 
-### Step 5: the modules (18)
+### Step 5: the modules (20)
 
 A module comes after the ones it calls.
 
@@ -400,7 +400,7 @@ A module comes after the ones it calls.
 | 1 | **fleet** (done) | 318 | 1 | vehicles, papers, the drivers' profile |
 | 2 | **notify** (done) | 1,430 | 3 | what gets queued work to its senders (`internal/platform/work`); texts, inbound ones too, and email; pushes, and what the texts about a load say |
 | 3 | **tenancy, audit, identity, the drivers in fleet** (done) | 2,126 | 4 | the settings, suspending a company, the log; then sign-in and resets; then sign-up, the team and one's own details; then the drivers' pages and accounts |
-| 4 | shipments (the first 2 of 3 done) | 2,388 | 3 | booking, editing, importing, assigning and reopening; then status changes, cancelling and notes; then the board and a load's page |
+| 4 | shipments (the first 3 of 5 done) | 2,388 | 5 | booking, editing, importing, assigning and reopening; then status changes, cancelling and notes; then the list of loads, its file and its saved views; then a load's documents and charges; then its page |
 | 5 | proof, customer | 670 | 1 | recording and reviewing a delivery, tracking pages' data |
 | 6 | tracking | 624 | 1 | positions, trails, the map |
 | 7 | messaging, driversync | 1,124 | 2 | broadcasts, the driver app's sync |
@@ -502,6 +502,11 @@ would carry over. Each is fixed in a pull request of its own, with a test:
     a new person has, which is none; the database then refuses it. It should be
     refused with "Choose a role."
     (`internal/modules/identity/domain/details.go`, `CheckStaff`).
+12. **A company's own system isn't told that its filter is wrong.** `GET
+    /shipments` passes over a `driver_id`, a `priority` or a `sort` that it
+    can't read, so every load passes for those that were asked for
+    (`internal/modules/shipments/http/loads.go`, `plainFilterOf`). It should be
+    refused, as the dashboard's list does.
 
 The other errors dropped today are each looked at as their module moves.
 

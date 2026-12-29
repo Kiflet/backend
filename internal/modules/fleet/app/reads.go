@@ -135,6 +135,28 @@ func driverOf(r store.ListDriversRow) domain.ListedDriver {
 	return d
 }
 
+// Names are a company's drivers and vehicles by name: those at work first.
+func (f Fleet) Names(ctx context.Context, conn database.Conn, tenantID uuid.UUID) (fleet.Names, error) {
+	drivers, err := f.Drivers(ctx, conn, tenantID, DriverFilter{})
+	if err != nil {
+		return fleet.Names{}, err
+	}
+	vehicles, err := f.All(ctx, conn, tenantID)
+	if err != nil {
+		return fleet.Names{}, err
+	}
+	names := fleet.Names{
+		Drivers: make([]fleet.DriverName, len(drivers)), Vehicles: make([]fleet.VehicleName, len(vehicles)),
+	}
+	for i, d := range drivers {
+		names.Drivers[i] = fleet.DriverName{ID: d.ID, Name: d.Name, Active: d.Active}
+	}
+	for i, v := range vehicles {
+		names.Vehicles[i] = fleet.VehicleName{ID: v.ID, Plate: v.Plate}
+	}
+	return names, nil
+}
+
 // Plates are the plates of some of a company's vehicles, by their IDs.
 func (Fleet) Plates(
 	ctx context.Context, conn database.Conn, tenantID uuid.UUID, ids []uuid.UUID,

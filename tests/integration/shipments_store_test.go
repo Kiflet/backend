@@ -3,6 +3,7 @@
 package integration
 
 import (
+	"context"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -11,12 +12,16 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 
+	fleetapp "github.com/kiflet/backend/internal/modules/fleet/app"
+	"github.com/kiflet/backend/internal/modules/identity"
 	"github.com/kiflet/backend/internal/modules/shipments"
 	shipmentsapp "github.com/kiflet/backend/internal/modules/shipments/app"
 	"github.com/kiflet/backend/internal/modules/shipments/domain"
 	"github.com/kiflet/backend/internal/modules/shipments/store"
 	"github.com/kiflet/backend/internal/platform/api"
+	"github.com/kiflet/backend/internal/platform/apperror"
 	"github.com/kiflet/backend/internal/platform/events"
 )
 
@@ -187,5 +192,77 @@ func TestMovesOfAnotherCompany(t *testing.T) {
 		"/status": {"status": "in_transit"}, "/cancel": {"reason": "other"}, "/notes": {"to": "office", "text": "Ours"},
 	} {
 		ours.refused("their load"+path, http.StatusNotFound, "not_found", "POST", "/api/v1/shipments/"+id+path, nil, body)
+	}
+}
+
+// everyRow is the database without the wall between companies, nor a copy.
+type everyRow struct{ *pgxpool.Pool }
+
+func (everyRow) FromCopy(ctx context.Context, read func(context.Context) error) error {
+	return read(ctx)
+}
+
+// TestBoardOfAnotherCompany (FR-005): the list of loads, however it is narrowed,
+// and the views saved of it, hold nothing of another company's; nor does one
+// person's hold what a colleague saved.
+func TestBoardOfAnotherCompany(t *testing.T) {
+	e := newEnv(t)
+	ours, theirs := e.company("Asking Board"), e.company("Asked Board")
+	us, them := uuid.MustParse(ours.tenant()), uuid.MustParse(theirs.tenant())
+	driverID, _, _ := theirs.addDriver("Derartu Tulu")
+	_, number := theirs.book("Addis Ababa", "Adama", driverID)
+
+	ctx := t.Context()
+	board := shipmentsapp.NewBoard(shipmentsapp.BoardDeps{
+		DB: everyRow{pool}, Loads: shipmentsapp.New(events.New(false, nil, slog.New(slog.DiscardHandler))), Fleet: fleetapp.Fleet{},
+	})
+	for _, f := range []shipmentsapp.Filter{
+		{}, {DriverID: uuid.MustParse(driverID)}, {Search: number}, {Search: "Derartu"}, {Origin: "Addis Ababa", Sort: "driver"},
+	} {
+		for company, want := range map[uuid.UUID]int{us: 0, them: 1} {
+			found, total, err := board.List(ctx, company, f, 1, 10)
+			if err != nil || len(found) != want || total != want {
+				t.Errorf("%+v: found %d of %d, %v; want %d", f, len(found), total, err, want)
+			}
+			every := 0
+			for l, err := range board.Every(ctx, company, f) {
+				if err != nil || l.TrackingNumber != number || l.Driver != "Derartu Tulu" {
+					t.Errorf("%+v, in a file: %+v, %v", f, l, err)
+				}
+				every++
+			}
+			if every != want {
+				t.Errorf("%+v: %d in a file, want %d", f, every, want)
+			}
+		}
+	}
+	if counts, err := board.Counts(ctx, us); err != nil || len(counts) != 0 {
+		t.Errorf("counted %v, %v", counts, err)
+	}
+	if names, err := board.Names(ctx, us); err != nil || len(names.Drivers) != 0 || len(names.Vehicles) != 0 {
+		t.Errorf("to look by: %+v, %v", names, err)
+	}
+
+	person := func(company uuid.UUID) identity.Actor {
+		return identity.Actor{TenantID: company, UserID: scalar[uuid.UUID](t, `SELECT id FROM users WHERE tenant_id = $1 AND role = 'admin'`, company)}
+	}
+	views := shipmentsapp.NewViews(pool)
+	mine, err := views.Save(ctx, person(them), "Late", "tab=attention")
+	if err != nil {
+		t.Fatal(err)
+	}
+	colleague := identity.Actor{TenantID: them, UserID: uuid.MustParse(driverID)}
+	for who, by := range map[string]identity.Actor{
+		"another company's": person(us), "a colleague": colleague, "themselves elsewhere": {TenantID: us, UserID: person(them).UserID},
+	} {
+		if got, err := views.List(ctx, by); err != nil || len(got) != 0 {
+			t.Errorf("%s lists %+v, %v", who, got, err)
+		}
+		if known, ok := apperror.As(views.Remove(ctx, by, mine.ID)); !ok || known.Kind != apperror.KindNotFound {
+			t.Errorf("%s removes it: %v", who, known)
+		}
+	}
+	if got, err := views.List(ctx, person(them)); err != nil || len(got) != 1 || got[0] != mine {
+		t.Errorf("their own: %+v, %v", got, err)
 	}
 }

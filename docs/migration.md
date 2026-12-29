@@ -199,8 +199,8 @@ This repository stops serving HTML. Its only HTTP surfaces are `/api/v1/*`
 
 Moved already: audit, tenancy, identity, fleet, and of shipments its
 tables, history, rules, documents and charges, and booking, importing, editing,
-assigning, reopening, moving on, delivering and cancelling a load, and writing
-about it.
+assigning, reopening, moving on, delivering and cancelling a load, writing
+about it, and the list of them with its saved views.
 
 ### Pages and the driver app's modules
 
@@ -271,9 +271,11 @@ What moving audit, tenancy, identity, fleet and part of shipments taught:
   settings) are fleet's, and fleet's store has their queries.
 - **Pages that gather from several modules are read models:** the
   platform's companies (`tenants.sql`), the drivers page
-  (`drivers.sql`), the shipment lists, the map and the
+  (`drivers.sql`), the map and the
   overdue checks (`shipments.sql`) stay in `sqlc/queries` until reports
-  moves; the modules own the tables.
+  moves; the modules own the tables. A module's own list may read them in its
+  one query too, since it is searched and sorted by them: the vehicles page
+  (fleet's), the list of loads (shipments').
 - **A module's types replace the `db` ones** when no query outside it
   returns them: `shipments.Shipment` and `shipments.Event` are used across
   `internal/service` and `internal/web`, and a read model that embeds

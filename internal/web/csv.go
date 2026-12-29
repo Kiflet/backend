@@ -6,14 +6,12 @@ import (
 	"fmt"
 	"net/http"
 	"strconv"
-	"strings"
-	"time"
 
 	"github.com/kiflet/backend/internal/db"
 	"github.com/kiflet/backend/internal/model"
 	"github.com/kiflet/backend/internal/modules/shipments"
+	"github.com/kiflet/backend/internal/platform/spreadsheet"
 	"github.com/kiflet/backend/internal/service"
-	"github.com/kiflet/backend/pkg/logger"
 )
 
 func (s *Server) writePositionsCSV(w http.ResponseWriter, sh shipments.Shipment, track []db.ListShipmentRouteRow) {
@@ -30,7 +28,7 @@ func (s *Server) writePositionsCSV(w http.ResponseWriter, sh shipments.Shipment,
 		_ = cw.Write([]string{
 			pt.RecordedAt.In(s.cfg.Timezone).Format("2006-01-02 15:04:05"),
 			strconv.FormatFloat(pt.Latitude, 'f', 6, 64), strconv.FormatFloat(pt.Longitude, 'f', 6, 64),
-			numStr(toFloat(pt.AccuracyMeters)), numStr(toFloat(pt.SpeedKph)), battery, "gps_ping",
+			spreadsheet.Number(toFloat(pt.AccuracyMeters)), spreadsheet.Number(toFloat(pt.SpeedKph)), battery, "gps_ping",
 		})
 	}
 	cw.Flush()
@@ -52,67 +50,6 @@ func writeCSV(zw *zip.Writer, name string, header []string, n int, row func(int)
 	}
 	cw.Flush()
 	return cw.Error()
-}
-
-// shipmentCSV exports every shipment matching the filter (FR-031 AC-031.5).
-func (s *Server) shipmentCSV(w http.ResponseWriter, r *http.Request, f service.ShipmentFilter) {
-	p := principal(r)
-	w.Header().Set("Content-Type", "text/csv; charset=utf-8")
-	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="shipments-%s.csv"`, time.Now().In(s.cfg.Timezone).Format("2006-01-02")))
-	_, _ = w.Write([]byte("\xEF\xBB\xBF")) // so Excel reads UTF-8
-	cw := csv.NewWriter(w)
-	_ = cw.Write([]string{"Tracking number", "Status", "Priority", "Created", "Customer", "Customer phone", "Receiver", "Receiver phone",
-		"Origin", "Origin address", "Destination", "Destination address", "Driver", "Vehicle",
-		"Cargo", "Pieces", "Weight (kg)", "Value (ETB)", "ETA", "Picked up", "Delivered", "On time"})
-	loc := s.cfg.Timezone
-	ts := func(v any) string {
-		t, ok := toTime(v)
-		if !ok {
-			return ""
-		}
-		return t.In(loc).Format("2006-01-02 15:04")
-	}
-	for row, err := range s.svc.Shipments.Exported(r.Context(), p.TenantID, f) {
-		if err != nil {
-			// The download has started: cut off, it fails in the browser
-			// rather than passing for every shipment.
-			s.log.ErrorContext(r.Context(), "csv export", logger.Err(err))
-			panic(http.ErrAbortHandler)
-		}
-		sh := row.Shipment
-		onTime := ""
-		if sh.ActualDelivery != nil && sh.EstimatedDelivery != nil {
-			onTime = "no"
-			if !sh.ActualDelivery.After(*sh.EstimatedDelivery) {
-				onTime = "yes"
-			}
-		}
-		_ = cw.Write([]string{
-			sh.TrackingNumber, model.StatusLabel(sh.Status), sh.Priority, ts(sh.CreatedAt),
-			csvSafe(sh.CustomerName), sh.CustomerPhone, csvSafe(deref(sh.ConsigneeName)), deref(sh.ConsigneePhone),
-			deref(sh.OriginCity), csvSafe(sh.OriginAddress), deref(sh.DestinationCity), csvSafe(sh.DestinationAddress),
-			csvSafe(deref(row.DriverName)), deref(row.VehiclePlate),
-			csvSafe(deref(sh.CargoDescription)), csvSafe(shipments.PiecesText(sh.CargoPieces, sh.CargoUnit)), numStr(deref(sh.CargoWeight)), numStr(deref(sh.CargoValue)),
-			ts(sh.EstimatedDelivery), ts(sh.PickedUpAt), ts(sh.ActualDelivery), onTime,
-		})
-	}
-	cw.Flush()
-}
-
-// csvSafe defuses spreadsheet formula injection: a customer name beginning
-// with "=" must not run as a formula when the export is opened.
-func csvSafe(s string) string {
-	if s != "" && strings.ContainsRune("=+-@\t\r", rune(s[0])) {
-		return "'" + s
-	}
-	return s
-}
-
-func numStr(f float64) string {
-	if f == 0 {
-		return ""
-	}
-	return strconv.FormatFloat(f, 'f', -1, 64)
 }
 
 func (s *Server) reportCSV(w http.ResponseWriter, rep *service.Report, section, by string) {
@@ -150,13 +87,13 @@ func (s *Server) reportCSV(w http.ResponseWriter, rep *service.Report, section, 
 	case "customers":
 		_ = cw.Write([]string{"Customer", "Phone", "Shipments", "Delivered", "Last shipment"})
 		for _, x := range rep.Customers {
-			_ = cw.Write([]string{csvSafe(x.CustomerName), x.CustomerPhone, strconv.FormatInt(x.Shipments, 10), strconv.FormatInt(x.Delivered, 10),
+			_ = cw.Write([]string{spreadsheet.Text(x.CustomerName), x.CustomerPhone, strconv.FormatInt(x.Shipments, 10), strconv.FormatInt(x.Delivered, 10),
 				x.LastShipmentAt.In(s.cfg.Timezone).Format("2006-01-02")})
 		}
 	case "cancellations":
 		_ = cw.Write([]string{"Reason", "Cancelled", "After departure"})
 		for _, x := range rep.Cancellations {
-			_ = cw.Write([]string{csvSafe(model.ReasonLabel(x.Reason)), strconv.FormatInt(x.Total, 10), strconv.FormatInt(x.OnRoad, 10)})
+			_ = cw.Write([]string{spreadsheet.Text(model.ReasonLabel(x.Reason)), strconv.FormatInt(x.Total, 10), strconv.FormatInt(x.OnRoad, 10)})
 		}
 	case "daily":
 		// The deliveries as the chart groups them: by day, week or month.
@@ -172,7 +109,7 @@ func (s *Server) reportCSV(w http.ResponseWriter, rep *service.Report, section, 
 	default:
 		_ = cw.Write([]string{"Driver", "Delivered", "On time %", "Average transit (h)", "Issues"})
 		for _, x := range rep.Drivers {
-			_ = cw.Write([]string{csvSafe(x.DriverName), strconv.FormatInt(x.Delivered, 10), rate(x.OnTime, x.WithEta), hrs(x.AvgTransitHours), strconv.FormatInt(x.Issues, 10)})
+			_ = cw.Write([]string{spreadsheet.Text(x.DriverName), strconv.FormatInt(x.Delivered, 10), rate(x.OnTime, x.WithEta), hrs(x.AvgTransitHours), strconv.FormatInt(x.Issues, 10)})
 		}
 	}
 	cw.Flush()

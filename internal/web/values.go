@@ -4,7 +4,6 @@ import (
 	"errors"
 	"math"
 	"net/http"
-	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
@@ -24,20 +23,6 @@ func parseID(s string) (uuid.UUID, error) {
 		return uuid.Nil, errBadID
 	}
 	return id, nil
-}
-
-// toTime unwraps the time representations templates receive.
-func toTime(v any) (time.Time, bool) {
-	switch t := v.(type) {
-	case time.Time:
-		return t, !t.IsZero()
-	case *time.Time:
-		if t == nil {
-			return time.Time{}, false
-		}
-		return *t, !t.IsZero()
-	}
-	return time.Time{}, false
 }
 
 func toFloat(v any) float64 {

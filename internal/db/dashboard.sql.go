@@ -35,22 +35,6 @@ func (q *Queries) AddBroadcastRecipient(ctx context.Context, arg AddBroadcastRec
 	return err
 }
 
-const countSavedFilters = `-- name: CountSavedFilters :one
-SELECT COUNT(*) FROM saved_filters WHERE tenant_id = $1 AND user_id = $2
-`
-
-type CountSavedFiltersParams struct {
-	TenantID uuid.UUID `db:"tenant_id" json:"tenant_id"`
-	UserID   uuid.UUID `db:"user_id" json:"user_id"`
-}
-
-func (q *Queries) CountSavedFilters(ctx context.Context, arg CountSavedFiltersParams) (int64, error) {
-	row := q.db.QueryRow(ctx, countSavedFilters, arg.TenantID, arg.UserID)
-	var count int64
-	err := row.Scan(&count)
-	return count, err
-}
-
 const createBroadcast = `-- name: CreateBroadcast :one
 INSERT INTO broadcasts (tenant_id, body, sent_by, sender_name)
 VALUES ($1, $2, $3, $4)
@@ -91,24 +75,6 @@ DELETE FROM broadcasts WHERE created_at < $1
 func (q *Queries) DeleteOldBroadcasts(ctx context.Context, createdAt time.Time) error {
 	_, err := q.db.Exec(ctx, deleteOldBroadcasts, createdAt)
 	return err
-}
-
-const deleteSavedFilter = `-- name: DeleteSavedFilter :execrows
-DELETE FROM saved_filters WHERE id = $1 AND tenant_id = $2 AND user_id = $3
-`
-
-type DeleteSavedFilterParams struct {
-	ID       uuid.UUID `db:"id" json:"id"`
-	TenantID uuid.UUID `db:"tenant_id" json:"tenant_id"`
-	UserID   uuid.UUID `db:"user_id" json:"user_id"`
-}
-
-func (q *Queries) DeleteSavedFilter(ctx context.Context, arg DeleteSavedFilterParams) (int64, error) {
-	result, err := q.db.Exec(ctx, deleteSavedFilter, arg.ID, arg.TenantID, arg.UserID)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
 }
 
 const listAlertEmailRecipients = `-- name: ListAlertEmailRecipients :many
@@ -508,78 +474,6 @@ func (q *Queries) ListRouteDeviations(ctx context.Context) ([]ListRouteDeviation
 		return nil, err
 	}
 	return items, nil
-}
-
-const listSavedFilters = `-- name: ListSavedFilters :many
-SELECT id, tenant_id, user_id, name, query, created_at FROM saved_filters
-WHERE tenant_id = $1 AND user_id = $2
-ORDER BY name
-`
-
-type ListSavedFiltersParams struct {
-	TenantID uuid.UUID `db:"tenant_id" json:"tenant_id"`
-	UserID   uuid.UUID `db:"user_id" json:"user_id"`
-}
-
-func (q *Queries) ListSavedFilters(ctx context.Context, arg ListSavedFiltersParams) ([]SavedFilter, error) {
-	rows, err := q.db.Query(ctx, listSavedFilters, arg.TenantID, arg.UserID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []SavedFilter{}
-	for rows.Next() {
-		var i SavedFilter
-		if err := rows.Scan(
-			&i.ID,
-			&i.TenantID,
-			&i.UserID,
-			&i.Name,
-			&i.Query,
-			&i.CreatedAt,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const saveFilter = `-- name: SaveFilter :one
-INSERT INTO saved_filters (tenant_id, user_id, name, query)
-VALUES ($1, $2, $3, $4)
-ON CONFLICT (user_id, name) DO UPDATE SET query = EXCLUDED.query, created_at = NOW()
-RETURNING id, tenant_id, user_id, name, query, created_at
-`
-
-type SaveFilterParams struct {
-	TenantID uuid.UUID `db:"tenant_id" json:"tenant_id"`
-	UserID   uuid.UUID `db:"user_id" json:"user_id"`
-	Name     string    `db:"name" json:"name"`
-	Query    string    `db:"query" json:"query"`
-}
-
-// Saving under an existing name replaces that view.
-func (q *Queries) SaveFilter(ctx context.Context, arg SaveFilterParams) (SavedFilter, error) {
-	row := q.db.QueryRow(ctx, saveFilter,
-		arg.TenantID,
-		arg.UserID,
-		arg.Name,
-		arg.Query,
-	)
-	var i SavedFilter
-	err := row.Scan(
-		&i.ID,
-		&i.TenantID,
-		&i.UserID,
-		&i.Name,
-		&i.Query,
-		&i.CreatedAt,
-	)
-	return i, err
 }
 
 const setAlertEmails = `-- name: SetAlertEmails :exec

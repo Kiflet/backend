@@ -12,62 +12,8 @@ import (
 	"github.com/google/uuid"
 )
 
-const countShipments = `-- name: CountShipments :one
-SELECT COUNT(*)
-FROM shipments s
-LEFT JOIN users d ON d.id = s.driver_id
-WHERE s.tenant_id = $1
-  AND (cardinality($2::text[]) = 0 OR s.status = ANY($2::text[]))
-  AND ($3::uuid IS NULL OR s.driver_id = $3::uuid)
-  AND ($4::uuid IS NULL OR s.vehicle_id = $4::uuid)
-  AND ($5::text IS NULL OR s.priority = $5::text)
-  AND ($6::timestamptz IS NULL OR s.created_at >= $6::timestamptz)
-  AND ($7::timestamptz IS NULL OR s.created_at < $7::timestamptz)
-  AND ($8::text IS NULL
-       OR s.origin_city ILIKE $8::text
-       OR s.origin_address ILIKE '%' || $8::text || '%')
-  AND ($9::text IS NULL
-       OR s.destination_city ILIKE $9::text
-       OR s.destination_address ILIKE '%' || $9::text || '%')
-  -- All in one text, put in lower case once: twice as fast as an ILIKE on
-  -- each. A line end keeps a word from matching across two of them.
-  AND ($10::text IS NULL
-       OR lower(concat_ws(E'\n', s.tracking_number, s.customer_name, s.customer_phone, s.consignee_name, s.consignee_phone, d.full_name))
-          LIKE lower('%' || $10::text || '%'))
-`
-
-type CountShipmentsParams struct {
-	TenantID    uuid.UUID  `db:"tenant_id" json:"tenant_id"`
-	Statuses    []string   `db:"statuses" json:"statuses"`
-	DriverID    *uuid.UUID `db:"driver_id" json:"driver_id"`
-	VehicleID   *uuid.UUID `db:"vehicle_id" json:"vehicle_id"`
-	Priority    *string    `db:"priority" json:"priority"`
-	DateFrom    *time.Time `db:"date_from" json:"date_from"`
-	DateTo      *time.Time `db:"date_to" json:"date_to"`
-	Origin      *string    `db:"origin" json:"origin"`
-	Destination *string    `db:"destination" json:"destination"`
-	Query       *string    `db:"query" json:"query"`
-}
-
-func (q *Queries) CountShipments(ctx context.Context, arg CountShipmentsParams) (int64, error) {
-	row := q.db.QueryRow(ctx, countShipments,
-		arg.TenantID,
-		arg.Statuses,
-		arg.DriverID,
-		arg.VehicleID,
-		arg.Priority,
-		arg.DateFrom,
-		arg.DateTo,
-		arg.Origin,
-		arg.Destination,
-		arg.Query,
-	)
-	var count int64
-	err := row.Scan(&count)
-	return count, err
-}
-
 const listActiveShipmentsForMap = `-- name: ListActiveShipmentsForMap :many
+
 SELECT s.id, s.tracking_number, s.status, s.priority,
        s.destination_city, s.destination_lat, s.destination_lng,
        s.origin_city, s.origin_lat, s.origin_lng, s.driver_id,
@@ -97,6 +43,10 @@ type ListActiveShipmentsForMapRow struct {
 	EstimatedDelivery *time.Time `db:"estimated_delivery" json:"estimated_delivery"`
 }
 
+// Shipments with what other modules know of them (who drives, which
+// vehicle, positions, alert rules, proofs): read models for
+// the map and the timed checks, which move to reports. The shipments
+// table is the shipments module's (internal/modules/shipments).
 func (q *Queries) ListActiveShipmentsForMap(ctx context.Context, tenantID uuid.UUID) ([]ListActiveShipmentsForMapRow, error) {
 	rows, err := q.db.Query(ctx, listActiveShipmentsForMap, tenantID)
 	if err != nil {
@@ -362,171 +312,6 @@ func (q *Queries) ListRecentShipmentsByVehicle(ctx context.Context, arg ListRece
 			&i.CargoValueSantim,
 			&i.Version,
 			&i.DriverName,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const listShipments = `-- name: ListShipments :many
-
-SELECT s.id, s.tenant_id, s.tracking_number, s.origin_address, s.destination_address, s.customer_name, s.customer_phone, s.cargo_description, s.cargo_weight, s.cargo_value, s.special_instructions, s.driver_id, s.vehicle_id, s.status, s.status_note, s.status_reason, s.estimated_delivery, s.actual_delivery, s.created_at, s.updated_at, s.created_by, s.status_changed_at, s.priority, s.origin_city, s.destination_city, s.origin_lat, s.origin_lng, s.destination_lat, s.destination_lng, s.destination_precise, s.picked_up_at, s.confirm_token, s.customer_confirmed_at, s.customer_feedback, s.eta_manual, s.planned_pickup_at, s.anonymised_at, s.consignee_name, s.consignee_phone, s.cargo_pieces, s.cargo_unit, s.cargo_value_santim, s.version,
-       d.full_name AS driver_name,
-       v.plate_number AS vehicle_plate,
-       sm.last_sync_at AS driver_last_sync
-FROM shipments s
-LEFT JOIN users d ON d.id = s.driver_id
-LEFT JOIN vehicles v ON v.id = s.vehicle_id
-LEFT JOIN sync_metadata sm ON sm.driver_id = s.driver_id
-WHERE s.tenant_id = $1
-  AND (cardinality($2::text[]) = 0 OR s.status = ANY($2::text[]))
-  AND ($3::uuid IS NULL OR s.driver_id = $3::uuid)
-  AND ($4::uuid IS NULL OR s.vehicle_id = $4::uuid)
-  AND ($5::text IS NULL OR s.priority = $5::text)
-  AND ($6::timestamptz IS NULL OR s.created_at >= $6::timestamptz)
-  AND ($7::timestamptz IS NULL OR s.created_at < $7::timestamptz)
-  AND ($8::text IS NULL
-       OR s.origin_city ILIKE $8::text
-       OR s.origin_address ILIKE '%' || $8::text || '%')
-  AND ($9::text IS NULL
-       OR s.destination_city ILIKE $9::text
-       OR s.destination_address ILIKE '%' || $9::text || '%')
-  -- All in one text, put in lower case once: twice as fast as an ILIKE on
-  -- each. A line end keeps a word from matching across two of them.
-  AND ($10::text IS NULL
-       OR lower(concat_ws(E'\n', s.tracking_number, s.customer_name, s.customer_phone, s.consignee_name, s.consignee_phone, d.full_name))
-          LIKE lower('%' || $10::text || '%'))
-ORDER BY
-  CASE WHEN $11::text = 'created_asc' THEN s.created_at END ASC,
-  CASE WHEN $11::text = 'eta_asc' THEN s.estimated_delivery END ASC NULLS LAST,
-  CASE WHEN $11::text = 'eta_desc' THEN s.estimated_delivery END DESC NULLS LAST,
-  CASE WHEN $11::text = 'updated_desc' THEN s.updated_at END DESC,
-  -- Statuses sort in the order a shipment goes through them.
-  CASE WHEN $11::text = 'status' THEN array_position(ARRAY['pending', 'assigned', 'in_transit', 'delayed', 'arrived', 'issue', 'delivered', 'cancelled'], s.status) END ASC,
-  CASE WHEN $11::text = 'status_desc' THEN array_position(ARRAY['pending', 'assigned', 'in_transit', 'delayed', 'arrived', 'issue', 'delivered', 'cancelled'], s.status) END DESC,
-  CASE WHEN $11::text = 'customer' THEN lower(s.customer_name) END ASC,
-  CASE WHEN $11::text = 'customer_desc' THEN lower(s.customer_name) END DESC,
-  CASE WHEN $11::text = 'tracking' THEN s.tracking_number END ASC,
-  CASE WHEN $11::text = 'tracking_desc' THEN s.tracking_number END DESC,
-  CASE WHEN $11::text = 'driver' THEN lower(d.full_name) END ASC NULLS LAST,
-  CASE WHEN $11::text = 'driver_desc' THEN lower(d.full_name) END DESC NULLS LAST,
-  CASE WHEN $11::text = 'route' THEN lower(COALESCE(s.origin_city, s.origin_address)) END ASC,
-  CASE WHEN $11::text = 'route' THEN lower(COALESCE(s.destination_city, s.destination_address)) END ASC,
-  CASE WHEN $11::text = 'route_desc' THEN lower(COALESCE(s.origin_city, s.origin_address)) END DESC,
-  CASE WHEN $11::text = 'route_desc' THEN lower(COALESCE(s.destination_city, s.destination_address)) END DESC,
-  CASE WHEN $11::text = 'priority' THEN
-      CASE s.priority WHEN 'urgent' THEN 0 WHEN 'high' THEN 1 ELSE 2 END
-  END ASC,
-  -- The ID settles what is left, so that no load is on two pages or on none.
-  s.created_at DESC, s.id
-LIMIT $13 OFFSET $12
-`
-
-type ListShipmentsParams struct {
-	TenantID    uuid.UUID  `db:"tenant_id" json:"tenant_id"`
-	Statuses    []string   `db:"statuses" json:"statuses"`
-	DriverID    *uuid.UUID `db:"driver_id" json:"driver_id"`
-	VehicleID   *uuid.UUID `db:"vehicle_id" json:"vehicle_id"`
-	Priority    *string    `db:"priority" json:"priority"`
-	DateFrom    *time.Time `db:"date_from" json:"date_from"`
-	DateTo      *time.Time `db:"date_to" json:"date_to"`
-	Origin      *string    `db:"origin" json:"origin"`
-	Destination *string    `db:"destination" json:"destination"`
-	Query       *string    `db:"query" json:"query"`
-	Sort        string     `db:"sort" json:"sort"`
-	RowOffset   int32      `db:"row_offset" json:"row_offset"`
-	RowLimit    int32      `db:"row_limit" json:"row_limit"`
-}
-
-type ListShipmentsRow struct {
-	Shipment       Shipment   `db:"shipment" json:"shipment"`
-	DriverName     *string    `db:"driver_name" json:"driver_name"`
-	VehiclePlate   *string    `db:"vehicle_plate" json:"vehicle_plate"`
-	DriverLastSync *time.Time `db:"driver_last_sync" json:"driver_last_sync"`
-}
-
-// Shipments with what other modules know of them (who drives, which
-// vehicle, positions, alert rules, proofs): read models for the lists,
-// the map and the timed checks, which move to reports. The shipments
-// table is the shipments module's (internal/modules/shipments).
-// Every filter is optional: an empty status list or a NULL argument means "no
-// constraint". Sorting goes through a whitelist of keys rather than
-// interpolated SQL.
-func (q *Queries) ListShipments(ctx context.Context, arg ListShipmentsParams) ([]ListShipmentsRow, error) {
-	rows, err := q.db.Query(ctx, listShipments,
-		arg.TenantID,
-		arg.Statuses,
-		arg.DriverID,
-		arg.VehicleID,
-		arg.Priority,
-		arg.DateFrom,
-		arg.DateTo,
-		arg.Origin,
-		arg.Destination,
-		arg.Query,
-		arg.Sort,
-		arg.RowOffset,
-		arg.RowLimit,
-	)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []ListShipmentsRow{}
-	for rows.Next() {
-		var i ListShipmentsRow
-		if err := rows.Scan(
-			&i.Shipment.ID,
-			&i.Shipment.TenantID,
-			&i.Shipment.TrackingNumber,
-			&i.Shipment.OriginAddress,
-			&i.Shipment.DestinationAddress,
-			&i.Shipment.CustomerName,
-			&i.Shipment.CustomerPhone,
-			&i.Shipment.CargoDescription,
-			&i.Shipment.CargoWeight,
-			&i.Shipment.CargoValue,
-			&i.Shipment.SpecialInstructions,
-			&i.Shipment.DriverID,
-			&i.Shipment.VehicleID,
-			&i.Shipment.Status,
-			&i.Shipment.StatusNote,
-			&i.Shipment.StatusReason,
-			&i.Shipment.EstimatedDelivery,
-			&i.Shipment.ActualDelivery,
-			&i.Shipment.CreatedAt,
-			&i.Shipment.UpdatedAt,
-			&i.Shipment.CreatedBy,
-			&i.Shipment.StatusChangedAt,
-			&i.Shipment.Priority,
-			&i.Shipment.OriginCity,
-			&i.Shipment.DestinationCity,
-			&i.Shipment.OriginLat,
-			&i.Shipment.OriginLng,
-			&i.Shipment.DestinationLat,
-			&i.Shipment.DestinationLng,
-			&i.Shipment.DestinationPrecise,
-			&i.Shipment.PickedUpAt,
-			&i.Shipment.ConfirmToken,
-			&i.Shipment.CustomerConfirmedAt,
-			&i.Shipment.CustomerFeedback,
-			&i.Shipment.EtaManual,
-			&i.Shipment.PlannedPickupAt,
-			&i.Shipment.AnonymisedAt,
-			&i.Shipment.ConsigneeName,
-			&i.Shipment.ConsigneePhone,
-			&i.Shipment.CargoPieces,
-			&i.Shipment.CargoUnit,
-			&i.Shipment.CargoValueSantim,
-			&i.Shipment.Version,
-			&i.DriverName,
-			&i.VehiclePlate,
-			&i.DriverLastSync,
 		); err != nil {
 			return nil, err
 		}

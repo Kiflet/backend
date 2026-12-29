@@ -153,6 +153,8 @@ func (p *played) Query(_ context.Context, sql string, args ...any) (pgx.Rows, er
 		}
 	case "ListActiveVehiclesByTenant":
 		out.of = []any{p.vehicle}
+	case "ListVehiclesWithDrivers":
+		out.of = []any{store.ListVehiclesWithDriversRow{Vehicle: p.vehicle, DriverNames: "Abebe"}}
 	}
 	return out, nil
 }
@@ -179,11 +181,24 @@ func (r row) Scan(to ...any) error {
 	if r.err != nil {
 		return r.err
 	}
-	v := reflect.ValueOf(r.of)
+	columns := columnsOf(r.of)
 	for i, dest := range to {
-		reflect.ValueOf(dest).Elem().Set(v.Field(i))
+		reflect.ValueOf(dest).Elem().Set(columns[i])
 	}
 	return nil
+}
+
+// columnsOf are a struct's fields, and those of a vehicle within it.
+func columnsOf(row any) []reflect.Value {
+	var columns []reflect.Value
+	for _, v := range reflect.ValueOf(row).Fields() {
+		if vehicle, ok := v.Interface().(store.Vehicle); ok {
+			columns = append(columns, columnsOf(vehicle)...)
+			continue
+		}
+		columns = append(columns, v)
+	}
+	return columns
 }
 
 // The identity module.
