@@ -82,8 +82,8 @@ type Deps struct {
 	Sessions  Sessions
 	Codes     Codes
 	Access    Access
-	Signups   identity.Signups
-	Users     identity.Users
+	Users     People
+	Accounts  Accounts
 	Fleet     Fleet
 	Shipments shipments.Shipments
 	// Bus carries the events modules publish to the modules that react:
@@ -127,6 +127,8 @@ type Services struct {
 	Fleet Fleet
 	// ForFleet is what that module needs of the services.
 	ForFleet ForFleet
+	// ForIdentity is what the identity module needs of them.
+	ForIdentity ForIdentity
 	// ForNotify is what the notify module needs of them.
 	ForNotify ForNotify
 	Tenants   *TenantService
@@ -162,7 +164,7 @@ func New(d Deps) *Services {
 	if d.Publisher == nil {
 		d.Publisher = nopPublisher{}
 	}
-	c := &core{pool: d.Pool, direct: d.Direct, q: db.New(d.Pool), log: d.Log, pub: d.Publisher, now: d.Now, cfg: d.Settings, auditLog: d.Audit, companies: d.Companies, sessions: d.Sessions, codes: d.Codes, access: d.Access, signups: d.Signups, users: d.Users, fleet: d.Fleet, shipmentData: d.Shipments, shipmentFiles: d.ShipmentFiles, feed: d.Feed, devices: d.Devices, pushes: d.Pushes, texts: d.Texts, emails: d.Emails, uploads: d.Uploads,
+	c := &core{pool: d.Pool, direct: d.Direct, q: db.New(d.Pool), log: d.Log, pub: d.Publisher, now: d.Now, cfg: d.Settings, auditLog: d.Audit, companies: d.Companies, sessions: d.Sessions, codes: d.Codes, access: d.Access, users: d.Users, accounts: d.Accounts, fleet: d.Fleet, shipmentData: d.Shipments, shipmentFiles: d.ShipmentFiles, feed: d.Feed, devices: d.Devices, pushes: d.Pushes, texts: d.Texts, emails: d.Emails, uploads: d.Uploads,
 		positions: d.Positions, bus: d.Bus, work: d.Work}
 
 	s := &Services{Uploads: d.Uploads}
@@ -182,7 +184,8 @@ func New(d Deps) *Services {
 	s.Users = &UserService{core: c}
 	s.Fleet, s.ForFleet = d.Fleet, ForFleet{core: c}
 	s.Billing = &BillingService{core: c, providers: d.Payments}
-	s.Tenants = &TenantService{core: c, billing: s.Billing}
+	s.ForIdentity = ForIdentity{billing: s.Billing}
+	s.Tenants = &TenantService{core: c}
 	s.Reports = &ReportService{core: c}
 	s.Tracking = &TrackingService{core: c}
 	s.Sync = &SyncService{core: c, shipments: s.Shipments, media: s.Media, tracking: s.Tracking}
@@ -212,8 +215,8 @@ type core struct {
 	sessions  Sessions
 	codes     Codes
 	access    Access
-	signups   identity.Signups
-	users     identity.Users
+	users     People
+	accounts  Accounts
 	fleet     Fleet
 	// shipmentData is the shipments module; shipments is a field of
 	// some services already (the ShipmentService they call).
@@ -359,44 +362,11 @@ func (c *core) tenantIn(ctx context.Context, q *db.Queries, tx *database.Tx, id 
 	return r.t, r.err
 }
 
-// user, userByPhone, userByEmail, staff, createUser and updateProfile reach
-// the identity module's people on q's connection (its transaction, if it
-// has one), as the rest of internal/service knows them until it moves into
+// user is one of a company's people, read on q's connection (its transaction, if
+// it has one), as the rest of internal/service knows them until it moves into
 // modules.
 func (c *core) user(ctx context.Context, q *db.Queries, tenantID, id uuid.UUID) (db.User, error) {
 	u, err := c.users.Get(ctx, q.Conn(), tenantID, id)
-	return db.User(u), err
-}
-
-func (c *core) userByPhone(ctx context.Context, q *db.Queries, phone *string) (db.User, error) {
-	if phone == nil {
-		return db.User{}, identity.ErrNoUser
-	}
-	u, err := c.users.ByPhone(ctx, q.Conn(), *phone)
-	return db.User(u), err
-}
-
-func (c *core) userByEmail(ctx context.Context, q *db.Queries, email string) (db.User, error) {
-	u, err := c.users.ByEmail(ctx, q.Conn(), email)
-	return db.User(u), err
-}
-
-func (c *core) staff(ctx context.Context, q *db.Queries, tenantID uuid.UUID) ([]db.User, error) {
-	us, err := c.users.Staff(ctx, q.Conn(), tenantID)
-	out := make([]db.User, len(us))
-	for i, u := range us {
-		out[i] = db.User(u)
-	}
-	return out, err
-}
-
-func (c *core) createUser(ctx context.Context, q *db.Queries, n identity.NewUser) (db.User, error) {
-	u, err := c.users.Create(ctx, q.Conn(), n)
-	return db.User(u), err
-}
-
-func (c *core) updateProfile(ctx context.Context, q *db.Queries, p identity.Profile) (db.User, error) {
-	u, err := c.users.UpdateProfile(ctx, q.Conn(), p)
 	return db.User(u), err
 }
 

@@ -11,9 +11,10 @@ import (
 	"github.com/kiflet/backend/internal/platform/database"
 )
 
-// AskToConfirm emails u a link to confirm their address, if they have one, in
-// the transaction that set it. why, unless it is empty, comes first in the email.
-func (a *Access) AskToConfirm(ctx context.Context, tx *database.Tx, u identity.User, why string) error {
+// askToConfirm emails someone a link to confirm their address, if they have
+// one, in the transaction that set it. why, unless it is empty, comes first in
+// the email.
+func (a *Access) askToConfirm(ctx context.Context, tx *database.Tx, u identity.Account, why string) error {
 	if u.Email == nil {
 		return nil
 	}
@@ -26,7 +27,7 @@ func (a *Access) AskToConfirm(ctx context.Context, tx *database.Tx, u identity.U
 		words = append(words, why)
 	}
 	a.emails.Queue(ctx, tx, notify.Email{
-		TenantID: u.TenantID, To: *u.Email, Name: u.FullName, Purpose: notify.EmailVerification,
+		TenantID: u.TenantID, To: *u.Email, Name: u.Name, Purpose: notify.EmailVerification,
 		Subject: "Confirm your email address",
 		Paragraphs: append(words,
 			"Please confirm that "+*u.Email+" is your email address. "+
@@ -58,7 +59,7 @@ func (a *Access) ResendConfirmation(ctx context.Context, by identity.Actor) erro
 			"Check your inbox and spam folder, or try again later.")
 	}
 	return a.db.InTx(ctx, func(ctx context.Context, tx *database.Tx) error {
-		return a.AskToConfirm(ctx, tx, u, "")
+		return a.askToConfirm(ctx, tx, accountOf(u), "")
 	})
 }
 

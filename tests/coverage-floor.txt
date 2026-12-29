@@ -18,10 +18,10 @@ internal/modules/fleet/app 86.1
 internal/modules/fleet/domain 94.2
 internal/modules/fleet/store 81.1
 internal/modules/identity 99.0
-internal/modules/identity/app 96.0
+internal/modules/identity/app 96.8
 internal/modules/identity/domain 99.0
 internal/modules/identity/http 99.0
-internal/modules/identity/store 91.7
+internal/modules/identity/store 92.3
 internal/modules/notify 99.0
 internal/modules/notify/app 93.5
 internal/modules/notify/domain 99.0

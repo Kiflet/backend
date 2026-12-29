@@ -16,6 +16,7 @@ import (
 
 	"github.com/kiflet/backend/internal/modules/audit"
 	"github.com/kiflet/backend/internal/modules/identity"
+	"github.com/kiflet/backend/internal/modules/identity/domain"
 	"github.com/kiflet/backend/internal/modules/identity/store"
 	"github.com/kiflet/backend/internal/modules/notify"
 	"github.com/kiflet/backend/internal/modules/tenancy"
@@ -51,6 +52,10 @@ type played struct {
 	session store.GetSessionPrincipalRow
 	code    store.VerificationCode
 	link    store.GetEmailTokenRow
+	// office is who is listed as the company's staff, and waiting the sign-up a
+	// token names; without a company, none does.
+	office  []store.User
+	waiting store.PendingSignup
 	// recent is how many codes or links they were sent within the hour, and
 	// today how many codes everybody was within the day.
 	recent, today int64
@@ -59,9 +64,16 @@ type played struct {
 	// fails are the errors of queries, by their name.
 	fails map[string]error
 
+	// onlyByPhone says that their address is nobody's.
+	onlyByPhone bool
+	// readOnly refuses what a company that hasn't paid may not do.
+	readOnly error
+
 	ran       []string
 	args      map[string][]any
 	audited   []audit.Entry
+	made      []tenancy.NewCompany
+	chosen    string
 	texted    []notify.Text
 	emailed   []notify.Email
 	committed bool
@@ -119,6 +131,24 @@ func (p *played) access() *Access {
 	})
 }
 
+func (p *played) team() *Team {
+	return NewTeam(TeamDeps{
+		DB: p, Accounts: NewAccounts(p, p.access()), Access: p.access(), Companies: (*theirs)(p), Standing: (*paying)(p),
+		Audit: (*log)(p), Texts: p, Names: p.access().names,
+	})
+}
+
+func (p *played) signUp() *SignUp {
+	return NewSignUp(SignUpDeps{
+		DB: p, Accounts: NewAccounts(p, p.access()), Access: p.access(), Companies: (*theirs)(p), Billing: (*paying)(p),
+		Plans: domain.Plans{
+			Trial: "trial", TrialDays: 14, TrialDrivers: 10, Offered: []string{"trial", "starter"},
+			Cycles: []string{"monthly", "annual"},
+		},
+		Log: slog.New(slog.DiscardHandler),
+	})
+}
+
 // sent makes a code for a purpose that works.
 func (p *played) sent(purpose identity.CodePurpose) *played {
 	p.code = store.VerificationCode{ID: uuid.New(), CodeHash: p.codes().hash(number, purpose, "123456")}
@@ -171,11 +201,20 @@ func (p *played) QueryRow(_ context.Context, sql string, args ...any) pgx.Row {
 		return row{err: err}
 	}
 	switch name {
-	case "GetUserByID", "GetUserByPhone", "GetUserByEmail":
-		if p.nobody {
+	case "GetUserByID", "GetUserByPhone", "GetUserByEmail", "GetUserForUpdate":
+		if p.nobody || p.onlyByPhone && name == "GetUserByEmail" {
 			return row{err: pgx.ErrNoRows}
 		}
 		return row{of: p.person}
+	case "CreateUser":
+		return row{of: created(args)}
+	case "UpdateUserProfile":
+		return row{of: p.changed(args)}
+	case "GetPendingSignup":
+		if p.waiting.Company == "" {
+			return row{err: pgx.ErrNoRows}
+		}
+		return row{of: p.waiting}
 	case "IncrementFailedLoginAttempts":
 		p.person.FailedLoginAttempts++
 		return row{of: p.person}
@@ -211,6 +250,55 @@ func (p *played) QueryRow(_ context.Context, sql string, args ...any) pgx.Row {
 	}
 	return row{err: errors.New("no such query: " + name)}
 }
+
+// Query answers the one query of many rows, with the office.
+func (p *played) Query(_ context.Context, sql string, args ...any) (pgx.Rows, error) {
+	if _, err := p.run(sql, args); err != nil {
+		return nil, err
+	}
+	return &rows{of: p.office}, nil
+}
+
+// created is the person that CreateUser makes of its arguments.
+func created(args []any) store.User {
+	u := store.User{ID: uuid.New(), Version: 1, IsActive: true, CreatedAt: now}
+	u.TenantID, _ = args[0].(uuid.UUID)
+	u.Role, _ = args[1].(string)
+	u.FullName, _ = args[2].(string)
+	u.Phone, _ = args[3].(*string)
+	u.Email, _ = args[4].(*string)
+	u.PasswordHash, _ = args[5].(*string)
+	u.PinHash, _ = args[6].(*string)
+	u.PasswordResetRequired, _ = args[7].(bool)
+	u.VehicleID, _ = args[8].(*uuid.UUID)
+	return u
+}
+
+// changed is the person as UpdateUserProfile leaves them.
+func (p *played) changed(args []any) store.User {
+	u := p.person
+	was := u.Email
+	u.Version++
+	u.FullName, _ = args[2].(string)
+	u.Phone, _ = args[3].(*string)
+	u.Email, _ = args[4].(*string)
+	if u.Email == nil || was == nil || *was != *u.Email {
+		u.EmailVerifiedAt = nil
+	}
+	return u
+}
+
+// rows are rows of people.
+type rows struct {
+	pgx.Rows
+	of []store.User
+	at int
+}
+
+func (r *rows) Next() bool           { r.at++; return r.at <= len(r.of) }
+func (r *rows) Scan(to ...any) error { return row{of: r.of[r.at-1]}.Scan(to...) }
+func (r *rows) Close()               {}
+func (r *rows) Err() error           { return nil }
 
 // row is one row: a struct's fields in order, or one value.
 type row struct {
@@ -265,4 +353,35 @@ func (c *theirs) Get(_ context.Context, _ database.Conn, id uuid.UUID) (tenancy.
 		return tenancy.Company{}, tenancy.ErrNoCompany
 	}
 	return c.company, c.fails["Company"]
+}
+
+func (c *theirs) Create(_ context.Context, _ database.Conn, n tenancy.NewCompany) (tenancy.Company, error) {
+	c.ran = append(c.ran, "NewCompany")
+	c.made = append(c.made, n)
+	return c.company, c.fails["NewCompany"]
+}
+
+// paying plays billing.
+type paying played
+
+func (b *paying) RequireWritable(_ context.Context, _ database.Conn, tenantID uuid.UUID) error {
+	b.ran = append(b.ran, "Standing")
+	if tenantID != b.company.ID {
+		return tenancy.ErrNoCompany
+	}
+	if b.readOnly != nil {
+		return b.readOnly
+	}
+	return b.fails["Standing"]
+}
+
+// invoice is what a plan chosen at sign-up is billed with.
+var invoice = uuid.New()
+
+func (b *paying) ChoosePlan(
+	_ context.Context, _ *identity.Principal, plan, cycle string, _ identity.ClientInfo,
+) (uuid.UUID, error) {
+	b.ran = append(b.ran, "ChoosePlan")
+	b.chosen = plan + " " + cycle
+	return invoice, b.fails["ChoosePlan"]
 }

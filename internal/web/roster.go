@@ -1,11 +1,9 @@
 package web
 
 import (
-	"strings"
 	"time"
 
 	"github.com/kiflet/backend/internal/db"
-	"github.com/kiflet/backend/internal/model"
 	fleet "github.com/kiflet/backend/internal/modules/fleet/domain"
 	"github.com/kiflet/backend/internal/platform/geo"
 )
@@ -40,28 +38,6 @@ func lastTown(d db.ListDriversWithStatusRow) (town string, inside, ok bool) {
 	}
 	place, m := geo.Nearest(d.PositionLat, d.PositionLng)
 	return place.Name, m < 2000, true
-}
-
-// groupStaff puts the staff a search finds in the team page's three groups.
-func groupStaff(staff []db.User, search string) (members, waiting, former []db.User) {
-	search = strings.ToLower(strings.TrimSpace(search))
-	for _, u := range staff {
-		if u.Role == model.RoleDriver {
-			continue
-		}
-		if search != "" && !strings.Contains(strings.ToLower(u.FullName+" "+deref(u.Email)+" "+deref(u.Phone)), search) {
-			continue
-		}
-		switch {
-		case !u.IsActive || u.AnonymisedAt != nil:
-			former = append(former, u)
-		case u.PasswordResetRequired && u.LastLoginAt == nil:
-			waiting = append(waiting, u)
-		default:
-			members = append(members, u)
-		}
-	}
-	return members, waiting, former
 }
 
 // formDay is a date as a date input holds it.

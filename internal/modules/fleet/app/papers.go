@@ -15,7 +15,7 @@ import (
 	"github.com/kiflet/backend/internal/platform/database"
 )
 
-// people finds a company's people (identity.Users).
+// people finds a company's people (identity/app.Users).
 type people interface {
 	Get(ctx context.Context, conn database.Conn, tenantID, id uuid.UUID) (identity.User, error)
 }

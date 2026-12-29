@@ -236,7 +236,7 @@ func TestConfirmingAnAddress(t *testing.T) {
 func TestAskingToConfirm(t *testing.T) {
 	ask := func(p *played, why string) error {
 		return p.InTx(t.Context(), func(ctx context.Context, tx *database.Tx) error {
-			return p.access().AskToConfirm(ctx, tx, p.person, why)
+			return p.access().askToConfirm(ctx, tx, accountOf(p.person), why)
 		})
 	}
 	for why, paragraphs := range map[string]int{"": 3, "Welcome.": 4} {

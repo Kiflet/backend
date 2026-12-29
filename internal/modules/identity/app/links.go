@@ -30,7 +30,9 @@ var (
 )
 
 // newLink is the address of a new link for u, sent to their email address.
-func (a *Access) newLink(ctx context.Context, conn database.Conn, u store.User, kind linkKind) (string, error) {
+func (a *Access) newLink(
+	ctx context.Context, conn database.Conn, u identity.Account, kind linkKind,
+) (string, error) {
 	token := newToken()
 	err := store.New(conn).CreateEmailToken(ctx, store.CreateEmailTokenParams{
 		TenantID: u.TenantID, UserID: u.ID, Purpose: kind.purpose, Email: *u.Email,
@@ -76,4 +78,9 @@ func findLink(ctx context.Context, conn database.Conn, token string, kind linkKi
 // DeleteOldLinks removes the links made before a time.
 func (a *Access) DeleteOldLinks(ctx context.Context, before time.Time) error {
 	return store.New(a.db).DeleteOldEmailTokens(ctx, before)
+}
+
+// DeleteOldSignUps removes the sign-ups that expired before a time.
+func (a *Access) DeleteOldSignUps(ctx context.Context, before time.Time) error {
+	return store.New(a.db).DeleteExpiredPendingSignups(ctx, before)
 }

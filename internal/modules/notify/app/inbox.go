@@ -32,7 +32,7 @@ const (
 	receivedLength = 480
 )
 
-// people finds whose number a text came from (identity.Users).
+// people finds whose number a text came from (identity/app.Users).
 type people interface {
 	ByPhone(ctx context.Context, conn database.Conn, phone string) (identity.User, error)
 }

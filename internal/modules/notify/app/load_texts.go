@@ -16,7 +16,7 @@ import (
 	"github.com/kiflet/backend/internal/platform/events"
 )
 
-// drivers finds a driver (identity.Users).
+// drivers finds a driver (identity/app.Users).
 type drivers interface {
 	Get(ctx context.Context, conn database.Conn, tenantID, id uuid.UUID) (identity.User, error)
 }

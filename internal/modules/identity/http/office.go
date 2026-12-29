@@ -8,7 +8,6 @@ import (
 	"github.com/kiflet/backend/internal/modules/identity/app"
 	"github.com/kiflet/backend/internal/platform/api"
 	"github.com/kiflet/backend/internal/platform/database"
-	"github.com/kiflet/backend/internal/platform/text"
 )
 
 // SignIn signs someone of the office in to the dashboard.
@@ -33,19 +32,14 @@ func (h *Handler) signedIn(in *identity.SignedIn, remember bool) api.SignedInJSO
 	}
 	set := h.cookies.For(in.Token, until).String()
 	return api.SignedInJSONResponse{
-		Body:    Welcome(in.Principal),
+		Body:    welcome(in.Principal),
 		Headers: api.SignedInResponseHeaders{SetCookie: &set},
 	}
 }
 
-// Welcome is what the web app is told of someone who has just signed in.
-func Welcome(p *identity.Principal) api.SignedIn {
-	return api.SignedIn{
-		MustChangePassword: p.MustChangeCredential,
-		Role: api.CodeLabel{
-			Code: p.Role, Label: text.Label(text.English, text.Office, text.KindRole, p.Role),
-		},
-	}
+// welcome is what the web app is told of someone who has just signed in.
+func welcome(p *identity.Principal) api.SignedIn {
+	return api.SignedIn{MustChangePassword: p.MustChangeCredential, Role: role(p.Role)}
 }
 
 // SignOut ends the session the request came with. There may be none: one that

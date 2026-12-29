@@ -19,10 +19,11 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/kiflet/backend/internal/app"
-	"github.com/kiflet/backend/internal/db"
 	"github.com/kiflet/backend/internal/model"
 	fleet "github.com/kiflet/backend/internal/modules/fleet/domain"
+	"github.com/kiflet/backend/internal/modules/identity"
 	identityapp "github.com/kiflet/backend/internal/modules/identity/app"
+	identitydomain "github.com/kiflet/backend/internal/modules/identity/domain"
 	"github.com/kiflet/backend/internal/modules/shipments"
 	"github.com/kiflet/backend/internal/platform/config"
 	"github.com/kiflet/backend/internal/platform/database"
@@ -118,9 +119,9 @@ func seed(ctx context.Context, cfg *config.Config, pool *pgxpool.Pool, log *slog
 	now := time.Now()
 
 	// The platform operator's own account.
-	plat, err := svc.Tenants.CreateCompany(ctx, service.SignupInput{
-		Company: "Kiflet Platform", City: "Addis Ababa", AdminName: "Platform Admin",
-		Email: "admin@kiflet.et", Phone: "0911000001", Password: adminPassword,
+	plat, err := a.SignUp.Register(ctx, identitydomain.SignUp{
+		Company: "Kiflet Platform", City: "Addis Ababa", Password: adminPassword,
+		Admin: identitydomain.Details{Name: "Platform Admin", Email: "admin@kiflet.et", Phone: "0911000001"},
 	}, ci)
 	if err != nil {
 		return fmt.Errorf("platform tenant: %w", err)
@@ -136,9 +137,9 @@ func seed(ctx context.Context, cfg *config.Config, pool *pgxpool.Pool, log *slog
 	operator.Role = model.RolePlatformAdmin
 
 	// The demo company.
-	res, err := svc.Tenants.CreateCompany(ctx, service.SignupInput{
-		Company: "Abay Freight PLC", City: "Addis Ababa", AdminName: "Selam Tesfaye",
-		Email: "demo@kiflet.et", Phone: "0911000002", Password: demoPassword,
+	res, err := a.SignUp.Register(ctx, identitydomain.SignUp{
+		Company: "Abay Freight PLC", City: "Addis Ababa", Password: demoPassword,
+		Admin: identitydomain.Details{Name: "Selam Tesfaye", Email: "demo@kiflet.et", Phone: "0911000002"},
 	}, ci)
 	if err != nil {
 		return fmt.Errorf("demo tenant: %w", err)
@@ -161,9 +162,9 @@ func seed(ctx context.Context, cfg *config.Config, pool *pgxpool.Pool, log *slog
 	if err := svc.Billing.MarkPaid(ctx, operator, change.Invoice.ID, "CBE-DEMO-0001", "Demo data", ci); err != nil {
 		return fmt.Errorf("demo payment: %w", err)
 	}
-	disp, err := svc.Users.CreateStaff(ctx, admin, service.PersonInput{
-		FullName: "Dawit Bekele", Email: "dispatch@kiflet.et", Phone: "0911000003", Role: model.RoleDispatcher,
-	}, ci)
+	disp, err := a.Team.Invite(ctx, admin.Actor(service.SourceDashboard, ci.IP, ci.UserAgent), identitydomain.Details{
+		Name: "Dawit Bekele", Email: "dispatch@kiflet.et", Phone: "0911000003", Role: model.RoleDispatcher,
+	})
 	if err != nil {
 		return fmt.Errorf("dispatcher: %w", err)
 	}
@@ -171,11 +172,11 @@ func seed(ctx context.Context, cfg *config.Config, pool *pgxpool.Pool, log *slog
 	if err != nil {
 		return err
 	}
-	if err := identityapp.NewUsers(pool).SetPassword(ctx, pool, disp.User.ID, pw, false); err != nil {
+	if err := identityapp.NewUsers(pool).SetPassword(ctx, pool, disp.ID, pw); err != nil {
 		return err
 	}
 	// The demo dispatcher's address counts as confirmed, like the admin's.
-	if _, err := pool.Exec(ctx, `UPDATE users SET email_verified_at = NOW() WHERE id = $1`, disp.User.ID); err != nil {
+	if _, err := pool.Exec(ctx, `UPDATE users SET email_verified_at = NOW() WHERE id = $1`, disp.ID); err != nil {
 		return err
 	}
 	// Nobody needs the setup's emails: the demo addresses are confirmed, and
@@ -213,24 +214,24 @@ func seed(ctx context.Context, cfg *config.Config, pool *pgxpool.Pool, log *slog
 		{"Abebe Kebede", "0912345601", 900}, {"Tigist Haile", "0912345602", 420}, {"Mulugeta Alemu", "0912345603", 610},
 		{"Hana Girma", "0912345604", 1100}, {"Yonas Tadesse", "0912345605", 14},
 	}
-	var drivers []db.User
+	var drivers []identity.Account
 	for i, d := range driverInputs {
-		acct, err := svc.Users.CreateDriver(ctx, admin, service.PersonInput{FullName: d.name, Phone: d.phone, VehicleID: vehicleIDs[i].String(), LicenceExpires: in(d.licence)}, ci)
+		acct, err := svc.Users.CreateDriver(ctx, admin, service.DriverInput{FullName: d.name, Phone: d.phone, VehicleID: vehicleIDs[i].String(), LicenceExpires: in(d.licence)}, ci)
 		if err != nil {
 			return fmt.Errorf("driver %s: %w", d.name, err)
 		}
-		if err := identityapp.NewUsers(pool).SetPIN(ctx, pool, acct.User.ID, pinHash, false); err != nil {
+		if err := identityapp.NewUsers(pool).SetPIN(ctx, pool, acct.ID, pinHash); err != nil {
 			return err
 		}
-		drivers = append(drivers, acct.User)
+		drivers = append(drivers, acct.Account)
 	}
 
 	officeActor := admin.Actor(service.SourceDashboard, ci.IP, ci.UserAgent)
-	driverActor := func(u db.User) service.Actor {
-		return service.Actor{UserID: u.ID, TenantID: tenantID, Name: u.FullName, Role: model.RoleDriver, Source: service.SourceApp}
+	driverActor := func(u identity.Account) service.Actor {
+		return service.Actor{UserID: u.ID, TenantID: tenantID, Name: u.Name, Role: model.RoleDriver, Source: service.SourceApp}
 	}
-	driverPrincipal := func(u db.User) *service.Principal {
-		return &service.Principal{UserID: u.ID, TenantID: tenantID, Role: model.RoleDriver, Name: u.FullName, Phone: deref(u.Phone), TenantName: admin.TenantName}
+	driverPrincipal := func(u identity.Account) *service.Principal {
+		return &service.Principal{UserID: u.ID, TenantID: tenantID, Role: model.RoleDriver, Name: u.Name, Phone: deref(u.Phone), TenantName: admin.TenantName}
 	}
 	pick := func(list []string) string { return list[rng.IntN(len(list))] }
 
