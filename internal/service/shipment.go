@@ -870,17 +870,11 @@ func listParams(tenantID uuid.UUID, f ShipmentFilter) db.ListShipmentsParams {
 		DateTo:      to,
 		Origin:      toText(strings.TrimSpace(f.Origin)),
 		Destination: toText(strings.TrimSpace(f.Destination)),
-		Query:       toText(escapeLike(query)),
+		Query:       toText(database.EscapeLike(query)),
 		Sort:        f.Sort,
 		RowLimit:    limit,
 		RowOffset:   offset,
 	}
-}
-
-// escapeLike neutralises LIKE wildcards in a search term.
-func escapeLike(s string) string {
-	r := strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
-	return r.Replace(s)
 }
 
 // Get loads one shipment of a tenant.

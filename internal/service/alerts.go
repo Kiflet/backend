@@ -12,6 +12,7 @@ import (
 
 	"github.com/kiflet/backend/internal/db"
 	"github.com/kiflet/backend/internal/model"
+	"github.com/kiflet/backend/internal/modules/identity"
 	"github.com/kiflet/backend/internal/modules/notify"
 	"github.com/kiflet/backend/internal/modules/shipments"
 	"github.com/kiflet/backend/internal/platform/database"
@@ -294,6 +295,25 @@ func (c *core) emailAlert(ctx context.Context, q *db.Queries, tx *database.Tx, a
 			},
 		})
 	}
+}
+
+// AlertEmails are the types of alerts that are emailed to the caller.
+func (s *AlertService) AlertEmails(ctx context.Context, p *Principal) ([]string, error) {
+	u, err := s.user(ctx, s.q, p.TenantID, p.UserID)
+	if isNoRows(err) {
+		return nil, identity.ErrNoUser
+	}
+	return u.AlertEmails, err
+}
+
+// Staff are the people of a company's office, whom alerts are sent to.
+func (s *AlertService) Staff(ctx context.Context, tenantID uuid.UUID) ([]db.User, error) {
+	staff, err := s.users.Staff(ctx, s.pool, tenantID)
+	out := make([]db.User, len(staff))
+	for i, u := range staff {
+		out[i] = db.User(u)
+	}
+	return out, err
 }
 
 // SetAlertEmails chooses which alert types are emailed to the caller.

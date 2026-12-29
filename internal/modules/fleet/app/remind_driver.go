@@ -10,6 +10,7 @@ import (
 	"github.com/kiflet/backend/internal/modules/fleet"
 	"github.com/kiflet/backend/internal/modules/fleet/domain"
 	"github.com/kiflet/backend/internal/modules/identity"
+	"github.com/kiflet/backend/internal/modules/notify"
 	"github.com/kiflet/backend/internal/platform/apperror"
 	"github.com/kiflet/backend/internal/platform/database"
 )
@@ -21,28 +22,35 @@ func (p *Papers) RemindDriver(ctx context.Context, by identity.Actor, driverID u
 		return identity.ErrNotAllowed
 	}
 	return p.db.InTx(ctx, func(ctx context.Context, tx *database.Tx) error {
-		driver, err := p.people.Get(ctx, tx, by.TenantID, driverID)
+		who, err := p.people.Account(ctx, tx, by.TenantID, driverID)
 		if err != nil {
 			return err
 		}
-		if !identity.IsDriver(driver) || !driver.IsActive {
+		if !who.IsDriver() || !who.Active {
 			return fleet.ErrNoDriver
 		}
-		state := domain.StateOn(driver.LicenceExpiresOn, p.today())
-		if !state.Urgent() {
-			return apperror.Conflict(driver.FullName + "'s licence isn't due for renewal.")
+		driver, err := p.fleet.Driver(ctx, tx, by.TenantID, driverID)
+		if err != nil {
+			return err
 		}
-		if driver.Phone == nil {
-			return apperror.Conflict(driver.FullName + " has no phone number to text.")
+		state := domain.StateOn(driver.LicenceUntil, p.today())
+		if !state.Urgent() {
+			return apperror.Conflict(who.Name + "'s licence isn't due for renewal.")
+		}
+		if who.Phone == nil {
+			return apperror.Conflict(who.Name + " has no phone number to text.")
 		}
 		company, err := p.companies.Get(ctx, tx, by.TenantID)
 		if err != nil {
 			return err
 		}
-		until := domain.FormatDay(driver.LicenceExpiresOn)
-		p.texts.TextDriver(ctx, tx, by.TenantID, *driver.Phone, renewalText(company.Name, state, until))
+		until := domain.FormatDay(driver.LicenceUntil)
+		p.texts.Queue(ctx, tx, notify.Text{
+			TenantID: by.TenantID, Phone: *who.Phone, Purpose: notify.DriverMessage,
+			Body: renewalText(company.Name, state, until),
+		})
 		p.audit.Write(ctx, tx, audit.Entry{
-			Action: "licence_reminder_sent", EntityType: "user", EntityID: driverID,
+			Action: "licence_reminder_sent", EntityType: audit.OnPerson, EntityID: driverID,
 			NewValue: map[string]string{"expires": until},
 		}.By(by))
 		return nil

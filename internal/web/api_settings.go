@@ -494,7 +494,7 @@ type alertRecipient struct {
 }
 
 func (s *Server) alertRecipientList(r *http.Request) ([]alertRecipient, error) {
-	staff, err := s.svc.Users.Staff(r.Context(), principal(r).TenantID)
+	staff, err := s.svc.Alerts.Staff(r.Context(), principal(r).TenantID)
 	if err != nil {
 		return nil, err
 	}

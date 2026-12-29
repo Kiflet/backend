@@ -68,7 +68,7 @@ type Details struct {
 func (v Vehicle) Details() Details {
 	return Details{
 		Plate: v.Plate, Type: string(v.Type), CapacityKg: v.CapacityKg, InService: v.InService,
-		InsuredUntil: dateOnly(v.InsuredUntil), InspectionDue: dateOnly(v.InspectionDue),
+		InsuredUntil: DateOnly(v.InsuredUntil), InspectionDue: DateOnly(v.InspectionDue),
 	}
 }
 

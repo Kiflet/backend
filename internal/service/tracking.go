@@ -16,6 +16,7 @@ import (
 
 	"github.com/kiflet/backend/internal/db"
 	"github.com/kiflet/backend/internal/model"
+	"github.com/kiflet/backend/internal/modules/driversync"
 	"github.com/kiflet/backend/internal/modules/shipments"
 	"github.com/kiflet/backend/internal/platform/database"
 	"github.com/kiflet/backend/internal/platform/geo"
@@ -30,13 +31,6 @@ type TrackingService struct {
 	// moved is what the dashboards are yet to be told (RunLive).
 	moved livePositions
 }
-
-// Driver connectivity on the map: live within 15 minutes, stale within four
-// hours (the offline-alert threshold), offline beyond.
-const (
-	liveWindow  = 15 * time.Minute
-	staleWindow = 4 * time.Hour
-)
 
 // DriverPin is a driver's last known position on the dispatcher map.
 type DriverPin struct {
@@ -88,20 +82,6 @@ type MapData struct {
 	Shipments []ShipmentPin `json:"shipments"`
 }
 
-// ConnectionState classifies how recently a device was heard from.
-func ConnectionState(last time.Time, now time.Time) string {
-	switch age := now.Sub(last); {
-	case last.IsZero():
-		return "never"
-	case age <= liveWindow:
-		return "live"
-	case age <= staleWindow:
-		return "stale"
-	default:
-		return "offline"
-	}
-}
-
 // Drivers are the company's active drivers where they were last seen,
 // within a week.
 func (s *TrackingService) Drivers(ctx context.Context, tenantID uuid.UUID) ([]DriverPin, error) {
@@ -120,7 +100,7 @@ func (s *TrackingService) Drivers(ctx context.Context, tenantID uuid.UUID) ([]Dr
 			ID: l.DriverID.String(), Name: l.DriverName, Phone: deref(l.DriverPhone),
 			Lat: l.Latitude, Lng: l.Longitude, SpeedKPH: numericOr(l.SpeedKph), Battery: l.BatteryLevel,
 			At: l.RecordedAt, LastSync: l.LastSyncAt, Paused: deref(l.TrackingPaused), PowerSaving: l.PowerSaving,
-			State: ConnectionState(last, now), Region: regionAt(l.Latitude, l.Longitude),
+			State: string(driversync.ConnectionAt(&last, now)), Region: regionAt(l.Latitude, l.Longitude),
 		})
 	}
 	return pins, nil

@@ -263,13 +263,6 @@ type Querier interface {
 	// Active drivers with a shipment assigned or under way: who a message to
 	// "every driver on the road" reaches.
 	ListDriversOnTheRoad(ctx context.Context, tenantID uuid.UUID) ([]ListDriversOnTheRoadRow, error)
-	// The drivers page and the assignment picker: each driver with their
-	// load, phone and position, from fleet's, tracking's and shipments'
-	// tables. A read model, which moves to reports.
-	// The drivers page and the assignment picker: who is on duty, how loaded they
-	// are, what they carry now, where and when their phone was last heard from,
-	// and when their licence runs out.
-	ListDriversWithStatus(ctx context.Context, arg ListDriversWithStatusParams) ([]ListDriversWithStatusRow, error)
 	ListInvoices(ctx context.Context, arg ListInvoicesParams) ([]Invoice, error)
 	// tenant: none, the platform's own page, for operators.
 	ListJobRuns(ctx context.Context) ([]JobRun, error)

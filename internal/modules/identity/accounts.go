@@ -19,8 +19,14 @@ var (
 		"Add them as a new person instead.")
 )
 
+// RoleDriver is a driver's role.
+const RoleDriver = domain.RoleDriver
+
 // Contact is what someone is called and how they are reached.
 type Contact = domain.Contact
+
+// Details are a person's as the office gives them, not checked yet.
+type Details = domain.Details
 
 // Account is what someone signs in with: the office's staff, a driver or the
 // platform's operator.
@@ -52,8 +58,6 @@ type NewAccount struct {
 	Contact
 	TenantID uuid.UUID
 	Role     string
-	// VehicleID is a driver's usual vehicle, if they have one.
-	VehicleID *uuid.UUID
 }
 
 // Added is an account just opened.

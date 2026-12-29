@@ -121,8 +121,8 @@ func FormatDay(d *time.Time) string {
 	return d.Format("2 Jan 2006")
 }
 
-// dateOnly writes a day as ParseDay reads it.
-func dateOnly(d *time.Time) string {
+// DateOnly writes a day as ParseDay reads it.
+func DateOnly(d *time.Time) string {
 	if d == nil {
 		return ""
 	}

@@ -268,3 +268,11 @@ func fileSlug(name string) string {
 	}
 	return out
 }
+
+// formDay is a date as a date input holds it.
+func formDay(d *time.Time) string {
+	if d == nil {
+		return ""
+	}
+	return d.Format(time.DateOnly)
+}

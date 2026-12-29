@@ -10,6 +10,7 @@ import (
 
 	"github.com/kiflet/backend/internal/db"
 	"github.com/kiflet/backend/internal/modules/driversync"
+	fleetapp "github.com/kiflet/backend/internal/modules/fleet/app"
 	fleetdomain "github.com/kiflet/backend/internal/modules/fleet/domain"
 	"github.com/kiflet/backend/internal/modules/notify"
 	"github.com/kiflet/backend/internal/platform/database"
@@ -74,7 +75,7 @@ const (
 
 // Choice is a driver to choose for a load.
 type Choice struct {
-	db.ListDriversWithStatusRow
+	fleetdomain.ListedDriver
 	// CannotTake is why they can't be given another, or empty.
 	CannotTake string
 }
@@ -82,13 +83,13 @@ type Choice struct {
 // Choices are the company's active drivers, to choose from for a load. keep
 // is the driver who has it already, if one does: they can stay.
 func (s *ShipmentService) Choices(ctx context.Context, tenant db.Tenant, keep uuid.UUID) ([]Choice, error) {
-	rows, err := s.q.ListDriversWithStatus(ctx, db.ListDriversWithStatusParams{TenantID: tenant.ID, ActiveOnly: true})
+	drivers, err := s.fleet.Drivers(ctx, s.pool, tenant.ID, fleetapp.DriverFilter{ActiveOnly: true})
 	if err != nil {
 		return nil, err
 	}
-	out := make([]Choice, len(rows))
-	for i, d := range rows {
-		out[i] = Choice{ListDriversWithStatusRow: d}
+	out := make([]Choice, len(drivers))
+	for i, d := range drivers {
+		out[i] = Choice{ListedDriver: d}
 		if d.ID != keep {
 			out[i].CannotTake = s.CannotTake(tenant, d)
 		}
@@ -97,11 +98,11 @@ func (s *ShipmentService) Choices(ctx context.Context, tenant db.Tenant, keep uu
 }
 
 // CannotTake is why a driver can't be given another load, or empty.
-func (s *ShipmentService) CannotTake(tenant db.Tenant, d db.ListDriversWithStatusRow) string {
+func (s *ShipmentService) CannotTake(tenant db.Tenant, d fleetdomain.ListedDriver) string {
 	switch {
-	case fleetdomain.StateOn(d.LicenceExpiresOn, s.Today()) == fleetdomain.PaperLapsed:
+	case fleetdomain.StateOn(d.LicenceUntil, s.Today()) == fleetdomain.PaperLapsed:
 		return CannotTakeLicence
-	case tenant.MaxActivePerDriver > 0 && d.ActiveShipments >= int64(tenant.MaxActivePerDriver):
+	case tenant.MaxActivePerDriver > 0 && d.Loads >= int64(tenant.MaxActivePerDriver):
 		return CannotTakeLimit
 	}
 	return ""

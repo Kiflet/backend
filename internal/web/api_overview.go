@@ -12,6 +12,8 @@ import (
 
 	"github.com/kiflet/backend/internal/db"
 	"github.com/kiflet/backend/internal/model"
+	fleetapp "github.com/kiflet/backend/internal/modules/fleet/app"
+	fleet "github.com/kiflet/backend/internal/modules/fleet/domain"
 	"github.com/kiflet/backend/internal/modules/shipments/domain"
 	"github.com/kiflet/backend/internal/platform/api"
 	"github.com/kiflet/backend/internal/platform/database"
@@ -77,7 +79,7 @@ func (s *Server) overview(r *http.Request) (*api.Overview, error) {
 	if err != nil {
 		return nil, err
 	}
-	drivers, err := s.svc.Users.Drivers(ctx, tenant.ID, false, "")
+	drivers, err := s.svc.Fleet.Drivers(ctx, s.pool, tenant.ID, fleetapp.DriverFilter{})
 	if err != nil {
 		return nil, err
 	}
@@ -104,22 +106,22 @@ func (s *Server) overview(r *http.Request) (*api.Overview, error) {
 		Alerts: make([]api.Alert, len(alerts)), OpenAlerts: int(open), Activity: make([]api.ActivityItem, len(activity)), FreeDrivers: []api.FreeDriver{},
 	}
 	names := make(map[uuid.UUID]string, len(drivers))
-	free := []db.ListDriversWithStatusRow{}
+	free := []fleet.ListedDriver{}
 	for _, d := range drivers {
-		names[d.ID] = d.FullName
-		if d.IsActive {
+		names[d.ID] = d.Name
+		if d.Active {
 			out.Figures.Drivers++
 		}
 		if !d.OnDuty {
 			continue
 		}
 		out.Figures.OnDuty++
-		if d.ActiveShipments == 0 && s.svc.Shipments.CannotTake(tenant, d) == "" {
+		if d.Loads == 0 && s.svc.Shipments.CannotTake(tenant, d) == "" {
 			free = append(free, d)
 		}
 	}
-	slices.SortStableFunc(free, func(a, b db.ListDriversWithStatusRow) int {
-		return database.OrZero(b.LastSyncAt).Compare(database.OrZero(a.LastSyncAt))
+	slices.SortStableFunc(free, func(a, b fleet.ListedDriver) int {
+		return database.OrZero(b.LastSyncAt()).Compare(database.OrZero(a.LastSyncAt()))
 	})
 	out.FreeDriverCount = len(free)
 	at := service.PinsByDriver(pins)
@@ -165,8 +167,11 @@ func (s *Server) overviewBoard(r *http.Request, tab string, in func([]string) in
 	return out, nil
 }
 
-func freeDriver(d db.ListDriversWithStatusRow, pin *service.DriverPin) api.FreeDriver {
-	out := api.FreeDriver{Id: d.ID, Name: d.FullName, Phone: d.Phone, Vehicle: vehicleRef(database.OrZero(d.VehicleID), deref(d.VehiclePlate)), Connection: connection(d.LastSyncAt)}
+func freeDriver(d fleet.ListedDriver, pin *service.DriverPin) api.FreeDriver {
+	out := api.FreeDriver{Id: d.ID, Name: d.Name, Phone: d.Phone, Connection: connection(d.LastSyncAt())}
+	if v := d.Vehicle; v != nil {
+		out.Vehicle = vehicleRef(v.ID, v.Plate)
+	}
 	if pin != nil {
 		town, m := geo.Nearest(pin.Lat, pin.Lng)
 		km := m / 1000
@@ -296,12 +301,12 @@ func fleetMapMeta(homeTown string) mapMeta {
 // driverNames maps driver IDs to names, for rendering history.
 func (s *Server) driverNames(ctx context.Context, tenantID uuid.UUID) map[uuid.UUID]string {
 	out := map[uuid.UUID]string{}
-	drivers, err := s.svc.Users.Drivers(ctx, tenantID, false, "")
+	drivers, err := s.svc.Fleet.Drivers(ctx, s.pool, tenantID, fleetapp.DriverFilter{})
 	if err != nil {
 		return out
 	}
 	for _, d := range drivers {
-		out[d.ID] = d.FullName
+		out[d.ID] = d.Name
 	}
 	return out
 }
