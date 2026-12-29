@@ -18,6 +18,11 @@ internal/modules/identity 99.0
 internal/modules/identity/app 81.3
 internal/modules/identity/domain 99.0
 internal/modules/identity/store 88.0
+internal/modules/notify 99.0
+internal/modules/notify/app 89.3
+internal/modules/notify/domain 99.0
+internal/modules/notify/http 99.0
+internal/modules/notify/store 83.3
 internal/modules/shipments/app 86.0
 internal/modules/shipments/domain 96.6
 internal/modules/shipments/store 84.1
