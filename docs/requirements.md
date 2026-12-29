@@ -48,7 +48,7 @@ end-to-end test names one; unit tests may.
 | FR-032 Vehicle Management | TestVehicleOnOneTripWithinCapacity, TestVehiclePapers |  |  |
 | FR-033 Notifications & Alerts | TestAlertBadgeIsPerPerson, TestAlertEmails, TestAlertRules, TestAlertsAPI, TestAlertsFromTheRoad, TestDeliveredAlertCanBeTurnedOff, TestDismissedAlertsStayDismissed, TestHeadingAwayFromTheDestination, TestLongStop, TestPhoneHealth, TestPlannedPickup, TestRepeatDelayIsRecorded, TestResolveAndRecipients |  |  |
 | FR-034 Reports & Analytics | TestCancelReasonsFollowTheRoad, TestReportsAPI |  |  |
-| FR-035 Dispatcher Messaging | TestAlertsFromTheRoad, TestBroadcastsAPI, TestDriverMessagesAreTheOffice, TestFeedBroadcasts, TestManyMessagesArriveInPages, TestOfficeMessageFallsBackToSMS, TestPushes, TestShipmentMovesAPI |  |  |
+| FR-035 Dispatcher Messaging | TestAlertsFromTheRoad, TestBroadcastsAPI, TestDriverMessagesAreTheOffice, TestFeedBroadcasts, TestManyMessagesArriveInPages, TestOfficeMessageFallsBackToSMS, TestPushes, TestShipmentMovesAPI, TestUnstorableNote |  |  |
 | FR-036 Shipment Tracking (Customer) | TestCodeLimitsLookTheSame, TestCodeTriesCannotRace, TestCustomersInAmharic, TestDeliveryLifecycle, TestTrackByPhoneAPI, TestTrackingAPI | TestDelivery |  |
 | FR-037 SMS Notifications (Customer) | TestConsignee, TestCustomersInAmharic, TestCustomersInEnglishByDefault, TestDeliveryReportBeforeTheTextIsSaved, TestDeliveryReportWhileTheTextIsSaved, TestGatewayFaults, TestSMSTexts, TestSettingsAPI, TestTextsThroughTheGateway | TestDelivery |  |
 | FR-038 Delivery Confirmation (Customer) | TestConfirmDeliveryAPI, TestDeliveryLifecycle | TestDelivery |  |
@@ -106,5 +106,6 @@ None.
 | TestSharedRateLimits | integration |
 | TestStoppingWhileSending | integration |
 | TestTraces | end to end |
+| TestUnstorableText | integration |
 | TestWithoutRabbitMQ | end to end |
 | TestWithoutRedis | end to end |
