@@ -193,14 +193,20 @@ func (o *office) WriteToDriver(
 	return bySMS, o.fails
 }
 
-// call sends the operations a request, from someone in the office.
+// call sends the operations a request, from someone in the office, as call does.
 func (o *office) call(t *testing.T, method, path, body string, header http.Header) *httptest.ResponseRecorder {
+	t.Helper()
+	return call(t, New(Deps{
+		Bookings: o, Imports: o, Assignments: o, Moves: o, Notes: o, Site: "https://kiflet.example",
+	}), method, path, body, header)
+}
+
+func call(t *testing.T, h *Handler, method, path, body string, header http.Header) *httptest.ResponseRecorder {
 	t.Helper()
 	ops := apihttp.Operations(struct {
 		apihttp.NotMoved
 		*Handler
-	}{Handler: New(Deps{Bookings: o, Imports: o, Assignments: o, Moves: o, Notes: o, Site: "https://kiflet.example"})},
-		apihttp.NewErrors(slog.New(slog.DiscardHandler)))
+	}{Handler: h}, apihttp.NewErrors(slog.New(slog.DiscardHandler)))
 	r := chi.NewRouter()
 	r.Use(func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -209,6 +215,13 @@ func (o *office) call(t *testing.T, method, path, body string, header http.Heade
 		})
 	})
 	r.Post("/shipments", ops.CreateShipment)
+	r.With(apihttp.ReadablePages).Get("/shipments", ops.ListShipments)
+	r.With(apihttp.ReadablePages).Get("/shipments/board", ops.GetShipmentBoard)
+	r.Get("/shipments.csv", ops.DownloadShipments)
+	r.Get("/shipments/filters", ops.GetShipmentFilters)
+	r.Get("/views", ops.ListViews)
+	r.Post("/views", ops.SaveView)
+	r.Delete("/views/{id}", ops.DeleteView)
 	r.Get("/shipments/options", ops.GetShipmentOptions)
 	r.Post("/shipments/assign", ops.AssignShipments)
 	r.Get("/shipments/import", ops.GetImportGuide)

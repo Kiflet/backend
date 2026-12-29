@@ -1,42 +1,15 @@
 package web
 
 import (
-	"context"
 	"time"
-
-	"github.com/google/uuid"
 
 	"github.com/kiflet/backend/internal/db"
 	"github.com/kiflet/backend/internal/model"
-	"github.com/kiflet/backend/internal/modules/shipments"
 	"github.com/kiflet/backend/internal/modules/shipments/domain"
-	"github.com/kiflet/backend/internal/platform/database"
 	"github.com/kiflet/backend/internal/platform/geo"
 	"github.com/kiflet/backend/internal/platform/text"
 	"github.com/kiflet/backend/internal/service"
 )
-
-// progress says how far along its route each of the rows is, by shipment ID.
-func (s *Server) progress(ctx context.Context, tenantID uuid.UUID, rows []db.ListShipmentsRow) (map[string]*int, error) {
-	drivers, err := s.svc.Tracking.Drivers(ctx, tenantID)
-	if err != nil {
-		return nil, err
-	}
-	return progressFrom(drivers, rows), nil
-}
-
-func progressFrom(drivers []service.DriverPin, rows []db.ListShipmentsRow) map[string]*int {
-	positions := service.PinsByDriver(drivers)
-	out := make(map[string]*int, len(rows))
-	for _, row := range rows {
-		var pos *service.DriverPin
-		if row.Shipment.DriverID != nil {
-			pos = positions[database.OrZero(row.Shipment.DriverID).String()]
-		}
-		out[row.Shipment.ID.String()] = service.Progress(shipments.Shipment(row.Shipment), pos)
-	}
-	return out
-}
 
 // routeGap is where the trail has a hole: the phone sent nothing for a
 // while (the app was closed, or no signal) and the truck moved meanwhile.

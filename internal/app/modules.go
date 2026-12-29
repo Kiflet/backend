@@ -139,26 +139,34 @@ func newFleet(cfg *config.Config, pool *database.Pool, mods modules, svc *servic
 	}
 	f.operations = fleethttp.New(fleethttp.Deps{
 		Vehicles: f.vehicles, Drivers: f.drivers, Papers: f.papers, Site: cfg.PublicURL, Today: today,
-		ReadOnly: func(p *identity.Principal) bool { return service.StandingOf(p, time.Now()).ReadOnly() },
+		ReadOnly: readOnly,
 	})
 	return f
 }
 
+// readOnly says whether a person's company hasn't paid, so that it can't take on
+// new work.
+func readOnly(p *identity.Principal) bool { return service.StandingOf(p, time.Now()).ReadOnly() }
+
 // shipmentsModule is what the office does with its loads, and its operations.
 type shipmentsModule struct {
+	board      *shipmentsapp.Board
 	dispatch   *shipmentsapp.Dispatch
 	operations *shipmentshttp.Handler
 }
 
-// newShipments makes the part of the shipments module that needs billing, which
-// is still in internal/service, so it is made after it.
+// newShipments makes the part of the shipments module that needs billing and
+// tracking, which are still in internal/service, so it is made after them.
 func newShipments(cfg *config.Config, pool *database.Pool, mods modules, svc *service.Services) shipmentsModule {
 	d := shipmentsapp.NewDispatch(shipmentsapp.DispatchDeps{
 		DB: pool, Loads: mods.shipments, Companies: mods.companies, Standing: svc.ForFleet, Fleet: fleetapp.Fleet{},
 		Audit: mods.audit, Now: time.Now, Zone: cfg.Timezone,
 	})
-	return shipmentsModule{dispatch: d, operations: shipmentshttp.New(shipmentshttp.Deps{
-		Bookings: d, Imports: d, Assignments: d, Moves: mods.moves, Notes: mods.notes, Site: cfg.PublicURL,
+	board := shipmentsapp.NewBoard(shipmentsapp.BoardDeps{DB: pool, Loads: mods.shipments, Fleet: fleetapp.Fleet{}})
+	return shipmentsModule{board: board, dispatch: d, operations: shipmentshttp.New(shipmentshttp.Deps{
+		Board: board, Views: shipmentsapp.NewViews(pool), Positions: svc.Tracking,
+		Bookings: d, Imports: d, Assignments: d, Moves: mods.moves, Notes: mods.notes,
+		ReadOnly: readOnly, Site: cfg.PublicURL, Now: time.Now, Zone: cfg.Timezone,
 	})}
 }
 

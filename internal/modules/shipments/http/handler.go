@@ -1,15 +1,19 @@
-// Package http is the shipments module's operations of the API: booking a load,
-// changing it, giving it to a driver, moving it on and writing about it, for the
-// dashboard and for a company's own systems. Each reads its request, calls one use case and writes the answer;
-// who may call it is internal/web's router's to check. The rest of a load's
-// operations are still internal/web's.
+// Package http is the shipments module's operations of the API: the list of
+// loads, booking one, changing it, giving it to a driver, moving it on and
+// writing about it, for the dashboard and for a company's own systems. Each reads
+// its request, calls one use case and writes the answer; who may call it is
+// internal/web's router's to check. The operations of a load's own page are still
+// internal/web's.
 package http
 
 import (
 	"context"
+	"iter"
+	"time"
 
 	"github.com/google/uuid"
 
+	"github.com/kiflet/backend/internal/modules/fleet"
 	"github.com/kiflet/backend/internal/modules/identity"
 	"github.com/kiflet/backend/internal/modules/shipments"
 	"github.com/kiflet/backend/internal/modules/shipments/app"
@@ -65,31 +69,68 @@ type notes interface {
 	WriteToDriver(ctx context.Context, by identity.Actor, id uuid.UUID, message string, bySMS bool) (bool, error)
 }
 
+// board is the list of loads (app.Board).
+type board interface {
+	List(ctx context.Context, tenantID uuid.UUID, f app.Filter, page, length int) ([]app.Listed, int, error)
+	Every(ctx context.Context, tenantID uuid.UUID, f app.Filter) iter.Seq2[app.Listed, error]
+	Counts(ctx context.Context, tenantID uuid.UUID) (map[string]int, error)
+	Names(ctx context.Context, tenantID uuid.UUID) (fleet.Names, error)
+}
+
+// views are the views of the list that people save (app.Views).
+type views interface {
+	List(ctx context.Context, by identity.Actor) ([]app.View, error)
+	Save(ctx context.Context, by identity.Actor, name, query string) (app.View, error)
+	Remove(ctx context.Context, by identity.Actor, id uuid.UUID) error
+}
+
+// positions are where a company's drivers were last seen, by their IDs
+// (tracking's).
+type positions interface {
+	LastPositions(ctx context.Context, tenantID uuid.UUID) (map[uuid.UUID]fleet.Position, error)
+}
+
 // Handler answers the operations.
 type Handler struct {
+	board       board
+	views       views
+	positions   positions
 	bookings    bookings
 	imports     imports
 	assignments assignments
 	moves       moves
 	notes       notes
+	readOnly    func(*identity.Principal) bool
 	site        string
+	now         func() time.Time
+	zone        *time.Location
 }
 
 // Deps are what a Handler needs.
 type Deps struct {
+	Board       board
+	Views       views
+	Positions   positions
 	Bookings    bookings
 	Imports     imports
 	Assignments assignments
 	Moves       moves
 	Notes       notes
+	// ReadOnly says whether a person's company hasn't paid, so that it can't take
+	// on new work (billing's).
+	ReadOnly func(*identity.Principal) bool
 	// Site is the public address, which the tracking page is under.
 	Site string
+	Now  func() time.Time
+	// Zone is where the companies are.
+	Zone *time.Location
 }
 
 // New makes a Handler.
 func New(d Deps) *Handler {
 	return &Handler{
+		board: d.Board, views: d.Views, positions: d.Positions,
 		bookings: d.Bookings, imports: d.Imports, assignments: d.Assignments, moves: d.Moves, notes: d.Notes,
-		site: d.Site,
+		readOnly: d.ReadOnly, site: d.Site, now: d.Now, zone: d.Zone,
 	}
 }

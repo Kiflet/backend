@@ -66,6 +66,16 @@ func WriteFailure(w http.ResponseWriter, r *http.Request, status int, f Failure)
 // Errors answers for what went wrong.
 type Errors struct{ log *slog.Logger }
 
+// unfinished is what stopped an answer that had begun.
+type unfinished struct{ error }
+
+func (u unfinished) Unwrap() error { return u.error }
+
+// Unfinished is the error of an answer that had begun when it failed, as a long
+// download may. It can only be cut off by then, so that a browser says that the
+// download failed, rather than save a part of a file as if it were all of it.
+func Unfinished(err error) error { return unfinished{err} }
+
 // NewErrors makes it; faults of our own go to log.
 func NewErrors(log *slog.Logger) Errors { return Errors{log: log} }
 
@@ -73,6 +83,10 @@ func NewErrors(log *slog.Logger) Errors { return Errors{log: log} }
 // has words in it. Anything else is a fault of ours, whose details go to the
 // log and not to the caller.
 func (e Errors) Write(w http.ResponseWriter, r *http.Request, lang string, err error) {
+	if cut, ok := errors.AsType[unfinished](err); ok {
+		e.log.ErrorContext(r.Context(), "answer cut off", logger.Err(cut.error), slog.String("path", LogPath(r)))
+		panic(http.ErrAbortHandler) // closes the connection, and net/http logs nothing more of it
+	}
 	known, ok := apperror.As(err)
 	if !ok && database.Unstorable(err) {
 		known, ok = errUnstorable, true

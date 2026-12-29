@@ -39,5 +39,9 @@ actions:
   update: {required: false}
 - target: $.paths['/estimate'].get.parameters[?(@.name == 'pickup')].schema
   update: {x-go-type: string}
+- target: $.components.parameters['ShipmentDriver', 'ShipmentVehicle', 'ShipmentFrom', 'ShipmentTo'].schema
+  update: {x-go-type: string}
+- target: $.paths['/shipments'].get.parameters[?(@.name == 'driver_id' || @.name == 'created_from' || @.name == 'created_to')].schema
+  update: {x-go-type: string}
 - target: $.paths['/shipments/options'].get.parameters[?(@.name == 'shipment')].schema
   update: {x-go-type: string}

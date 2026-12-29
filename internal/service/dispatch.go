@@ -19,68 +19,6 @@ import (
 // and one message to every driver on the road.
 
 // ---------------------------------------------------------------------------
-// Saved views
-// ---------------------------------------------------------------------------
-
-// maxSavedFilters caps the views one person keeps.
-const maxSavedFilters = 20
-
-// SavedFilters are the caller's saved views of the shipment list.
-func (s *ShipmentService) SavedFilters(ctx context.Context, p *Principal) ([]db.SavedFilter, error) {
-	return s.q.ListSavedFilters(ctx, db.ListSavedFiltersParams{TenantID: p.TenantID, UserID: p.UserID})
-}
-
-// SaveFilter keeps a view of the shipment list under a name (FR-009
-// AC-009.6). query is the list's query string, already reduced by the
-// caller to the filter's own parameters; saving under a name in use
-// replaces that view.
-func (s *ShipmentService) SaveFilter(ctx context.Context, p *Principal, name, query string) (db.SavedFilter, error) {
-	name = strings.Join(strings.Fields(name), " ")
-	if name == "" {
-		return db.SavedFilter{}, invalid("name", "Name the view, for example “Late to Djibouti”.")
-	}
-	if len([]rune(name)) > 40 {
-		return db.SavedFilter{}, invalid("name", "Keep the name under 40 characters.")
-	}
-	if query == "" {
-		return db.SavedFilter{}, invalid("name", "Choose a filter or a tab first: this view shows every shipment.")
-	}
-	if len(query) > 1000 {
-		return db.SavedFilter{}, invalid("name", "That filter is too long to save.")
-	}
-	n, err := s.q.CountSavedFilters(ctx, db.CountSavedFiltersParams{TenantID: p.TenantID, UserID: p.UserID})
-	if err != nil {
-		return db.SavedFilter{}, err
-	}
-	if n >= maxSavedFilters {
-		existing, err := s.SavedFilters(ctx, p)
-		if err != nil {
-			return db.SavedFilter{}, err
-		}
-		replaces := false
-		for _, f := range existing {
-			replaces = replaces || f.Name == name
-		}
-		if !replaces {
-			return db.SavedFilter{}, invalid("name", fmt.Sprintf("You have %d saved views, the most there can be. Remove one first.", maxSavedFilters))
-		}
-	}
-	return s.q.SaveFilter(ctx, db.SaveFilterParams{TenantID: p.TenantID, UserID: p.UserID, Name: name, Query: query})
-}
-
-// DeleteFilter removes one of the caller's saved views.
-func (s *ShipmentService) DeleteFilter(ctx context.Context, p *Principal, id uuid.UUID) error {
-	n, err := s.q.DeleteSavedFilter(ctx, db.DeleteSavedFilterParams{ID: id, TenantID: p.TenantID, UserID: p.UserID})
-	if err != nil {
-		return err
-	}
-	if n == 0 {
-		return notFound("That view was already removed.")
-	}
-	return nil
-}
-
-// ---------------------------------------------------------------------------
 // Messages to every driver on the road
 // ---------------------------------------------------------------------------
 

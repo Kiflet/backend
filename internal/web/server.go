@@ -22,6 +22,7 @@ import (
 	apihttp "github.com/kiflet/backend/internal/http"
 	"github.com/kiflet/backend/internal/modules/identity"
 	identityhttp "github.com/kiflet/backend/internal/modules/identity/http"
+	shipmentsapp "github.com/kiflet/backend/internal/modules/shipments/app"
 	"github.com/kiflet/backend/internal/platform/api"
 	"github.com/kiflet/backend/internal/platform/config"
 	"github.com/kiflet/backend/internal/platform/database"
@@ -65,6 +66,7 @@ type Server struct {
 	replays apihttp.Replays
 	// ops are the operations of the modules rewritten so far.
 	ops       *api.ServerInterfaceWrapper
+	board     Board
 	texts     TextCallbacks
 	companies Companies
 	sessions  Sessions
@@ -76,6 +78,13 @@ type Server struct {
 type Sessions interface {
 	Authenticate(ctx context.Context, token string, kind identity.SessionKind) (*identity.Principal, error)
 	Active(ctx context.Context, id uuid.UUID) (bool, error)
+}
+
+// Board is the list of loads (shipments/app.Board), of which the overview shows
+// the first.
+type Board interface {
+	List(ctx context.Context, tenantID uuid.UUID, f shipmentsapp.Filter, page, length int) ([]shipmentsapp.Listed, int, error)
+	Counts(ctx context.Context, tenantID uuid.UUID) (map[string]int, error)
 }
 
 // Access gives someone a PIN or a password to sign in with once
@@ -99,6 +108,7 @@ type TextCallbacks interface {
 // Modules is what the server serves of the modules rewritten so far.
 type Modules struct {
 	Operations *api.ServerInterfaceWrapper
+	Board      Board
 	Texts      TextCallbacks
 	Companies  Companies
 	Sessions   Sessions
@@ -120,7 +130,7 @@ func New(cfg *config.Config, svc *service.Services, pool *database.Pool, hub *we
 	s := &Server{
 		cfg: cfg, svc: svc, log: log, hub: hub, pool: pool, assets: assets, started: time.Now(), redis: rdb,
 		replays: apihttp.NewReplays(svc.Idempotency, log),
-		ops:     modules.Operations, texts: modules.Texts, companies: modules.Companies,
+		ops:     modules.Operations, board: modules.Board, texts: modules.Texts, companies: modules.Companies,
 		sessions: modules.Sessions, access: modules.Access, cookies: modules.Cookies,
 		mockSMS: cfg.SMS.Provider == config.Mock, mockMail: cfg.Mail.Provider == config.Mock,
 	}

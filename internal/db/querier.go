@@ -79,8 +79,6 @@ type Querier interface {
 	CountOpenRenewals(ctx context.Context, tenantID *uuid.UUID) (int64, error)
 	// In SMS parts: a long text counts as several.
 	CountSMSSentBetween(ctx context.Context, arg CountSMSSentBetweenParams) (int64, error)
-	CountSavedFilters(ctx context.Context, arg CountSavedFiltersParams) (int64, error)
-	CountShipments(ctx context.Context, arg CountShipmentsParams) (int64, error)
 	// tenant: none, the platform's own page, for operators.
 	CountTicketsByStatus(ctx context.Context) ([]CountTicketsByStatusRow, error)
 	// One person's badge: open alerts raised since they last opened the list.
@@ -136,7 +134,6 @@ type Querier interface {
 	DeleteOldWebhookDeliveries(ctx context.Context, createdAt time.Time) error
 	// tenant: none, loads the caller has already chosen (one company's, or those past retention), by ID.
 	DeletePODMediaForShipments(ctx context.Context, ids []uuid.UUID) error
-	DeleteSavedFilter(ctx context.Context, arg DeleteSavedFilterParams) (int64, error)
 	// tenant: none, retention, across every company.
 	DeleteSentOutboxEvents(ctx context.Context, before *time.Time) error
 	// tenant: none, loads the caller has already chosen (one company's, or those past retention), by ID.
@@ -238,6 +235,10 @@ type Querier interface {
 	// taken.
 	LeaseJob(ctx context.Context, arg LeaseJobParams) (bool, error)
 	ListAPIKeys(ctx context.Context, tenantID uuid.UUID) ([]ApiKey, error)
+	// Shipments with what other modules know of them (who drives, which
+	// vehicle, positions, alert rules, proofs): read models for
+	// the map and the timed checks, which move to reports. The shipments
+	// table is the shipments module's (internal/modules/shipments).
 	ListActiveShipmentsForMap(ctx context.Context, tenantID uuid.UUID) ([]ListActiveShipmentsForMapRow, error)
 	// Office staff who asked to have alerts of this type emailed to them, at a
 	// confirmed address.
@@ -316,7 +317,6 @@ type Querier interface {
 	// that can be told from GPS alone (FR-033). The episode, the six-hour
 	// window of the latest fix, raises at most one alert per load that often.
 	ListRouteDeviations(ctx context.Context) ([]ListRouteDeviationsRow, error)
-	ListSavedFilters(ctx context.Context, arg ListSavedFiltersParams) ([]SavedFilter, error)
 	// A truck carries several shipments at once and its pings are attributed to
 	// only one of them, so a shipment's route is the driver's track over the time
 	// the shipment was on board, plus anything explicitly tagged to it.
@@ -324,14 +324,6 @@ type Querier interface {
 	// where the truck is now. None is from before the shipment was booked or
 	// on board (not_before), which spares looking in every day's partition.
 	ListShipmentRoute(ctx context.Context, arg ListShipmentRouteParams) ([]ListShipmentRouteRow, error)
-	// Shipments with what other modules know of them (who drives, which
-	// vehicle, positions, alert rules, proofs): read models for the lists,
-	// the map and the timed checks, which move to reports. The shipments
-	// table is the shipments module's (internal/modules/shipments).
-	// Every filter is optional: an empty status list or a NULL argument means "no
-	// constraint". Sorting goes through a whitelist of keys rather than
-	// interpolated SQL.
-	ListShipments(ctx context.Context, arg ListShipmentsParams) ([]ListShipmentsRow, error)
 	// tenant: none, anonymising, across every company, loads past retention.
 	// Shipments that finished before the keeping period ended and still hold
 	// customer and delivery details (AC-041.2, AC-041.3). Across companies: the
@@ -453,8 +445,6 @@ type Querier interface {
 	ResendWebhook(ctx context.Context, arg ResendWebhookParams) (WebhookDelivery, error)
 	ReviewPOD(ctx context.Context, arg ReviewPODParams) error
 	RevokeAPIKey(ctx context.Context, arg RevokeAPIKeyParams) (ApiKey, error)
-	// Saving under an existing name replaces that view.
-	SaveFilter(ctx context.Context, arg SaveFilterParams) (SavedFilter, error)
 	// tenant: none, the company itself, by its ID; the caller holds it from the principal or the payment.
 	// Writes a company's subscription as the billing service decided it. The
 	// month's text allowance only ever rises until the month ends.
