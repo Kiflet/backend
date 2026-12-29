@@ -1,6 +1,7 @@
 package parity
 
 import (
+	"slices"
 	"strings"
 	"testing"
 )
@@ -95,5 +96,26 @@ func TestEndingInAnID(t *testing.T) {
 	}
 	if got, want := known(p.newer, "load 4915 of "+id), "load XK2P of "+id; got != want {
 		t.Errorf("known: %q, want %q", got, want)
+	}
+}
+
+// TestUnexpected: a difference made on purpose is one operation's, word for word.
+func TestUnexpected(t *testing.T) {
+	const role = `error.fields.role: new, "Choose a role."`
+	for _, c := range []struct {
+		operation   string
+		diffs, rest []string
+		mended      bool
+	}{
+		{"POST /team", []string{role}, nil, true},
+		{"POST /team", []string{"status: 500, was 400", role}, []string{"status: 500, was 400"}, true},
+		{"POST /team", []string{`error.fields.role: new, "No."`}, []string{`error.fields.role: new, "No."`}, false},
+		{"POST /drivers", []string{role}, []string{role}, false},
+		{"POST /drivers", nil, nil, false},
+		{"POST /team", nil, nil, false},
+	} {
+		if rest, mended := unexpected(c.operation, c.diffs); !slices.Equal(rest, c.rest) || mended != c.mended {
+			t.Errorf("%s with %q: %q, %v; want %q, %v", c.operation, c.diffs, rest, mended, c.rest, c.mended)
+		}
 	}
 }

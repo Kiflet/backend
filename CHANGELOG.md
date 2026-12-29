@@ -99,6 +99,8 @@ What changed in each release, newest first.
   phone each ended the person's other sessions as a separate step, whose
   failure nobody was told of: the old sessions stayed signed in. Each is one
   transaction now.
+- **Someone added to the team without a role is refused, with the reason.**
+  The API answered with a server error, and nothing was stored.
 - **A worker sends what was queued while it wasn't listening.** Where the web
   and the workers are separate processes, a text, an email or a webhook queued
   as a worker started, or while it was without its connection to Postgres,

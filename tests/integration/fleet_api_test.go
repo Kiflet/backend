@@ -345,6 +345,10 @@ func TestTeamAPI(t *testing.T) {
 	}
 
 	email, key := fmt.Sprintf("selam%d@example.et", rand.IntN(1e9)), newKey()
+	f = office.refused("no role", http.StatusBadRequest, "validation_error", "POST", team, nil, fields{"full_name": "Selam Tadesse", "email": email})
+	if f.Error.Message != "Choose a role." {
+		t.Errorf("without a role they were told %q", f.Error.Message)
+	}
 	invite := map[string]any{"full_name": "Selam Tadesse", "email": email, "role": "dispatcher"}
 	var added, again api.PersonAdded
 	if status, h := office.api("POST", team, key, invite, &added); status != http.StatusCreated || added.Credential.Kind != "password" || added.Credential.Value == nil ||

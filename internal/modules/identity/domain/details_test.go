@@ -100,6 +100,7 @@ func TestCheckStaff(t *testing.T) {
 		"a driver's role":           {Details{Name: aName, Email: anEmail, Role: RoleDriver}, "", "role"},
 		"the operator's role":       {Details{Name: aName, Email: anEmail, Role: RolePlatformAdmin}, RoleAdmin, "role"},
 		"the operator, as they are": {Details{Name: aName, Email: anEmail, Role: RolePlatformAdmin}, RolePlatformAdmin, ""},
+		"someone new, and no role":  {Details{Name: aName, Email: anEmail}, "", "role"},
 		"nothing at all":            {Details{}, RoleAdmin, "full_name email role"},
 	} {
 		if _, err := c.typed.CheckStaff(c.has); !sameFaults(err, c.refused) {

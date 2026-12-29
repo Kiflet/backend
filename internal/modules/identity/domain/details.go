@@ -52,14 +52,14 @@ func (d Details) CheckDriver() (Contact, error) {
 
 // CheckStaff tidies the details of someone in the office, who signs in with an
 // email address or a phone number. Their role is one to choose, or the one
-// they have: the operator's isn't one to choose.
+// they have, which is empty for someone new: the operator's isn't one to choose.
 func (d Details) CheckStaff(has string) (Contact, error) {
 	var bad apperror.Problems
 	c := d.check(&bad, false)
 	if strings.TrimSpace(d.Email) == "" && strings.TrimSpace(d.Phone) == "" {
 		bad.Add("email", "Enter an email address or phone number to sign in with.")
 	}
-	if d.Role != has && !slices.Contains(StaffRoles, d.Role) {
+	if d.Role == "" || d.Role != has && !slices.Contains(StaffRoles, d.Role) {
 		bad.Add("role", "Choose a role.")
 	}
 	return c, bad.Err()
