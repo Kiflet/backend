@@ -4,9 +4,12 @@ import (
 	"log/slog"
 	"time"
 
+	apihttp "github.com/kiflet/backend/internal/http"
 	auditapp "github.com/kiflet/backend/internal/modules/audit/app"
 	driversyncapp "github.com/kiflet/backend/internal/modules/driversync/app"
 	fleetapp "github.com/kiflet/backend/internal/modules/fleet/app"
+	fleethttp "github.com/kiflet/backend/internal/modules/fleet/http"
+	"github.com/kiflet/backend/internal/modules/identity"
 	identityapp "github.com/kiflet/backend/internal/modules/identity/app"
 	notifyapp "github.com/kiflet/backend/internal/modules/notify/app"
 	proofapp "github.com/kiflet/backend/internal/modules/proof/app"
@@ -28,7 +31,6 @@ type modules struct {
 	links      identityapp.Links
 	signups    identityapp.Signups
 	users      identityapp.Users
-	fleet      fleetapp.Service
 	shipments  shipmentsapp.Service
 	driversync *driversyncapp.Service
 	uploads    *proofapp.Uploads
@@ -46,7 +48,6 @@ func newModules(
 		links:      identityapp.NewLinks(pool),
 		signups:    identityapp.NewSignups(pool),
 		users:      identityapp.NewUsers(pool),
-		fleet:      fleetapp.New(pool),
 		shipments:  shipmentsapp.New(bus),
 		driversync: driversyncapp.New(pool, bus),
 		uploads:    proofapp.NewUploads(pool, outside.storage, cfg.Secret, cfg.PublicURL),
@@ -57,6 +58,43 @@ func newModules(
 	})
 	return m
 }
+
+// fleetModule is the fleet module's use cases and its operations.
+type fleetModule struct {
+	vehicles   *fleetapp.Vehicles
+	papers     *fleetapp.Papers
+	operations *fleethttp.Handler
+}
+
+// newFleet makes the fleet module. It needs alerts, billing, texts and
+// shipments, which are still in internal/service, so it is made after them.
+func newFleet(cfg *config.Config, pool *database.Pool, mods modules, services service.ForFleet) fleetModule {
+	today := func() time.Time { return time.Now().In(cfg.Timezone) }
+	f := fleetModule{
+		vehicles: fleetapp.NewVehicles(fleetapp.VehiclesDeps{
+			DB: pool, Audit: mods.audit, Alerts: services, Standing: services, Loads: services, Today: today,
+		}),
+		papers: fleetapp.NewPapers(fleetapp.PapersDeps{
+			DB: pool, Audit: mods.audit, Alerts: services, People: mods.users, Companies: mods.tenancy, Texts: services,
+			Today: today,
+		}),
+	}
+	f.operations = fleethttp.New(fleethttp.Deps{
+		Vehicles: f.vehicles, Papers: f.papers, Today: today,
+		ReadOnly: func(p *identity.Principal) bool { return service.StandingOf(p, time.Now()).ReadOnly() },
+	})
+	return f
+}
+
+// operations are the API's operations that the modules implement.
+type operations struct {
+	apihttp.NotMoved
+	*fleetOperations
+}
+
+// fleetOperations names the module's Handler, since each module's type has
+// that name.
+type fleetOperations = fleethttp.Handler
 
 // settings are what the business services need of the deployment's.
 func settings(cfg *config.Config) service.Settings {

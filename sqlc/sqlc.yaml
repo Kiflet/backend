@@ -109,6 +109,9 @@ sql:
         emit_empty_slices: true
         emit_pointers_for_null_types: true
         omit_unused_structs: true
+        # A weight in kilograms, of at most two decimals, is a float64 exactly.
+        overrides:
+          - {column: "vehicles.capacity_kg", nullable: true, go_type: {type: "float64", pointer: true}}
   - schema: "../migrations"
     queries: "../internal/modules/shipments/store/queries"
     engine: "postgresql"

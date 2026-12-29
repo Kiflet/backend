@@ -120,8 +120,8 @@ func (s *Server) alertsPage(r *http.Request) (*api.AlertList, error) {
 		return nil, err
 	}
 	out := &api.AlertList{
-		Tabs: tabs(text.KindAlertTab, alertTabs, counts), Alerts: make([]api.Alert, len(alerts)), Page: f.Page, PerPage: f.PerPage, Total: int(total),
-		Types: officeCodes(text.KindAlert, service.AlertTypes), Severities: officeCodes(text.KindSeverity, service.AlertSeverities),
+		Tabs: apihttp.Tabs(text.KindAlertTab, alertTabs, counts), Alerts: make([]api.Alert, len(alerts)), Page: f.Page, PerPage: f.PerPage, Total: int(total),
+		Types: apihttp.Codes(text.KindAlert, service.AlertTypes), Severities: apihttp.Codes(text.KindSeverity, service.AlertSeverities),
 	}
 	for i, a := range alerts {
 		out.Alerts[i] = alertJSON(a)
@@ -203,7 +203,7 @@ func (s *Server) apiAlertRecipients(w http.ResponseWriter, r *http.Request) {
 	}
 	out := api.AlertRecipients{
 		People:  make([]api.AlertRecipient, len(people)),
-		Choices: officeCodes(text.KindAlertChannel, []string{service.ChannelAll, service.ChannelProblems, service.ChannelNone}),
+		Choices: apihttp.Codes(text.KindAlertChannel, []string{service.ChannelAll, service.ChannelProblems, service.ChannelNone}),
 	}
 	for i, p := range people {
 		out.People[i] = api.AlertRecipient{
@@ -375,7 +375,7 @@ func (s *Server) apiRevokeKey(w http.ResponseWriter, r *http.Request) {
 
 func webhookJSON(e db.ListWebhookEndpointsRow) api.Webhook {
 	out := api.Webhook{
-		Id: e.ID, Url: e.Url, Events: officeCodes(text.KindWebhookEvent, e.Events), Active: e.Active, CreatedAt: e.CreatedAt.UTC(),
+		Id: e.ID, Url: e.Url, Events: apihttp.Codes(text.KindWebhookEvent, e.Events), Active: e.Active, CreatedAt: e.CreatedAt.UTC(),
 		LastDeliveredAt: utcSet(e.LastDeliveredAt), FailedThisWeek: int(e.FailedWeek), Actions: []string{"edit", "test", "pause", "delete"},
 	}
 	if !e.Active {
@@ -390,7 +390,7 @@ func (s *Server) apiWebhooks(w http.ResponseWriter, r *http.Request) {
 		s.apiError(w, r, err)
 		return
 	}
-	out := api.Webhooks{Webhooks: make([]api.Webhook, len(list)), Events: officeCodes(text.KindWebhookEvent, service.WebhookEvents), Most: service.MaxWebhookEndpoints}
+	out := api.Webhooks{Webhooks: make([]api.Webhook, len(list)), Events: apihttp.Codes(text.KindWebhookEvent, service.WebhookEvents), Most: service.MaxWebhookEndpoints}
 	for i, e := range list {
 		out.Webhooks[i] = webhookJSON(e)
 	}
@@ -573,7 +573,7 @@ func (s *Server) apiSMS(w http.ResponseWriter, r *http.Request) {
 	}
 	out := api.SmsLog{
 		Messages: make([]api.SmsMessage, len(rows)), Page: page, PerPage: perPage, Total: int(total),
-		ReportCodes: officeCodes(text.KindSMSCode, service.SMSCodes), CanSimulate: s.mockSMS,
+		ReportCodes: apihttp.Codes(text.KindSMSCode, service.SMSCodes), CanSimulate: s.mockSMS,
 	}
 	if n := s.cfg.SMS.Number; n != "" {
 		out.Number = &n

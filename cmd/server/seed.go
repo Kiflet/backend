@@ -21,6 +21,7 @@ import (
 	"github.com/kiflet/backend/internal/app"
 	"github.com/kiflet/backend/internal/db"
 	"github.com/kiflet/backend/internal/model"
+	fleet "github.com/kiflet/backend/internal/modules/fleet/domain"
 	identityapp "github.com/kiflet/backend/internal/modules/identity/app"
 	"github.com/kiflet/backend/internal/modules/shipments"
 	"github.com/kiflet/backend/internal/platform/config"
@@ -185,18 +186,18 @@ func seed(ctx context.Context, cfg *config.Config, pool *pgxpool.Pool, log *slog
 
 	// Papers' dates, so many days from now: one of each runs out soon.
 	in := func(days int) string { return time.Now().AddDate(0, 0, days).Format("2006-01-02") }
-	vehicles := []service.VehicleInput{
-		{PlateNumber: "3-A12345 AA", VehicleType: "heavy_truck", CapacityKg: 25000, Active: true, InsuranceExpires: in(210), InspectionDue: in(120)},
-		{PlateNumber: "3-B54321 AA", VehicleType: "trailer", CapacityKg: 40000, Active: true, InsuranceExpires: in(95), InspectionDue: in(260)},
-		{PlateNumber: "2-C77881 OR", VehicleType: "medium_truck", CapacityKg: 12000, Active: true, InsuranceExpires: in(300), InspectionDue: in(75)},
-		{PlateNumber: "3-A99012 AA", VehicleType: "light_truck", CapacityKg: 6000, Active: true, InsuranceExpires: in(150), InspectionDue: in(190)},
-		{PlateNumber: "3-B33210 AA", VehicleType: "refrigerated", CapacityKg: 8000, Active: true, InsuranceExpires: in(240), InspectionDue: in(6)},
+	vehicles := []fleet.Details{
+		{Plate: "3-A12345 AA", Type: "heavy_truck", CapacityKg: 25000, InService: true, InsuredUntil: in(210), InspectionDue: in(120)},
+		{Plate: "3-B54321 AA", Type: "trailer", CapacityKg: 40000, InService: true, InsuredUntil: in(95), InspectionDue: in(260)},
+		{Plate: "2-C77881 OR", Type: "medium_truck", CapacityKg: 12000, InService: true, InsuredUntil: in(300), InspectionDue: in(75)},
+		{Plate: "3-A99012 AA", Type: "light_truck", CapacityKg: 6000, InService: true, InsuredUntil: in(150), InspectionDue: in(190)},
+		{Plate: "3-B33210 AA", Type: "refrigerated", CapacityKg: 8000, InService: true, InsuredUntil: in(240), InspectionDue: in(6)},
 	}
 	var vehicleIDs []uuid.UUID
 	for _, v := range vehicles {
-		vh, err := svc.Vehicles.Create(ctx, admin, v, ci)
+		vh, err := a.Vehicles.Create(ctx, admin.Actor(service.SourceDashboard, ci.IP, ci.UserAgent), v)
 		if err != nil {
-			return fmt.Errorf("vehicle %s: %w", v.PlateNumber, err)
+			return fmt.Errorf("vehicle %s: %w", v.Plate, err)
 		}
 		vehicleIDs = append(vehicleIDs, vh.ID)
 	}

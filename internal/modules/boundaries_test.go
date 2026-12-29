@@ -22,7 +22,9 @@ const module = "github.com/kiflet/backend/"
 // not the code the modules are being moved out of (internal/service,
 // internal/db, internal/model, internal/web, internal/app). Nor may it
 // import pgxpool, whose connections see every company's rows: a module's
-// are a database.Conn, or a database.Pool.
+// are a database.Conn, or a database.Pool. Only a module's http package
+// knows of the API: its types, and what its operations share
+// (internal/http).
 func TestModulesKeepToTheirBoundaries(t *testing.T) {
 	entries, err := os.ReadDir(".")
 	if err != nil {
@@ -43,9 +45,10 @@ func TestModulesKeepToTheirBoundaries(t *testing.T) {
 			if err != nil {
 				return err
 			}
+			pkg := filepath.ToSlash(filepath.Dir(path))
 			for _, imp := range f.Imports {
 				p, _ := strconv.Unquote(imp.Path.Value)
-				if !allowed(name, p) {
+				if !allowed(pkg, p) {
 					t.Errorf("%s imports %s", filepath.Join("internal/modules", path), p)
 				}
 			}
@@ -60,8 +63,9 @@ func TestModulesKeepToTheirBoundaries(t *testing.T) {
 	}
 }
 
-// allowed says whether module name may import path.
-func allowed(name, path string) bool {
+// allowed says whether a package, named by its folder here, may import path.
+func allowed(pkg, path string) bool {
+	name, layer, _ := strings.Cut(pkg, "/")
 	if path == "github.com/jackc/pgx/v5/pgxpool" {
 		return false
 	}
@@ -70,6 +74,8 @@ func allowed(name, path string) bool {
 		return true // the standard library and third parties
 	}
 	switch {
+	case rest == "internal/http", rest == "internal/platform/api":
+		return layer == "http"
 	case strings.HasPrefix(rest, "internal/platform/"), strings.HasPrefix(rest, "pkg/"):
 		return true
 	case rest == "internal/modules/"+name, strings.HasPrefix(rest, "internal/modules/"+name+"/"):
@@ -80,6 +86,20 @@ func allowed(name, path string) bool {
 }
 
 func TestAllowed(t *testing.T) {
+	for _, tt := range []struct {
+		pkg, path string
+		want      bool
+	}{
+		{"audit/http", module + "internal/http", true},
+		{"audit/http", module + "internal/platform/api", true},
+		{"audit/http", module + "internal/service", false},
+		{"audit/app", module + "internal/http", false},
+		{"audit/domain", module + "internal/platform/api", false},
+	} {
+		if got := allowed(tt.pkg, tt.path); got != tt.want {
+			t.Errorf("%s importing %s: %v, want %v", tt.pkg, tt.path, got, tt.want)
+		}
+	}
 	for path, want := range map[string]bool{
 		"context":                               true,
 		"github.com/jackc/pgx/v5":               true,

@@ -13,9 +13,12 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	apihttp "github.com/kiflet/backend/internal/http"
+	fleetapp "github.com/kiflet/backend/internal/modules/fleet/app"
 	"github.com/kiflet/backend/internal/platform/config"
 	"github.com/kiflet/backend/internal/platform/database"
 	"github.com/kiflet/backend/internal/platform/events"
+	"github.com/kiflet/backend/internal/platform/work"
 	"github.com/kiflet/backend/internal/service"
 	"github.com/kiflet/backend/internal/web"
 	"github.com/kiflet/backend/pkg/console"
@@ -36,8 +39,12 @@ type Options struct {
 // App is Kiflet, assembled: the roles its settings name (config.Roles).
 type App struct {
 	Services *service.Services
-	web      *web.Server
-	roles    config.Roles
+	// Vehicles is the fleet module's, for the demo data.
+	Vehicles *fleetapp.Vehicles
+	// Work gets queued texts, email and webhooks to their senders.
+	Work  *work.Handoff
+	web   *web.Server
+	roles config.Roles
 	// loops are the background work Run does.
 	loops []loop
 	conns *connections
@@ -71,6 +78,7 @@ func New(cfg *config.Config, raw *pgxpool.Pool, log *slog.Logger, opts Options) 
 	tell := tellLoop(cfg, conns.broker, bus, mods.pushes, component(log, "push"))
 	live := newLive(cfg.Queues, conns, hub, component(log, "live"))
 	queues := newQueues(cfg.Queues, conns.broker)
+	handoff := newHandoff(cfg.Roles, queues, conns, log)
 	svc := service.New(service.Deps{
 		Audit:         mods.audit,
 		Tenancy:       mods.tenancy,
@@ -79,7 +87,7 @@ func New(cfg *config.Config, raw *pgxpool.Pool, log *slog.Logger, opts Options) 
 		Links:         mods.links,
 		Signups:       mods.signups,
 		Users:         mods.users,
-		Fleet:         mods.fleet,
+		Fleet:         fleetapp.Fleet{},
 		Shipments:     mods.shipments,
 		ShipmentFiles: mods.shipments,
 		Feed:          mods.driversync,
@@ -92,24 +100,29 @@ func New(cfg *config.Config, raw *pgxpool.Pool, log *slog.Logger, opts Options) 
 		Log:           log,
 		Publisher:     live,
 		Positions:     queues.positions,
-		RemoteWorkers: !cfg.Roles.Has("worker"),
-		Work:          queues.work,
+		Work:          handoff,
 		Storage:       outside.storage,
 		SMS:           smsSender{outside.sms},
 		Mail:          mailSender{outside.mail},
 		Payments:      outside.payments,
 		Settings:      settings(cfg),
 	})
-	srv, err := web.New(cfg, svc, conns.pool, hub, conns.redis, log)
+	fleet := newFleet(cfg, conns.pool, mods, svc.ForFleet)
+	svc.Jobs.CheckPapers = fleet.papers.Check
+	ops := apihttp.Operations(operations{fleetOperations: fleet.operations}, apihttp.NewErrors(log))
+	srv, err := web.New(cfg, svc, conns.pool, hub, conns.redis, ops, log)
 	if err != nil {
 		return nil, err
 	}
 	w := workers{
-		cfg: cfg, conns: conns, live: live, queues: queues,
+		cfg: cfg, conns: conns, live: live, queues: queues, work: handoff,
 		tell: tell, svc: svc, noJobs: opts.NoJobs, log: log,
 	}
 	log.Info("roles", slog.String("roles", cfg.Roles.String()))
-	return &App{Services: svc, web: srv, roles: cfg.Roles, loops: w.loops(), conns: conns}, nil
+	return &App{
+		Services: svc, Vehicles: fleet.vehicles, Work: handoff,
+		web: srv, roles: cfg.Roles, loops: w.loops(), conns: conns,
+	}, nil
 }
 
 // component is the log of one part of the app, which its lines name.

@@ -47,7 +47,7 @@ var (
 	ErrWrongApp           = &Error{Kind: KindForbidden, Code: "wrong_app", Message: "Drivers sign in through the driver app."}
 	ErrNotDriver          = &Error{Kind: KindForbidden, Message: "Only drivers can use the driver app."}
 	ErrSamePassword       = &Error{Kind: KindInvalid, Field: "new_password", Message: "Choose a password different from the current one."}
-	ErrUnauthorized       = &Error{Kind: KindForbidden, Message: "You do not have permission to do that."}
+	ErrUnauthorized       = identity.ErrNotAllowed
 	errAnonymised         = &Error{Kind: KindConflict, Message: "This person's details were removed, so the account can't be used again. Add them as a new person instead."}
 	errShipmentAnonymised = &Error{Kind: KindConflict, Message: "This shipment's customer and delivery details were removed after the keeping period, so it can't be changed. Book a new shipment instead."}
 	ErrNotAssigned        = &Error{Kind: KindForbidden, Message: "This shipment is not assigned to you."}

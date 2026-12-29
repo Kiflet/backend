@@ -431,10 +431,6 @@ type Querier interface {
 	// Trials ending before $1 whose end hasn't been announced yet. The episode
 	// is the end time, so an extended trial is announced again.
 	ListTrialsEnding(ctx context.Context, trialEndsAt *time.Time) ([]Tenant, error)
-	// The vehicles page: each vehicle with its drivers and load, from
-	// identity's and shipments' tables. A read model, which moves to reports;
-	// vehicles are the fleet module's (internal/modules/fleet).
-	ListVehiclesWithDrivers(ctx context.Context, tenantID uuid.UUID) ([]ListVehiclesWithDriversRow, error)
 	ListWebhookDeliveries(ctx context.Context, arg ListWebhookDeliveriesParams) ([]ListWebhookDeliveriesRow, error)
 	// One that has delivered nothing did so last at Go's zero time.
 	ListWebhookEndpoints(ctx context.Context, tenantID uuid.UUID) ([]ListWebhookEndpointsRow, error)

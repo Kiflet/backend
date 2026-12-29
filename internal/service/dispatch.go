@@ -10,6 +10,7 @@ import (
 
 	"github.com/kiflet/backend/internal/db"
 	"github.com/kiflet/backend/internal/modules/driversync"
+	fleetdomain "github.com/kiflet/backend/internal/modules/fleet/domain"
 	"github.com/kiflet/backend/internal/modules/notify"
 	"github.com/kiflet/backend/internal/platform/database"
 	"github.com/kiflet/backend/internal/platform/events"
@@ -98,7 +99,7 @@ func (s *ShipmentService) Choices(ctx context.Context, tenant db.Tenant, keep uu
 // CannotTake is why a driver can't be given another load, or empty.
 func (s *ShipmentService) CannotTake(tenant db.Tenant, d db.ListDriversWithStatusRow) string {
 	switch {
-	case PaperState(d.LicenceExpiresOn, s.Today()) == PaperLapsed:
+	case fleetdomain.StateOn(d.LicenceExpiresOn, s.Today()) == fleetdomain.PaperLapsed:
 		return CannotTakeLicence
 	case tenant.MaxActivePerDriver > 0 && d.ActiveShipments >= int64(tenant.MaxActivePerDriver):
 		return CannotTakeLimit

@@ -763,6 +763,18 @@ What changed in each release, newest first.
 
 ### Changed
 
+- **One package gets queued texts, email and webhooks to their senders**
+  (`internal/platform/work`), where each of the three had its own copy of
+  the loop, the wake-up and the hand-off to RabbitMQ. Nothing changes in how
+  or when they are sent.
+- **The fleet module is rewritten** (`docs/rewrite.md`, step 5), the first of
+  the modules and the pattern for the rest: vehicles, their papers and the
+  reminders of them, and the drivers' profile. Its rules are apart from its
+  use cases, one file each, and it has its own operations of the API. The
+  drivers' page and accounts follow with the identity module. What clients
+  see and the database keeps is the same, but for one thing: a parameter of
+  the vehicles' list sent twice (`?tab=all&tab=road`) is refused, where the
+  first was taken.
 - **`internal/http` has what every operation shares** (`docs/rewrite.md`,
   step 3), once each: the shape of answers and errors, `Idempotency-Key`,
   `ETag` and `If-Match`, and the server generated from the specification, to

@@ -269,17 +269,16 @@ catch what differs. In the rewrite each module implements its own
 operations, and the compiler checks them:
 
 ```go
-// GetVehicle answers with one of the company's vehicles.
+// GetVehicle is a vehicle's page.
 func (h *Handler) GetVehicle(
 	ctx context.Context, r api.GetVehicleRequestObject,
 ) (api.GetVehicleResponseObject, error) {
-	v, err := h.vehicles.Get(ctx, identity.ActorFrom(ctx), r.Id)
+	detail, tag, err := h.vehicle(ctx, r.Id)
 	if err != nil {
 		return nil, err
 	}
 	return api.GetVehicle200JSONResponse{
-		Body:    vehicleDetail(v),
-		Headers: api.GetVehicle200ResponseHeaders{ETag: etag(v.Version)},
+		Body: detail, Headers: api.GetVehicle200ResponseHeaders{ETag: &tag},
 	}, nil
 }
 ```
@@ -391,9 +390,9 @@ A module comes after the ones it calls.
 
 | | Module | Lines in `internal/service` | Pull requests | Takes in |
 |---:|---|---:|---:|---|
-| 1 | **fleet** | 318 | 1 | vehicles, drivers, papers |
+| 1 | **fleet** (done) | 318 | 1 | vehicles, papers, the drivers' profile |
 | 2 | notify | 1,430 | 2 | the text and email senders, inbound texts, templates |
-| 3 | identity, tenancy, audit | 2,126 | 3 | sign-in, sign-up, resets, the team, settings |
+| 3 | identity, tenancy, audit | 2,126 | 3 | sign-in, sign-up, resets, the team and the drivers (their pages and accounts), settings |
 | 4 | shipments | 2,388 | 3 | booking, assigning, status, import, the board |
 | 5 | proof, customer | 670 | 1 | recording and reviewing a delivery, tracking pages' data |
 | 6 | tracking | 624 | 1 | positions, trails, the map |
@@ -410,7 +409,21 @@ jobs, which go to `internal/app`, the idempotency keys, which go to
 
 **Fleet goes first because it is the smallest, and it sets the pattern.
 The work stops there for you to read it,** before the rest is written the
-same way.
+same way. What it settled:
+
+- **What a rewritten module needs of code that isn't yet** (fleet: alerts,
+  billing, texts, a vehicle's loads) it declares as small interfaces, which
+  `internal/service` implements in one type (`ForFleet`). Each part goes when
+  the module it belongs to is written.
+- **The drivers' page and accounts wait for identity:** they are mostly about
+  the person who signs in. Fleet has what is its own of them: the usual
+  vehicle, the licence and its reminders, and the settings of the app.
+- **A page of a module's own records is its query,** though it reads other
+  modules' tables (the vehicles page counts loads). Reports keeps the pages
+  that belong to no one module.
+- **A change is a function given the record as it is** (`VehicleChange.Apply`),
+  so that a field left out stays as it is without the use case knowing what
+  the request looked like.
 
 ### Step 6: the rest up to the rules (3)
 
