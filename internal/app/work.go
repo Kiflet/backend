@@ -12,8 +12,9 @@ import (
 )
 
 // workListener wakes this worker's senders when a process without them
-// queues a text, an email or a webhook (work.Channel). Missed
-// wake-ups cost only time: each sender also looks every few seconds.
+// queues a text, an email or a webhook (work.Channel). It hears nothing of what
+// was queued before it listened, as it starts or after losing its connection, so
+// it wakes them all once it does.
 type workListener struct {
 	direct *database.Direct
 	work   *work.Handoff
@@ -35,6 +36,7 @@ func (w *workListener) listen(ctx context.Context) error {
 	if _, err := conn.Exec(ctx, "LISTEN "+work.Channel); err != nil {
 		return err
 	}
+	w.work.WakeAllHere()
 	for {
 		n, err := conn.WaitForNotification(ctx)
 		if err != nil {
