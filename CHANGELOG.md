@@ -103,6 +103,10 @@ What changed in each release, newest first.
   without saying so in the file, and those alike in what they were sorted by (a
   status, a customer) could be in it twice or not at all. The shipments' list
   has the same settled order, so that none is on two pages.
+- **A text sent again by the SMS provider counts once, whatever the provider
+  calls its ID.** One that names it `messageId` or `MessageSid` had each driver's
+  text handled again when it sent it again: the driver was answered twice, and a
+  report was in the log twice.
 - **A setting that must be true or false is refused when it is neither.**
   `TRUST_PROXY=yes` counted as its default, false, so that every request seemed
   to come from the proxy, and nothing said so. The app now doesn't start, and
