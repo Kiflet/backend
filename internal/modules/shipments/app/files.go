@@ -13,8 +13,6 @@ import (
 	"github.com/kiflet/backend/internal/platform/database"
 )
 
-var _ shipments.Files = Service{}
-
 func (Service) Documents(ctx context.Context, conn database.Conn, tenantID, shipmentID uuid.UUID) ([]shipments.Document, error) {
 	return store.New(conn).ListShipmentDocuments(ctx, store.ListShipmentDocumentsParams{TenantID: tenantID, ShipmentID: shipmentID})
 }

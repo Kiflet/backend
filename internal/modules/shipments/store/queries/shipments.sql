@@ -12,6 +12,11 @@ SELECT * FROM shipments
 WHERE id = $1 AND tenant_id = $2
 FOR UPDATE;
 
+-- name: GetShipmentByNumber :one
+-- One of a company's shipments, by its tracking number.
+SELECT * FROM shipments
+WHERE tracking_number = sqlc.arg(tracking_number) AND tenant_id = sqlc.arg(tenant_id);
+
 -- name: GetShipmentByTrackingNumber :one
 -- tenant: none, the public tracking page: a load found by its tracking number.
 SELECT * FROM shipments
@@ -99,6 +104,17 @@ SET driver_id = $3,
     updated_at = NOW()
 WHERE id = $1 AND tenant_id = $2
 RETURNING *;
+
+-- name: GetVehicleLoad :one
+-- What a vehicle carries already: the weight of its active shipments but one,
+-- and another driver on any of them.
+SELECT COALESCE(SUM(s.cargo_weight), 0)::float8 AS weight_kg,
+       COALESCE(MIN(u.full_name) FILTER (WHERE s.driver_id IS DISTINCT FROM sqlc.arg(driver_id)::uuid), '')::text AS other_driver
+FROM shipments s
+LEFT JOIN users u ON u.id = s.driver_id AND u.tenant_id = s.tenant_id
+WHERE s.tenant_id = sqlc.arg(tenant_id) AND s.vehicle_id = sqlc.arg(vehicle_id)
+  AND s.status IN ('assigned', 'in_transit', 'delayed', 'arrived', 'issue')
+  AND s.id IS DISTINCT FROM sqlc.narg(but)::uuid;
 
 -- name: SetShipmentDriver :one
 -- Credits a delivery to the driver who made it, when the office accepts a

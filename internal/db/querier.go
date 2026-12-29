@@ -225,9 +225,6 @@ type Querier interface {
 	GetTenantForUpdate(ctx context.Context, id uuid.UUID) (Tenant, error)
 	// Only for the platform admin, who answers every company.
 	GetTicketForPlatform(ctx context.Context, id uuid.UUID) (GetTicketForPlatformRow, error)
-	// What a vehicle carries already: the weight of its active shipments other
-	// than this one, and another driver on any of them.
-	GetVehicleLoad(ctx context.Context, arg GetVehicleLoadParams) (GetVehicleLoadRow, error)
 	GetWebhookEndpoint(ctx context.Context, arg GetWebhookEndpointParams) (WebhookEndpoint, error)
 	GetWebhookEndpointForUpdate(ctx context.Context, arg GetWebhookEndpointForUpdateParams) (WebhookEndpoint, error)
 	// tenant: none, the webhook queue, which delivers every company's events.

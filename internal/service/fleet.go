@@ -27,13 +27,12 @@ type Fleet interface {
 	Drivers(
 		ctx context.Context, conn database.Conn, tenantID uuid.UUID, f fleetapp.DriverFilter,
 	) ([]fleetdomain.ListedDriver, error)
-	LockDriver(ctx context.Context, conn database.Conn, tenantID, driverID uuid.UUID) error
 	SetDriverAppSettings(ctx context.Context, conn database.Conn, tenantID, driverID uuid.UUID, s fleet.AppSettings) error
 }
 
-// ForFleet is what the fleet module needs of the parts of the app that are
-// still in this package: alerts, billing, texts and shipments. Each goes to
-// its module with the code it calls.
+// ForFleet is what the fleet module needs of the parts of the app that are still
+// in this package: alerts, billing, texts and shipments. The shipments module
+// needs billing's. Each goes to its module with the code it calls.
 type ForFleet struct{ core *core }
 
 // paperAlerts are the types of the alerts about papers.

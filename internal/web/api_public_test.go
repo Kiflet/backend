@@ -10,6 +10,7 @@ import (
 
 	"github.com/getkin/kin-openapi/openapi3"
 
+	"github.com/kiflet/backend/internal/modules/shipments"
 	"github.com/kiflet/backend/internal/platform/api"
 )
 
@@ -70,8 +71,8 @@ func TestOpenAPIMatchesTheAPI(t *testing.T) {
 		return propsOf(t, s.Properties)
 	}
 	for schema, v := range map[string]any{
-		"Shipment": apiShipment{}, "Place": apiPlace{}, "Party": apiParty{}, "Cargo": apiCargo{},
-		"Event": apiEvent{}, "Driver": apiDriver{}, "ShipmentChange": changeFields{},
+		"Shipment": apiShipment{}, "Place": shipments.PlaceJSON{}, "Party": shipments.PartyJSON{}, "Cargo": shipments.CargoJSON{},
+		"Event": apiEvent{}, "Driver": apiDriver{}, "ShipmentChange": api.ShipmentChange{},
 	} {
 		want, got := jsonFields(reflect.TypeOf(v)), props(schema)
 		slices.Sort(want)
@@ -89,7 +90,7 @@ func TestOpenAPIMatchesTheAPI(t *testing.T) {
 			got = append(got, propsOf(t, spec.Components.Schemas[strings.TrimPrefix(part.Ref, "#/components/schemas/")].Properties)...)
 		}
 	}
-	want := jsonFields(reflect.TypeOf(apiShipmentInput{}))
+	want := jsonFields(reflect.TypeOf(api.ShipmentBooking{}))
 	slices.Sort(want)
 	slices.Sort(got)
 	if !slices.Equal(want, got) {
@@ -97,24 +98,11 @@ func TestOpenAPIMatchesTheAPI(t *testing.T) {
 	}
 }
 
-// changeFields is what a PATCH takes: a booking without the driver, which
-// has a route of its own.
-type changeFields struct {
-	Priority          any `json:"priority"`
-	Origin            any `json:"origin"`
-	Destination       any `json:"destination"`
-	Customer          any `json:"customer"`
-	Receiver          any `json:"receiver"`
-	Cargo             any `json:"cargo"`
-	Instructions      any `json:"instructions"`
-	PlannedPickup     any `json:"planned_pickup"`
-	EstimatedDelivery any `json:"estimated_delivery"`
-}
-
+// A PATCH takes a booking without the driver, which has a route of its own.
 func TestChangeFieldsAreABookingWithoutTheDriver(t *testing.T) {
-	booking := jsonFields(reflect.TypeOf(apiShipmentInput{}))
+	booking := jsonFields(reflect.TypeOf(api.ShipmentBooking{}))
 	booking = slices.DeleteFunc(booking, func(f string) bool { return f == "driver_id" || f == "vehicle_id" })
-	change := jsonFields(reflect.TypeOf(changeFields{}))
+	change := jsonFields(reflect.TypeOf(api.ShipmentChange{}))
 	slices.Sort(booking)
 	slices.Sort(change)
 	if !slices.Equal(booking, change) {

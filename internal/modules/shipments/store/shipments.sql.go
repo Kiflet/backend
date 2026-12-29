@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5/pgtype"
 )
 
 const countActiveShipmentsByDriver = `-- name: CountActiveShipmentsByDriver :one
@@ -120,35 +119,35 @@ INSERT INTO shipments (
 `
 
 type CreateShipmentParams struct {
-	TenantID            uuid.UUID      `db:"tenant_id" json:"tenant_id"`
-	TrackingNumber      string         `db:"tracking_number" json:"tracking_number"`
-	Priority            string         `db:"priority" json:"priority"`
-	OriginCity          *string        `db:"origin_city" json:"origin_city"`
-	OriginAddress       string         `db:"origin_address" json:"origin_address"`
-	OriginLat           *float64       `db:"origin_lat" json:"origin_lat"`
-	OriginLng           *float64       `db:"origin_lng" json:"origin_lng"`
-	DestinationCity     *string        `db:"destination_city" json:"destination_city"`
-	DestinationAddress  string         `db:"destination_address" json:"destination_address"`
-	DestinationLat      *float64       `db:"destination_lat" json:"destination_lat"`
-	DestinationLng      *float64       `db:"destination_lng" json:"destination_lng"`
-	DestinationPrecise  bool           `db:"destination_precise" json:"destination_precise"`
-	CustomerName        string         `db:"customer_name" json:"customer_name"`
-	CustomerPhone       string         `db:"customer_phone" json:"customer_phone"`
-	CargoDescription    *string        `db:"cargo_description" json:"cargo_description"`
-	CargoWeight         pgtype.Numeric `db:"cargo_weight" json:"cargo_weight"`
-	CargoValueSantim    int64          `db:"cargo_value_santim" json:"cargo_value_santim"`
-	SpecialInstructions *string        `db:"special_instructions" json:"special_instructions"`
-	DriverID            *uuid.UUID     `db:"driver_id" json:"driver_id"`
-	VehicleID           *uuid.UUID     `db:"vehicle_id" json:"vehicle_id"`
-	Status              string         `db:"status" json:"status"`
-	EstimatedDelivery   *time.Time     `db:"estimated_delivery" json:"estimated_delivery"`
-	EtaManual           bool           `db:"eta_manual" json:"eta_manual"`
-	CreatedBy           *uuid.UUID     `db:"created_by" json:"created_by"`
-	PlannedPickupAt     *time.Time     `db:"planned_pickup_at" json:"planned_pickup_at"`
-	ConsigneeName       *string        `db:"consignee_name" json:"consignee_name"`
-	ConsigneePhone      *string        `db:"consignee_phone" json:"consignee_phone"`
-	CargoPieces         *int32         `db:"cargo_pieces" json:"cargo_pieces"`
-	CargoUnit           *string        `db:"cargo_unit" json:"cargo_unit"`
+	TenantID            uuid.UUID  `db:"tenant_id" json:"tenant_id"`
+	TrackingNumber      string     `db:"tracking_number" json:"tracking_number"`
+	Priority            string     `db:"priority" json:"priority"`
+	OriginCity          *string    `db:"origin_city" json:"origin_city"`
+	OriginAddress       string     `db:"origin_address" json:"origin_address"`
+	OriginLat           *float64   `db:"origin_lat" json:"origin_lat"`
+	OriginLng           *float64   `db:"origin_lng" json:"origin_lng"`
+	DestinationCity     *string    `db:"destination_city" json:"destination_city"`
+	DestinationAddress  string     `db:"destination_address" json:"destination_address"`
+	DestinationLat      *float64   `db:"destination_lat" json:"destination_lat"`
+	DestinationLng      *float64   `db:"destination_lng" json:"destination_lng"`
+	DestinationPrecise  bool       `db:"destination_precise" json:"destination_precise"`
+	CustomerName        string     `db:"customer_name" json:"customer_name"`
+	CustomerPhone       string     `db:"customer_phone" json:"customer_phone"`
+	CargoDescription    *string    `db:"cargo_description" json:"cargo_description"`
+	CargoWeight         *float64   `db:"cargo_weight" json:"cargo_weight"`
+	CargoValueSantim    int64      `db:"cargo_value_santim" json:"cargo_value_santim"`
+	SpecialInstructions *string    `db:"special_instructions" json:"special_instructions"`
+	DriverID            *uuid.UUID `db:"driver_id" json:"driver_id"`
+	VehicleID           *uuid.UUID `db:"vehicle_id" json:"vehicle_id"`
+	Status              string     `db:"status" json:"status"`
+	EstimatedDelivery   *time.Time `db:"estimated_delivery" json:"estimated_delivery"`
+	EtaManual           bool       `db:"eta_manual" json:"eta_manual"`
+	CreatedBy           *uuid.UUID `db:"created_by" json:"created_by"`
+	PlannedPickupAt     *time.Time `db:"planned_pickup_at" json:"planned_pickup_at"`
+	ConsigneeName       *string    `db:"consignee_name" json:"consignee_name"`
+	ConsigneePhone      *string    `db:"consignee_phone" json:"consignee_phone"`
+	CargoPieces         *int32     `db:"cargo_pieces" json:"cargo_pieces"`
+	CargoUnit           *string    `db:"cargo_unit" json:"cargo_unit"`
 }
 
 func (q *Queries) CreateShipment(ctx context.Context, arg CreateShipmentParams) (Shipment, error) {
@@ -417,6 +416,68 @@ func (q *Queries) GetShipmentByIDForUpdate(ctx context.Context, arg GetShipmentB
 	return i, err
 }
 
+const getShipmentByNumber = `-- name: GetShipmentByNumber :one
+SELECT id, tenant_id, tracking_number, origin_address, destination_address, customer_name, customer_phone, cargo_description, cargo_weight, cargo_value, special_instructions, driver_id, vehicle_id, status, status_note, status_reason, estimated_delivery, actual_delivery, created_at, updated_at, created_by, status_changed_at, priority, origin_city, destination_city, origin_lat, origin_lng, destination_lat, destination_lng, destination_precise, picked_up_at, confirm_token, customer_confirmed_at, customer_feedback, eta_manual, planned_pickup_at, anonymised_at, consignee_name, consignee_phone, cargo_pieces, cargo_unit, cargo_value_santim, version FROM shipments
+WHERE tracking_number = $1 AND tenant_id = $2
+`
+
+type GetShipmentByNumberParams struct {
+	TrackingNumber string    `db:"tracking_number" json:"tracking_number"`
+	TenantID       uuid.UUID `db:"tenant_id" json:"tenant_id"`
+}
+
+// One of a company's shipments, by its tracking number.
+func (q *Queries) GetShipmentByNumber(ctx context.Context, arg GetShipmentByNumberParams) (Shipment, error) {
+	row := q.db.QueryRow(ctx, getShipmentByNumber, arg.TrackingNumber, arg.TenantID)
+	var i Shipment
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.TrackingNumber,
+		&i.OriginAddress,
+		&i.DestinationAddress,
+		&i.CustomerName,
+		&i.CustomerPhone,
+		&i.CargoDescription,
+		&i.CargoWeight,
+		&i.CargoValue,
+		&i.SpecialInstructions,
+		&i.DriverID,
+		&i.VehicleID,
+		&i.Status,
+		&i.StatusNote,
+		&i.StatusReason,
+		&i.EstimatedDelivery,
+		&i.ActualDelivery,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.CreatedBy,
+		&i.StatusChangedAt,
+		&i.Priority,
+		&i.OriginCity,
+		&i.DestinationCity,
+		&i.OriginLat,
+		&i.OriginLng,
+		&i.DestinationLat,
+		&i.DestinationLng,
+		&i.DestinationPrecise,
+		&i.PickedUpAt,
+		&i.ConfirmToken,
+		&i.CustomerConfirmedAt,
+		&i.CustomerFeedback,
+		&i.EtaManual,
+		&i.PlannedPickupAt,
+		&i.AnonymisedAt,
+		&i.ConsigneeName,
+		&i.ConsigneePhone,
+		&i.CargoPieces,
+		&i.CargoUnit,
+		&i.CargoValueSantim,
+		&i.Version,
+	)
+	return i, err
+}
+
 const getShipmentByTrackingNumber = `-- name: GetShipmentByTrackingNumber :one
 SELECT id, tenant_id, tracking_number, origin_address, destination_address, customer_name, customer_phone, cargo_description, cargo_weight, cargo_value, special_instructions, driver_id, vehicle_id, status, status_note, status_reason, estimated_delivery, actual_delivery, created_at, updated_at, created_by, status_changed_at, priority, origin_city, destination_city, origin_lat, origin_lng, destination_lat, destination_lng, destination_precise, picked_up_at, confirm_token, customer_confirmed_at, customer_feedback, eta_manual, planned_pickup_at, anonymised_at, consignee_name, consignee_phone, cargo_pieces, cargo_unit, cargo_value_santim, version FROM shipments
 WHERE tracking_number = $1
@@ -471,6 +532,42 @@ func (q *Queries) GetShipmentByTrackingNumber(ctx context.Context, trackingNumbe
 		&i.CargoValueSantim,
 		&i.Version,
 	)
+	return i, err
+}
+
+const getVehicleLoad = `-- name: GetVehicleLoad :one
+SELECT COALESCE(SUM(s.cargo_weight), 0)::float8 AS weight_kg,
+       COALESCE(MIN(u.full_name) FILTER (WHERE s.driver_id IS DISTINCT FROM $1::uuid), '')::text AS other_driver
+FROM shipments s
+LEFT JOIN users u ON u.id = s.driver_id AND u.tenant_id = s.tenant_id
+WHERE s.tenant_id = $2 AND s.vehicle_id = $3
+  AND s.status IN ('assigned', 'in_transit', 'delayed', 'arrived', 'issue')
+  AND s.id IS DISTINCT FROM $4::uuid
+`
+
+type GetVehicleLoadParams struct {
+	DriverID  uuid.UUID  `db:"driver_id" json:"driver_id"`
+	TenantID  uuid.UUID  `db:"tenant_id" json:"tenant_id"`
+	VehicleID *uuid.UUID `db:"vehicle_id" json:"vehicle_id"`
+	But       *uuid.UUID `db:"but" json:"but"`
+}
+
+type GetVehicleLoadRow struct {
+	WeightKg    float64 `db:"weight_kg" json:"weight_kg"`
+	OtherDriver string  `db:"other_driver" json:"other_driver"`
+}
+
+// What a vehicle carries already: the weight of its active shipments but one,
+// and another driver on any of them.
+func (q *Queries) GetVehicleLoad(ctx context.Context, arg GetVehicleLoadParams) (GetVehicleLoadRow, error) {
+	row := q.db.QueryRow(ctx, getVehicleLoad,
+		arg.DriverID,
+		arg.TenantID,
+		arg.VehicleID,
+		arg.But,
+	)
+	var i GetVehicleLoadRow
+	err := row.Scan(&i.WeightKg, &i.OtherDriver)
 	return i, err
 }
 
@@ -1469,31 +1566,31 @@ RETURNING id, tenant_id, tracking_number, origin_address, destination_address, c
 `
 
 type UpdateShipmentDetailsParams struct {
-	ID                  uuid.UUID      `db:"id" json:"id"`
-	TenantID            uuid.UUID      `db:"tenant_id" json:"tenant_id"`
-	Priority            string         `db:"priority" json:"priority"`
-	OriginCity          *string        `db:"origin_city" json:"origin_city"`
-	OriginAddress       string         `db:"origin_address" json:"origin_address"`
-	OriginLat           *float64       `db:"origin_lat" json:"origin_lat"`
-	OriginLng           *float64       `db:"origin_lng" json:"origin_lng"`
-	DestinationCity     *string        `db:"destination_city" json:"destination_city"`
-	DestinationAddress  string         `db:"destination_address" json:"destination_address"`
-	DestinationLat      *float64       `db:"destination_lat" json:"destination_lat"`
-	DestinationLng      *float64       `db:"destination_lng" json:"destination_lng"`
-	DestinationPrecise  bool           `db:"destination_precise" json:"destination_precise"`
-	CustomerName        string         `db:"customer_name" json:"customer_name"`
-	CustomerPhone       string         `db:"customer_phone" json:"customer_phone"`
-	CargoDescription    *string        `db:"cargo_description" json:"cargo_description"`
-	CargoWeight         pgtype.Numeric `db:"cargo_weight" json:"cargo_weight"`
-	CargoValueSantim    int64          `db:"cargo_value_santim" json:"cargo_value_santim"`
-	SpecialInstructions *string        `db:"special_instructions" json:"special_instructions"`
-	EstimatedDelivery   *time.Time     `db:"estimated_delivery" json:"estimated_delivery"`
-	EtaManual           bool           `db:"eta_manual" json:"eta_manual"`
-	PlannedPickupAt     *time.Time     `db:"planned_pickup_at" json:"planned_pickup_at"`
-	ConsigneeName       *string        `db:"consignee_name" json:"consignee_name"`
-	ConsigneePhone      *string        `db:"consignee_phone" json:"consignee_phone"`
-	CargoPieces         *int32         `db:"cargo_pieces" json:"cargo_pieces"`
-	CargoUnit           *string        `db:"cargo_unit" json:"cargo_unit"`
+	ID                  uuid.UUID  `db:"id" json:"id"`
+	TenantID            uuid.UUID  `db:"tenant_id" json:"tenant_id"`
+	Priority            string     `db:"priority" json:"priority"`
+	OriginCity          *string    `db:"origin_city" json:"origin_city"`
+	OriginAddress       string     `db:"origin_address" json:"origin_address"`
+	OriginLat           *float64   `db:"origin_lat" json:"origin_lat"`
+	OriginLng           *float64   `db:"origin_lng" json:"origin_lng"`
+	DestinationCity     *string    `db:"destination_city" json:"destination_city"`
+	DestinationAddress  string     `db:"destination_address" json:"destination_address"`
+	DestinationLat      *float64   `db:"destination_lat" json:"destination_lat"`
+	DestinationLng      *float64   `db:"destination_lng" json:"destination_lng"`
+	DestinationPrecise  bool       `db:"destination_precise" json:"destination_precise"`
+	CustomerName        string     `db:"customer_name" json:"customer_name"`
+	CustomerPhone       string     `db:"customer_phone" json:"customer_phone"`
+	CargoDescription    *string    `db:"cargo_description" json:"cargo_description"`
+	CargoWeight         *float64   `db:"cargo_weight" json:"cargo_weight"`
+	CargoValueSantim    int64      `db:"cargo_value_santim" json:"cargo_value_santim"`
+	SpecialInstructions *string    `db:"special_instructions" json:"special_instructions"`
+	EstimatedDelivery   *time.Time `db:"estimated_delivery" json:"estimated_delivery"`
+	EtaManual           bool       `db:"eta_manual" json:"eta_manual"`
+	PlannedPickupAt     *time.Time `db:"planned_pickup_at" json:"planned_pickup_at"`
+	ConsigneeName       *string    `db:"consignee_name" json:"consignee_name"`
+	ConsigneePhone      *string    `db:"consignee_phone" json:"consignee_phone"`
+	CargoPieces         *int32     `db:"cargo_pieces" json:"cargo_pieces"`
+	CargoUnit           *string    `db:"cargo_unit" json:"cargo_unit"`
 }
 
 // Edits replace every editable field; the form always submits all of them.

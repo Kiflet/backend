@@ -31,6 +31,36 @@ type Vehicle struct {
 	Version int32
 }
 
+// Driver is a driver as whoever gives them loads knows them.
+type Driver struct {
+	ID     uuid.UUID
+	Name   string
+	Active bool
+	// LicenceUntil is the last day that their licence holds; nil when it isn't
+	// recorded.
+	LicenceUntil *time.Time
+	// VehicleID is their usual vehicle; nil for a driver without one.
+	VehicleID *uuid.UUID
+}
+
+// MayDrive refuses to give a load to a driver whose licence has run out by
+// today.
+func (d Driver) MayDrive(today time.Time) error {
+	return domain.MayDrive(d.Name, d.LicenceUntil, today)
+}
+
+// LicenceLapsed says whether the driver's licence has run out by today.
+func (d Driver) LicenceLapsed(today time.Time) bool {
+	return domain.StateOn(d.LicenceUntil, today) == domain.PaperLapsed
+}
+
+// DriverToAssign is an active driver, to choose from for a load.
+type DriverToAssign struct {
+	Driver
+	// Loads are how many they have, on the road or waiting to leave.
+	Loads int64
+}
+
 // AppSettings are the settings a driver chooses in their app. Nil leaves one
 // as it is.
 type AppSettings struct {

@@ -1,0 +1,120 @@
+//go:build integration
+
+package integration
+
+import (
+	"errors"
+	"net/http"
+	"testing"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+
+	"github.com/kiflet/backend/internal/modules/shipments"
+	shipmentsapp "github.com/kiflet/backend/internal/modules/shipments/app"
+	"github.com/kiflet/backend/internal/modules/shipments/domain"
+	"github.com/kiflet/backend/internal/modules/shipments/store"
+	"github.com/kiflet/backend/internal/platform/api"
+)
+
+// TestShipmentsOfAnotherCompany (FR-005): each of the queries behind booking,
+// changing and assigning loads, asked by one company about another's, finds and
+// changes nothing. The connection is one that sees every company's rows, so that
+// it is the query that keeps them apart, and not only the wall in the database.
+func TestShipmentsOfAnotherCompany(t *testing.T) {
+	e := newEnv(t)
+	ours, theirs := e.company("Asking Cargo"), e.company("Asked Cargo")
+	us, them := uuid.MustParse(ours.tenant()), uuid.MustParse(theirs.tenant())
+	var v api.VehicleDetail
+	theirs.call(http.StatusCreated, "POST", "/api/v1/vehicles", fields{"plate": "3-A71001 AA"}, &v)
+	driverID, _, _ := theirs.addDriver("Derartu Tulu")
+	driver := uuid.MustParse(driverID)
+	theirs.call(http.StatusOK, "PATCH", "/api/v1/drivers/"+driverID, fields{"vehicle_id": v.Id}, nil)
+	id, number := theirs.book("Addis Ababa", "Adama", driverID)
+	load := uuid.MustParse(id)
+
+	ctx, q := t.Context(), store.New(pool)
+	loads := shipmentsapp.New(nil)
+	kept := func() string {
+		return scalar[string](t, `SELECT concat_ws(' ', status, version, driver_id, vehicle_id, customer_name, destination_city)
+			FROM shipments WHERE id = $1`, load)
+	}
+
+	for what, find := range map[string]func(company uuid.UUID) (shipments.Shipment, error){
+		"by its ID":     func(company uuid.UUID) (shipments.Shipment, error) { return loads.Get(ctx, pool, company, load) },
+		"by its number": func(company uuid.UUID) (shipments.Shipment, error) { return loads.ByNumber(ctx, pool, company, number) },
+		"to change it": func(company uuid.UUID) (shipments.Shipment, error) {
+			return loads.GetForUpdate(ctx, pool, company, load)
+		},
+	} {
+		if got, err := find(us); !errors.Is(err, shipments.ErrNoShipment) {
+			t.Errorf("their load, %s: %+v, %v", what, got.TrackingNumber, err)
+		}
+		if got, err := find(them); err != nil || got.ID != load {
+			t.Errorf("asked by themselves, %s: %+v, %v", what, got.TrackingNumber, err)
+		}
+	}
+
+	// What their driver and their vehicle have now.
+	for company, want := range map[uuid.UUID]int64{us: 0, them: 1} {
+		n, err := q.CountActiveShipmentsByDriver(ctx, store.CountActiveShipmentsByDriverParams{DriverID: &driver, TenantID: company})
+		if err != nil || n != want {
+			t.Errorf("their driver's loads: %d, %v; want %d", n, err, want)
+		}
+	}
+	aboard := func(company, driver uuid.UUID, but *uuid.UUID) store.GetVehicleLoadRow {
+		t.Helper()
+		row, err := q.GetVehicleLoad(ctx, store.GetVehicleLoadParams{TenantID: company, VehicleID: &v.Id, DriverID: driver, But: but})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return row
+	}
+	if got := aboard(us, uuid.New(), nil); got != (store.GetVehicleLoadRow{}) {
+		t.Errorf("aboard their vehicle: %+v", got)
+	}
+	if got := aboard(them, uuid.New(), nil); got.WeightKg == 0 || got.OtherDriver != "Derartu Tulu" {
+		t.Errorf("asked by themselves: %+v", got)
+	}
+	if got := aboard(them, driver, nil); got.WeightKg == 0 || got.OtherDriver != "" {
+		t.Errorf("for the same driver: %+v", got)
+	}
+	if got := aboard(them, driver, &load); got.WeightKg != 0 {
+		t.Errorf("but for the load itself: %+v", got)
+	}
+
+	// How long their trips take.
+	exec(t, `UPDATE shipments SET status = 'delivered', picked_up_at = now() - interval '3 hours', actual_delivery = now() WHERE id = $1`, load)
+	for company, want := range map[uuid.UUID]int{us: 0, them: 1} {
+		hours, err := q.RouteTransitHours(ctx, store.RouteTransitHoursParams{
+			TenantID: company, OriginCity: new("Addis Ababa"), DestinationCity: new("Adama"),
+		})
+		if err != nil || len(hours) != want {
+			t.Errorf("trips on their route: %v, %v; want %d", hours, err, want)
+		}
+	}
+
+	was := kept()
+	_, assigned := q.SetShipmentAssignment(ctx, store.SetShipmentAssignmentParams{ID: load, TenantID: us, Status: domain.StatusPending})
+	_, moved := q.SetShipmentStatus(ctx, store.SetShipmentStatusParams{ID: load, TenantID: us, Status: domain.StatusCancelled})
+	_, edited := q.UpdateShipmentDetails(ctx, store.UpdateShipmentDetailsParams{
+		ID: load, TenantID: us, Priority: domain.PriorityNormal, CustomerName: "Ours", CustomerPhone: "0911223344",
+	})
+	for what, err := range map[string]error{"assigned": assigned, "moved": moved, "edited": edited} {
+		if !errors.Is(err, pgx.ErrNoRows) {
+			t.Errorf("their load, %s: %v", what, err)
+		}
+	}
+	if now := kept(); now != was {
+		t.Errorf("their load was %q and is %q", was, now)
+	}
+
+	// The office's side of it, through the API.
+	for _, ref := range []string{id, number} {
+		for path, body := range map[string]fields{"/assign": {"driver_id": nil}, "/reopen": nil} {
+			ours.refused("their load"+path, http.StatusNotFound, "not_found", "POST", "/api/v1/shipments/"+ref+path, nil, body)
+		}
+		ours.refused("their load changed", http.StatusNotFound, "not_found", "PATCH", "/api/v1/shipments/"+ref, nil, fields{"instructions": "Ours"})
+	}
+	ours.refused("a driver for their load", http.StatusNotFound, "not_found", "GET", "/api/v1/shipments/options?shipment="+id, nil, nil)
+}

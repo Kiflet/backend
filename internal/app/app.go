@@ -17,6 +17,7 @@ import (
 	fleetapp "github.com/kiflet/backend/internal/modules/fleet/app"
 	identityapp "github.com/kiflet/backend/internal/modules/identity/app"
 	identityhttp "github.com/kiflet/backend/internal/modules/identity/http"
+	shipmentsapp "github.com/kiflet/backend/internal/modules/shipments/app"
 	"github.com/kiflet/backend/internal/platform/config"
 	"github.com/kiflet/backend/internal/platform/database"
 	"github.com/kiflet/backend/internal/platform/events"
@@ -41,6 +42,9 @@ type Options struct {
 // App is Kiflet, assembled: the roles its settings name (config.Roles).
 type App struct {
 	Services *service.Services
+	// Dispatch books loads and gives them to drivers, for the demo data and the
+	// load test's.
+	Dispatch *shipmentsapp.Dispatch
 	// Vehicles and Drivers are the fleet module's, for the demo data.
 	Vehicles *fleetapp.Vehicles
 	Drivers  *fleetapp.Drivers
@@ -116,13 +120,14 @@ func New(cfg *config.Config, raw *pgxpool.Pool, log *slog.Logger, opts Options) 
 	})
 	fleet := newFleet(cfg, conns.pool, mods, svc)
 	svc.Jobs.CheckPapers = fleet.papers.Check
+	loads := newShipments(cfg, conns.pool, mods, svc)
 	notify := newNotify(cfg, conns.pool, bus, mods, svc.ForNotify, log)
 	cookies := identityhttp.Cookies{Secure: cfg.SecureCookies()}
 	people := newIdentity(cfg, conns.pool, mods, svc, cookies, log)
 	ops := apihttp.Operations(operations{
 		auditOperations: newAuditLog(cfg, conns.pool, mods), fleetOperations: fleet.operations,
 		identityOperations: people.operations, notifyOperations: notify.operations,
-		tenancyOperations: newSettings(cfg, mods, notify.wording),
+		shipmentsOperations: loads.operations, tenancyOperations: newSettings(cfg, mods, notify.wording),
 	}, apihttp.NewErrors(log))
 	served := web.Modules{
 		Operations: ops, Texts: notify.callbacks, Companies: mods.companies,
@@ -138,7 +143,7 @@ func New(cfg *config.Config, raw *pgxpool.Pool, log *slog.Logger, opts Options) 
 	}
 	log.Info("roles", slog.String("roles", cfg.Roles.String()))
 	return &App{
-		Services: svc, Vehicles: fleet.vehicles, Drivers: fleet.drivers, Access: mods.access,
+		Services: svc, Dispatch: loads.dispatch, Vehicles: fleet.vehicles, Drivers: fleet.drivers, Access: mods.access,
 		SignUp: people.signUp, Team: people.team, Work: handoff,
 		web: srv, roles: cfg.Roles, loops: w.loops(), conns: conns,
 	}, nil

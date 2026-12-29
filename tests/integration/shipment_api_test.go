@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kiflet/backend/internal/modules/shipments"
 	"github.com/kiflet/backend/internal/platform/api"
 	"github.com/kiflet/backend/internal/service"
 )
@@ -145,7 +146,7 @@ func TestShipmentMovesAPI(t *testing.T) {
 	driver, phone, pin := office.addDriver("Moved Driver")
 	id, _ := office.book("Adama", "Mojo", driver)
 	path := shipmentsPath + "/" + id
-	move := func(body map[string]any) (sh service.ShipmentJSON) {
+	move := func(body map[string]any) (sh shipments.JSON) {
 		t.Helper()
 		dispatcher.call(http.StatusOK, "POST", path+"/status", body, &sh)
 		return sh
@@ -176,9 +177,9 @@ func TestShipmentMovesAPI(t *testing.T) {
 	if o := office.overview(id); !slices.Contains(o.Actions, "reopen") || slices.Contains(o.Actions, "update") || len(o.CancelReasons) != 0 {
 		t.Errorf("what may be done when cancelled: %v", o.Actions)
 	}
-	var sh service.ShipmentJSON
+	var sh shipments.JSON
 	dispatcher.call(http.StatusOK, "POST", path+"/reopen", nil, &sh)
-	if sh.Status.Code != "assigned" || sh.DriverID == nil || *sh.DriverID != driver {
+	if sh.Status.Code != "assigned" || sh.DriverID == nil || sh.DriverID.String() != driver {
 		t.Errorf("reopened: %+v", sh)
 	}
 	dispatcher.refused("reopened twice", http.StatusConflict, "conflict", "POST", path+"/reopen", nil, nil)
@@ -271,9 +272,9 @@ func TestHeldDeliveryAPI(t *testing.T) {
 	}
 	other.refused("accepting another company's", http.StatusNotFound, "not_found", "POST", pods+"/accept", nil, nil)
 	other.refused("another company's held signature", http.StatusNotFound, "not_found", "GET", o.ToReview[0].Media[0].Url, nil, nil)
-	var sh service.ShipmentJSON
+	var sh shipments.JSON
 	office.call(http.StatusOK, "POST", pods+"/accept", nil, &sh)
-	if sh.Status.Code != "delivered" || sh.DriverID == nil || *sh.DriverID != first {
+	if sh.Status.Code != "delivered" || sh.DriverID == nil || sh.DriverID.String() != first {
 		t.Errorf("accepted: %+v", sh)
 	}
 	office.refused("accepting it twice", http.StatusConflict, "conflict", "POST", pods+"/accept", nil, nil)

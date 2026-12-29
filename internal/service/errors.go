@@ -40,11 +40,10 @@ var (
 )
 
 var (
-	ErrNotDriver          = &Error{Kind: KindForbidden, Message: "Only drivers can use the driver app."}
-	ErrUnauthorized       = identity.ErrNotAllowed
-	errShipmentAnonymised = &Error{Kind: KindConflict, Message: "This shipment's customer and delivery details were removed after the keeping period, so it can't be changed. Book a new shipment instead."}
-	ErrNotAssigned        = &Error{Kind: KindForbidden, Message: "This shipment is not assigned to you."}
-	ErrStaleUpdate        = &Error{Kind: KindConflict, Message: "The shipment was changed while you were offline, so this update was not applied."}
+	ErrNotDriver    = &Error{Kind: KindForbidden, Message: "Only drivers can use the driver app."}
+	ErrUnauthorized = identity.ErrNotAllowed
+	ErrNotAssigned  = &Error{Kind: KindForbidden, Message: "This shipment is not assigned to you."}
+	ErrStaleUpdate  = &Error{Kind: KindConflict, Message: "The shipment was changed while you were offline, so this update was not applied."}
 )
 
 // suspended is the error for a suspended company's users: they can't sign in

@@ -39,7 +39,7 @@ func Operations(ops api.StrictServerInterface, errs Errors) *api.ServerInterface
 			},
 			ResponseErrorHandlerFunc: fail,
 		}),
-		HandlerMiddlewares: []api.MiddlewareFunc{noStore},
+		HandlerMiddlewares: []api.MiddlewareFunc{noStore, inLanguage},
 		ErrorHandlerFunc: func(w http.ResponseWriter, r *http.Request, err error) {
 			fail(w, r, paramError(r, err))
 		},
@@ -53,6 +53,27 @@ func noStore(next http.Handler) http.Handler {
 		w.Header().Set("Cache-Control", "no-store")
 		next.ServeHTTP(w, r)
 	})
+}
+
+type languageKey struct{}
+
+// inLanguage keeps the language that the request asks for (Language).
+func inLanguage(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if lang := text.Accept(r.Header.Get("Accept-Language")); lang != "" {
+			r = r.WithContext(context.WithValue(r.Context(), languageKey{}, lang))
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+// Language is the language that a request asks for the words of an answer's
+// codes in: English, unless it asked for another that we have.
+func Language(ctx context.Context) string {
+	if lang, ok := ctx.Value(languageKey{}).(string); ok {
+		return lang
+	}
+	return text.English
 }
 
 // paramError is what a caller is told about a parameter that can't be read.

@@ -1,6 +1,10 @@
 package shipments
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/kiflet/backend/internal/platform/geo"
+)
 
 func TestPlace(t *testing.T) {
 	for _, tt := range []struct {
@@ -26,6 +30,25 @@ func TestReceiver(t *testing.T) {
 	} {
 		if name, phone := Receiver(tt.load); name != tt.name || phone != tt.phone {
 			t.Errorf("Receiver(%+v) = %q, %q; want %q, %q", tt.load, name, phone, tt.name, tt.phone)
+		}
+	}
+}
+
+func TestOriginPinned(t *testing.T) {
+	adama, _ := geo.Lookup("Adama")
+	for name, c := range map[string]struct {
+		town     *string
+		lat, lng *float64
+		want     bool
+	}{
+		"the middle of its town": {new("Adama"), &adama.Lat, &adama.Lng, false},
+		"elsewhere in it":        {new("Adama"), new(adama.Lat + 0.01), &adama.Lng, true},
+		"in no town we know":     {new("Our farm"), &adama.Lat, &adama.Lng, true},
+		"in none":                {nil, &adama.Lat, &adama.Lng, true},
+		"nowhere":                {new("Adama"), nil, nil, false},
+	} {
+		if got := OriginPinned(Shipment{OriginCity: c.town, OriginLat: c.lat, OriginLng: c.lng}); got != c.want {
+			t.Errorf("%s: %v, want %v", name, got, c.want)
 		}
 	}
 }

@@ -344,7 +344,7 @@ func (s *ShipmentService) AcceptHeldPOD(ctx context.Context, a Actor, id, podID 
 			return err
 		}
 		if cur.AnonymisedAt != nil {
-			return errShipmentAnonymised
+			return shipments.ErrAnonymised
 		}
 		pod, err := q.GetHeldPOD(ctx, db.GetHeldPODParams{ID: podID, ShipmentID: id, TenantID: a.TenantID})
 		if isNoRows(err) {

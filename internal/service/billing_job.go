@@ -14,6 +14,7 @@ import (
 	"github.com/kiflet/backend/internal/model"
 	"github.com/kiflet/backend/internal/modules/notify"
 	"github.com/kiflet/backend/internal/platform/database"
+	"github.com/kiflet/backend/internal/platform/text"
 	"github.com/kiflet/backend/pkg/logger"
 )
 
@@ -180,9 +181,9 @@ func (s *BillingService) billUsage(ctx context.Context, id uuid.UUID, current ti
 							Kind: invoiceUsage, Plan: t.Plan, Cycle: t.BillingCycle, PeriodStart: since, PeriodEnd: until,
 							Due:   s.now().AddDate(0, 0, model.InvoiceDueDays),
 							Usage: &SMSUsage{Month: m.Format("2006-01"), Sent: sent, Included: quota, Extra: extra},
-							Lines: []InvoiceLine{line(fmt.Sprintf("Text messages beyond the %s included in %s, counted in SMS parts (a long text is several)", grouped(int64(quota)), month), extra, model.SMSOverageSantim)},
+							Lines: []InvoiceLine{line(fmt.Sprintf("Text messages beyond the %s included in %s, counted in SMS parts (a long text is several)", text.Number(int64(quota)), month), extra, model.SMSOverageSantim)},
 							Intro: fmt.Sprintf("In %s, %s sent %s text messages, %s more than the %s your plan includes.",
-								month, t.Name, grouped(sent), grouped(extra), grouped(int64(quota))),
+								month, t.Name, text.Number(sent), text.Number(extra), text.Number(int64(quota))),
 						}); err != nil {
 							return err
 						}
@@ -301,7 +302,7 @@ func (s *BillingService) CheckUsage(ctx context.Context) error {
 				})
 			}
 			if t.SmsMonthQuota > 0 && t.SmsSent*5 >= int64(t.SmsMonthQuota)*4 {
-				msg := fmt.Sprintf("%s of the %s text messages included this month have been sent.", grouped(t.SmsSent), grouped(int64(t.SmsMonthQuota)))
+				msg := fmt.Sprintf("%s of the %s text messages included this month have been sent.", text.Number(t.SmsSent), text.Number(int64(t.SmsMonthQuota)))
 				if t.Plan != model.PlanTrial {
 					msg += fmt.Sprintf(" Texts keep going out beyond that, at %s each on next month's invoice.", money(model.SMSOverageSantim))
 				}

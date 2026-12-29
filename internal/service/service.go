@@ -84,12 +84,12 @@ type Deps struct {
 	Access    Access
 	Users     People
 	Fleet     Fleet
-	Shipments shipments.Shipments
+	Shipments Shipments
 	// Bus carries the events modules publish to the modules that react:
 	// the one the modules were made with. The services subscribe to it.
 	Bus events.Bus
 	// ShipmentFiles are shipments' documents and charges.
-	ShipmentFiles shipments.Files
+	ShipmentFiles ShipmentFiles
 	// Feed is the driversync module's change feed, which the sync reads.
 	Feed driversync.Feed
 	// Devices are the same module's: the drivers' phones.
@@ -216,8 +216,8 @@ type core struct {
 	fleet     Fleet
 	// shipmentData is the shipments module; shipments is a field of
 	// some services already (the ShipmentService they call).
-	shipmentData  shipments.Shipments
-	shipmentFiles shipments.Files
+	shipmentData  Shipments
+	shipmentFiles ShipmentFiles
 	feed          driversync.Feed
 	devices       driversync.Devices
 	pushes        Pushes

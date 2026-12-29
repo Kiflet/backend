@@ -85,10 +85,11 @@ the plan, not from those.
   module's transaction takes that transaction as a `database.Conn`
   (`internal/platform/database`; from `internal/service`, `q.Conn()`).
   **Fleet is written the way all of them will be** (`docs/rewrite.md`,
-  section 5), and so are notify, audit, tenancy and identity: the root has
-  types and errors, and whoever calls it declares the interface they need
-  (`internal/service/fleet.go`, `identity.go`, `messages.go`). The others
-  still have one interface each in `<name>.go`. A company is a
+  section 5), and so are notify, audit, tenancy, identity and what has moved of
+  shipments: the root has types and errors, and whoever calls it declares the
+  interface they need (`internal/service/fleet.go`, `identity.go`,
+  `messages.go`, `shipments_port.go`). The others still have one interface each
+  in `<name>.go`. A company is a
   `tenancy.Company`; what it pays for is billing's, and only
   `internal/service` reads it (`core.tenant`).
   `internal/modules/boundaries_test.go` checks what each imports: the
@@ -96,12 +97,13 @@ the plan, not from those.
   packages, never `internal/service`, `db` or `model`; and `internal/http`
   and `internal/platform/api` only from an `http` package. Errors a person
   can act on are `internal/platform/apperror`'s (`service.Error` is the
-  same type). Moved so far: audit, tenancy, identity, fleet, and
-  shipments' tables, rules, documents and charges, and its history,
-  which `shipments.History.Record` writes and publishes on the bus as
-  `shipment.<type>` (booking, assigning and status changes still in
-  `internal/service`), driversync's feed, proof's uploads (the
-  proofs themselves still in `internal/service`), notify's texts,
+  same type). Moved so far: audit, tenancy, identity, fleet, and of
+  shipments its tables, rules, documents and charges, what the office does
+  with a load (`shipments/app.Dispatch`: booking, importing, editing,
+  assigning, reopening), and its history, which `shipments/app.Service.Record`
+  writes and publishes on the bus as `shipment.<type>` (status changes and the
+  pages about loads still in `internal/service`), driversync's feed, proof's
+  uploads (the proofs themselves still in `internal/service`), notify's texts,
   email and pushes to drivers' phones, and
   customer: tracking and confirming a delivery, for the pages and the API.
 - `internal/service`: the business rules not yet in a module. Handlers
@@ -233,7 +235,7 @@ make lint                          # golangci-lint, node --check, gitleaks over 
 - Webhooks subscribe to `shipment.*` on the bus and are written with the
   shipment's history: a new kind of event reaches them by adding it to
   `webhookTypes` in `internal/service/webhooks.go`. Their payload is the
-  API's `ShipmentJSON` and `EventJSON` (`internal/service/api_json.go`).
+  API's `shipments.JSON` and `EventJSON` (`internal/modules/shipments/json.go`).
 - The driver app's status rules come from `/api/v1/driver/config`, which is
   derived from `AllowedTransitions` in `internal/modules/shipments/domain`.
   Change the rules there, not in JS.

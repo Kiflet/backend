@@ -26,6 +26,8 @@ import (
 	identityapp "github.com/kiflet/backend/internal/modules/identity/app"
 	identitydomain "github.com/kiflet/backend/internal/modules/identity/domain"
 	"github.com/kiflet/backend/internal/modules/shipments"
+	shipmentsapp "github.com/kiflet/backend/internal/modules/shipments/app"
+	shipmentsdomain "github.com/kiflet/backend/internal/modules/shipments/domain"
 	"github.com/kiflet/backend/internal/platform/config"
 	"github.com/kiflet/backend/internal/platform/database"
 	"github.com/kiflet/backend/internal/platform/geo"
@@ -242,22 +244,26 @@ func seed(ctx context.Context, cfg *config.Config, pool *pgxpool.Pool, log *slog
 	book := func(r demoRoute, driver int, priority string) (shipments.Shipment, error) {
 		c := demoCustomers[rng.IntN(len(demoCustomers))]
 		cargo := demoCargo[rng.IntN(len(demoCargo))]
-		in := service.ShipmentInput{
-			Priority: priority, OriginCity: r.from, OriginAddress: pick(demoAddresses[r.from]),
-			DestinationCity: r.to, DestinationAddress: pick(demoAddresses[r.to]),
-			CustomerName: c.name, CustomerPhone: c.phone, CargoDescription: cargo.what,
-			CargoWeightKg: cargo.kg, CargoValue: fmt.Sprintf("%.2f", cargo.etb), CargoPiecesText: cargo.pieces,
+		in := shipmentsdomain.Booking{
+			Priority:    priority,
+			Origin:      shipmentsdomain.Place{Town: r.from, Address: pick(demoAddresses[r.from])},
+			Destination: shipmentsdomain.Place{Town: r.to, Address: pick(demoAddresses[r.to])},
+			Customer:    shipmentsdomain.Party{Name: c.name, Phone: c.phone},
+			Cargo: shipmentsdomain.Cargo{
+				Description: cargo.what, WeightKg: cargo.kg, Value: fmt.Sprintf("%.2f", cargo.etb), Counted: cargo.pieces,
+			},
 		}
 		// Chosen by count, not by rng, so the rest of the demo data is
 		// what it was before receivers existed.
 		if booked++; booked%3 == 0 {
 			to := demoReceivers[booked/3%len(demoReceivers)]
-			in.ConsigneeName, in.ConsigneePhone = to.name, to.phone
+			in.Receiver = shipmentsdomain.Party{Name: to.name, Phone: to.phone}
 		}
+		var crew shipmentsapp.Crew
 		if driver >= 0 {
-			in.DriverID = drivers[driver].ID.String()
+			crew.DriverID = drivers[driver].ID.String()
 		}
-		return svc.Shipments.Create(ctx, officeActor, in)
+		return a.Dispatch.Book(ctx, officeActor, in, crew)
 	}
 	signature, err := demoSignature(rng)
 	if err != nil {

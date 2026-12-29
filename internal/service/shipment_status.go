@@ -13,6 +13,8 @@ import (
 	"github.com/kiflet/backend/internal/model"
 	"github.com/kiflet/backend/internal/modules/notify"
 	"github.com/kiflet/backend/internal/modules/shipments"
+	shipmentsapp "github.com/kiflet/backend/internal/modules/shipments/app"
+	shipdomain "github.com/kiflet/backend/internal/modules/shipments/domain"
 	"github.com/kiflet/backend/internal/platform/database"
 )
 
@@ -196,10 +198,16 @@ func (s *ShipmentService) expectAfterDeparture(ctx context.Context, q *db.Querie
 	if sh.EtaManual || sh.OriginLat == nil || sh.DestinationLat == nil {
 		return
 	}
-	eta := s.estimateArrival(ctx, q, sh.TenantID, sh.OriginCity, sh.DestinationCity,
-		*sh.OriginLat, *sh.OriginLng, *sh.DestinationLat, *sh.DestinationLng, left)
-	if err := s.shipmentData.SetETA(ctx, q.Conn(), shipments.ETA{ID: sh.ID, TenantID: sh.TenantID, EstimatedDelivery: database.OrNull(eta)}); err == nil {
-		sh.EstimatedDelivery = database.OrNull(eta)
+	eta, err := s.shipmentData.Arrival(ctx, q.Conn(), sh.TenantID, shipmentsapp.Trip{
+		From:   shipdomain.Location{Town: deref(sh.OriginCity), Lat: *sh.OriginLat, Lng: *sh.OriginLng},
+		To:     shipdomain.Location{Town: deref(sh.DestinationCity), Lat: *sh.DestinationLat, Lng: *sh.DestinationLng},
+		Leaves: left,
+	})
+	if err != nil {
+		return
+	}
+	if err := s.shipmentData.SetETA(ctx, q.Conn(), shipments.ETA{ID: sh.ID, TenantID: sh.TenantID, EstimatedDelivery: &eta}); err == nil {
+		sh.EstimatedDelivery = &eta
 	}
 }
 
@@ -378,71 +386,6 @@ func (s *ShipmentService) Cancel(ctx context.Context, a Actor, id uuid.UUID, rea
 			DriverID: database.OrZero(cur.DriverID), VisibleToDriver: cur.DriverID != nil,
 		}); err != nil {
 			return err
-		}
-		return nil
-	})
-	return out, err
-}
-
-// Reopen brings back a shipment cancelled by mistake, to pending, or to
-// assigned if its driver is still available.
-func (s *ShipmentService) Reopen(ctx context.Context, a Actor, id uuid.UUID) (shipments.Shipment, error) {
-	var out shipments.Shipment
-	err := s.tx(ctx, func(q *db.Queries, tx *database.Tx) error {
-		cur, err := s.lock(ctx, q, a.TenantID, id)
-		if err != nil {
-			return err
-		}
-		if !model.CanReopen(cur.Status) {
-			return conflict("Only a cancelled shipment can be reopened.")
-		}
-		if cur.AnonymisedAt != nil {
-			return errShipmentAnonymised
-		}
-		// Reopening is new work: not in read-only mode, and the driver gets
-		// it back only if they could be assigned it now.
-		tenant, err := s.tenantIn(ctx, q, tx, a.TenantID)
-		if err != nil {
-			return err
-		}
-		if err := s.requireWritable(ctx, q, tenant); err != nil {
-			return err
-		}
-		to := model.StatusPending
-		var why string
-		if cur.DriverID != nil {
-			if _, err := s.assignableDriver(ctx, q, tenant, cur.DriverID.String(), id); err == nil {
-				to = model.StatusAssigned
-			} else if de, ok := AsError(err); ok {
-				why = de.Message
-			} else {
-				return err
-			}
-		}
-		if to == model.StatusPending && cur.DriverID != nil {
-			if _, err := s.shipmentData.SetAssignment(ctx, q.Conn(), shipments.Assignment{ID: id, TenantID: a.TenantID, Status: model.StatusCancelled}); err != nil {
-				return err
-			}
-		}
-		out, err = s.shipmentData.SetStatus(ctx, q.Conn(), shipments.StatusUpdate{
-			Status: to, ChangedAt: database.OrNull(s.now()), ID: id, TenantID: a.TenantID,
-		})
-		if err != nil {
-			return err
-		}
-		if err := s.event(ctx, q, tx, a, out, shipments.Change{
-			Type: "status_changed", From: model.StatusCancelled, To: to, Note: "Reopened", Public: true,
-			DriverID: database.OrZero(out.DriverID), VisibleToDriver: out.DriverID != nil,
-		}); err != nil {
-			return err
-		}
-		if to == model.StatusPending && cur.DriverID != nil {
-			if err := s.event(ctx, q, tx, a, out, shipments.Change{
-				Type: "unassigned", From: model.StatusCancelled, To: to, PreviousDriverID: database.OrZero(cur.DriverID),
-				Note: "Reopened without the driver. " + why,
-			}); err != nil {
-				return err
-			}
 		}
 		return nil
 	})

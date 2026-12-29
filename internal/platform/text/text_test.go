@@ -94,3 +94,14 @@ func TestShortWhen(t *testing.T) {
 		}
 	}
 }
+
+func TestNumber(t *testing.T) {
+	for n, want := range map[int64]string{
+		0: "0", 7: "7", 999: "999", 1000: "1,000", 12_500: "12,500", 1_234_567: "1,234,567",
+		-5: "-5", -999: "-999", -1_234_567: "-1,234,567",
+	} {
+		if got := Number(n); got != want {
+			t.Errorf("Number(%d) = %q, want %q", n, got, want)
+		}
+	}
+}

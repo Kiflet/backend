@@ -39,7 +39,7 @@ func (c *countingConn) Scan(to ...any) error {
 
 // recordingHistory is the shipments module, keeping the changes recorded.
 type recordingHistory struct {
-	shipments.Shipments
+	Shipments
 	changes []shipments.Change
 }
 

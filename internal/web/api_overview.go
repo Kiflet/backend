@@ -106,7 +106,7 @@ func (s *Server) overview(r *http.Request) (*api.Overview, error) {
 		Alerts: make([]api.Alert, len(alerts)), OpenAlerts: int(open), Activity: make([]api.ActivityItem, len(activity)), FreeDrivers: []api.FreeDriver{},
 	}
 	names := make(map[uuid.UUID]string, len(drivers))
-	free := []fleet.ListedDriver{}
+	free, today := []fleet.ListedDriver{}, s.svc.Shipments.Today()
 	for _, d := range drivers {
 		names[d.ID] = d.Name
 		if d.Active {
@@ -116,7 +116,7 @@ func (s *Server) overview(r *http.Request) (*api.Overview, error) {
 			continue
 		}
 		out.Figures.OnDuty++
-		if d.Loads == 0 && s.svc.Shipments.CannotTake(tenant, d) == "" {
+		if d.Loads == 0 && fleet.StateOn(d.LicenceUntil, today) != fleet.PaperLapsed {
 			free = append(free, d)
 		}
 	}

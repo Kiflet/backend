@@ -10,103 +10,13 @@ import (
 
 	"github.com/kiflet/backend/internal/db"
 	"github.com/kiflet/backend/internal/modules/driversync"
-	fleetapp "github.com/kiflet/backend/internal/modules/fleet/app"
-	fleetdomain "github.com/kiflet/backend/internal/modules/fleet/domain"
 	"github.com/kiflet/backend/internal/modules/notify"
 	"github.com/kiflet/backend/internal/platform/database"
 	"github.com/kiflet/backend/internal/platform/events"
 )
 
-// Dispatch tools on top of single shipments: assigning several at once,
-// saved views of the shipment list, and one message to every driver on the
-// road.
-
-// maxBulkAssign caps one bulk assignment.
-const maxBulkAssign = 50
-
-// AssignOutcome is what became of one shipment in a bulk assignment.
-type AssignOutcome struct {
-	ID             uuid.UUID
-	TrackingNumber string
-	// Err is the reason the shipment was not assigned, written for the
-	// dispatcher; nil when it was.
-	Err *Error
-}
-
-// AssignMany gives several shipments to one driver (FR-007 AC-007.1). Each
-// is assigned in its own transaction, so one that can't be, because the
-// driver has reached the company's active-load limit for instance, leaves
-// the others assigned.
-func (s *ShipmentService) AssignMany(ctx context.Context, a Actor, ids []uuid.UUID, driverID, vehicleID string) ([]AssignOutcome, error) {
-	if len(ids) == 0 {
-		return nil, invalid("id", "Tick the shipments to assign.")
-	}
-	if len(ids) > maxBulkAssign {
-		return nil, invalid("id", fmt.Sprintf("Assign at most %d shipments at a time.", maxBulkAssign))
-	}
-	if strings.TrimSpace(driverID) == "" {
-		return nil, invalid("driver_id", "Choose a driver.")
-	}
-	out := make([]AssignOutcome, 0, len(ids))
-	for _, id := range ids {
-		sh, err := s.Assign(ctx, a, id, driverID, vehicleID)
-		o := AssignOutcome{ID: id, TrackingNumber: sh.TrackingNumber}
-		if err != nil {
-			de, ok := AsError(err)
-			if !ok {
-				return out, err
-			}
-			o.Err = de
-			if cur, gerr := s.Get(ctx, a.TenantID, id); gerr == nil {
-				o.TrackingNumber = cur.TrackingNumber
-			}
-		}
-		out = append(out, o)
-	}
-	return out, nil
-}
-
-// Why a driver can't be given another load (Choices). assignableDriver
-// refuses for the same reasons.
-const (
-	CannotTakeLicence = "licence_lapsed"
-	CannotTakeLimit   = "load_limit"
-)
-
-// Choice is a driver to choose for a load.
-type Choice struct {
-	fleetdomain.ListedDriver
-	// CannotTake is why they can't be given another, or empty.
-	CannotTake string
-}
-
-// Choices are the company's active drivers, to choose from for a load. keep
-// is the driver who has it already, if one does: they can stay.
-func (s *ShipmentService) Choices(ctx context.Context, tenant db.Tenant, keep uuid.UUID) ([]Choice, error) {
-	drivers, err := s.fleet.Drivers(ctx, s.pool, tenant.ID, fleetapp.DriverFilter{ActiveOnly: true})
-	if err != nil {
-		return nil, err
-	}
-	out := make([]Choice, len(drivers))
-	for i, d := range drivers {
-		out[i] = Choice{ListedDriver: d}
-		if d.ID != keep {
-			out[i].CannotTake = s.CannotTake(tenant, d)
-		}
-	}
-	return out, nil
-}
-
-// CannotTake is why a driver can't be given another load, or empty.
-func (s *ShipmentService) CannotTake(tenant db.Tenant, d fleetdomain.ListedDriver) string {
-	switch {
-	case fleetdomain.StateOn(d.LicenceUntil, s.Today()) == fleetdomain.PaperLapsed:
-		return CannotTakeLicence
-	case tenant.MaxActivePerDriver > 0 && d.Loads >= int64(tenant.MaxActivePerDriver):
-		return CannotTakeLimit
-	}
-	return ""
-}
+// Dispatch tools on top of single shipments: saved views of the shipment list,
+// and one message to every driver on the road.
 
 // ---------------------------------------------------------------------------
 // Saved views

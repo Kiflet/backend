@@ -19,6 +19,7 @@ import (
 	notifyhttp "github.com/kiflet/backend/internal/modules/notify/http"
 	proofapp "github.com/kiflet/backend/internal/modules/proof/app"
 	shipmentsapp "github.com/kiflet/backend/internal/modules/shipments/app"
+	shipmentshttp "github.com/kiflet/backend/internal/modules/shipments/http"
 	"github.com/kiflet/backend/internal/modules/tenancy"
 	tenancyapp "github.com/kiflet/backend/internal/modules/tenancy/app"
 	tenancyhttp "github.com/kiflet/backend/internal/modules/tenancy/http"
@@ -124,6 +125,24 @@ func newFleet(cfg *config.Config, pool *database.Pool, mods modules, svc *servic
 	return f
 }
 
+// shipmentsModule is what the office does with its loads, and its operations.
+type shipmentsModule struct {
+	dispatch   *shipmentsapp.Dispatch
+	operations *shipmentshttp.Handler
+}
+
+// newShipments makes the part of the shipments module that needs billing, which
+// is still in internal/service, so it is made after it.
+func newShipments(cfg *config.Config, pool *database.Pool, mods modules, svc *service.Services) shipmentsModule {
+	d := shipmentsapp.NewDispatch(shipmentsapp.DispatchDeps{
+		DB: pool, Loads: mods.shipments, Companies: mods.companies, Standing: svc.ForFleet, Fleet: fleetapp.Fleet{},
+		Audit: mods.audit, Now: time.Now, Zone: cfg.Timezone,
+	})
+	return shipmentsModule{dispatch: d, operations: shipmentshttp.New(shipmentshttp.Deps{
+		Bookings: d, Imports: d, Assignments: d, Site: cfg.PublicURL,
+	})}
+}
+
 // notifyModule is the notify module's operations, the SMS provider's calls and
 // the words of the texts about loads.
 type notifyModule struct {
@@ -197,16 +216,18 @@ type operations struct {
 	*fleetOperations
 	*identityOperations
 	*notifyOperations
+	*shipmentsOperations
 	*tenancyOperations
 }
 
 // These name the modules' Handlers, since each module's type has that name.
 type (
-	auditOperations    = audithttp.Handler
-	fleetOperations    = fleethttp.Handler
-	identityOperations = identityhttp.Handler
-	notifyOperations   = notifyhttp.Handler
-	tenancyOperations  = tenancyhttp.Handler
+	auditOperations     = audithttp.Handler
+	fleetOperations     = fleethttp.Handler
+	identityOperations  = identityhttp.Handler
+	notifyOperations    = notifyhttp.Handler
+	shipmentsOperations = shipmentshttp.Handler
+	tenancyOperations   = tenancyhttp.Handler
 )
 
 // settings are what the business services need of the deployment's.

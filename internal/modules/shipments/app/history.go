@@ -16,8 +16,6 @@ import (
 	"github.com/kiflet/backend/internal/platform/events"
 )
 
-var _ shipments.History = Service{}
-
 func (s Service) Record(ctx context.Context, tx *database.Tx, a identity.Actor, sh shipments.Shipment, c shipments.Change) (bool, error) {
 	if c.OccurredAt.IsZero() {
 		c.OccurredAt = time.Now()

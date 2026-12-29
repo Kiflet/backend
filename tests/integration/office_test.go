@@ -11,8 +11,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/kiflet/backend/internal/modules/shipments"
 	"github.com/kiflet/backend/internal/platform/api"
-	"github.com/kiflet/backend/internal/service"
 )
 
 // What the people of a company do, for a test that is about something else.
@@ -174,9 +174,9 @@ func (b *browser) bookFor(from, to, driverID, customerPhone string) (id, trackin
 // bookLoad books what load says.
 func (b *browser) bookLoad(load fields) (id, tracking string) {
 	b.e.t.Helper()
-	var sh service.ShipmentJSON
+	var sh shipments.JSON
 	b.call(http.StatusCreated, "POST", shipmentsPath, load, &sh)
-	return sh.ID, sh.TrackingNumber
+	return sh.ID.String(), sh.TrackingNumber
 }
 
 // edit changes a load as the booking form does.

@@ -78,9 +78,6 @@ func TestMoney(t *testing.T) {
 			t.Errorf("money(%d) = %q, want %q", santim, got, want)
 		}
 	}
-	if got := grouped(-1234567); got != "-1,234,567" {
-		t.Errorf("grouped = %q", got)
-	}
 }
 
 func TestPayReferences(t *testing.T) {

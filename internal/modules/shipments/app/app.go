@@ -1,5 +1,6 @@
-// Package app is the shipments module's implementation of
-// shipments.Shipments.
+// Package app is the shipments module's use cases, on Postgres. Dispatch is what
+// the office does with its loads, each use case in a file of its own. Service is
+// what the rest of the app reads and changes of them.
 package app
 
 import (
@@ -15,12 +16,11 @@ import (
 	"github.com/kiflet/backend/internal/platform/events"
 )
 
-// Service is shipments.Shipments on Postgres.
+// Service is the shipments and their history, for the modules that read or
+// change them within a change of their own.
 type Service struct {
 	bus events.Bus
 }
-
-var _ shipments.Shipments = Service{}
 
 // New is the shipments module, publishing its history on bus. A nil bus
 // publishes nothing.
@@ -46,6 +46,15 @@ func (Service) ByTrackingNumber(ctx context.Context, conn database.Conn, trackin
 	return found(store.New(conn).GetShipmentByTrackingNumber(ctx, trackingNumber))
 }
 
+// ByNumber is one of a company's shipments, by its tracking number.
+func (Service) ByNumber(
+	ctx context.Context, conn database.Conn, tenantID uuid.UUID, number string,
+) (shipments.Shipment, error) {
+	return found(store.New(conn).GetShipmentByNumber(ctx, store.GetShipmentByNumberParams{
+		TrackingNumber: number, TenantID: tenantID,
+	}))
+}
+
 func (Service) ByConfirmToken(ctx context.Context, conn database.Conn, confirmToken *string) (shipments.Shipment, error) {
 	return found(store.New(conn).GetShipmentByConfirmToken(ctx, confirmToken))
 }
@@ -54,20 +63,8 @@ func (Service) ForPhone(ctx context.Context, conn database.Conn, phone string) (
 	return store.New(conn).ListShipmentsByPhone(ctx, phone)
 }
 
-func (Service) Create(ctx context.Context, conn database.Conn, arg shipments.NewShipment) (shipments.Shipment, error) {
-	return store.New(conn).CreateShipment(ctx, arg)
-}
-
-func (Service) UpdateDetails(ctx context.Context, conn database.Conn, arg shipments.Details) (shipments.Shipment, error) {
-	return found(store.New(conn).UpdateShipmentDetails(ctx, arg))
-}
-
 func (Service) SetETA(ctx context.Context, conn database.Conn, arg shipments.ETA) error {
 	return store.New(conn).SetShipmentETA(ctx, arg)
-}
-
-func (Service) SetAssignment(ctx context.Context, conn database.Conn, arg shipments.Assignment) (shipments.Shipment, error) {
-	return found(store.New(conn).SetShipmentAssignment(ctx, arg))
 }
 
 func (Service) SetDriver(ctx context.Context, conn database.Conn, arg shipments.DriverChange) (shipments.Shipment, error) {
@@ -128,10 +125,6 @@ func (Service) CountDeliveredSince(ctx context.Context, conn database.Conn, arg 
 
 func (Service) CountCreatedSince(ctx context.Context, conn database.Conn, arg shipments.CreatedSince) (int64, error) {
 	return store.New(conn).CountShipmentsCreatedSince(ctx, arg)
-}
-
-func (Service) RouteTransitHours(ctx context.Context, conn database.Conn, arg shipments.Route) ([]float64, error) {
-	return store.New(conn).RouteTransitHours(ctx, arg)
 }
 
 func (Service) AddEvent(ctx context.Context, conn database.Conn, arg shipments.NewEvent) (shipments.Event, error) {

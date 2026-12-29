@@ -197,8 +197,9 @@ This repository stops serving HTML. Its only HTTP surfaces are `/api/v1/*`
 | `health.go` | platform (the operator's) | phase 4, wave 8 |
 | `jobs.go` | the scheduler and each module's job handlers | with each module |
 
-Moved already: audit, tenancy, identity, fleet, and shipments' tables,
-history, rules, documents and charges.
+Moved already: audit, tenancy, identity, fleet, and of shipments its
+tables, history, rules, documents and charges, and booking, importing, editing,
+assigning and reopening a load.
 
 ### Pages and the driver app's modules
 

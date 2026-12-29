@@ -1,7 +1,6 @@
 package web
 
 import (
-	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -31,10 +30,6 @@ import (
 // apiRequestsPerMinute is each key's allowance (AC-046.3).
 const apiRequestsPerMinute = 300
 
-// maxAPIBody is the most a request may send. A booking is about a
-// kilobyte; the driver app's allowance, for photos, is far more.
-const maxAPIBody = 64 << 10
-
 type apiRoute struct {
 	Method, Path string
 	Handler      func(*Server) http.HandlerFunc
@@ -43,10 +38,10 @@ type apiRoute struct {
 // publicAPI is every route of the public API, under /api/v1.
 var publicAPI = []apiRoute{
 	{http.MethodGet, "/shipments", func(s *Server) http.HandlerFunc { return s.apiShipmentList }},
-	{http.MethodPost, "/shipments", func(s *Server) http.HandlerFunc { return s.replays.Once(s.apiShipmentCreate) }},
+	{http.MethodPost, "/shipments", func(s *Server) http.HandlerFunc { return s.replays.Once(s.ops.CreateShipment) }},
 	{http.MethodGet, "/shipments/{ref}", func(s *Server) http.HandlerFunc { return s.apiShipmentGet }},
-	{http.MethodPatch, "/shipments/{ref}", func(s *Server) http.HandlerFunc { return s.apiShipmentUpdate }},
-	{http.MethodPost, "/shipments/{ref}/assign", func(s *Server) http.HandlerFunc { return s.apiShipmentAssign }},
+	{http.MethodPatch, "/shipments/{ref}", func(s *Server) http.HandlerFunc { return s.ops.UpdateShipment }},
+	{http.MethodPost, "/shipments/{ref}/assign", func(s *Server) http.HandlerFunc { return s.ops.AssignShipment }},
 	{http.MethodPost, "/shipments/{ref}/cancel", func(s *Server) http.HandlerFunc { return s.apiShipmentCancel }},
 	{http.MethodGet, "/shipments/{ref}/events", func(s *Server) http.HandlerFunc { return s.apiShipmentEvents }},
 	{http.MethodGet, "/drivers", func(s *Server) http.HandlerFunc { return s.apiDriverList }},
@@ -81,7 +76,7 @@ func (s *Server) apiSpec(w http.ResponseWriter, _ *http.Request) {
 // requireAPIKey authenticates a request by its API key.
 func (s *Server) requireAPIKey(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		r.Body = http.MaxBytesReader(w, r.Body, maxAPIBody)
+		r.Body = http.MaxBytesReader(w, r.Body, apihttp.MaxBody)
 		key, _ := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
 		a, err := s.svc.API.Authenticate(r.Context(), strings.TrimSpace(key), clientInfo(r))
 		if err != nil {
@@ -101,15 +96,12 @@ func apiActor(r *http.Request) service.Actor {
 // ---------------------------------------------------------------------------
 
 type (
-	apiPlace    = service.PlaceJSON
-	apiParty    = service.PartyJSON
-	apiCargo    = service.CargoJSON
-	apiShipment = service.ShipmentJSON
-	apiEvent    = service.EventJSON
+	apiShipment = shipments.JSON
+	apiEvent    = shipments.EventJSON
 )
 
 func (s *Server) toAPIShipment(r *http.Request, sh shipments.Shipment) apiShipment {
-	return service.AsJSON(sh, s.cfg.PublicURL, apiLang(r))
+	return shipments.AsJSON(sh, s.cfg.PublicURL, apiLang(r))
 }
 
 // apiLang is the language of the API's labels: Accept-Language's, or
@@ -119,74 +111,6 @@ func apiLang(r *http.Request) string {
 		return l
 	}
 	return text.English
-}
-
-// optional is a JSON field that tells "absent" from "null" from a value,
-// which a partial update needs: absent leaves the field, null clears it.
-type optional[T any] struct {
-	Set   bool
-	Value *T
-}
-
-func (o *optional[T]) UnmarshalJSON(b []byte) error {
-	o.Set = true
-	if bytes.Equal(bytes.TrimSpace(b), []byte("null")) {
-		o.Value = nil
-		return nil
-	}
-	o.Value = new(T)
-	return json.Unmarshal(b, o.Value)
-}
-
-// apiShipmentInput is a booking, or a change to one. In a change, a field
-// left out stays as it is, and an object that is sent replaces the whole of
-// what it names: a destination is sent with its city and address together.
-type apiShipmentInput struct {
-	Priority          *string             `json:"priority"`
-	Origin            *apiPlace           `json:"origin"`
-	Destination       *apiPlace           `json:"destination"`
-	Customer          *apiParty           `json:"customer"`
-	Receiver          optional[apiParty]  `json:"receiver"`
-	Cargo             *apiCargo           `json:"cargo"`
-	Instructions      *string             `json:"instructions"`
-	PlannedPickup     optional[time.Time] `json:"planned_pickup"`
-	EstimatedDelivery optional[time.Time] `json:"estimated_delivery"`
-	DriverID          string              `json:"driver_id"`
-	VehicleID         string              `json:"vehicle_id"`
-}
-
-func (in apiShipmentInput) apply(to *service.ShipmentInput) {
-	if in.Priority != nil {
-		to.Priority = *in.Priority
-	}
-	if p := in.Origin; p != nil {
-		to.OriginCity, to.OriginAddress, to.OriginLat, to.OriginLng = p.City, p.Address, p.Lat, p.Lng
-	}
-	if p := in.Destination; p != nil {
-		to.DestinationCity, to.DestinationAddress, to.DestinationLat, to.DestinationLng = p.City, p.Address, p.Lat, p.Lng
-	}
-	if c := in.Customer; c != nil {
-		to.CustomerName, to.CustomerPhone = c.Name, c.Phone
-	}
-	if in.Receiver.Set {
-		to.ConsigneeName, to.ConsigneePhone = "", ""
-		if r := in.Receiver.Value; r != nil {
-			to.ConsigneeName, to.ConsigneePhone = r.Name, r.Phone
-		}
-	}
-	if c := in.Cargo; c != nil {
-		to.CargoDescription, to.CargoWeightKg, to.CargoValue = c.Description, c.WeightKg, service.BirrText(c.ValueSantim)
-		to.CargoPieces, to.CargoUnit = c.Pieces, c.Unit
-	}
-	if in.Instructions != nil {
-		to.SpecialInstructions = *in.Instructions
-	}
-	if in.PlannedPickup.Set {
-		to.PlannedPickup = in.PlannedPickup.Value
-	}
-	if in.EstimatedDelivery.Set {
-		to.EstimatedDelivery = in.EstimatedDelivery.Value
-	}
 }
 
 // decodeAPI reads a request body, refusing fields the API doesn't have: a
@@ -266,23 +190,6 @@ func (s *Server) apiShipmentList(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"data": data, "page": page, "per_page": perPage, "total": total})
 }
 
-func (s *Server) apiShipmentCreate(w http.ResponseWriter, r *http.Request) {
-	var in apiShipmentInput
-	if err := decodeAPI(r, &in); err != nil {
-		s.apiError(w, r, err)
-		return
-	}
-	booking := service.ShipmentInput{DriverID: in.DriverID, VehicleID: in.VehicleID}
-	in.apply(&booking)
-	sh, err := s.svc.Shipments.Create(r.Context(), apiActor(r), booking)
-	if err != nil {
-		s.apiError(w, r, err)
-		return
-	}
-	w.Header().Set("Location", "/api/v1/shipments/"+sh.TrackingNumber)
-	s.writeShipment(w, r, http.StatusCreated, sh)
-}
-
 func (s *Server) apiShipmentGet(w http.ResponseWriter, r *http.Request) {
 	sh, err := s.apiFind(r)
 	if err != nil {
@@ -290,56 +197,6 @@ func (s *Server) apiShipmentGet(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.writeShipment(w, r, http.StatusOK, sh)
-}
-
-func (s *Server) apiShipmentUpdate(w http.ResponseWriter, r *http.Request) {
-	var in apiShipmentInput
-	if err := decodeAPI(r, &in); err != nil {
-		s.apiError(w, r, err)
-		return
-	}
-	if in.DriverID != "" || in.VehicleID != "" {
-		s.apiError(w, r, &service.Error{Kind: service.KindInvalid, Field: "driver_id", Message: "Change the driver or vehicle with POST /shipments/{ref}/assign."})
-		return
-	}
-	sh, err := s.apiFind(r)
-	if err != nil {
-		s.apiError(w, r, err)
-		return
-	}
-	out, err := s.svc.Shipments.Update(ifMatch(r), apiActor(r), sh.ID, in.apply)
-	if err != nil {
-		s.apiChangeError(w, r, sh.ID, err)
-		return
-	}
-	s.writeShipment(w, r, http.StatusOK, out)
-}
-
-func (s *Server) apiShipmentAssign(w http.ResponseWriter, r *http.Request) {
-	var in struct {
-		DriverID  *string `json:"driver_id"`
-		VehicleID string  `json:"vehicle_id"`
-	}
-	if err := decodeAPI(r, &in); err != nil {
-		s.apiError(w, r, err)
-		return
-	}
-	sh, err := s.apiFind(r)
-	if err != nil {
-		s.apiError(w, r, err)
-		return
-	}
-	var out shipments.Shipment
-	if in.DriverID == nil || *in.DriverID == "" {
-		out, err = s.svc.Shipments.Unassign(ifMatch(r), apiActor(r), sh.ID)
-	} else {
-		out, err = s.svc.Shipments.Assign(ifMatch(r), apiActor(r), sh.ID, *in.DriverID, in.VehicleID)
-	}
-	if err != nil {
-		s.apiChangeError(w, r, sh.ID, err)
-		return
-	}
-	s.writeShipment(w, r, http.StatusOK, out)
 }
 
 func (s *Server) apiShipmentCancel(w http.ResponseWriter, r *http.Request) {
@@ -385,7 +242,7 @@ func (s *Server) apiShipmentEvents(w http.ResponseWriter, r *http.Request) {
 	}
 	events := make([]apiEvent, 0, len(d.Events))
 	for _, e := range d.Events {
-		ev := service.NewEventJSON(apiLang(r), e.EventType, deref(e.FromStatus), deref(e.ToStatus), deref(e.Reason))
+		ev := shipments.NewEventJSON(apiLang(r), e.EventType, deref(e.FromStatus), deref(e.ToStatus), deref(e.Reason))
 		ev.Note, ev.Source, ev.Actor, ev.Lat, ev.Lng, ev.At = deref(e.Note), e.Source, e.ActorName, e.Latitude, e.Longitude, e.OccurredAt.UTC()
 		events = append(events, ev)
 	}

@@ -462,9 +462,9 @@ func (c *core) enqueueWebhooks(ctx context.Context, q *db.Queries, tx *database.
 		return
 	}
 	// In English: a company's systems have no language of their own.
-	event := NewEventJSON(text.English, e.Type, e.From, e.To, e.Reason)
+	event := shipments.NewEventJSON(text.English, e.Type, e.From, e.To, e.Reason)
 	event.Note, event.Source, event.Actor, event.Lat, event.Lng, event.At = e.Note, a.Source, a.Name, e.Lat, e.Lng, at.UTC()
-	data := map[string]any{"shipment": AsJSON(sh, c.cfg.BaseURL, text.English), "event": event}
+	data := map[string]any{"shipment": shipments.AsJSON(sh, c.cfg.BaseURL, text.English), "event": event}
 	var sent []uuid.UUID
 	for _, t := range types {
 		ids, err := q.EnqueueWebhooks(ctx, db.EnqueueWebhooksParams{
