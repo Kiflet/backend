@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"math"
 	"slices"
 	"time"
@@ -107,6 +108,16 @@ func (s *Service) PruneDevices(ctx context.Context, now time.Time) error {
 		ReportsBefore: now.Add(-driversync.DiagnosticsRetention),
 		DevicesBefore: now.Add(-driversync.DeviceRetention),
 	})
+}
+
+// LastSync is when a driver's app was last heard from; zero for one that never
+// was. The caller has found the driver in their company.
+func (*Service) LastSync(ctx context.Context, conn database.Conn, driverID uuid.UUID) (time.Time, error) {
+	at, err := store.New(conn).GetLastSync(ctx, driverID)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return time.Time{}, fmt.Errorf("a driver's last sync: %w", err)
+	}
+	return database.OrZero(at), nil
 }
 
 func (s *Service) Forget(ctx context.Context, conn database.Conn, tenantID, driverID uuid.UUID) error {

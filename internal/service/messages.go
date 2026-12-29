@@ -8,7 +8,6 @@ import (
 
 	"github.com/kiflet/backend/internal/db"
 	"github.com/kiflet/backend/internal/model"
-	"github.com/kiflet/backend/internal/modules/identity"
 	"github.com/kiflet/backend/internal/modules/notify"
 	notifydomain "github.com/kiflet/backend/internal/modules/notify/domain"
 	"github.com/kiflet/backend/internal/platform/database"
@@ -66,18 +65,4 @@ func (c *core) textsPaused(ctx context.Context, tx *database.Tx, tenantID uuid.U
 		TenantID: tenantID, Type: AlertSMSPaused, Severity: SeverityWarning, Message: why,
 		Episode: c.now().In(c.cfg.Location).Format("2006-01-02"),
 	})
-}
-
-// ForNotify is what the notify module needs of the parts of the app that are
-// still in this package, as ForFleet is the fleet module's.
-type ForNotify struct{ shipments *ShipmentService }
-
-// ReportByText moves a load on, as a driver texted.
-func (f ForNotify) ReportByText(
-	ctx context.Context, by identity.Actor, shipmentID uuid.UUID, report notifydomain.DriverText,
-) error {
-	_, err := f.shipments.ChangeStatus(ctx, by, shipmentID, StatusChange{
-		Status: report.Status, Reason: report.Reason(), Note: report.Note, By: model.ActorDriverSMS,
-	})
-	return err
 }

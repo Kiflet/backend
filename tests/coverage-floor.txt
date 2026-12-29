@@ -13,7 +13,7 @@ internal/modules/audit/http 98.0
 internal/modules/audit/store 83.3
 internal/modules/driversync 99.0
 internal/modules/driversync/app 93.7
-internal/modules/driversync/store 82.0
+internal/modules/driversync/store 83.0
 internal/modules/fleet 99.0
 internal/modules/fleet/app 95.0
 internal/modules/fleet/domain 99.0
@@ -30,9 +30,9 @@ internal/modules/notify/domain 99.0
 internal/modules/notify/http 99.0
 internal/modules/notify/store 83.3
 internal/modules/shipments 99.0
-internal/modules/shipments/app 95.9
+internal/modules/shipments/app 97.0
 internal/modules/shipments/domain 97.2
-internal/modules/shipments/http 97.8
+internal/modules/shipments/http 98.0
 internal/modules/shipments/store 84.6
 internal/modules/tenancy/app 99.0
 internal/modules/tenancy/domain 99.0

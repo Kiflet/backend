@@ -41,6 +41,8 @@ type modules struct {
 	accounts   *identityapp.Accounts
 	users      identityapp.Users
 	shipments  shipmentsapp.Service
+	moves      *shipmentsapp.Moves
+	notes      *shipmentsapp.Notes
 	driversync *driversyncapp.Service
 	uploads    *proofapp.Uploads
 	pushes     *notifyapp.Pushes
@@ -71,6 +73,13 @@ func newModules(
 		DB: pool, Provider: outside.sms, Work: handoff, Allowances: service.TextAllowances{Companies: m.companies},
 		Now: time.Now, Log: log,
 	})
+	m.moves = shipmentsapp.NewMoves(shipmentsapp.MovesDeps{
+		DB: pool, Loads: m.shipments, Companies: m.companies, Now: time.Now, Zone: cfg.Timezone,
+	})
+	m.notes = shipmentsapp.NewNotes(shipmentsapp.NotesDeps{
+		DB: pool, Loads: m.shipments, Companies: m.companies, People: m.users, Phones: m.driversync, Texts: m.texts,
+		Now: time.Now,
+	})
 	m.emails = notifyapp.NewEmails(notifyapp.EmailsDeps{
 		DB: pool, Sender: outside.mail, Work: handoff, AppName: cfg.AppName, Now: time.Now, Log: log,
 	})
@@ -84,6 +93,16 @@ func newModules(
 	})
 	m.accounts = identityapp.NewAccounts(pool, m.access)
 	return m
+}
+
+// forServices are the modules that internal/service calls.
+func (m modules) forServices() service.Deps {
+	return service.Deps{
+		Audit: m.audit, Companies: m.companies, Sessions: m.sessions, Codes: m.codes, Access: m.access, Users: m.users,
+		Fleet: fleetapp.Fleet{}, Shipments: m.shipments, ShipmentFiles: m.shipments, Moves: m.moves, Notes: m.notes,
+		Feed: m.driversync, Devices: m.driversync, Pushes: m.pushes, Texts: m.texts, Emails: m.emails,
+		Uploads: m.uploads,
+	}
 }
 
 // names are what the identity module's texts and email call the product.
@@ -139,7 +158,7 @@ func newShipments(cfg *config.Config, pool *database.Pool, mods modules, svc *se
 		Audit: mods.audit, Now: time.Now, Zone: cfg.Timezone,
 	})
 	return shipmentsModule{dispatch: d, operations: shipmentshttp.New(shipmentshttp.Deps{
-		Bookings: d, Imports: d, Assignments: d, Site: cfg.PublicURL,
+		Bookings: d, Imports: d, Assignments: d, Moves: mods.moves, Notes: mods.notes, Site: cfg.PublicURL,
 	})}
 }
 
@@ -151,11 +170,11 @@ type notifyModule struct {
 	callbacks  *notifyhttp.Callbacks
 }
 
-// newNotify makes what of the notify module needs shipments, which are still in
-// internal/service: the texts from drivers. It subscribes the texts about a
-// load to what happens to it, after internal/service's own subscribers.
+// newNotify makes what of the notify module needs shipments: the texts from
+// drivers. It subscribes the texts about a load to what happens to it, after
+// internal/service's own subscribers.
 func newNotify(
-	cfg *config.Config, pool *database.Pool, bus events.Bus, mods modules, services service.ForNotify, log *slog.Logger,
+	cfg *config.Config, pool *database.Pool, bus events.Bus, mods modules, log *slog.Logger,
 ) notifyModule {
 	wording := notifydomain.Wording{
 		Site: cfg.PublicURL, Number: cfg.SMS.Number, Location: cfg.Timezone, Now: time.Now,
@@ -165,7 +184,7 @@ func newNotify(
 	})
 	bus.Within("shipment.*", loadTexts.Changed)
 	inbox := notifyapp.NewInbox(notifyapp.InboxDeps{
-		DB: pool, Texts: mods.texts, People: mods.users, Loads: mods.shipments, Reports: services,
+		DB: pool, Texts: mods.texts, People: mods.users, Loads: mods.shipments, Moves: mods.moves,
 		Now: time.Now, Log: log,
 	})
 	standIn := cfg.SMS.Provider == config.Mock

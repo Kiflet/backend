@@ -279,9 +279,9 @@ func seed(ctx context.Context, cfg *config.Config, pool *pgxpool.Pool, log *slog
 		if err != nil {
 			return fmt.Errorf("history shipment: %w", err)
 		}
-		a := driverActor(drivers[dr])
+		driver := driverActor(drivers[dr])
 		for _, st := range []string{model.StatusInTransit, model.StatusArrived} {
-			if _, err := svc.Shipments.ChangeStatus(ctx, a, sh.ID, service.StatusChange{Status: st, By: model.ActorDriver}); err != nil {
+			if _, err := a.Moves.Change(ctx, driver, sh.ID, nil, shipments.StatusChange{Status: st}); err != nil {
 				return fmt.Errorf("history %s: %w", st, err)
 			}
 		}
@@ -290,7 +290,7 @@ func seed(ctx context.Context, cfg *config.Config, pool *pgxpool.Pool, log *slog
 			return fmt.Errorf("signature: %w", err)
 		}
 		lat, lng := jitter(rng, *sh.DestinationLat, *sh.DestinationLng, 0.002)
-		if _, err := svc.Shipments.RecordPOD(ctx, a, sh.ID, service.PODInput{
+		if _, err := svc.Shipments.RecordPOD(ctx, driver, sh.ID, service.PODInput{
 			RecipientName: demoRecipients[rng.IntN(len(demoRecipients))], Signature: sig, Lat: &lat, Lng: &lng,
 		}); err != nil {
 			return fmt.Errorf("history pod: %w", err)
@@ -361,7 +361,7 @@ func seed(ctx context.Context, cfg *config.Config, pool *pgxpool.Pool, log *slog
 			if st == model.StatusDelayed || st == model.StatusIssue {
 				reason = b.reason
 			}
-			if _, err := svc.Shipments.ChangeStatus(ctx, driverActor(u), sh.ID, service.StatusChange{Status: st, Reason: reason, By: model.ActorDriver}); err != nil {
+			if _, err := a.Moves.Change(ctx, driverActor(u), sh.ID, nil, shipments.StatusChange{Status: st, Reason: reason}); err != nil {
 				return fmt.Errorf("active %s: %w", st, err)
 			}
 		}

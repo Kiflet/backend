@@ -409,3 +409,17 @@ func (s *AlertService) TodayStart() time.Time { return s.startOfDay() }
 func (s *AlertService) MarkSeen(ctx context.Context, p *Principal) error {
 	return s.q.MarkAlertsSeen(ctx, db.MarkAlertsSeenParams{UserID: p.UserID, TenantID: p.TenantID})
 }
+
+func noteSuffix(note string) string {
+	if note == "" {
+		return ""
+	}
+	return " — " + truncate(note, 140)
+}
+
+func formatDistance(m float64) string {
+	if m < 1000 {
+		return fmt.Sprintf("%.0f m", m)
+	}
+	return fmt.Sprintf("%.1f km", m/1000)
+}

@@ -45,6 +45,8 @@ type App struct {
 	// Dispatch books loads and gives them to drivers, for the demo data and the
 	// load test's.
 	Dispatch *shipmentsapp.Dispatch
+	// Moves move them on.
+	Moves *shipmentsapp.Moves
 	// Vehicles and Drivers are the fleet module's, for the demo data.
 	Vehicles *fleetapp.Vehicles
 	Drivers  *fleetapp.Drivers
@@ -91,37 +93,15 @@ func New(cfg *config.Config, raw *pgxpool.Pool, log *slog.Logger, opts Options) 
 	mods := newModules(cfg, conns.pool, bus, handoff, outside, log)
 	tell := tellLoop(cfg, conns.broker, bus, mods.pushes, component(log, "push"))
 	live := newLive(cfg.Queues, conns, hub, component(log, "live"))
-	svc := service.New(service.Deps{
-		Audit:         mods.audit,
-		Companies:     mods.companies,
-		Sessions:      mods.sessions,
-		Codes:         mods.codes,
-		Access:        mods.access,
-		Users:         mods.users,
-		Fleet:         fleetapp.Fleet{},
-		Shipments:     mods.shipments,
-		ShipmentFiles: mods.shipments,
-		Feed:          mods.driversync,
-		Devices:       mods.driversync,
-		Pushes:        mods.pushes,
-		Texts:         mods.texts,
-		Emails:        mods.emails,
-		Uploads:       mods.uploads,
-		Bus:           bus,
-		Pool:          conns.pool,
-		Direct:        conns.direct,
-		Log:           log,
-		Publisher:     live,
-		Positions:     queues.positions,
-		Work:          handoff,
-		Storage:       outside.storage,
-		Payments:      outside.payments,
-		Settings:      settings(cfg),
-	})
+	deps := mods.forServices()
+	deps.Bus, deps.Pool, deps.Direct, deps.Log, deps.Settings = bus, conns.pool, conns.direct, log, settings(cfg)
+	deps.Publisher, deps.Positions, deps.Work = live, queues.positions, handoff
+	deps.Storage, deps.Payments = outside.storage, outside.payments
+	svc := service.New(deps)
 	fleet := newFleet(cfg, conns.pool, mods, svc)
 	svc.Jobs.CheckPapers = fleet.papers.Check
 	loads := newShipments(cfg, conns.pool, mods, svc)
-	notify := newNotify(cfg, conns.pool, bus, mods, svc.ForNotify, log)
+	notify := newNotify(cfg, conns.pool, bus, mods, log)
 	cookies := identityhttp.Cookies{Secure: cfg.SecureCookies()}
 	people := newIdentity(cfg, conns.pool, mods, svc, cookies, log)
 	ops := apihttp.Operations(operations{
@@ -143,8 +123,8 @@ func New(cfg *config.Config, raw *pgxpool.Pool, log *slog.Logger, opts Options) 
 	}
 	log.Info("roles", slog.String("roles", cfg.Roles.String()))
 	return &App{
-		Services: svc, Dispatch: loads.dispatch, Vehicles: fleet.vehicles, Drivers: fleet.drivers, Access: mods.access,
-		SignUp: people.signUp, Team: people.team, Work: handoff,
+		Services: svc, Dispatch: loads.dispatch, Moves: mods.moves, Vehicles: fleet.vehicles, Drivers: fleet.drivers,
+		Access: mods.access, SignUp: people.signUp, Team: people.team, Work: handoff,
 		web: srv, roles: cfg.Roles, loops: w.loops(), conns: conns,
 	}, nil
 }

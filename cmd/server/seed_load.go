@@ -20,6 +20,7 @@ import (
 	fleetapp "github.com/kiflet/backend/internal/modules/fleet/app"
 	identityapp "github.com/kiflet/backend/internal/modules/identity/app"
 	identitydomain "github.com/kiflet/backend/internal/modules/identity/domain"
+	"github.com/kiflet/backend/internal/modules/shipments"
 	shipmentsapp "github.com/kiflet/backend/internal/modules/shipments/app"
 	shipmentsdomain "github.com/kiflet/backend/internal/modules/shipments/domain"
 	"github.com/kiflet/backend/internal/platform/config"
@@ -139,7 +140,6 @@ func makeLoad(ctx context.Context, cfg *config.Config, pool *pgxpool.Pool, log *
 // loadCompany makes one company on the Enterprise plan, with its drivers
 // each on the road and signed in.
 func loadCompany(ctx context.Context, a *app.App, pool *pgxpool.Pool, pinHash string, c, drivers int) ([]loadPhone, error) {
-	svc := a.Services
 	ci := service.ClientInfo{IP: "127.0.0.1", UserAgent: "seed-load"}
 	res, err := a.SignUp.Register(ctx, identitydomain.SignUp{
 		Company: fmt.Sprintf("Load Freight %d", c), City: "Addis Ababa", Password: "load-test-password-1",
@@ -186,7 +186,7 @@ func loadCompany(ctx context.Context, a *app.App, pool *pgxpool.Pool, pinHash st
 			return phones, fmt.Errorf("shipment %d: %w", d, err)
 		}
 		driver := service.Actor{UserID: acct.ID, TenantID: admin.TenantID, Name: acct.Name, Role: model.RoleDriver, Source: service.SourceApp}
-		if _, err := svc.Shipments.ChangeStatus(ctx, driver, sh.ID, service.StatusChange{Status: model.StatusInTransit, By: model.ActorDriver}); err != nil {
+		if _, err := a.Moves.Change(ctx, driver, sh.ID, nil, shipments.StatusChange{Status: model.StatusInTransit}); err != nil {
 			return phones, fmt.Errorf("depart %d: %w", d, err)
 		}
 		login, err := a.Access.SignInDriver(ctx, number, loadPIN, ci)

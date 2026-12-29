@@ -21,6 +21,7 @@ func TestStrict(t *testing.T) {
 		"a change's driver":   {&ShipmentChange{}, `{"driver_id":"x"}`, "/assign"},
 		"a change's vehicle":  {&ShipmentChange{}, `{"vehicle_id":"x"}`, "/assign"},
 		"who takes it":        {&AssignShipmentJSONRequestBody{}, `{"driver":"x"}`, `"driver"`},
+		"why it is cancelled": {&CancelShipmentJSONRequestBody{}, `{"because":"x"}`, `"because"`},
 		"a booking's type":    {&ShipmentBooking{}, `{"customer":"Hana"}`, ""},
 		"a change that isn't": {&ShipmentChange{}, `[]`, ""},
 	} {

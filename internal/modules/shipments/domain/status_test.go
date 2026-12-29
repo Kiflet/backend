@@ -5,6 +5,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/kiflet/backend/internal/platform/apperror"
 )
 
 func TestCheckTransitionDriverLifecycle(t *testing.T) {
@@ -48,9 +50,9 @@ func TestFinalStatesAreFinal(t *testing.T) {
 				continue
 			}
 			err := CheckTransition(StatusDelivered, to, actor)
-			var te *TransitionError
-			if !errors.As(err, &te) {
-				t.Errorf("actor %d: delivered -> %s should be a TransitionError, got %v", actor, to, err)
+			if refused, ok := apperror.As(err); !ok || refused.Kind != apperror.KindConflict ||
+				refused.Message != "Cannot change a shipment from Delivered to "+StatusLabel(to)+"." {
+				t.Errorf("actor %d: delivered -> %s was answered %v", actor, to, err)
 			}
 		}
 	}

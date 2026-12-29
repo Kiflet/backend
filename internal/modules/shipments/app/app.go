@@ -1,6 +1,6 @@
 // Package app is the shipments module's use cases, on Postgres. Dispatch is what
-// the office does with its loads, each use case in a file of its own. Service is
-// what the rest of the app reads and changes of them.
+// the office does with its loads, Moves how they get on, and Notes what is written
+// about them. Service is what the rest of the app reads and changes of them.
 package app
 
 import (
@@ -22,8 +22,7 @@ type Service struct {
 	bus events.Bus
 }
 
-// New is the shipments module, publishing its history on bus. A nil bus
-// publishes nothing.
+// New is the shipments module, publishing its history on bus.
 func New(bus events.Bus) Service { return Service{bus: bus} }
 
 // found makes a shipment that isn't there shipments.ErrNoShipment.
@@ -63,28 +62,8 @@ func (Service) ForPhone(ctx context.Context, conn database.Conn, phone string) (
 	return store.New(conn).ListShipmentsByPhone(ctx, phone)
 }
 
-func (Service) SetETA(ctx context.Context, conn database.Conn, arg shipments.ETA) error {
-	return store.New(conn).SetShipmentETA(ctx, arg)
-}
-
 func (Service) SetDriver(ctx context.Context, conn database.Conn, arg shipments.DriverChange) (shipments.Shipment, error) {
 	return found(store.New(conn).SetShipmentDriver(ctx, arg))
-}
-
-func (Service) SetStatusDetail(ctx context.Context, conn database.Conn, arg shipments.StatusDetail) (shipments.Shipment, error) {
-	return found(store.New(conn).SetShipmentStatusDetail(ctx, arg))
-}
-
-func (Service) SetStatus(ctx context.Context, conn database.Conn, arg shipments.StatusUpdate) (shipments.Shipment, error) {
-	return found(store.New(conn).SetShipmentStatus(ctx, arg))
-}
-
-func (Service) SetMoveTime(ctx context.Context, conn database.Conn, arg shipments.MoveTime) (shipments.Shipment, error) {
-	return found(store.New(conn).SetShipmentMoveTime(ctx, arg))
-}
-
-func (Service) SetConfirmToken(ctx context.Context, conn database.Conn, arg shipments.ConfirmToken) error {
-	return store.New(conn).SetShipmentConfirmToken(ctx, arg)
 }
 
 func (Service) SetCustomerConfirmation(ctx context.Context, conn database.Conn, arg shipments.CustomerConfirmation) (shipments.Shipment, error) {
@@ -127,10 +106,6 @@ func (Service) CountCreatedSince(ctx context.Context, conn database.Conn, arg sh
 	return store.New(conn).CountShipmentsCreatedSince(ctx, arg)
 }
 
-func (Service) AddEvent(ctx context.Context, conn database.Conn, arg shipments.NewEvent) (shipments.Event, error) {
-	return store.New(conn).CreateShipmentEvent(ctx, arg)
-}
-
 func (Service) Events(ctx context.Context, conn database.Conn, arg shipments.EventsQuery) ([]shipments.Event, error) {
 	return store.New(conn).ListShipmentEvents(ctx, arg)
 }
@@ -157,16 +132,4 @@ func (Service) HeldAmong(ctx context.Context, conn database.Conn, arg shipments.
 
 func (Service) WasAssignedTo(ctx context.Context, conn database.Conn, arg shipments.AssignedQuery) (bool, error) {
 	return store.New(conn).WasAssignedTo(ctx, arg)
-}
-
-func (Service) WasRefused(ctx context.Context, conn database.Conn, arg shipments.ClientEventQuery) (bool, error) {
-	return store.New(conn).WasClientEventRefused(ctx, arg)
-}
-
-func (Service) OnlyTextedSince(ctx context.Context, conn database.Conn, arg shipments.OnlyTextedQuery) (bool, error) {
-	return store.New(conn).OnlyTextedSince(ctx, arg)
-}
-
-func (Service) TextOfMove(ctx context.Context, conn database.Conn, arg shipments.TextOfMoveQuery) (shipments.Event, error) {
-	return store.New(conn).GetTextOfMove(ctx, arg)
 }

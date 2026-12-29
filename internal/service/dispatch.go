@@ -104,7 +104,7 @@ func (s *ShipmentService) DriversOnTheRoad(ctx context.Context, tenantID uuid.UU
 // TextedToo is whether a message to every driver goes to this one by SMS
 // as well: their app hasn't synced lately, or they never used it.
 func TextedToo(d db.ListDriversOnTheRoadRow, now time.Time) bool {
-	return d.Phone != nil && (d.LastSyncAt == nil || now.Sub(*d.LastSyncAt) > messageBySMSAfter)
+	return d.Phone != nil && (d.LastSyncAt == nil || now.Sub(*d.LastSyncAt) > notify.QuietAfter)
 }
 
 // Broadcasts are the latest messages sent to every driver on the road.

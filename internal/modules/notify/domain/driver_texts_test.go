@@ -74,11 +74,3 @@ func TestMatch(t *testing.T) {
 		}
 	}
 }
-
-func TestReason(t *testing.T) {
-	for body, want := range map[string]string{"1": "", "2 rain": "other", "3": "", "4": "", "5 flat tyre": "other", "HELP": ""} {
-		if said, _ := ParseDriverText(body); said.Reason() != want {
-			t.Errorf("%q: the reason %q, want %q", body, said.Reason(), want)
-		}
-	}
-}

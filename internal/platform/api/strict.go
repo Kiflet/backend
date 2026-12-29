@@ -41,6 +41,11 @@ func (b *AssignShipmentJSONRequestBody) UnmarshalJSON(raw []byte) error {
 	return strictly(raw, (*AssignShipmentJSONBody)(b))
 }
 
+// UnmarshalJSON is json.Unmarshaler's.
+func (b *CancelShipmentJSONRequestBody) UnmarshalJSON(raw []byte) error {
+	return strictly(raw, (*CancelShipmentJSONBody)(b))
+}
+
 // strictly reads raw into v, refusing a field that v doesn't have.
 func strictly(raw []byte, v any) error {
 	d := json.NewDecoder(bytes.NewReader(raw))

@@ -18,8 +18,8 @@ import (
 	"github.com/kiflet/backend/internal/platform/phone"
 )
 
-// ShipmentService is what the shipments module (shipments/app.Dispatch) doesn't
-// do yet: status changes, proof of delivery, and the pages about loads.
+// ShipmentService is what the shipments module doesn't do yet: the pages about
+// loads; and proof of delivery, which is the proof module's to take.
 type ShipmentService struct {
 	*core
 	media *MediaService

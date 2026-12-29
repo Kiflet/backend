@@ -95,6 +95,20 @@ func TestShortWhen(t *testing.T) {
 	}
 }
 
+func TestCut(t *testing.T) {
+	for _, c := range []struct {
+		from string
+		most int
+		want string
+	}{
+		{"", 3, ""}, {"abc", 3, "abc"}, {"abcd", 3, "abc"}, {"ሀሁሂ", 3, "ሀሁሂ"}, {"ሀሁሂሃ", 3, "ሀሁሂ"},
+	} {
+		if got := Cut(c.from, c.most); got != c.want {
+			t.Errorf("Cut(%q, %d) = %q, want %q", c.from, c.most, got, c.want)
+		}
+	}
+}
+
 func TestNumber(t *testing.T) {
 	for n, want := range map[int64]string{
 		0: "0", 7: "7", 999: "999", 1000: "1,000", 12_500: "12,500", 1_234_567: "1,234,567",

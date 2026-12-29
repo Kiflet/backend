@@ -21,7 +21,7 @@ func (d *Dispatch) Book(
 		return shipments.Shipment{}, err
 	}
 	var booked shipments.Shipment
-	err = d.inChange(ctx, by, func(ctx context.Context, c change) error {
+	err = d.dispatch(ctx, by, func(ctx context.Context, c dispatching) error {
 		if err := c.requireWritable(ctx); err != nil {
 			return err
 		}
@@ -31,7 +31,7 @@ func (d *Dispatch) Book(
 	return booked, err
 }
 
-func (c change) book(ctx context.Context, d domain.Details, crew Crew) (shipments.Shipment, error) {
+func (c dispatching) book(ctx context.Context, d domain.Details, crew Crew) (shipments.Shipment, error) {
 	row := newRow(d)
 	row.TenantID, row.CreatedBy = c.company.ID, database.OrNull(c.by.UserID)
 	row.TrackingNumber = domain.NewTrackingNumber(c.now.In(c.zone))
@@ -62,7 +62,7 @@ func (c change) book(ctx context.Context, d domain.Details, crew Crew) (shipment
 }
 
 // arrival is when a load of these details is expected, leaving at a time.
-func (c change) arrival(ctx context.Context, d domain.Details, leaves time.Time) (*time.Time, error) {
+func (c dispatching) arrival(ctx context.Context, d domain.Details, leaves time.Time) (*time.Time, error) {
 	at, err := c.loads.Arrival(ctx, c.tx, c.company.ID, Trip{From: d.Origin, To: d.Destination, Leaves: leaves})
 	return &at, err
 }

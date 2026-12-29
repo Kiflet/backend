@@ -1,6 +1,11 @@
 package shipments
 
-import "github.com/kiflet/backend/internal/modules/shipments/domain"
+import (
+	"time"
+
+	"github.com/kiflet/backend/internal/modules/shipments/domain"
+	"github.com/kiflet/backend/internal/platform/apperror"
+)
 
 // The statuses, for the modules that show or react to them. What may
 // follow what is in domain.
@@ -27,6 +32,28 @@ func IsOnRoad(status string) bool { return domain.IsOnRoad(status) }
 // IsFinal reports whether nothing follows this status.
 func IsFinal(status string) bool { return domain.IsFinalStatus(status) }
 
-// ErrSameStatus is a change to the status a load has already, which whoever
-// asked may take as done.
-var ErrSameStatus = domain.ErrSameStatus
+// StatusChange is what a load's driver or the office says that it is doing now.
+// Who says so decides which statuses may follow the load's.
+type StatusChange struct {
+	Status string
+	// Reason is the code of why a load is late or has a problem.
+	Reason string
+	Note   string
+	// Lat and Lng are where the driver was, if their phone knew.
+	Lat, Lng *float64
+	// At is when it happened, for what a driver's app kept until it was online
+	// again; zero is now.
+	At time.Time
+	// ClientID is the app's ID for it: it counts once, however often it is sent.
+	ClientID string
+}
+
+var (
+	// ErrSameStatus is a change to the status a load has already, which whoever
+	// asked may take as done.
+	ErrSameStatus = domain.ErrSameStatus
+	// ErrOvertaken is a driver's change from before the status that the load has
+	// now. The history keeps it, and it isn't applied.
+	ErrOvertaken = apperror.Conflict(
+		"The shipment was changed while you were offline, so this update was not applied.")
+)

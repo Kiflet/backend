@@ -4,8 +4,10 @@ package integration
 
 import (
 	"errors"
+	"log/slog"
 	"net/http"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -15,6 +17,7 @@ import (
 	"github.com/kiflet/backend/internal/modules/shipments/domain"
 	"github.com/kiflet/backend/internal/modules/shipments/store"
 	"github.com/kiflet/backend/internal/platform/api"
+	"github.com/kiflet/backend/internal/platform/events"
 )
 
 // TestShipmentsOfAnotherCompany (FR-005): each of the queries behind booking,
@@ -34,7 +37,7 @@ func TestShipmentsOfAnotherCompany(t *testing.T) {
 	load := uuid.MustParse(id)
 
 	ctx, q := t.Context(), store.New(pool)
-	loads := shipmentsapp.New(nil)
+	loads := shipmentsapp.New(events.New(false, nil, slog.New(slog.DiscardHandler)))
 	kept := func() string {
 		return scalar[string](t, `SELECT concat_ws(' ', status, version, driver_id, vehicle_id, customer_name, destination_city)
 			FROM shipments WHERE id = $1`, load)
@@ -117,4 +120,72 @@ func TestShipmentsOfAnotherCompany(t *testing.T) {
 		ours.refused("their load changed", http.StatusNotFound, "not_found", "PATCH", "/api/v1/shipments/"+ref, nil, fields{"instructions": "Ours"})
 	}
 	ours.refused("a driver for their load", http.StatusNotFound, "not_found", "GET", "/api/v1/shipments/options?shipment="+id, nil, nil)
+}
+
+// TestMovesOfAnotherCompany (FR-005): the same for the queries behind a load's
+// status, when it is expected, the link to confirm it, and what was heard of it
+// from its driver's phone and texts.
+func TestMovesOfAnotherCompany(t *testing.T) {
+	e := newEnv(t)
+	ours, theirs := e.company("Asking Moves"), e.company("Asked Moves")
+	us, them := uuid.MustParse(ours.tenant()), uuid.MustParse(theirs.tenant())
+	driverID, phone, pin := theirs.addDriver("Derartu Tulu")
+	driver := uuid.MustParse(driverID)
+	id, _ := theirs.book("Addis Ababa", "Adama", driverID)
+	load := uuid.MustParse(id)
+	moved := clientID()
+	e.signIn(phone, pin).status(moved, id, "in_transit")
+	theirs.call(http.StatusOK, "POST", "/api/v1/sms/simulate", fields{"from": phone, "body": "3"}, nil)
+
+	ctx, q := t.Context(), store.New(pool)
+	before := time.Now().Add(-time.Hour)
+	for company, there := range map[uuid.UUID]bool{us: false, them: true} {
+		_, err := q.WasClientEventRefused(ctx, store.WasClientEventRefusedParams{TenantID: company, ShipmentID: load, ClientID: moved})
+		if found := err == nil; found != there || !found && !errors.Is(err, pgx.ErrNoRows) {
+			t.Errorf("what their driver's app sent: found %v, %v; want %v", found, err, there)
+		}
+		_, err = q.GetTextOfMove(ctx, store.GetTextOfMoveParams{
+			TenantID: company, ShipmentID: load, DriverID: driver, Status: domain.StatusArrived, MadeAt: before,
+		})
+		if found := err == nil; found != there || !found && !errors.Is(err, pgx.ErrNoRows) {
+			t.Errorf("what their driver texted: found %v, %v; want %v", found, err, there)
+		}
+		texted, err := q.OnlyTextedSince(ctx, store.OnlyTextedSinceParams{
+			TenantID: company, ShipmentID: load, DriverID: driver,
+			Since: scalar[time.Time](t, `SELECT occurred_at FROM shipment_events WHERE client_id = $1`, moved),
+		})
+		if err != nil || texted != there {
+			t.Errorf("only by text since: %v, %v; want %v", texted, err, there)
+		}
+	}
+
+	kept := func() string {
+		return scalar[string](t, `SELECT concat_ws(' ', status, version, status_reason, status_changed_at, estimated_delivery, confirm_token)
+			FROM shipments WHERE id = $1`, load)
+	}
+	was, at := kept(), time.Now()
+	_, explained := q.SetShipmentStatusDetail(ctx, store.SetShipmentStatusDetailParams{ID: load, TenantID: us, StatusReason: new("weather")})
+	_, dated := q.SetShipmentMoveTime(ctx, store.SetShipmentMoveTimeParams{
+		ID: load, TenantID: us, Status: domain.StatusArrived, MadeAt: &before, IsLast: true,
+	})
+	for what, err := range map[string]error{"explained": explained, "dated": dated} {
+		if !errors.Is(err, pgx.ErrNoRows) {
+			t.Errorf("their load, %s: %v", what, err)
+		}
+	}
+	if err := q.SetShipmentETA(ctx, store.SetShipmentETAParams{ID: load, TenantID: us, EstimatedDelivery: &at}); err != nil {
+		t.Error(err)
+	}
+	if err := q.SetShipmentConfirmToken(ctx, store.SetShipmentConfirmTokenParams{ID: load, TenantID: us, ConfirmToken: new("ours")}); err != nil {
+		t.Error(err)
+	}
+	if now := kept(); now != was {
+		t.Errorf("their load was %q and is %q", was, now)
+	}
+
+	for path, body := range map[string]fields{
+		"/status": {"status": "in_transit"}, "/cancel": {"reason": "other"}, "/notes": {"to": "office", "text": "Ours"},
+	} {
+		ours.refused("their load"+path, http.StatusNotFound, "not_found", "POST", "/api/v1/shipments/"+id+path, nil, body)
+	}
 }

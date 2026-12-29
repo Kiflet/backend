@@ -89,6 +89,18 @@ func (q *Queries) GetDiagnostics(ctx context.Context, arg GetDiagnosticsParams) 
 	return report, err
 }
 
+const getLastSync = `-- name: GetLastSync :one
+SELECT last_sync_at FROM sync_metadata WHERE driver_id = $1
+`
+
+// tenant: none, sync_metadata has no tenant_id: the caller found the driver in their company.
+func (q *Queries) GetLastSync(ctx context.Context, driverID uuid.UUID) (*time.Time, error) {
+	row := q.db.QueryRow(ctx, getLastSync, driverID)
+	var last_sync_at *time.Time
+	err := row.Scan(&last_sync_at)
+	return last_sync_at, err
+}
+
 const listDevices = `-- name: ListDevices :many
 SELECT tenant_id, driver_id, device_id, platform, app_version, app_build, model, os_version, battery_level, power_saving, tracking_paused, pending, oldest_pending_at, positions_waiting, storage_kb, data_today_kb, clock_offset_seconds, location_permission, location_precise, notifications, battery_exempt, recording, recording_stopped_at, last_fix_at, first_sync_at, last_sync_at FROM driver_devices
 WHERE driver_id = $1 AND tenant_id = $2

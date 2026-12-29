@@ -4,7 +4,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/google/uuid"
+	"github.com/kiflet/backend/internal/modules/shipments"
 )
 
 // Each refused item carries one of the sync's stable codes; only a fault on
@@ -18,12 +18,12 @@ func TestSyncResultClassification(t *testing.T) {
 		err  error
 		code string
 	}{
-		{ErrStaleUpdate, "stale"},
+		{shipments.ErrOvertaken, "stale"},
 		{conflict("Can't go from delivered to in transit."), "stale"},
-		{errCancelledLoad, "cancelled"},
-		{notYours(uuid.New()), "reassigned"},
-		{notYours(uuid.Nil), "not_found"},
-		{ErrNotAssigned, "not_found"},
+		{&Error{Kind: KindConflict, Code: "cancelled", Message: "The office cancelled this shipment."}, "cancelled"},
+		{&Error{Kind: KindForbidden, Code: "reassigned", Message: "This shipment is not assigned to you."}, "reassigned"},
+		{errNotYours, "not_found"},
+		{forbidden("Not this one."), "not_found"},
 		{notFound("Shipment not found."), "not_found"},
 		{heldForReview(HeldReassigned), "held_for_review"},
 		{invalid("reason", "Choose a reason."), "invalid"},

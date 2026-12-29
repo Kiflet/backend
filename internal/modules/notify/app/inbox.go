@@ -20,6 +20,7 @@ import (
 	"github.com/kiflet/backend/internal/platform/database"
 	"github.com/kiflet/backend/internal/platform/phone"
 	"github.com/kiflet/backend/internal/platform/text"
+	"github.com/kiflet/backend/internal/platform/versions"
 	"github.com/kiflet/backend/pkg/logger"
 )
 
@@ -42,42 +43,43 @@ type driverLoads interface {
 	ActiveForDriver(ctx context.Context, conn database.Conn, d shipments.DriverShipments) ([]shipments.Shipment, error)
 }
 
-// reports record what drivers text of their loads.
-type reports interface {
-	// ReportByText moves a load on, as a driver texted. It returns
-	// shipments.ErrSameStatus when the load has moved already.
-	ReportByText(ctx context.Context, by identity.Actor, shipmentID uuid.UUID, report domain.DriverText) error
+// moves move a load on, as its driver texted (shipments/app.Moves).
+type moves interface {
+	// Change returns shipments.ErrSameStatus when the load has moved already.
+	Change(
+		ctx context.Context, by identity.Actor, id uuid.UUID, expected versions.Expected, asked shipments.StatusChange,
+	) (shipments.Shipment, error)
 }
 
 // Inbox reads the texts sent to Kiflet's number, most of them from drivers
 // without data who report on a load. Only drivers are answered, so that a
 // stranger can't have Kiflet spend money, and only so many times an hour.
 type Inbox struct {
-	db      *database.Pool
-	q       *store.Queries
-	texts   *Texts
-	people  people
-	loads   driverLoads
-	reports reports
-	now     func() time.Time
-	log     *slog.Logger
+	db     *database.Pool
+	q      *store.Queries
+	texts  *Texts
+	people people
+	loads  driverLoads
+	moves  moves
+	now    func() time.Time
+	log    *slog.Logger
 }
 
 // InboxDeps are what an Inbox needs.
 type InboxDeps struct {
-	DB      *database.Pool
-	Texts   *Texts
-	People  people
-	Loads   driverLoads
-	Reports reports
-	Now     func() time.Time
-	Log     *slog.Logger
+	DB     *database.Pool
+	Texts  *Texts
+	People people
+	Loads  driverLoads
+	Moves  moves
+	Now    func() time.Time
+	Log    *slog.Logger
 }
 
 // NewInbox makes an Inbox.
 func NewInbox(d InboxDeps) *Inbox {
 	return &Inbox{
-		db: d.DB, q: store.New(d.DB), texts: d.Texts, people: d.People, loads: d.Loads, reports: d.Reports, now: d.Now,
+		db: d.DB, q: store.New(d.DB), texts: d.Texts, people: d.People, loads: d.Loads, moves: d.Moves, now: d.Now,
 		log: d.Log,
 	}
 }
@@ -193,10 +195,10 @@ func (c conversation) report(ctx context.Context, said domain.DriverText) (notif
 	}
 	load := active[i]
 	c.file(ctx, c.textID, c.driver.TenantID, load.ID)
-	err = c.reports.ReportByText(ctx, identity.Actor{
+	_, err = c.moves.Change(ctx, identity.Actor{
 		UserID: c.driver.ID, TenantID: c.driver.TenantID, Name: c.driver.FullName, Role: c.driver.Role,
 		Source: identity.SourceSMS,
-	}, load.ID, said)
+	}, load.ID, nil, shipments.StatusChange{Status: said.Status, Note: said.Note})
 	outcome, ok := outcomeOf(err, load.TrackingNumber, said.Status)
 	if !ok {
 		return notify.Handled{}, err

@@ -14,10 +14,10 @@ import (
 
 	"github.com/kiflet/backend/internal/modules/identity"
 	"github.com/kiflet/backend/internal/modules/notify"
-	"github.com/kiflet/backend/internal/modules/notify/domain"
 	"github.com/kiflet/backend/internal/modules/notify/store"
 	"github.com/kiflet/backend/internal/modules/shipments"
 	"github.com/kiflet/backend/internal/platform/database"
+	"github.com/kiflet/backend/internal/platform/versions"
 )
 
 // office plays what the inbox asks of the other modules: one driver, with one
@@ -37,8 +37,10 @@ func (o office) ActiveForDriver(
 	return []shipments.Shipment{{ID: uuid.New(), TrackingNumber: "ET-20261028-7K3M9QX2PA"}}, o.noLoads
 }
 
-func (o office) ReportByText(context.Context, identity.Actor, uuid.UUID, domain.DriverText) error {
-	return o.refuses
+func (o office) Change(
+	context.Context, identity.Actor, uuid.UUID, versions.Expected, shipments.StatusChange,
+) (shipments.Shipment, error) {
+	return shipments.Shipment{}, o.refuses
 }
 
 // TestReceive: how far a text gets, by who sent it and what fails. A fault of
@@ -107,6 +109,6 @@ func TestReceiveUnfiled(t *testing.T) {
 
 func playedInbox(d *fakeDB, o office, log *slog.Logger) *Inbox {
 	return &Inbox{
-		q: store.New(d), texts: playedTexts(d, &gateway{}, log), people: o, loads: o, reports: o, now: clock, log: log,
+		q: store.New(d), texts: playedTexts(d, &gateway{}, log), people: o, loads: o, moves: o, now: clock, log: log,
 	}
 }

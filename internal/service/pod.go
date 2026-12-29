@@ -16,6 +16,7 @@ import (
 	"github.com/kiflet/backend/internal/model"
 	"github.com/kiflet/backend/internal/modules/driversync"
 	"github.com/kiflet/backend/internal/modules/shipments"
+	shipmentsapp "github.com/kiflet/backend/internal/modules/shipments/app"
 	"github.com/kiflet/backend/internal/platform/database"
 	"github.com/kiflet/backend/internal/platform/geo"
 	"github.com/kiflet/backend/internal/platform/phone"
@@ -207,7 +208,7 @@ func (s *ShipmentService) RecordPOD(ctx context.Context, a Actor, id uuid.UUID, 
 				return err
 			}
 			if !had {
-				return notYours(uuid.Nil)
+				return errNotYours
 			}
 		}
 		var held string
@@ -311,11 +312,10 @@ func (s *ShipmentService) RecordPOD(ctx context.Context, a Actor, id uuid.UUID, 
 			// SMS; this is the proof it lacked.
 			return nil
 		}
-		out, err = s.applyStatus(ctx, q, tx, a, cur, StatusChange{
-			Status: model.StatusDelivered, By: model.ActorPOD, OccurredAt: recorded,
-			Lat: in.Lat, Lng: in.Lng, recipient: in.RecipientName,
+		out, err = s.moves.Deliver(ctx, tx, a, cur, shipmentsapp.Delivery{
+			ReceivedBy: in.RecipientName, At: recorded, Lat: in.Lat, Lng: in.Lng,
 		})
-		if errors.Is(err, model.ErrSameStatus) {
+		if errors.Is(err, shipments.ErrSameStatus) {
 			return nil
 		}
 		return err
@@ -383,12 +383,11 @@ func (s *ShipmentService) AcceptHeldPOD(ctx context.Context, a Actor, id, podID 
 			return err
 		}
 		s.audit(ctx, q, a, "pod_accepted", "shipment", id, map[string]any{"status": cur.Status}, map[string]any{"pod_id": podID.String()})
-		out, err = s.applyStatus(ctx, q, tx, a, cur, StatusChange{
-			Status: model.StatusDelivered, By: model.ActorReview, recipient: pod.RecipientName,
-			Note:        fmt.Sprintf("Delivery by %s accepted on review", pod.DriverName),
-			deliveredAt: pod.RecordedAt,
+		out, err = s.moves.Deliver(ctx, tx, a, cur, shipmentsapp.Delivery{
+			ReceivedBy: pod.RecipientName, At: pod.RecordedAt, Reviewed: true,
+			Note: fmt.Sprintf("Delivery by %s accepted on review", pod.DriverName),
 		})
-		if errors.Is(err, model.ErrSameStatus) {
+		if errors.Is(err, shipments.ErrSameStatus) {
 			out = cur
 			return nil
 		}
