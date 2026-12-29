@@ -53,8 +53,11 @@ func TestCompanyReadOncePerTransaction(t *testing.T) {
 		t.Fatal(err)
 	}
 	sh := shipments.Shipment{ID: uuid.UUID{2}, TenantID: id}
-	s.event(ctx, q, tx, Actor{}, sh, shipments.Change{Type: "created"})
-	s.event(ctx, q, tx, Actor{}, sh, shipments.Change{Type: "assigned"})
+	for _, kind := range []string{"created", "assigned"} {
+		if err := s.event(ctx, q, tx, Actor{}, sh, shipments.Change{Type: kind}); err != nil {
+			t.Fatal(err)
+		}
+	}
 	if companies.reads != 1 {
 		t.Errorf("the company was read %d times in one transaction, want 1", companies.reads)
 	}

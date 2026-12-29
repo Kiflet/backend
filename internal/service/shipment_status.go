@@ -115,12 +115,14 @@ func (s *ShipmentService) applyStatus(ctx context.Context, q *db.Queries, tx *da
 	// the new state. Proof of delivery is exempt: a signature is stronger
 	// evidence than anything recorded since. So is the office accepting one.
 	if ch.By != model.ActorPOD && ch.By != model.ActorReview && cur.StatusChangedAt != nil && occurred.Before(*cur.StatusChangedAt) {
-		s.event(ctx, q, tx, a, cur, shipments.Change{
+		if err := s.event(ctx, q, tx, a, cur, shipments.Change{
 			Type: "conflict", From: cur.Status, To: ch.Status, Reason: knownReason(ch), ClientID: ch.ClientID,
 			Lat: ch.Lat, Lng: ch.Lng, OccurredAt: occurred,
 			Note: fmt.Sprintf("%s update from %s was not applied: the shipment had already changed to %s.",
 				model.StatusLabel(ch.Status), occurred.In(s.cfg.Location).Format("2 Jan 15:04"), model.StatusLabel(cur.Status)),
-		})
+		}); err != nil {
+			return cur, err
+		}
 		return cur, ErrStaleUpdate
 	}
 
@@ -177,11 +179,13 @@ func (s *ShipmentService) applyStatus(ctx context.Context, q *db.Queries, tx *da
 		}
 	}
 
-	s.event(ctx, q, tx, a, out, shipments.Change{
+	if err := s.event(ctx, q, tx, a, out, shipments.Change{
 		Type: "status_changed", From: cur.Status, To: ch.Status, Reason: reason, Note: note,
 		Lat: ch.Lat, Lng: ch.Lng, Public: true, ClientID: ch.ClientID, OccurredAt: occurred,
 		DriverID: database.OrZero(out.DriverID), FirstDeparture: firstDeparture, Recipient: ch.recipient, By: ch.By,
-	})
+	}); err != nil {
+		return out, err
+	}
 
 	return out, nil
 }
@@ -215,12 +219,14 @@ func (s *ShipmentService) applyTexted(ctx context.Context, q *db.Queries, tx *da
 		TenantID: cur.TenantID, ShipmentID: cur.ID, DriverID: a.UserID, Status: ch.Status, MadeAt: occurred,
 	})
 	if isNoRows(err) {
-		s.event(ctx, q, tx, a, cur, shipments.Change{
+		if err := s.event(ctx, q, tx, a, cur, shipments.Change{
 			Type: "conflict", From: cur.Status, To: ch.Status, Reason: reason, ClientID: ch.ClientID,
 			Lat: ch.Lat, Lng: ch.Lng, OccurredAt: occurred, Details: map[string]any{"overtaken": true},
 			Note: strings.TrimSpace(fmt.Sprintf("%s update from %s was not applied: the driver had since reported %s by SMS. %s",
 				model.StatusLabel(ch.Status), occurred.In(s.cfg.Location).Format("2 Jan 15:04"), model.StatusLabel(cur.Status), note)),
-		})
+		}); err != nil {
+			return cur, err
+		}
 		return cur, nil
 	}
 	if err != nil {
@@ -256,11 +262,13 @@ func (s *ShipmentService) applyTexted(ctx context.Context, q *db.Queries, tx *da
 			return cur, err
 		}
 	}
-	s.event(ctx, q, tx, a, out, shipments.Change{
+	if err := s.event(ctx, q, tx, a, out, shipments.Change{
 		Type: "status_updated", From: ch.Status, To: ch.Status, Reason: reason, Note: note,
 		Lat: ch.Lat, Lng: ch.Lng, Public: true, ClientID: ch.ClientID, OccurredAt: occurred, DriverID: database.OrZero(cur.DriverID),
 		Details: map[string]any{"dates": told.ID.String()}, Dated: !news,
-	})
+	}); err != nil {
+		return out, err
+	}
 	return out, nil
 }
 
@@ -301,10 +309,14 @@ func (s *ShipmentService) updateStatusDetail(ctx context.Context, q *db.Queries,
 		return cur, model.ErrSameStatus
 	}
 
-	if !s.event(ctx, q, tx, a, cur, shipments.Change{
+	fresh, err := s.record(ctx, q, tx, a, cur, shipments.Change{
 		Type: "status_updated", From: cur.Status, To: ch.Status, Reason: reason, Note: note,
 		Lat: ch.Lat, Lng: ch.Lng, Public: true, ClientID: ch.ClientID, OccurredAt: occurred, DriverID: database.OrZero(cur.DriverID),
-	}) {
+	})
+	if err != nil {
+		return cur, err
+	}
+	if !fresh {
 		return cur, model.ErrSameStatus // this very report, replayed
 	}
 	out, err := s.shipmentData.SetStatusDetail(ctx, q.Conn(), shipments.StatusDetail{
@@ -361,10 +373,12 @@ func (s *ShipmentService) Cancel(ctx context.Context, a Actor, id uuid.UUID, rea
 		if err != nil {
 			return err
 		}
-		s.event(ctx, q, tx, a, out, shipments.Change{
+		if err := s.event(ctx, q, tx, a, out, shipments.Change{
 			Type: "status_changed", From: cur.Status, To: model.StatusCancelled, Reason: reason, Note: note, Public: true,
 			DriverID: database.OrZero(cur.DriverID), VisibleToDriver: cur.DriverID != nil,
-		})
+		}); err != nil {
+			return err
+		}
 		return nil
 	})
 	return out, err
@@ -416,15 +430,19 @@ func (s *ShipmentService) Reopen(ctx context.Context, a Actor, id uuid.UUID) (sh
 		if err != nil {
 			return err
 		}
-		s.event(ctx, q, tx, a, out, shipments.Change{
+		if err := s.event(ctx, q, tx, a, out, shipments.Change{
 			Type: "status_changed", From: model.StatusCancelled, To: to, Note: "Reopened", Public: true,
 			DriverID: database.OrZero(out.DriverID), VisibleToDriver: out.DriverID != nil,
-		})
+		}); err != nil {
+			return err
+		}
 		if to == model.StatusPending && cur.DriverID != nil {
-			s.event(ctx, q, tx, a, out, shipments.Change{
+			if err := s.event(ctx, q, tx, a, out, shipments.Change{
 				Type: "unassigned", From: model.StatusCancelled, To: to, PreviousDriverID: database.OrZero(cur.DriverID),
 				Note: "Reopened without the driver. " + why,
-			})
+			}); err != nil {
+				return err
+			}
 		}
 		return nil
 	})
@@ -458,14 +476,18 @@ func (s *ShipmentService) Note(ctx context.Context, a Actor, id uuid.UUID, text 
 			if database.OrZero(sh.DriverID) != a.UserID {
 				return notYours(database.OrZero(sh.DriverID))
 			}
-			s.event(ctx, q, tx, a, sh, shipments.Change{
+			if err := s.event(ctx, q, tx, a, sh, shipments.Change{
 				Type: "message", Note: text, DriverID: a.UserID, VisibleToDriver: true, ClientID: clientID, OccurredAt: at,
-			})
+			}); err != nil {
+				return err
+			}
 			return nil
 		}
 
 		if !toDriver {
-			s.event(ctx, q, tx, a, sh, shipments.Change{Type: "note", Note: text})
+			if err := s.event(ctx, q, tx, a, sh, shipments.Change{Type: "note", Note: text}); err != nil {
+				return err
+			}
 			return nil
 		}
 		if sh.DriverID == nil {
@@ -501,7 +523,9 @@ func (s *ShipmentService) Note(ctx context.Context, a Actor, id uuid.UUID, text 
 		if sent {
 			details = map[string]any{"sms": true, "auto": auto}
 		}
-		s.event(ctx, q, tx, a, sh, shipments.Change{Type: "message", Note: text, DriverID: database.OrZero(sh.DriverID), VisibleToDriver: true, Details: details})
+		if err := s.event(ctx, q, tx, a, sh, shipments.Change{Type: "message", Note: text, DriverID: database.OrZero(sh.DriverID), VisibleToDriver: true, Details: details}); err != nil {
+			return err
+		}
 		return nil
 	})
 	return sent, err

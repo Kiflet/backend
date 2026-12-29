@@ -2,6 +2,7 @@ package http
 
 import (
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -9,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/kiflet/backend/internal/platform/apperror"
 	"github.com/kiflet/backend/internal/platform/text"
@@ -30,6 +32,10 @@ func TestErrorsInAmharic(t *testing.T) {
 		{"in English", text.English, known, 400, []string{`"message":"That code isn't right."`}},
 		{"in Amharic", text.Amharic, known, 400, []string{`"message":"` + words, `"fields":{"code":"` + words}},
 		{"without words", text.Amharic, apperror.NotFound("Not found."), 404, []string{`"message":"Not found."`}},
+		{"a NUL character", text.English, fmt.Errorf("save: %w", &pgconn.PgError{Code: "22021"}), 400,
+			[]string{`"code":"validation_error"`, "a character we can't keep"}},
+		{"another refusal of the database's", text.English, &pgconn.PgError{Code: "23505", Message: "disk full"}, 500,
+			[]string{`"code":"internal"`}},
 		{"our own fault", text.Amharic, errors.New("disk full"), 500, []string{`"message":"` + words}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

@@ -11,6 +11,7 @@ import (
 	"github.com/go-chi/chi/v5/middleware"
 
 	"github.com/kiflet/backend/internal/platform/apperror"
+	"github.com/kiflet/backend/internal/platform/database"
 	"github.com/kiflet/backend/internal/platform/text"
 	"github.com/kiflet/backend/pkg/logger"
 )
@@ -30,6 +31,12 @@ type Failure struct {
 // batches (docs/architecture.md, section 11, "The driver sync").
 var ErrTooLarge = &apperror.Error{
 	Kind: apperror.KindTooLarge, Message: "The request is larger than the server takes. Send less at a time.",
+}
+
+// errUnstorable is a text the database can't keep. Which it was, the database
+// doesn't say.
+var errUnstorable = &apperror.Error{
+	Kind: apperror.KindInvalid, Message: "A text has a character we can't keep. Remove it and try again.",
 }
 
 // WriteJSON answers with v, which no one between may keep.
@@ -57,6 +64,9 @@ func NewErrors(log *slog.Logger) Errors { return Errors{log: log} }
 // log and not to the caller.
 func (e Errors) Write(w http.ResponseWriter, r *http.Request, lang string, err error) {
 	known, ok := apperror.As(err)
+	if !ok && database.Unstorable(err) {
+		known, ok = errUnstorable, true
+	}
 	if !ok {
 		e.log.ErrorContext(r.Context(), "api request failed", logger.Err(err), slog.String("path", LogPath(r)))
 		msg := "Something went wrong on our side. Please try again."
