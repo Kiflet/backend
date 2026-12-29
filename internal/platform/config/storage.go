@@ -33,7 +33,7 @@ type S3 struct {
 	PublicEndpoint string
 }
 
-func loadStorage(c *Config) error {
+func loadStorage(c *Config) (err error) {
 	c.Storage = Storage{
 		Type: text("STORAGE_TYPE", "local"),
 		Path: text("STORAGE_PATH", "./uploads"),
@@ -43,10 +43,14 @@ func loadStorage(c *Config) error {
 			Endpoint:       text("S3_ENDPOINT", ""),
 			AccessKey:      text("S3_ACCESS_KEY", ""),
 			SecretKey:      text("S3_SECRET_KEY", ""),
-			UseSSL:         yes("S3_USE_SSL", true),
-			ForcePathStyle: yes("S3_FORCE_PATH_STYLE", false),
 			PublicEndpoint: address("S3_PUBLIC_ENDPOINT"),
 		},
+	}
+	if c.Storage.S3.UseSSL, err = yes("S3_USE_SSL", true); err != nil {
+		return err
+	}
+	if c.Storage.S3.ForcePathStyle, err = yes("S3_FORCE_PATH_STYLE", false); err != nil {
+		return err
 	}
 	if c.IsProduction() && c.Storage.Type == "s3" {
 		return c.Storage.S3.publish(c.PublicURL)

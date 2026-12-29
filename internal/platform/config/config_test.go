@@ -163,6 +163,40 @@ func TestBadTimezone(t *testing.T) {
 	}
 }
 
+// TestYesOrNo: a setting that is true or false is its default when it isn't
+// set, and refused, by its name, when it is anything else.
+func TestYesOrNo(t *testing.T) {
+	t.Setenv("APP_SECRET_FILE", filepath.Join(t.TempDir(), "secret"))
+	for key, c := range map[string]struct {
+		def  bool
+		read func(*Config) bool
+	}{
+		"TRUST_PROXY":             {false, func(c *Config) bool { return c.HTTP.TrustProxy }},
+		"DEV_RELOAD":              {false, func(c *Config) bool { return c.HTTP.DevReload }},
+		"AUTO_MIGRATE":            {true, func(c *Config) bool { return c.Database.AutoMigrate }},
+		"ALLOW_MOCK_PROVIDERS":    {false, func(c *Config) bool { return c.AllowMockProviders }},
+		"WEBHOOK_PRIVATE_TARGETS": {true, func(c *Config) bool { return c.PrivateWebhooks }},
+		"S3_USE_SSL":              {true, func(c *Config) bool { return c.Storage.S3.UseSSL }},
+		"S3_FORCE_PATH_STYLE":     {false, func(c *Config) bool { return c.Storage.S3.ForcePathStyle }},
+	} {
+		t.Run(key, func(t *testing.T) {
+			for value, want := range map[string]bool{"": c.def, "true": true, "false": false, "1": true, "0": false} {
+				t.Setenv(key, value)
+				cfg, err := Load()
+				if err != nil || c.read(cfg) != want {
+					t.Errorf("%q: %v, want %v", value, err, want)
+				}
+			}
+			for _, value := range []string{"yes", "no", "on", "true "} {
+				t.Setenv(key, value)
+				if _, err := Load(); err == nil || !strings.Contains(err.Error(), key+" must be true or false") {
+					t.Errorf("%q: %v", value, err)
+				}
+			}
+		})
+	}
+}
+
 func TestProvidersDefaultToMocksInDevelopment(t *testing.T) {
 	t.Setenv("APP_SECRET_FILE", filepath.Join(t.TempDir(), "secret"))
 	t.Setenv("PORT", "8090")
