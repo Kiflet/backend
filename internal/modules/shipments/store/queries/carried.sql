@@ -1,14 +1,16 @@
 -- What a company's drivers and vehicles have carried, for the fleet's pages.
 
 -- name: CountCarriedByDriver :one
--- What a driver has now, and what they have delivered.
+-- What a driver has now, and what they have delivered. Today and this month began when the
+-- caller says: the database's own day is UTC's, which begins at three in the morning in
+-- Addis Ababa.
 SELECT
-    COUNT(*) FILTER (WHERE status = 'delivered' AND actual_delivery >= date_trunc('day', NOW()))::bigint AS today,
-    COUNT(*) FILTER (WHERE status = 'delivered' AND actual_delivery >= date_trunc('month', NOW()))::bigint AS month,
+    COUNT(*) FILTER (WHERE status = 'delivered' AND actual_delivery >= sqlc.arg(day_began)::timestamptz)::bigint AS today,
+    COUNT(*) FILTER (WHERE status = 'delivered' AND actual_delivery >= sqlc.arg(month_began)::timestamptz)::bigint AS month,
     COUNT(*) FILTER (WHERE status = 'delivered')::bigint AS total,
     COUNT(*) FILTER (WHERE status IN ('assigned', 'in_transit', 'delayed', 'arrived', 'issue'))::bigint AS active
 FROM shipments
-WHERE driver_id = $1 AND tenant_id = $2;
+WHERE driver_id = sqlc.arg(driver_id) AND tenant_id = sqlc.arg(tenant_id);
 
 -- name: SummariseDriver :one
 -- How the loads that a driver was given since a time went.

@@ -115,6 +115,27 @@ func TestEndingInAnID(t *testing.T) {
 	}
 }
 
+// TestDayOfADriver: only a driver's day and month may differ, not the company's, nor what
+// else is said of the driver.
+func TestDayOfADriver(t *testing.T) {
+	for _, c := range []struct {
+		older, newer string
+		same         bool
+	}{
+		{
+			`{"figures":{"delivered_today":0,"delivered_this_month":4,"delivered_in_all":9}}`,
+			`{"figures":{"delivered_today":1,"delivered_this_month":5,"delivered_in_all":9}}`, true,
+		},
+		{`{"figures":{"delivered_today":0,"delivered_in_all":9}}`, `{"figures":{"delivered_today":0,"delivered_in_all":8}}`, false},
+		{`{"figures":{"delivered_today":0,"delivered_in_all":9}}`, `{"figures":{"delivered_in_all":9}}`, false},
+		{`{"figures":{"delivered_today":0}}`, `{"figures":{"delivered_today":1}}`, false},
+	} {
+		if diffs := newPairs().json([]byte(c.older), []byte(c.newer)); (len(diffs) == 0) != c.same {
+			t.Errorf("%s, was %s: %q", c.newer, c.older, diffs)
+		}
+	}
+}
+
 // TestUnexpected: a difference made on purpose is one operation's, word for word.
 func TestUnexpected(t *testing.T) {
 	const role = `error.fields.role: new, "Choose a role."`

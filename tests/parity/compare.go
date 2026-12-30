@@ -229,6 +229,9 @@ func (p *pairs) tree(at string, older, newer any) (diffs []string) {
 		}
 		for _, k := range slices.Sorted(maps.Keys(o)) {
 			if v, ok := n[k]; ok {
+				if dayOfADriver(o, k) {
+					continue
+				}
 				diffs = append(diffs, p.tree(at+"."+k, o[k], v)...)
 			} else {
 				diffs = append(diffs, fmt.Sprintf("%s: gone, was %.200s", strings.TrimPrefix(at+"."+k, "."), show(o[k])))
@@ -320,6 +323,14 @@ func wordedNow(v any) bool {
 	}
 	code, ok := action["code"].(string)
 	return ok && worded[code] != "" && action["label"] == worded[code]
+}
+
+// dayOfADriver says whether field is one of a driver's figures that the old app counted
+// from midnight in UTC, and that are counted from midnight in Addis Ababa since
+// (docs/rewrite.md, section 10): which loads are between the two depends on the hour.
+func dayOfADriver(figures map[string]any, field string) bool {
+	_, driver := figures["delivered_in_all"]
+	return driver && (field == "delivered_today" || field == "delivered_this_month")
 }
 
 // unexpected are the differences in an operation's answer but for the one made
