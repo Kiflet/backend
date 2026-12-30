@@ -11,7 +11,7 @@ import (
 	"time"
 
 	trackingapp "github.com/kiflet/backend/internal/modules/tracking/app"
-	"github.com/kiflet/backend/internal/service"
+	"github.com/kiflet/backend/internal/platform/api"
 	"github.com/kiflet/backend/pkg/broker"
 	"github.com/kiflet/backend/pkg/logger"
 )
@@ -137,7 +137,7 @@ func TestLivePositions(t *testing.T) {
 	now := time.Now().Truncate(time.Second)
 	send := func(i int, lat float64, at time.Time) {
 		t.Helper()
-		resp, _ := phones[i].sync(service.SyncRequest{Locations: []service.SyncLocation{{ClientID: clientID(), ShipmentID: loads[i], Lat: lat, Lng: 38.75, RecordedAt: at}}})
+		resp, _ := phones[i].sync(api.SyncRequest{Locations: []api.SyncLocation{{ClientId: clientID(), ShipmentId: loads[i], Lat: lat, Lng: 38.75, RecordedAt: at}}})
 		if resp.LocationsStored != 1 {
 			t.Fatalf("%d positions stored, want 1", resp.LocationsStored)
 		}

@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/kiflet/backend/internal/service"
+	"github.com/kiflet/backend/internal/platform/api"
 )
 
 // TestCargoPieces (FR-006): a load can say how many pieces it is (1,200
@@ -39,7 +39,7 @@ func TestCargoPieces(t *testing.T) {
 		t.Errorf("the export should carry the pieces:\n%s", list)
 	}
 	d := e.signIn(driverPhone, pin)
-	if resp, _ := d.sync(service.SyncRequest{}); len(resp.Shipments) != 1 || resp.Shipments[0].Pieces != "1200 bags" {
+	if resp, _ := d.sync(api.SyncRequest{}); len(resp.Shipments) != 1 || resp.Shipments[0].Pieces != "1200 bags" {
 		t.Errorf("the driver app's shipment: %+v", resp.Shipments)
 	}
 

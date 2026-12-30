@@ -11,6 +11,7 @@ import (
 	customerapp "github.com/kiflet/backend/internal/modules/customer/app"
 	customerhttp "github.com/kiflet/backend/internal/modules/customer/http"
 	driversyncapp "github.com/kiflet/backend/internal/modules/driversync/app"
+	driversynchttp "github.com/kiflet/backend/internal/modules/driversync/http"
 	fleetapp "github.com/kiflet/backend/internal/modules/fleet/app"
 	fleethttp "github.com/kiflet/backend/internal/modules/fleet/http"
 	"github.com/kiflet/backend/internal/modules/identity"
@@ -52,7 +53,8 @@ type modules struct {
 	shipments  shipmentsapp.Service
 	moves      *shipmentsapp.Moves
 	notes      *shipmentsapp.Notes
-	driversync *driversyncapp.Service
+	feed       *driversyncapp.Feed
+	phones     *driversyncapp.Phones
 	uploads    *proofapp.Uploads
 	proofs     *proofapp.Proofs
 	broadcasts *messagingapp.Broadcasts
@@ -73,9 +75,10 @@ func newModules(
 		sessions: identityapp.NewSessions(identityapp.SessionsDeps{
 			DB: pool, Now: time.Now, SupportEmail: cfg.Support.Email, Log: log,
 		}),
-		users:      identityapp.NewUsers(pool),
-		shipments:  shipmentsapp.New(bus),
-		driversync: driversyncapp.New(pool, bus),
+		users:     identityapp.NewUsers(pool),
+		shipments: shipmentsapp.New(bus),
+		feed:      driversyncapp.NewFeed(pool, bus, time.Now),
+		phones:    driversyncapp.NewPhones(pool, time.Now),
 		uploads: proofapp.NewUploads(proofapp.UploadsDeps{
 			DB: pool, Files: outside.storage, Secret: cfg.Secret, Site: cfg.PublicURL, Now: time.Now,
 		}),
@@ -96,7 +99,7 @@ func newModules(
 		Files: outside.storage, Audit: auditLog, Now: time.Now, Log: component(log, "proof"),
 	})
 	m.notes = shipmentsapp.NewNotes(shipmentsapp.NotesDeps{
-		DB: pool, Loads: m.shipments, Companies: m.companies, People: m.users, Phones: m.driversync, Texts: m.texts,
+		DB: pool, Loads: m.shipments, Companies: m.companies, People: m.users, Phones: m.phones, Texts: m.texts,
 		Now: time.Now,
 	})
 	m.broadcasts = messagingapp.NewBroadcasts(messagingapp.Deps{
@@ -121,10 +124,9 @@ func newModules(
 func (m modules) forServices() service.Deps {
 	return service.Deps{
 		Audit: m.audit, Companies: m.companies, Sessions: m.sessions, Codes: m.codes, Access: m.access, Users: m.users,
-		Fleet: fleetapp.Fleet{}, Shipments: m.shipments, Moves: m.moves, Notes: m.notes,
-		Feed: m.driversync, Devices: m.driversync, Pushes: m.pushes, Texts: m.texts, Emails: m.emails,
-		Proofs: m.proofs, Uploads: m.uploads, Positions: m.tracking.positions, Partitions: m.tracking.partitions,
-		Broadcasts: m.broadcasts,
+		Fleet: fleetapp.Fleet{}, Shipments: m.shipments, Feed: m.feed, Phones: m.phones,
+		Pushes: m.pushes, Texts: m.texts, Emails: m.emails, Proofs: m.proofs, Uploads: m.uploads,
+		Partitions: m.tracking.partitions, Broadcasts: m.broadcasts,
 	}
 }
 
@@ -153,7 +155,7 @@ func newFleet(cfg *config.Config, pool *database.Pool, mods modules, svc *servic
 		drivers: fleetapp.NewDrivers(fleetapp.DriversDeps{
 			DB: pool, Accounts: mods.accounts, Access: mods.access, Details: svc.Data, People: mods.users,
 			Companies: mods.companies, Places: services, Work: services, Trail: mods.tracking.fleet,
-			Phones: mods.driversync, Alerts: services, Texts: mods.texts, Audit: mods.audit,
+			Phones: mods.phones, Alerts: services, Texts: mods.texts, Audit: mods.audit,
 			Site: cfg.PublicURL, Today: today,
 		}),
 		papers: fleetapp.NewPapers(fleetapp.PapersDeps{
@@ -194,7 +196,7 @@ func newShipments(
 		DB: pool, Loads: mods.shipments, Standing: svc.ForFleet, Files: files, Audit: mods.audit, Log: log,
 	})
 	page := shipmentsapp.NewPage(shipmentsapp.PageDeps{
-		DB: pool, Companies: mods.companies, People: mods.users, Phones: mods.driversync,
+		DB: pool, Companies: mods.companies, People: mods.users, Phones: mods.phones,
 		Fleet: fleetapp.Fleet{}, Papers: papers, Deliveries: mods.proofs, Trail: mods.tracking.trips,
 	})
 	return shipmentsModule{board: board, dispatch: d, operations: shipmentshttp.New(shipmentshttp.Deps{
@@ -235,6 +237,39 @@ func (t trackingModule) operations(cfg *config.Config, loads shipmentsModule) *t
 	return trackinghttp.New(trackinghttp.Deps{
 		Loads: loads.dispatch, Trips: t.trips, Map: t.fleet, Now: time.Now, Zone: cfg.Timezone,
 	})
+}
+
+// driversyncModule is the driver app's sync, and its operations.
+type driversyncModule struct {
+	sync       *driversyncapp.Sync
+	operations *driversynchttp.Handler
+}
+
+// newDriverSync makes the part of the driversync module that calls the others. The
+// alerts about drivers are still in internal/service, so it is made after it. version is
+// the server's.
+func newDriverSync(
+	cfg *config.Config, pool *database.Pool, mods modules, alerts *service.AlertService,
+	version string, log *slog.Logger,
+) (driversyncModule, error) {
+	s := driversyncapp.NewSync(driversyncapp.SyncDeps{
+		DB: pool, Phones: mods.phones, Moves: mods.moves, Notes: mods.notes, Proofs: mods.proofs,
+		Positions: mods.tracking.positions, Loads: mods.shipments, Fleet: fleetapp.Fleet{}, People: mods.users,
+		Companies: mods.companies, Broadcasts: mods.broadcasts, Alerts: alerts, SMSNumber: cfg.SMS.Number,
+		Now: time.Now, Log: component(log, "driversync"),
+	})
+	phone := cfg.DriverApp
+	ops, err := driversynchttp.New(driversynchttp.Deps{
+		Syncs: s, Reports: mods.phones, Now: time.Now,
+		Setup: driversynchttp.Setup{
+			AppName: cfg.AppName, Version: version,
+			SMSNumber: cfg.SMS.Number, SMSCommands: notifydomain.ReportTemplates(),
+			TileURL: phone.Map.TileURL, TileCredit: phone.Map.TileAttribution,
+			MapStyle: phone.Map.StyleURL, MapStyleDark: phone.Map.StyleDarkURL,
+			MinimumVersion: phone.Minimum, RecommendedVersion: phone.Recommended,
+		},
+	})
+	return driversyncModule{sync: s, operations: ops}, err
 }
 
 // newProofs makes the proof module's operations.
@@ -334,6 +369,7 @@ type operations struct {
 	apihttp.NotMoved
 	*auditOperations
 	*customerOperations
+	*driversyncOperations
 	*fleetOperations
 	*identityOperations
 	*messagingOperations
@@ -346,16 +382,17 @@ type operations struct {
 
 // These name the modules' Handlers, since each module's type has that name.
 type (
-	auditOperations     = audithttp.Handler
-	customerOperations  = customerhttp.Handler
-	fleetOperations     = fleethttp.Handler
-	identityOperations  = identityhttp.Handler
-	messagingOperations = messaginghttp.Handler
-	notifyOperations    = notifyhttp.Handler
-	proofOperations     = proofhttp.Handler
-	shipmentsOperations = shipmentshttp.Handler
-	tenancyOperations   = tenancyhttp.Handler
-	trackingOperations  = trackinghttp.Handler
+	auditOperations      = audithttp.Handler
+	customerOperations   = customerhttp.Handler
+	driversyncOperations = driversynchttp.Handler
+	fleetOperations      = fleethttp.Handler
+	identityOperations   = identityhttp.Handler
+	messagingOperations  = messaginghttp.Handler
+	notifyOperations     = notifyhttp.Handler
+	proofOperations      = proofhttp.Handler
+	shipmentsOperations  = shipmentshttp.Handler
+	tenancyOperations    = tenancyhttp.Handler
+	trackingOperations   = trackinghttp.Handler
 )
 
 // settings are what the business services need of the deployment's.
@@ -365,7 +402,6 @@ func settings(cfg *config.Config) service.Settings {
 		BaseURL:         cfg.PublicURL,
 		Location:        cfg.Timezone,
 		Secret:          cfg.Secret,
-		SMSNumber:       cfg.SMS.Number,
 		SupportEmail:    cfg.Support.Email,
 		BankDetails:     cfg.Payments.BankDetails,
 		RetainShipments: time.Duration(cfg.RetainShipmentDays) * 24 * time.Hour,

@@ -20,7 +20,6 @@ import (
 	"time"
 
 	"github.com/kiflet/backend/internal/platform/api"
-	"github.com/kiflet/backend/internal/service"
 	"github.com/kiflet/backend/pkg/storage"
 )
 
@@ -217,9 +216,9 @@ func (d *driverApp) prepare(files ...api.UploadFile) []api.UploadTicket {
 }
 
 // podResult sends one delivery as it is, files and all.
-func (d *driverApp) podResult(p service.SyncPOD) service.SyncResult {
+func (d *driverApp) podResult(p api.SyncPOD) api.SyncResult {
 	d.e.t.Helper()
-	resp, code := d.sync(service.SyncRequest{PODs: []service.SyncPOD{p}})
+	resp, code := d.sync(api.SyncRequest{Pods: []api.SyncPOD{p}})
 	if code != http.StatusOK || len(resp.Results) != 1 {
 		d.e.t.Fatalf("sync POD: status %d, results %+v", code, resp.Results)
 	}
@@ -236,7 +235,7 @@ func TestDeliveryByUploadedFiles(t *testing.T) {
 	driverID, phone, pin := office.addDriver("Selam Tadesse")
 	shipmentID, _ := office.book("Addis Ababa", "Adama", driverID)
 	d := e.signIn(phone, pin)
-	if r := d.status(clientID(), shipmentID, "in_transit"); !r.OK {
+	if r := d.status(clientID(), shipmentID, "in_transit"); !r.Ok {
 		t.Fatalf("depart: %+v", r)
 	}
 	photo, signature := uploadFiles(t)
@@ -244,10 +243,10 @@ func TestDeliveryByUploadedFiles(t *testing.T) {
 	tk := d.prepare(describe("signature", signature), describe("photo", photo), describe("photo", photo2))
 	taken := time.Now().Add(-3 * time.Minute).Truncate(time.Second)
 	lat, lng := 8.54, 39.27
-	delivery := service.SyncPOD{
-		ClientID: clientID(), ShipmentID: shipmentID, RecipientName: "Tigist Bekele", RecordedAt: time.Now(),
-		SignatureFile: &service.SyncPODFile{Key: tk[0].Key},
-		PhotoFiles: []service.SyncPODFile{
+	delivery := api.SyncPOD{
+		ClientId: clientID(), ShipmentId: shipmentID, RecipientName: "Tigist Bekele", RecordedAt: time.Now(),
+		SignatureFile: &api.SyncPODFile{Key: tk[0].Key},
+		PhotoFiles: []api.SyncPODFile{
 			{Key: tk[1].Key, TakenAt: &taken, Lat: &lat, Lng: &lng},
 			{Key: tk[2].Key},
 		},
@@ -259,7 +258,7 @@ func TestDeliveryByUploadedFiles(t *testing.T) {
 			t.Fatalf("upload %d: %d %s", i, st, body)
 		}
 	}
-	if r := d.podResult(delivery); r.OK || !r.Retry || r.Code != "files_missing" {
+	if r := d.podResult(delivery); r.Ok || !r.Retry || r.Code != "files_missing" {
 		t.Errorf("a delivery before its files: %+v", r)
 	}
 	if st := scalar[string](t, `SELECT status FROM shipments WHERE id = $1`, shipmentID); st == "delivered" {
@@ -270,7 +269,7 @@ func TestDeliveryByUploadedFiles(t *testing.T) {
 	if st, body := put(t, tk[2], photo2, nil); st != http.StatusNoContent {
 		t.Fatalf("the last upload: %d %s", st, body)
 	}
-	if r := d.podResult(delivery); !r.OK {
+	if r := d.podResult(delivery); !r.Ok {
 		t.Fatalf("the delivery: %+v", r)
 	}
 	if st := scalar[string](t, `SELECT status FROM shipments WHERE id = $1`, shipmentID); st != "delivered" {
@@ -309,7 +308,7 @@ func TestDeliveryByUploadedFiles(t *testing.T) {
 	}
 
 	// Sent again: the same, and the files stay.
-	if r := d.podResult(delivery); !r.OK {
+	if r := d.podResult(delivery); !r.Ok {
 		t.Errorf("the delivery again: %+v", r)
 	}
 	if _, err := os.Stat(filepath.Join(e.files, tk[1].Key)); err != nil {
@@ -320,14 +319,14 @@ func TestDeliveryByUploadedFiles(t *testing.T) {
 	other, _ := office.book("Addis Ababa", "Hawassa", driverID)
 	_, phone2, pin2 := office.addDriver("Dawit Mekonnen")
 	theirs := e.signIn(phone2, pin2).prepare(describe("signature", signature))
-	for why, p := range map[string]service.SyncPOD{
-		"another driver's signature": {SignatureFile: &service.SyncPODFile{Key: theirs[0].Key}},
-		"a photo as the signature":   {SignatureFile: &service.SyncPODFile{Key: tk[1].Key}},
-		"files by key and inline":    {SignatureFile: &service.SyncPODFile{Key: tk[0].Key}, Signature: signaturePNG},
-		"no signature":               {PhotoFiles: []service.SyncPODFile{{Key: tk[1].Key}}},
+	for why, p := range map[string]api.SyncPOD{
+		"another driver's signature": {SignatureFile: &api.SyncPODFile{Key: theirs[0].Key}},
+		"a photo as the signature":   {SignatureFile: &api.SyncPODFile{Key: tk[1].Key}},
+		"files by key and inline":    {SignatureFile: &api.SyncPODFile{Key: tk[0].Key}, Signature: signaturePNG},
+		"no signature":               {PhotoFiles: []api.SyncPODFile{{Key: tk[1].Key}}},
 	} {
-		p.ClientID, p.ShipmentID, p.RecipientName, p.RecordedAt = clientID(), other, "Tigist Bekele", time.Now()
-		if r := d.podResult(p); r.OK || r.Retry || r.Code != "invalid" {
+		p.ClientId, p.ShipmentId, p.RecipientName, p.RecordedAt = clientID(), other, "Tigist Bekele", time.Now()
+		if r := d.podResult(p); r.Ok || r.Retry || r.Code != "invalid" {
 			t.Errorf("%s: %+v", why, r)
 		}
 	}
@@ -368,22 +367,22 @@ func TestDeliveryByPresignedFiles(t *testing.T) {
 	driverID, phone, pin := office.addDriver("Hana Girma")
 	shipmentID, _ := office.book("Addis Ababa", "Adama", driverID)
 	d := e.signIn(phone, pin)
-	if r := d.status(clientID(), shipmentID, "in_transit"); !r.OK {
+	if r := d.status(clientID(), shipmentID, "in_transit"); !r.Ok {
 		t.Fatalf("depart: %+v", r)
 	}
 	_, signature := uploadFiles(t)
 	tk := d.prepare(describe("signature", signature))
-	delivery := service.SyncPOD{
-		ClientID: clientID(), ShipmentID: shipmentID, RecipientName: "Tigist Bekele", RecordedAt: time.Now(),
-		SignatureFile: &service.SyncPODFile{Key: tk[0].Key},
+	delivery := api.SyncPOD{
+		ClientId: clientID(), ShipmentId: shipmentID, RecipientName: "Tigist Bekele", RecordedAt: time.Now(),
+		SignatureFile: &api.SyncPODFile{Key: tk[0].Key},
 	}
-	if r := d.podResult(delivery); r.OK || !r.Retry || r.Code != "files_missing" {
+	if r := d.podResult(delivery); r.Ok || !r.Retry || r.Code != "files_missing" {
 		t.Errorf("before the upload: %+v", r)
 	}
 	if st, body := put(t, tk[0], signature, nil); st != http.StatusOK {
 		t.Fatalf("PUT: %d %s", st, body)
 	}
-	if r := d.podResult(delivery); !r.OK {
+	if r := d.podResult(delivery); !r.Ok {
 		t.Fatalf("after the upload: %+v", r)
 	}
 	if got := office.proofPicture(shipmentID, 0); !bytes.Equal(got, signature) {

@@ -13,8 +13,8 @@ import (
 
 	proofapp "github.com/kiflet/backend/internal/modules/proof/app"
 	"github.com/kiflet/backend/internal/modules/proof/store"
+	"github.com/kiflet/backend/internal/platform/api"
 	"github.com/kiflet/backend/internal/platform/apperror"
-	"github.com/kiflet/backend/internal/service"
 	"github.com/kiflet/backend/pkg/storage"
 )
 
@@ -33,10 +33,10 @@ func TestProofsOfAnotherCompany(t *testing.T) {
 	exec(t, `UPDATE shipments SET consignee_name = 'The store', consignee_phone = $2 WHERE id = $1`, load, receiver)
 	app := e.signIn(phone, pin)
 	first, second := clientID(), clientID()
-	if r := app.pod(service.SyncPOD{ClientID: first, ShipmentID: id, RecipientName: "Almaz Desta"}); !r.OK {
+	if r := app.pod(api.SyncPOD{ClientId: first, ShipmentId: id, RecipientName: "Almaz Desta"}); !r.Ok {
 		t.Fatalf("the delivery: %+v", r)
 	}
-	if r := app.pod(service.SyncPOD{ClientID: second, ShipmentID: id, RecipientName: "Hana Girma"}); r.Code != "held_for_review" {
+	if r := app.pod(api.SyncPOD{ClientId: second, ShipmentId: id, RecipientName: "Hana Girma"}); r.Code != "held_for_review" {
 		t.Fatalf("a second one: %+v", r)
 	}
 	byClient := func(clientID string) uuid.UUID {

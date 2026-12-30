@@ -263,6 +263,36 @@ func (s *Server) requireDriver(next http.Handler) http.Handler {
 	})
 }
 
+// errAppTooOld answers an app below the minimum version: it keeps everything
+// it holds and asks the driver to update.
+var errAppTooOld = &service.Error{
+	Kind:    service.KindUpgrade,
+	Message: "This version of Kiflet is too old. Update the app to go on; nothing on this phone is lost.",
+}
+
+// requireAppVersion refuses a driver app older than the server takes
+// (DRIVER_APP_MINIMUM). Signing out and the configuration, which says what
+// the minimum is, are open to any.
+func (s *Server) requireAppVersion(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if s.cfg.DriverApp.Minimum.Below(r.Header.Get("X-App-Platform"), r.Header.Get("X-App-Version")) {
+			s.apiError(w, r, errAppTooOld)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+// asActor lets a signed-in driver's request use the API's conventions
+// (idempotent), which go by who is acting.
+func asActor(next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		ci := clientInfo(r)
+		a := principal(r).Actor(service.SourceApp, ci.IP, ci.UserAgent)
+		next(w, r.WithContext(identity.WithActor(r.Context(), a)))
+	}
+}
+
 func (s *Server) requireMetricsToken(next http.Handler) http.Handler {
 	want := []byte("Bearer " + s.cfg.Monitoring.MetricsToken)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

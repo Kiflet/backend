@@ -20,6 +20,8 @@ import (
 
 	"github.com/kiflet/backend/internal/app"
 	"github.com/kiflet/backend/internal/model"
+	"github.com/kiflet/backend/internal/modules/driversync"
+	driversyncapp "github.com/kiflet/backend/internal/modules/driversync/app"
 	fleetapp "github.com/kiflet/backend/internal/modules/fleet/app"
 	fleet "github.com/kiflet/backend/internal/modules/fleet/domain"
 	"github.com/kiflet/backend/internal/modules/identity"
@@ -29,6 +31,7 @@ import (
 	"github.com/kiflet/backend/internal/modules/shipments"
 	shipmentsapp "github.com/kiflet/backend/internal/modules/shipments/app"
 	shipmentsdomain "github.com/kiflet/backend/internal/modules/shipments/domain"
+	"github.com/kiflet/backend/internal/modules/tracking"
 	"github.com/kiflet/backend/internal/platform/config"
 	"github.com/kiflet/backend/internal/platform/database"
 	"github.com/kiflet/backend/internal/platform/geo"
@@ -236,9 +239,6 @@ func seed(ctx context.Context, cfg *config.Config, pool *pgxpool.Pool, log *slog
 	driverActor := func(u identity.Account) service.Actor {
 		return service.Actor{UserID: u.ID, TenantID: tenantID, Name: u.Name, Role: model.RoleDriver, Source: service.SourceApp}
 	}
-	driverPrincipal := func(u identity.Account) *service.Principal {
-		return &service.Principal{UserID: u.ID, TenantID: tenantID, Role: model.RoleDriver, Name: u.Name, Phone: deref(u.Phone), TenantName: admin.TenantName}
-	}
 	pick := func(list []string) string { return list[rng.IntN(len(list))] }
 
 	booked := 0
@@ -379,22 +379,23 @@ func seed(ctx context.Context, cfg *config.Config, pool *pgxpool.Pool, log *slog
 		); err != nil {
 			return err
 		}
-		var locs []service.SyncLocation
+		var trail []tracking.Fix
 		steps := max(6, int(hours*30)) // a position every two minutes
 		for i, pt := range roadTrail(rng, b.route, *sh.OriginLat, *sh.OriginLng, *sh.DestinationLat, *sh.DestinationLng, b.progress, steps) {
 			lat, lng := pt[0], pt[1]
 			at := start.Add(time.Duration(float64(now.Sub(start)-3*time.Minute) * float64(i) / float64(steps)))
 			speed := 45 + rng.Float64()*25
-			locs = append(locs, service.SyncLocation{
-				ClientID: fmt.Sprintf("seed-%s-%d", sh.ID.String(), i), ShipmentID: sh.ID.String(),
+			trail = append(trail, tracking.Fix{
+				ClientID: fmt.Sprintf("seed-%s-%d", sh.ID.String(), i), ShipmentID: sh.ID,
 				Lat: lat, Lng: lng, Speed: &speed, RecordedAt: at,
 			})
 		}
 		battery := 40 + rng.IntN(55)
-		deviceTime := now
-		if _, err := svc.Sync.Sync(ctx, driverPrincipal(u), service.SyncRequest{
-			DeviceID: "seed-" + u.ID.String(), AppVersion: "1.0.0", DeviceTime: &deviceTime, Battery: &battery, Locations: locs,
-		}, ci); err != nil {
+		if _, err := a.DriverSync.Sync(ctx, driverActor(u), driversyncapp.Sent{
+			PhoneTime: &now, Fixes: trail, Phone: driversync.Device{
+				ID: "seed-" + u.ID.String(), App: driversync.App{Version: "1.0.0"}, Battery: &battery,
+			},
+		}); err != nil {
 			return fmt.Errorf("seed sync: %w", err)
 		}
 	}
@@ -499,12 +500,4 @@ func demoSignature(rng *rand.Rand) (string, error) {
 		return "", err
 	}
 	return "data:image/png;base64," + base64.StdEncoding.EncodeToString(buf.Bytes()), nil
-}
-
-func deref[T any](p *T) T {
-	var zero T
-	if p == nil {
-		return zero
-	}
-	return *p
 }

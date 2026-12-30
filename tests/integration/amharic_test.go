@@ -8,7 +8,6 @@ import (
 	"testing"
 
 	"github.com/kiflet/backend/internal/platform/api"
-	"github.com/kiflet/backend/internal/service"
 )
 
 // TestCustomersInAmharic (FR-036, FR-037): a company that writes to its
@@ -48,13 +47,13 @@ func TestCustomersInAmharic(t *testing.T) {
 
 	// On the road and delivered.
 	d := e.signIn(driverPhone, pin)
-	if r := d.status(clientID(), shipmentID, "in_transit"); !r.OK {
+	if r := d.status(clientID(), shipmentID, "in_transit"); !r.Ok {
 		t.Fatalf("depart: %+v", r)
 	}
 	if got := e.received("sms", customer, "በጉዞ ላይ ነው").Body; !strings.Contains(got, "Adama") {
 		t.Errorf("the departure text: %q", got)
 	}
-	if r := d.pod(service.SyncPOD{ShipmentID: shipmentID, RecipientName: "ሩት ዓለሙ"}); !r.OK {
+	if r := d.pod(api.SyncPOD{ShipmentId: shipmentID, RecipientName: "ሩት ዓለሙ"}); !r.Ok {
 		t.Fatalf("proof: %+v", r)
 	}
 	delivered := e.received("sms", customer, "ርክክቡ ተፈጽሟል").Body

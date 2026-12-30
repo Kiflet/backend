@@ -13,5 +13,8 @@ import "github.com/kiflet/backend/internal/modules/tracking/domain"
 // Fix is where a driver's phone was at a moment.
 type Fix = domain.Fix
 
+// Sent is what a driver's phone sends of where it was.
+type Sent = domain.Sent
+
 // Batch is a driver's fixes from one sync.
 type Batch = domain.Batch

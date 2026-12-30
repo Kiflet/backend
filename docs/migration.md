@@ -157,7 +157,7 @@ This repository stops serving HTML. Its only HTTP surfaces are `/api/v1/*`
 | `internal/model` | each module's `domain/` | transitions to `shipments/domain` and roles to `identity/domain` (done), plans to `billing/domain` |
 | `internal/service/*.go` | `internal/modules/*/app` | file by file (table below), each when its part of the API is built |
 | `internal/web/server.go`, middleware | `internal/http`: router, who is calling, the cross-origin check, rate limits, request IDs, idempotency | |
-| `internal/web/api_driver.go` | `internal/modules/*/http`, under `/api/v1/driver` | |
+| `internal/web/api_driver.go` | `internal/modules/*/http`, under `/api/v1/driver` | the rewrite (done) |
 | `internal/web/api_public.go` | `internal/modules/*/http`, under `/api/v1` | its 8 operations take the API's conventions in phase 2 |
 | `internal/web/app_*.go`, `public.go` | the API's operations, in `internal/modules/*/http`; the pages go to Kiflet/web | the HTML handlers are deleted with their pages, not moved |
 | the providers' callbacks (`/api/v1/sms/*`, `/api/v1/payments/*`) | `/api/callbacks/*` | done in phase 2, before any provider was given an address |
@@ -178,7 +178,7 @@ This repository stops serving HTML. Its only HTTP surfaces are `/api/v1/*`
 
 | `internal/service` file(s) | Module | Moves in |
 |---|---|---|
-| `sync.go` (the protocol, the feed, the devices) | driversync: the driver app's sync, calling shipments, proof, messaging and tracking | phase 1 (the feed), phase 3 |
+| `sync.go` (the protocol, the feed, the devices) | driversync: the driver app's sync, calling shipments, proof, messaging and tracking | phase 1 (the feed), the rewrite (done) |
 | `pod.go`, `media.go` | proof | phase 3 (uploads), the rewrite (done) |
 | `tracking.go`, `sync.go` (positions) | tracking | the rewrite (done); the rest with phase 3 |
 | broadcasts and driver messages (`dispatch.go`, `sync.go`; the messages are rows in `shipment_events`) | messaging (done), and shipments for those about a load | phase 3 |

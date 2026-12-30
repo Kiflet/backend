@@ -9,7 +9,6 @@ import (
 
 	"github.com/kiflet/backend/internal/db"
 	"github.com/kiflet/backend/internal/model"
-	"github.com/kiflet/backend/internal/modules/driversync"
 	"github.com/kiflet/backend/internal/platform/database"
 	"github.com/kiflet/backend/internal/platform/idempotency"
 	"github.com/kiflet/backend/pkg/logger"
@@ -300,9 +299,9 @@ func (j *Jobs) Retention(ctx context.Context) error {
 	part("email", j.emails.DeleteOld(ctx, before(retainEmail)))
 	part("webhook deliveries", j.q.DeleteOldWebhookDeliveries(ctx, before(retainWebhooks)))
 	part("email links", j.access.DeleteOldLinks(ctx, now.Add(-retainLinks)))
-	drivers, err := j.feed.Prune(ctx, now.Add(-driversync.Retention))
+	drivers, err := j.feed.DeleteOld(ctx)
 	some("drivers' change feeds", drivers, err)
-	part("phones and their reports", j.devices.PruneDevices(ctx, now))
+	part("phones and their reports", j.phones.DeleteOld(ctx))
 	files, err := j.uploads.Expire(ctx)
 	some("uploads no delivery used", int64(files), err)
 	part("broadcasts", j.broadcasts.DeleteOld(ctx))

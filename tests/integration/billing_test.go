@@ -31,7 +31,7 @@ func TestTrialEndMakesTheAccountReadOnly(t *testing.T) {
 	onRoad, _ := office.book("Addis Ababa", "Adama", driverID)
 	waiting, _ := office.book("Addis Ababa", "Dire Dawa", "")
 	d := e.signIn(phone, pin)
-	if r := d.status(clientID(), onRoad, "in_transit"); !r.OK {
+	if r := d.status(clientID(), onRoad, "in_transit"); !r.Ok {
 		t.Fatalf("depart: %+v", r)
 	}
 
@@ -48,10 +48,10 @@ func TestTrialEndMakesTheAccountReadOnly(t *testing.T) {
 	}
 
 	// The load on the road is delivered as usual.
-	if r := d.status(clientID(), onRoad, "arrived"); !r.OK {
+	if r := d.status(clientID(), onRoad, "arrived"); !r.Ok {
 		t.Fatalf("arrive: %+v", r)
 	}
-	if r := d.pod(service.SyncPOD{ShipmentID: onRoad, RecipientName: "Meseret Tadesse"}); !r.OK {
+	if r := d.pod(api.SyncPOD{ShipmentId: onRoad, RecipientName: "Meseret Tadesse"}); !r.Ok {
 		t.Fatalf("proof of delivery after the trial: %+v", r)
 	}
 	if st := scalar[string](t, `SELECT status FROM shipments WHERE id = $1`, onRoad); st != "delivered" {

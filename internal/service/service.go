@@ -15,12 +15,9 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/kiflet/backend/internal/db"
-	"github.com/kiflet/backend/internal/modules/driversync"
 	"github.com/kiflet/backend/internal/modules/identity"
-	"github.com/kiflet/backend/internal/modules/messaging"
 	"github.com/kiflet/backend/internal/modules/shipments"
 	"github.com/kiflet/backend/internal/modules/tenancy"
-	trackingapp "github.com/kiflet/backend/internal/modules/tracking/app"
 	"github.com/kiflet/backend/internal/platform/database"
 	"github.com/kiflet/backend/internal/platform/events"
 	"github.com/kiflet/backend/internal/platform/idempotency"
@@ -41,8 +38,6 @@ type Settings struct {
 	Location *time.Location
 	// Secret keys the HMAC that protects the lookup cookies.
 	Secret []byte
-	// SMSNumber is the number or short code drivers text status updates to.
-	SMSNumber string
 	// SupportEmail is where companies write to the platform operator.
 	SupportEmail string
 	// BankDetails tells companies where to send a bank transfer; empty when
@@ -57,11 +52,6 @@ type Settings struct {
 	PrivateWebhooks bool
 }
 
-// Positions takes in the drivers' positions (tracking/app.Positions).
-type Positions interface {
-	Take(ctx context.Context, by identity.Actor, sent trackingapp.Sent) int
-}
-
 // Partitions keep the positions one table a day (tracking/app.Partitions).
 type Partitions interface {
 	Make(ctx context.Context, daysAhead int, keep time.Duration) (int, error)
@@ -70,7 +60,17 @@ type Partitions interface {
 
 // Broadcasts are the messages to every driver on the road (messaging/app.Broadcasts).
 type Broadcasts interface {
-	ForDriver(ctx context.Context, conn database.Conn, q messaging.DriverQuery) ([]messaging.Message, error)
+	DeleteOld(ctx context.Context) error
+}
+
+// Feed is what the drivers' phones must hear of (driversync/app.Feed).
+type Feed interface {
+	DeleteOld(ctx context.Context) (int64, error)
+}
+
+// Phones are the phones that drivers use (driversync/app.Phones).
+type Phones interface {
+	Forget(ctx context.Context, conn database.Conn, tenantID, driverID uuid.UUID) error
 	DeleteOld(ctx context.Context) error
 }
 
@@ -92,14 +92,9 @@ type Deps struct {
 	// Bus carries the events modules publish to the modules that react:
 	// the one the modules were made with. The services subscribe to it.
 	Bus events.Bus
-	// Moves and Notes are the shipments module's too, which the driver's app
-	// and a proof of delivery call.
-	Moves Moves
-	Notes Notes
-	// Feed is the driversync module's change feed, which the sync reads.
-	Feed driversync.Feed
-	// Devices are the same module's: the drivers' phones.
-	Devices driversync.Devices
+	// Feed and Phones are the driversync module's.
+	Feed   Feed
+	Phones Phones
 	// Pushes, Texts and Emails are the notify module's.
 	Pushes Pushes
 	Texts  Texts
@@ -107,8 +102,7 @@ type Deps struct {
 	// Proofs and Uploads are the proof module's.
 	Proofs  Proofs
 	Uploads Uploads
-	// Positions and Partitions are the tracking module's.
-	Positions  Positions
+	// Partitions are the tracking module's.
 	Partitions Partitions
 	// Broadcasts are the messaging module's.
 	Broadcasts Broadcasts
@@ -137,7 +131,6 @@ type Services struct {
 	Tenants     *TenantService
 	Alerts      *AlertService
 	Reports     *ReportService
-	Sync        *SyncService
 	Media       *MediaService
 	Jobs        *Jobs
 	Billing     *BillingService
@@ -161,8 +154,8 @@ func New(d Deps) *Services {
 	if d.Settings.RetainShipments <= 0 {
 		d.Settings.RetainShipments = 365 * 24 * time.Hour
 	}
-	c := &core{pool: d.Pool, direct: d.Direct, q: db.New(d.Pool), log: d.Log, live: d.Live, now: d.Now, cfg: d.Settings, auditLog: d.Audit, companies: d.Companies, sessions: d.Sessions, codes: d.Codes, access: d.Access, users: d.Users, fleet: d.Fleet, shipmentData: d.Shipments, moves: d.Moves, notes: d.Notes, feed: d.Feed, devices: d.Devices, pushes: d.Pushes, texts: d.Texts, emails: d.Emails, proofs: d.Proofs, uploads: d.Uploads,
-		positions: d.Positions, partitions: d.Partitions, broadcasts: d.Broadcasts, bus: d.Bus, work: d.Work}
+	c := &core{pool: d.Pool, direct: d.Direct, q: db.New(d.Pool), log: d.Log, live: d.Live, now: d.Now, cfg: d.Settings, auditLog: d.Audit, companies: d.Companies, sessions: d.Sessions, codes: d.Codes, access: d.Access, users: d.Users, fleet: d.Fleet, shipmentData: d.Shipments, feed: d.Feed, phones: d.Phones, pushes: d.Pushes, texts: d.Texts, emails: d.Emails, proofs: d.Proofs, uploads: d.Uploads,
+		partitions: d.Partitions, broadcasts: d.Broadcasts, bus: d.Bus, work: d.Work}
 
 	s := &Services{}
 	s.Idempotency = idempotency.New(d.Pool, d.Now)
@@ -181,7 +174,6 @@ func New(d Deps) *Services {
 	s.ForIdentity = ForIdentity{billing: s.Billing}
 	s.Tenants = &TenantService{core: c}
 	s.Reports = &ReportService{core: c}
-	s.Sync = &SyncService{core: c}
 	s.Data = &DataService{core: c, media: s.Media}
 	s.Support = &SupportService{core: c}
 	s.Health = &HealthService{core: c}
@@ -213,16 +205,13 @@ type core struct {
 	// shipmentData is the shipments module; shipments is a field of
 	// some services already (the ShipmentService they call).
 	shipmentData Shipments
-	moves        Moves
-	notes        Notes
-	feed         driversync.Feed
-	devices      driversync.Devices
+	feed         Feed
+	phones       Phones
 	pushes       Pushes
 	texts        Texts
 	emails       Emails
 	proofs       Proofs
 	uploads      Uploads
-	positions    Positions
 	partitions   Partitions
 	broadcasts   Broadcasts
 	bus          events.Bus

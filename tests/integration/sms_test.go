@@ -13,7 +13,6 @@ import (
 
 	"github.com/kiflet/backend/internal/modules/shipments"
 	"github.com/kiflet/backend/internal/platform/api"
-	"github.com/kiflet/backend/internal/service"
 )
 
 // TestSMSTexts (FR-037): what drivers and customers receive says what to do
@@ -28,10 +27,10 @@ func TestSMSTexts(t *testing.T) {
 	e.received("sms", phone, "text ET "+ref+" 1 to 6060")
 
 	d := e.signIn(phone, pin)
-	if r := d.status(clientID(), shipmentID, "in_transit"); !r.OK {
+	if r := d.status(clientID(), shipmentID, "in_transit"); !r.Ok {
 		t.Fatalf("depart: %+v", r)
 	}
-	if r := d.pod(service.SyncPOD{ShipmentID: shipmentID, RecipientName: "Ruth Alemu"}); !r.OK {
+	if r := d.pod(api.SyncPOD{ShipmentId: shipmentID, RecipientName: "Ruth Alemu"}); !r.Ok {
 		t.Fatalf("proof: %+v", r)
 	}
 	body := scalar[string](t, `SELECT body FROM sms_messages WHERE shipment_id = $1 AND body LIKE '%was delivered%'`, shipmentID)
@@ -87,7 +86,7 @@ func TestOfficeMessageFallsBackToSMS(t *testing.T) {
 	driverID, phone, pin := office.addDriver("Tsion Bekele")
 	shipmentID, _ := office.book("Addis Ababa", "Adama", driverID)
 	d := e.signIn(phone, pin)
-	d.sync(service.SyncRequest{})
+	d.sync(api.SyncRequest{})
 
 	office.tell(shipmentID, "Gate 3 please")
 	if n := scalar[int64](t, `SELECT count(*) FROM sms_messages WHERE shipment_id = $1 AND body LIKE '%Gate 3 please%'`, shipmentID); n != 0 {

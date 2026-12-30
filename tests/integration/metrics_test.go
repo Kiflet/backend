@@ -23,7 +23,7 @@ func TestMetrics(t *testing.T) {
 	id, _ := office.book("Addis Ababa", "Adama", driverID)
 	office.overview(id)
 	d := e.signIn(phone, pin)
-	if r := d.status(clientID(), id, "in_transit"); !r.OK {
+	if r := d.status(clientID(), id, "in_transit"); !r.Ok {
 		t.Fatalf("depart: %+v", r)
 	}
 	e.received("sms", phone, "")

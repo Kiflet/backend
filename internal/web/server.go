@@ -10,7 +10,6 @@ import (
 	"math"
 	"net/http"
 	"os"
-	"sync"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -38,10 +37,6 @@ var embedded embed.FS
 
 // Server holds what the handlers need.
 type Server struct {
-	// driverConfig is the driver app's configuration and its ETag, the
-	// same for as long as the process runs.
-	driverConfig func() ([]byte, string)
-
 	cfg     *config.Config
 	svc     *service.Services
 	log     *slog.Logger
@@ -66,7 +61,9 @@ type Server struct {
 	// replays has a create run once for each Idempotency-Key.
 	replays apihttp.Replays
 	// ops are the operations of the modules rewritten so far.
-	ops   *api.ServerInterfaceWrapper
+	ops *api.ServerInterfaceWrapper
+	// noted notes when a driver app's request arrived and which app sent it.
+	noted func(http.HandlerFunc) http.HandlerFunc
 	board Board
 	// whereabouts says where the drivers are, for the overview.
 	whereabouts Whereabouts
@@ -116,7 +113,9 @@ type TextCallbacks interface {
 
 // Modules is what the server serves of the modules rewritten so far.
 type Modules struct {
-	Operations  *api.ServerInterfaceWrapper
+	Operations *api.ServerInterfaceWrapper
+	// Noted goes before the driver's sync and reports (driversync/http.Handler).
+	Noted       func(http.HandlerFunc) http.HandlerFunc
 	Board       Board
 	Whereabouts Whereabouts
 	Texts       TextCallbacks
@@ -126,25 +125,38 @@ type Modules struct {
 	Cookies     identityhttp.Cookies
 }
 
+// openAssets are the static files: those built in, or with reload those on the disk.
+func openAssets(reload bool) (fs.FS, error) {
+	var root fs.FS = embedded
+	if reload {
+		root = os.DirFS("internal/web")
+	}
+	return fs.Sub(root, "static")
+}
+
+// Version is the version that this server says it is, by its static files.
+func Version(reload bool) (string, error) {
+	assets, err := openAssets(reload)
+	if err != nil {
+		return "", err
+	}
+	return assetVersion(assets), nil
+}
+
 // New builds the server.
 // rdb, when not nil, shares the request limits between instances.
 func New(cfg *config.Config, svc *service.Services, pool *database.Pool, hub *websocket.Hub, rdb redis.UniversalClient, modules Modules, log *slog.Logger) (*Server, error) {
-	var root fs.FS = embedded
-	if cfg.HTTP.DevReload {
-		root = os.DirFS("internal/web")
-	}
-	assets, err := fs.Sub(root, "static")
+	assets, err := openAssets(cfg.HTTP.DevReload)
 	if err != nil {
 		return nil, err
 	}
 	s := &Server{
 		cfg: cfg, svc: svc, log: log, hub: hub, pool: pool, assets: assets, started: time.Now(), redis: rdb,
 		replays: apihttp.NewReplays(svc.Idempotency, log),
-		ops:     modules.Operations, board: modules.Board, whereabouts: modules.Whereabouts, texts: modules.Texts, companies: modules.Companies,
+		ops:     modules.Operations, noted: modules.Noted, board: modules.Board, whereabouts: modules.Whereabouts, texts: modules.Texts, companies: modules.Companies,
 		sessions: modules.Sessions, access: modules.Access, cookies: modules.Cookies,
 		mockSMS: cfg.SMS.Provider == config.Mock, mockMail: cfg.Mail.Provider == config.Mock,
 	}
-	s.driverConfig = sync.OnceValues(s.buildDriverConfig)
 	for _, p := range svc.Billing.Providers() {
 		s.mockPay = s.mockPay || p.Mock()
 	}
@@ -249,7 +261,7 @@ func (s *Server) Handler() http.Handler {
 		// it starts.
 		r.Group(func(r chi.Router) {
 			r.Use(driverAddress)
-			r.Get("/driver/config", s.apiDriverConfig)
+			r.Get("/driver/config", s.ops.GetDriverConfig)
 			// A file PUT to the API's own upload URL, which is signed; the
 			// app sends no token with it, as with a presigned one.
 			r.Put("/driver/uploads/{id}", s.ops.DriverUploadFile)
@@ -257,10 +269,10 @@ func (s *Server) Handler() http.Handler {
 				r.Use(perDriver, s.decompressBody, s.requireDriver)
 				r.Post("/driver/logout", asActor(s.ops.DriverSignOut))
 				r.With(s.requireAppVersion).Post("/driver/pin", asActor(s.ops.ChangeDriverPIN))
-				r.With(s.requireAppVersion).Post("/driver/sync", s.apiSync)
+				r.With(s.requireAppVersion).Post("/driver/sync", s.noted(asActor(s.ops.DriverSync)))
 				r.With(s.requireAppVersion).Post("/driver/uploads", asActor(s.ops.DriverPrepareUploads))
 				r.Post("/driver/push-token", s.ops.RegisterPushToken)
-				r.Post("/driver/diagnostics", asActor(s.replays.Once(s.apiDriverDiagnostics)))
+				r.Post("/driver/diagnostics", s.noted(asActor(s.replays.Once(s.ops.SendDriverDiagnostics))))
 			})
 		})
 		// Everything else: signing in, and the public API.

@@ -12,7 +12,6 @@ import (
 	"time"
 
 	"github.com/kiflet/backend/internal/platform/api"
-	"github.com/kiflet/backend/internal/service"
 )
 
 // Drivers, vehicles, the office's staff and messages to every driver
@@ -40,7 +39,7 @@ func TestRosterAPI(t *testing.T) {
 	driver := e.signIn(tripPhone, tripPIN)
 	driver.status(clientID(), load, "in_transit")
 	battery := 64
-	driver.sync(service.SyncRequest{Battery: &battery})
+	driver.sync(api.SyncRequest{Battery: &battery})
 	e.position(load, 8.541, 39.27, time.Minute)
 	exec(t, `UPDATE users SET licence_expires_on = CURRENT_DATE + 5 WHERE id = $1`, free)
 	exec(t, `UPDATE users SET licence_expires_on = CURRENT_DATE - 1 WHERE id = $1`, trip)
@@ -173,7 +172,7 @@ func TestDriversAPI(t *testing.T) {
 	e.received("sms", phone, "your driving licence runs out")
 
 	// What the phone says of itself, and the reports sent from it.
-	app.syncAs(map[string]string{"X-App-Platform": "android", "X-App-Version": "1.4.0"}, service.SyncRequest{})
+	app.syncAs(map[string]string{"X-App-Platform": "android", "X-App-Version": "1.4.0"}, api.SyncRequest{})
 	if got := e.api("POST", "/api/v1/driver/diagnostics", app.token, map[string]any{"log": []map[string]any{{"at": "2026-12-26T08:00:00Z", "kind": "sync"}}}, nil); got >= 300 {
 		t.Fatalf("a report from the app: status %d", got)
 	}
@@ -194,7 +193,7 @@ func TestDriversAPI(t *testing.T) {
 	// A new PIN signs them out.
 	var pin api.Credential
 	office.call(http.StatusOK, "POST", path+"/reset", nil, &pin)
-	if _, status := app.sync(service.SyncRequest{}); status != http.StatusUnauthorized {
+	if _, status := app.sync(api.SyncRequest{}); status != http.StatusUnauthorized {
 		t.Errorf("their phone after a reset: status %d", status)
 	}
 	e.signIn(phone, *pin.Value)
@@ -448,7 +447,7 @@ func TestBroadcastsAPI(t *testing.T) {
 	office.book("Adama", "Hawassa", silent)
 	office.book("Adama", "Jimma", lively)
 	app := e.signIn(phone, pin)
-	app.sync(service.SyncRequest{})
+	app.sync(api.SyncRequest{})
 
 	dispatcher := office.dispatcher()
 	var page api.Broadcasts
@@ -470,7 +469,7 @@ func TestBroadcastsAPI(t *testing.T) {
 		}
 	}
 	e.received("sms", silentPhone, "The road at Modjo is closed")
-	if resp, _ := app.sync(service.SyncRequest{}); len(resp.Messages) != 1 || !strings.Contains(resp.Messages[0].Text, "The road at Modjo is closed") || resp.Messages[0].From == "" {
+	if resp, _ := app.sync(api.SyncRequest{}); len(resp.Messages) != 1 || !strings.Contains(resp.Messages[0].Text, "The road at Modjo is closed") || resp.Messages[0].From == "" {
 		t.Errorf("the driver's app should show it: %+v", resp.Messages)
 	}
 	dispatcher.call(http.StatusOK, "GET", broadcasts, nil, &page)

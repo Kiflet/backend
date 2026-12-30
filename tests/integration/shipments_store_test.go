@@ -29,7 +29,6 @@ import (
 	"github.com/kiflet/backend/internal/platform/apperror"
 	"github.com/kiflet/backend/internal/platform/database"
 	"github.com/kiflet/backend/internal/platform/events"
-	"github.com/kiflet/backend/internal/service"
 	"github.com/kiflet/backend/pkg/storage"
 )
 
@@ -302,12 +301,12 @@ func TestPageOfAnotherCompany(t *testing.T) {
 	exec(t, `UPDATE shipments SET created_at = now() - INTERVAL '3 hours', picked_up_at = now() - INTERVAL '1 hour' WHERE id = $1`, id)
 	e.position(id, 8.75, 38.98, time.Minute)
 	for _, recipient := range []string{"Almaz Desta", "Hana Girma"} { // the second is held
-		app.pod(service.SyncPOD{ClientID: clientID(), ShipmentID: id, RecipientName: recipient, Photos: []string{signaturePNG}})
+		app.pod(api.SyncPOD{ClientId: clientID(), ShipmentId: id, RecipientName: recipient, Photos: []string{signaturePNG}})
 	}
 
 	users, loads := identityapp.NewUsers(pool), shipmentsapp.New(events.New(false, nil, slog.New(slog.DiscardHandler)))
 	page := shipmentsapp.NewPage(shipmentsapp.PageDeps{
-		DB: everyRow{pool}, People: users, Phones: driversyncapp.New(everyRow{pool}, nil), Fleet: fleetapp.Fleet{},
+		DB: everyRow{pool}, People: users, Phones: driversyncapp.NewPhones(everyRow{pool}, time.Now), Fleet: fleetapp.Fleet{},
 		Papers:     shipmentsapp.NewPapers(shipmentsapp.PapersDeps{DB: everyRow{pool}, Loads: loads}),
 		Deliveries: proofapp.NewProofs(proofapp.ProofsDeps{DB: everyRow{pool}}), Trail: trackingapp.NewTrips(everyRow{pool}, time.Now),
 	})
