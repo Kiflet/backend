@@ -90,6 +90,12 @@ type Billing interface {
 	CheckUsage(ctx context.Context) error
 }
 
+// Tickets are the companies' questions to Kiflet (support/app.Tickets).
+type Tickets interface {
+	Rename(ctx context.Context, conn database.Conn, tenantID, author uuid.UUID, name string) error
+	Waiting(ctx context.Context) (int, error)
+}
+
 // Deps is everything the services share.
 type Deps struct {
 	Pool *database.Pool
@@ -118,6 +124,8 @@ type Deps struct {
 	// Proofs and Uploads are the proof module's.
 	Proofs  Proofs
 	Uploads Uploads
+	// Tickets are the support module's.
+	Tickets Tickets
 	// Partitions are the tracking module's.
 	Partitions Partitions
 	// Broadcasts are the messaging module's.
@@ -150,7 +158,6 @@ type Services struct {
 	Media    *MediaService
 	Jobs     *Jobs
 	Data     *DataService
-	Support  *SupportService
 	Health   *HealthService
 	// Idempotency remembers the first answer to a keyed create.
 	Idempotency *idempotency.Keys
@@ -167,7 +174,7 @@ func New(d Deps) *Services {
 	if d.Settings.RetainShipments <= 0 {
 		d.Settings.RetainShipments = 365 * 24 * time.Hour
 	}
-	c := &core{pool: d.Pool, direct: d.Direct, q: db.New(d.Pool), log: d.Log, live: d.Live, now: d.Now, cfg: d.Settings, auditLog: d.Audit, companies: d.Companies, sessions: d.Sessions, codes: d.Codes, access: d.Access, users: d.Users, fleet: d.Fleet, shipmentData: d.Shipments, feed: d.Feed, phones: d.Phones, pushes: d.Pushes, texts: d.Texts, emails: d.Emails, proofs: d.Proofs, uploads: d.Uploads,
+	c := &core{pool: d.Pool, direct: d.Direct, q: db.New(d.Pool), log: d.Log, live: d.Live, now: d.Now, cfg: d.Settings, auditLog: d.Audit, companies: d.Companies, sessions: d.Sessions, codes: d.Codes, access: d.Access, users: d.Users, fleet: d.Fleet, shipmentData: d.Shipments, feed: d.Feed, phones: d.Phones, pushes: d.Pushes, texts: d.Texts, emails: d.Emails, proofs: d.Proofs, uploads: d.Uploads, tickets: d.Tickets,
 		partitions: d.Partitions, broadcasts: d.Broadcasts, webhooks: d.Webhooks, alerts: d.Alerts, bus: d.Bus}
 
 	s := &Services{}
@@ -179,7 +186,6 @@ func New(d Deps) *Services {
 	s.Tenants = &TenantService{core: c}
 	s.Reports = &ReportService{core: c}
 	s.Data = &DataService{core: c, media: s.Media}
-	s.Support = &SupportService{core: c}
 	s.Health = &HealthService{core: c}
 	s.Jobs = &Jobs{core: c, billing: d.Billing, data: s.Data, keys: s.Idempotency, checks: d.Checks}
 	return s
@@ -215,6 +221,7 @@ type core struct {
 	emails       Emails
 	proofs       Proofs
 	uploads      Uploads
+	tickets      Tickets
 	partitions   Partitions
 	broadcasts   Broadcasts
 	bus          events.Bus

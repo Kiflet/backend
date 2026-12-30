@@ -35,7 +35,7 @@ func TestRequireWritable(t *testing.T) {
 		{name: "one that hasn't paid", in: paying(), debt: []any{longOwed}, wants: "INV-1"},
 	} {
 		p := newPlayed(c.in)
-		p.finds["GetOldestDebt"] = c.debt
+		p.Finds["GetOldestDebt"] = c.debt
 		err := p.accounts().RequireWritable(t.Context(), p, company)
 		e, ok := apperror.As(err)
 		if ok != (c.wants != "") || (ok && !strings.Contains(e.Message, c.wants)) || (!ok && err != nil) {
@@ -43,7 +43,7 @@ func TestRequireWritable(t *testing.T) {
 		}
 	}
 	p := newPlayed(paying())
-	delete(p.finds, "GetAccount")
+	delete(p.Finds, "GetAccount")
 	if err := p.accounts().RequireWritable(t.Context(), p, company); !errors.Is(err, tenancy.ErrNoCompany) {
 		t.Errorf("a company that there isn't: %v", err)
 	}
@@ -70,8 +70,8 @@ func TestRequirePlace(t *testing.T) {
 	}
 	p := newPlayed(paying())
 	p.drivers = 49
-	if err := add(p); err != nil || !p.did("HoldAccount") {
-		t.Errorf("the last place: %v, and the company held: %v", err, p.did("HoldAccount"))
+	if err := add(p); err != nil || !p.Did("HoldAccount") {
+		t.Errorf("the last place: %v, and the company held: %v", err, p.Did("HoldAccount"))
 	}
 	p.drivers = 50
 	refused(t, "one too many", add(p),
@@ -90,7 +90,7 @@ func TestTextAllowance(t *testing.T) {
 	if err != nil || got != (notify.Allowance{PerHour: 1000}) {
 		t.Errorf("%+v, %v", got, err)
 	}
-	p.fails["GetAccount"] = errDown
+	p.Fails["GetAccount"] = errDown
 	if _, err = p.accounts().TextAllowance(t.Context(), p, company); !errors.Is(err, errDown) {
 		t.Errorf("without the database: %v", err)
 	}

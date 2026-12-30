@@ -12,7 +12,6 @@ import (
 )
 
 type Querier interface {
-	AddSupportMessage(ctx context.Context, arg AddSupportMessageParams) (SupportMessage, error)
 	// tenant: none, a setting for this transaction, not a table.
 	// Lets this transaction change the append-only audit log and shipment
 	// timeline (see the append_only trigger).
@@ -28,7 +27,6 @@ type Querier interface {
 	// What reports count stays: dates, statuses, reasons, cities, driver,
 	// vehicle and cargo.
 	AnonymiseShipments(ctx context.Context, ids []uuid.UUID) error
-	AnonymiseSupportAuthor(ctx context.Context, arg AnonymiseSupportAuthorParams) error
 	// A person who has left: what identifies them goes, their history stays
 	// (AC-041.6).
 	AnonymiseUser(ctx context.Context, arg AnonymiseUserParams) (uuid.UUID, error)
@@ -37,13 +35,6 @@ type Querier interface {
 	// relay take others instead of waiting.
 	// order: any, among one change's events: who hears of them can't count on which is first.
 	ClaimOutboxEvents(ctx context.Context, maxEvents int32) ([]ClaimOutboxEventsRow, error)
-	// tenant: none, the platform's own page, for operators.
-	CountTicketsByStatus(ctx context.Context) ([]CountTicketsByStatusRow, error)
-	// tenant: none, the platform's own page, for operators.
-	CountWaitingTickets(ctx context.Context) (int64, error)
-	// The people running Kiflet: every company's audit log, support tickets
-	// and the background jobs (FR-042 AC-042.7, FR-049).
-	CreateSupportTicket(ctx context.Context, arg CreateSupportTicketParams) (SupportTicket, error)
 	// tenant: none, loads the caller has already chosen (one company's, or those past retention), by ID.
 	DeleteDocumentsForShipments(ctx context.Context, ids []uuid.UUID) error
 	// Texts and emails that went to the person, with their number or address.
@@ -68,7 +59,6 @@ type Querier interface {
 	// period or on request, and deleting a company (FR-041, AC-049.3).
 	ExportShipments(ctx context.Context, tenantID uuid.UUID) ([]ExportShipmentsRow, error)
 	ExportVehicles(ctx context.Context, tenantID uuid.UUID) ([]ExportVehiclesRow, error)
-	GetCompanyTicket(ctx context.Context, arg GetCompanyTicketParams) (GetCompanyTicketRow, error)
 	GetDriverDeliveryCounts(ctx context.Context, arg GetDriverDeliveryCountsParams) (GetDriverDeliveryCountsRow, error)
 	// One driver's record over a period, for the driver page.
 	GetDriverPerformance(ctx context.Context, arg GetDriverPerformanceParams) (GetDriverPerformanceRow, error)
@@ -80,18 +70,12 @@ type Querier interface {
 	// A company with what it pays for, for the code that isn't in modules yet; the
 	// rest asks the tenancy module.
 	GetTenant(ctx context.Context, id uuid.UUID) (Tenant, error)
-	// Only for the platform admin, who answers every company.
-	GetTicketForPlatform(ctx context.Context, id uuid.UUID) (GetTicketForPlatformRow, error)
 	// tenant: none, the whole database's backups, which scripts/backup.sh records.
 	LastBackup(ctx context.Context) (*time.Time, error)
 	// tenant: none, the platform's background jobs, which serve every company.
 	// Takes a timed job's lease unless another worker holds it. true when
 	// taken.
 	LeaseJob(ctx context.Context, arg LeaseJobParams) (bool, error)
-	// The company's active admins with an email address, for the answer to a question whose asker
-	// has gone.
-	ListCompanyAdmins(ctx context.Context, tenantID uuid.UUID) ([]ListCompanyAdminsRow, error)
-	ListCompanyTickets(ctx context.Context, tenantID uuid.UUID) ([]ListCompanyTicketsRow, error)
 	// tenant: none, loads the caller has already chosen (one company's, or those past retention), by ID.
 	ListDocumentKeysForShipments(ctx context.Context, ids []uuid.UUID) ([]string, error)
 	// tenant: none, the platform's own page, for operators.
@@ -99,8 +83,6 @@ type Querier interface {
 	ListJobRuns(ctx context.Context) ([]JobRun, error)
 	// tenant: none, loads the caller has already chosen (one company's, or those past retention), by ID.
 	ListPODMediaForShipments(ctx context.Context, ids []uuid.UUID) ([]string, error)
-	// tenant: none, the platform's own page, for operators.
-	ListPlatformAdmins(ctx context.Context) ([]ListPlatformAdminsRow, error)
 	// Shipments with what other modules know of them (who drives, which
 	// vehicle, positions, alert rules, proofs): read models for
 	// the map and the timed checks, which move to reports. The shipments
@@ -111,13 +93,10 @@ type Querier interface {
 	// customer and delivery details (AC-041.2, AC-041.3). Across companies: the
 	// retention job runs for all of them.
 	ListShipmentsToAnonymise(ctx context.Context, arg ListShipmentsToAnonymiseParams) ([]uuid.UUID, error)
-	// Every company's tickets for the platform: waiting for an answer first.
-	ListSupportInbox(ctx context.Context, arg ListSupportInboxParams) ([]ListSupportInboxRow, error)
 	ListTenantDocumentKeys(ctx context.Context, tenantID uuid.UUID) ([]string, error)
 	ListTenantPODMedia(ctx context.Context, tenantID uuid.UUID) ([]string, error)
 	// One company when id is given. A time there is none of is Go's zero time.
 	ListTenantsWithStats(ctx context.Context, id *uuid.UUID) ([]ListTenantsWithStatsRow, error)
-	ListTicketMessages(ctx context.Context, arg ListTicketMessagesParams) ([]SupportMessage, error)
 	// tenant: none, a consumer's record of messages it handled, across every company.
 	// A consumer's record of a message it handled, in the same transaction as
 	// its effect. No row: it was handled already, so the handler does nothing.
@@ -139,6 +118,7 @@ type Querier interface {
 	// queue indexes, so it is cheap to run every minute. With none waiting, the
 	// oldest is Go's zero time.
 	OutboxWaiting(ctx context.Context) ([]OutboxWaitingRow, error)
+	// The people running Kiflet: the background jobs and the system's health (FR-049).
 	// tenant: none, the platform's background jobs, which serve every company.
 	RecordJobRun(ctx context.Context, arg RecordJobRunParams) error
 	// tenant: none, the platform's background jobs, which serve every company.
@@ -165,7 +145,6 @@ type Querier interface {
 	// order: a row for each two towns.
 	ReportRoutes(ctx context.Context, arg ReportRoutesParams) ([]ReportRoutesRow, error)
 	ReportSummary(ctx context.Context, arg ReportSummaryParams) (ReportSummaryRow, error)
-	SetSupportTicketStatus(ctx context.Context, arg SetSupportTicketStatusParams) error
 	TenantForDeletion(ctx context.Context, id uuid.UUID) (TenantForDeletionRow, error)
 	// Invoices outlive a deleted company; those still open are cancelled.
 	VoidTenantInvoices(ctx context.Context, tenantID *uuid.UUID) ([]string, error)

@@ -141,6 +141,7 @@ func New(cfg *config.Config, raw *pgxpool.Pool, log *slog.Logger, opts Options) 
 	if err != nil {
 		return nil, err
 	}
+	questions := newSupport(cfg, mods)
 	ops := apihttp.Operations(operations{
 		alertsOperations: mods.alerts.operations, auditOperations: newAuditLog(cfg, conns.pool, mods),
 		billingOperations: mods.billing.operations, driversyncOperations: phones.operations,
@@ -149,12 +150,13 @@ func New(cfg *config.Config, raw *pgxpool.Pool, log *slog.Logger, opts Options) 
 		integrationsOperations: mods.integrations(cfg.PublicURL),
 		messagingOperations:    messaginghttp.New(mods.broadcasts, time.Now),
 		proofOperations:        newProofs(cfg, mods, loads),
-		shipmentsOperations:    loads.operations, tenancyOperations: newSettings(cfg, mods, notify.wording),
+		shipmentsOperations:    loads.operations, supportOperations: questions,
+		tenancyOperations:  newSettings(cfg, mods, notify.wording),
 		trackingOperations: mods.tracking.operations(cfg, loads),
 	}, apihttp.NewErrors(log))
 	served := mods.forWeb()
 	served.Operations, served.Noted, served.Cookies = ops, phones.operations.Noted, cookies
-	served.Board, served.Texts = loads.board, notify.callbacks
+	served.Board, served.Texts, served.Questions = loads.board, notify.callbacks, questions
 	srv, err := web.New(cfg, svc, conns.pool, hub, conns.redis, served, log)
 	if err != nil {
 		return nil, err

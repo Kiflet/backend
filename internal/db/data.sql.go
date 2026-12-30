@@ -86,22 +86,6 @@ func (q *Queries) AnonymiseShipments(ctx context.Context, ids []uuid.UUID) error
 	return err
 }
 
-const anonymiseSupportAuthor = `-- name: AnonymiseSupportAuthor :exec
-UPDATE support_messages SET author_name = $1
-WHERE author_id = $2 AND tenant_id = $3
-`
-
-type AnonymiseSupportAuthorParams struct {
-	AuthorName string     `db:"author_name" json:"author_name"`
-	AuthorID   *uuid.UUID `db:"author_id" json:"author_id"`
-	TenantID   uuid.UUID  `db:"tenant_id" json:"tenant_id"`
-}
-
-func (q *Queries) AnonymiseSupportAuthor(ctx context.Context, arg AnonymiseSupportAuthorParams) error {
-	_, err := q.db.Exec(ctx, anonymiseSupportAuthor, arg.AuthorName, arg.AuthorID, arg.TenantID)
-	return err
-}
-
 const anonymiseUser = `-- name: AnonymiseUser :one
 UPDATE users
 SET full_name = $1, phone = NULL, email = NULL, password_hash = NULL, pin_hash = NULL,

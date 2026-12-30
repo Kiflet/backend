@@ -31,11 +31,15 @@ import (
 	proofhttp "github.com/kiflet/backend/internal/modules/proof/http"
 	shipmentsapp "github.com/kiflet/backend/internal/modules/shipments/app"
 	shipmentshttp "github.com/kiflet/backend/internal/modules/shipments/http"
+	supportapp "github.com/kiflet/backend/internal/modules/support/app"
+	supportdomain "github.com/kiflet/backend/internal/modules/support/domain"
+	supporthttp "github.com/kiflet/backend/internal/modules/support/http"
 	"github.com/kiflet/backend/internal/modules/tenancy"
 	tenancyapp "github.com/kiflet/backend/internal/modules/tenancy/app"
 	tenancyhttp "github.com/kiflet/backend/internal/modules/tenancy/http"
 	trackingapp "github.com/kiflet/backend/internal/modules/tracking/app"
 	trackinghttp "github.com/kiflet/backend/internal/modules/tracking/http"
+	"github.com/kiflet/backend/internal/platform/api"
 	"github.com/kiflet/backend/internal/platform/config"
 	"github.com/kiflet/backend/internal/platform/database"
 	"github.com/kiflet/backend/internal/platform/events"
@@ -71,6 +75,7 @@ type modules struct {
 	pushes     *notifyapp.Pushes
 	texts      *notifyapp.Texts
 	emails     *notifyapp.Emails
+	tickets    *supportapp.Tickets
 	// These need the queue or the live updates, so New adds them.
 	tracking trackingModule
 	alerts   alertsModule
@@ -130,6 +135,7 @@ func newModules(
 	m.emails = notifyapp.NewEmails(notifyapp.EmailsDeps{
 		DB: pool, Sender: outside.mail, Work: handoff, AppName: cfg.AppName, Now: time.Now, Log: log,
 	})
+	m.tickets = supportapp.NewTickets(pool, m.emails, supportdomain.Words{Product: cfg.AppName, Site: cfg.PublicURL})
 	m.codes = identityapp.NewCodes(identityapp.CodesDeps{
 		DB: pool, Texts: m.texts, Secret: cfg.Secret, PerDay: cfg.SMS.CodesPerDay, Now: time.Now, Log: log,
 	})
@@ -147,7 +153,7 @@ func (m modules) forServices() service.Deps {
 	return service.Deps{
 		Audit: m.audit, Companies: m.companies, Sessions: m.sessions, Codes: m.codes, Access: m.access, Users: m.users,
 		Fleet: fleetapp.Fleet{}, Shipments: m.shipments, Feed: m.feed, Phones: m.phones,
-		Pushes: m.pushes, Texts: m.texts, Emails: m.emails, Proofs: m.proofs, Uploads: m.uploads,
+		Pushes: m.pushes, Texts: m.texts, Emails: m.emails, Proofs: m.proofs, Uploads: m.uploads, Tickets: m.tickets,
 		Partitions: m.tracking.partitions, Broadcasts: m.broadcasts, Webhooks: m.webhooks,
 		Alerts: m.alerts.alerts, Checks: m.alerts.checks, Billing: m.billing.jobs,
 	}
@@ -398,6 +404,14 @@ func newNotify(
 	}
 }
 
+// newSupport makes the support module's operations.
+func newSupport(cfg *config.Config, mods modules) *supporthttp.Handler {
+	return supporthttp.New(mods.tickets, api.Support{
+		Phone: cfg.Support.Phone, Telegram: cfg.Support.Telegram, Email: cfg.Support.Email, Hours: cfg.Support.Hours,
+		DriverAppUrl: cfg.PublicURL + "/driver", SmsNumber: cfg.SMS.Number,
+	})
+}
+
 // newAuditLog makes the audit module's operations, which name people and
 // companies.
 func newAuditLog(cfg *config.Config, pool *database.Pool, mods modules) *audithttp.Handler {
@@ -442,6 +456,7 @@ type operations struct {
 	*notifyOperations
 	*proofOperations
 	*shipmentsOperations
+	*supportOperations
 	*tenancyOperations
 	*trackingOperations
 }
@@ -460,6 +475,7 @@ type (
 	notifyOperations       = notifyhttp.Handler
 	proofOperations        = proofhttp.Handler
 	shipmentsOperations    = shipmentshttp.Handler
+	supportOperations      = supporthttp.Handler
 	tenancyOperations      = tenancyhttp.Handler
 	trackingOperations     = trackinghttp.Handler
 )

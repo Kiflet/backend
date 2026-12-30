@@ -43,7 +43,7 @@ func newIdentity(
 	}
 	m.operations = identityhttp.New(identityhttp.Deps{
 		Access: mods.access, Sessions: mods.sessions, Team: m.team, Details: svc.Data, SignUp: m.signUp,
-		Options: signUpOptions(), Frame: frame(cfg, svc, mods), Cookies: cookies, Site: cfg.PublicURL,
+		Options: signUpOptions(), Frame: frame(cfg, mods), Cookies: cookies, Site: cfg.PublicURL,
 	})
 	return m
 }
@@ -77,7 +77,7 @@ func signUpOptions() api.GetSignupOptions200JSONResponse {
 }
 
 // frame is what billing, alerts and support say in the dashboard's frame.
-func frame(cfg *config.Config, svc *service.Services, mods modules) identityhttp.Frame {
+func frame(cfg *config.Config, mods modules) identityhttp.Frame {
 	return identityhttp.Frame{
 		Standing: func(p *identity.Principal) *api.Standing {
 			return new(billinghttp.StandingJSON(billingdomain.StandingFor(p, time.Now()), p.CanManageCompany()))
@@ -85,10 +85,7 @@ func frame(cfg *config.Config, svc *service.Services, mods modules) identityhttp
 		Alerts: func(ctx context.Context, p *identity.Principal) (int, error) {
 			return mods.alerts.inbox.Unread(ctx, p.TenantID, p.UserID)
 		},
-		Questions: func(ctx context.Context) (int, error) {
-			n, err := svc.Support.Waiting(ctx)
-			return int(n), err
-		},
+		Questions: mods.tickets.Waiting,
 		Simulated: simulated(cfg, mods.billing.providers),
 		Zone:      cfg.Timezone,
 	}

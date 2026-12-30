@@ -14,6 +14,7 @@ import (
 	notifydomain "github.com/kiflet/backend/internal/modules/notify/domain"
 	"github.com/kiflet/backend/internal/modules/proof"
 	shipdomain "github.com/kiflet/backend/internal/modules/shipments/domain"
+	support "github.com/kiflet/backend/internal/modules/support/domain"
 	"github.com/kiflet/backend/internal/platform/text"
 )
 
@@ -58,8 +59,8 @@ func TestEveryCodeHasWords(t *testing.T) {
 		{text.Driver, text.KindHeld, proof.HeldCodes},
 		{text.Office, text.KindInvoice, billing.InvoiceStates},
 		{text.Office, text.KindPayment, billing.PaymentStates},
-		{text.Office, text.KindTicket, TicketStates},
-		{text.Office, text.KindTicketTab, TicketTabs},
+		{text.Office, text.KindTicket, codesOf(support.Statuses)},
+		{text.Office, text.KindTicketTab, codesOf(support.Tabs)},
 		{text.Office, text.KindJobState, JobStates},
 		{text.Office, text.KindService, HealthServices},
 		{text.Office, text.KindServiceState, ServiceStates},

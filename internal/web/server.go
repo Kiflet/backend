@@ -80,6 +80,7 @@ type Server struct {
 	operator  Operator
 	usage     Usage
 	companies Companies
+	questions Questions
 	sessions  Sessions
 	access    Access
 	cookies   identityhttp.Cookies
@@ -136,6 +137,11 @@ type Usage interface {
 	Of(ctx context.Context, company uuid.UUID) (billingapp.Used, error)
 }
 
+// Questions are what the companies ask Kiflet (support/http.Handler).
+type Questions interface {
+	Of(ctx context.Context, tenantID uuid.UUID) ([]api.TicketSummary, error)
+}
+
 // Keys say which company's own system is asking (integrations/app.Keys).
 type Keys interface {
 	Authenticate(ctx context.Context, key string, from identity.ClientInfo) (identity.Actor, error)
@@ -164,6 +170,7 @@ type Modules struct {
 	Operator  Operator
 	Usage     Usage
 	Companies Companies
+	Questions Questions
 	Sessions  Sessions
 	Access    Access
 	Cookies   identityhttp.Cookies
@@ -197,7 +204,7 @@ func New(cfg *config.Config, svc *service.Services, pool *database.Pool, hub *we
 	s := &Server{
 		cfg: cfg, svc: svc, log: log, hub: hub, pool: pool, assets: assets, started: time.Now(), redis: rdb,
 		replays: apihttp.NewReplays(svc.Idempotency, log),
-		ops:     modules.Operations, noted: modules.Noted, board: modules.Board, whereabouts: modules.Whereabouts, alerts: modules.Alerts, texts: modules.Texts, keys: modules.Keys, companies: modules.Companies,
+		ops:     modules.Operations, noted: modules.Noted, board: modules.Board, whereabouts: modules.Whereabouts, alerts: modules.Alerts, texts: modules.Texts, keys: modules.Keys, companies: modules.Companies, questions: modules.Questions,
 		payments: modules.Payments, simulator: modules.Simulator, operator: modules.Operator, usage: modules.Usage,
 		sessions: modules.Sessions, access: modules.Access, cookies: modules.Cookies,
 		mockSMS: cfg.SMS.Provider == config.Mock, mockMail: cfg.Mail.Provider == config.Mock,

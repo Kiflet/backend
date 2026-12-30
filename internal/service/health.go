@@ -43,7 +43,7 @@ type Health struct {
 	PoolTotal, PoolIdle, PoolInUse int32
 	Jobs                           []JobHealth
 	Outbox                         []db.OutboxHealthRow
-	WaitingTickets                 int64
+	WaitingTickets                 int
 	// Events are the changes still to be published to RabbitMQ.
 	Events db.OutboxLagRow
 	// LastBackup is when the last backup finished, if one has.
@@ -134,7 +134,7 @@ func (s *HealthService) Check(ctx context.Context, p *Principal) (*Health, error
 		return nil, err
 	}
 	h.LastBackup = last
-	h.WaitingTickets, err = s.q.CountWaitingTickets(ctx)
+	h.WaitingTickets, err = s.tickets.Waiting(ctx)
 	return h, err
 }
 

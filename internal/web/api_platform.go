@@ -16,6 +16,7 @@ import (
 	apihttp "github.com/kiflet/backend/internal/http"
 	billing "github.com/kiflet/backend/internal/modules/billing/domain"
 	billinghttp "github.com/kiflet/backend/internal/modules/billing/http"
+	"github.com/kiflet/backend/internal/modules/identity"
 	"github.com/kiflet/backend/internal/platform/api"
 	"github.com/kiflet/backend/internal/platform/config"
 	"github.com/kiflet/backend/internal/platform/text"
@@ -43,19 +44,10 @@ func (s *Server) mountPlatformAPI(r chi.Router) {
 		r.Post("/invoices/{id}/paid", asStaff(s.replays.Once(s.ops.MarkInvoicePaid)))
 		r.Post("/invoices/{id}/cancel", asStaff(s.ops.CancelInvoice))
 		r.Post("/payments/{id}/refunded", asStaff(s.replays.Once(s.ops.MarkPaymentRefunded)))
-		r.Get("/tickets", s.apiPlatformTickets)
+		r.With(apihttp.ReadablePages).Get("/tickets", asStaff(s.ops.ListPlatformTickets))
 		r.Get("/audit", asStaff(s.ops.ListPlatformAudit))
 		r.Get("/health", s.apiPlatformHealth)
 	})
-}
-
-// companyRef names a company, or one that was deleted, which has no ID.
-func companyRef(id uuid.UUID, name string) api.CompanyRef {
-	ref := api.CompanyRef{Name: name}
-	if id != uuid.Nil {
-		ref.Id = &id
-	}
-	return ref
 }
 
 // ---------------------------------------------------------------------------
@@ -159,7 +151,7 @@ func (s *Server) platformCompany(r *http.Request, id uuid.UUID) (*api.PlatformCo
 	if err != nil {
 		return nil, err
 	}
-	tickets, err := s.svc.Support.ForCompany(ctx, p, id)
+	tickets, err := s.questions.Of(identity.WithActor(ctx, actor(r)), id)
 	if err != nil {
 		return nil, err
 	}
@@ -172,10 +164,7 @@ func (s *Server) platformCompany(r *http.Request, id uuid.UUID) (*api.PlatformCo
 		Id: c.Id, Name: c.Name, City: c.City, Phone: c.Phone, Since: c.Since, Active: c.Active, Plan: c.Plan, Cycle: c.Cycle, Standing: c.Standing,
 		PeriodEnd: c.PeriodEnd, NextPlan: c.NextPlan, Offer: c.Offer, Drivers: c.Drivers, Staff: c.Staff, Shipments30Days: c.Shipments30Days, LastShipmentAt: c.LastShipmentAt,
 		Email: t.ContactEmail, Tin: t.Tin, Texts: api.Allowance{Used: int(usage.Texts), Allowed: int(usage.TextsAllowed)},
-		Invoices: billinghttp.SummariesJSON(invoices, now), Tickets: make([]api.TicketSummary, len(tickets)), Actions: []string{},
-	}
-	for i, tk := range tickets {
-		out.Tickets[i] = ticketSummary(tk)
+		Invoices: billinghttp.SummariesJSON(invoices, now), Tickets: tickets, Actions: []string{},
 	}
 	if t.Plan == billing.Trial {
 		out.Actions = append(out.Actions, "extend_trial")
@@ -261,35 +250,8 @@ func (s *Server) apiDeleteCompany(w http.ResponseWriter, r *http.Request) {
 }
 
 // ---------------------------------------------------------------------------
-// Questions, the audit log and the system's health
+// The system's health
 // ---------------------------------------------------------------------------
-
-func (s *Server) apiPlatformTickets(w http.ResponseWriter, r *http.Request) {
-	tab, err := askedTab(r, service.TicketTabs)
-	if err != nil {
-		s.apiError(w, r, err)
-		return
-	}
-	p := principal(r)
-	counts, err := s.svc.Support.InboxCounts(r.Context(), p)
-	if err != nil {
-		s.apiError(w, r, err)
-		return
-	}
-	page, perPage := askedPage(r)
-	list, err := s.svc.Support.Inbox(r.Context(), p, tab, page, perPage)
-	if err != nil {
-		s.apiError(w, r, err)
-		return
-	}
-	out := api.PlatformTickets{Tabs: apihttp.Tabs(text.KindTicketTab, service.TicketTabs, counts), Page: page, PerPage: perPage, Total: counts[tab], Tickets: make([]api.PlatformTicket, len(list))}
-	for i, t := range list {
-		out.Tickets[i] = api.PlatformTicket{Company: companyRef(t.TenantID, t.TenantName), Ticket: ticketSummary(db.ListCompanyTicketsRow{
-			ID: t.ID, Number: t.Number, Subject: t.Subject, Status: t.Status, CreatedAt: t.CreatedAt, UpdatedAt: t.UpdatedAt, OpenedByName: t.OpenedByName, Messages: t.Messages,
-		})}
-	}
-	writeJSON(w, http.StatusOK, out)
-}
 
 func (s *Server) apiPlatformHealth(w http.ResponseWriter, r *http.Request) {
 	h, err := s.svc.Health.Check(r.Context(), principal(r))
