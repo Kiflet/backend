@@ -24,11 +24,7 @@ func (s *Server) live(w http.ResponseWriter, r *http.Request) {
 	p := principal(r)
 	c := websocket.NewClient(s.hub, p.TenantID.String(), p.UserID.String(), p.Role)
 	s.hub.Join(c)
-	ctx, cancel := context.WithTimeout(r.Context(), liveWait)
-	defer cancel()
-	if err := s.hub.Await(ctx, c.TenantID); err != nil && r.Context().Err() == nil {
-		s.log.WarnContext(r.Context(), "live feed opened before its updates come", logger.Err(err))
-	}
+	s.awaitUpdates(r.Context(), c.TenantID)
 	conn, err := s.upgrader.Upgrade(w, r, nil)
 	if err != nil {
 		s.hub.Unregister <- c
@@ -36,6 +32,15 @@ func (s *Server) live(w http.ResponseWriter, r *http.Request) {
 	}
 	c.Open(conn)
 	go s.watchSession(c, p.SessionID)
+}
+
+// awaitUpdates waits for a company's updates to come here, for a while.
+func (s *Server) awaitUpdates(ctx context.Context, company string) {
+	waiting, cancel := context.WithTimeout(ctx, liveWait)
+	defer cancel()
+	if err := s.hub.Await(waiting, company); err != nil && ctx.Err() == nil {
+		s.log.WarnContext(ctx, "live feed opened before its updates come", logger.Err(err))
+	}
 }
 
 // liveSessionCheck is how often an open live feed checks that the session
