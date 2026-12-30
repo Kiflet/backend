@@ -94,32 +94,6 @@ func (q *Queries) GetDriverPerformance(ctx context.Context, arg GetDriverPerform
 	return i, err
 }
 
-const getSyncMetadata = `-- name: GetSyncMetadata :one
-SELECT id, driver_id, last_sync_at, last_event_id, pending_sync_count, storage_used_kb, updated_at, device_id, app_version, battery_level, clock_offset_seconds, tracking_paused, power_saving FROM sync_metadata WHERE driver_id = $1
-`
-
-// tenant: none, sync_metadata has no tenant_id: a row per driver, by the driver's ID, which belongs to one company.
-func (q *Queries) GetSyncMetadata(ctx context.Context, driverID uuid.UUID) (SyncMetadatum, error) {
-	row := q.db.QueryRow(ctx, getSyncMetadata, driverID)
-	var i SyncMetadatum
-	err := row.Scan(
-		&i.ID,
-		&i.DriverID,
-		&i.LastSyncAt,
-		&i.LastEventID,
-		&i.PendingSyncCount,
-		&i.StorageUsedKb,
-		&i.UpdatedAt,
-		&i.DeviceID,
-		&i.AppVersion,
-		&i.BatteryLevel,
-		&i.ClockOffsetSeconds,
-		&i.TrackingPaused,
-		&i.PowerSaving,
-	)
-	return i, err
-}
-
 const listStaleActiveDrivers = `-- name: ListStaleActiveDrivers :many
 SELECT DISTINCT ON (s.driver_id)
        s.tenant_id, s.driver_id, s.id AS shipment_id, s.tracking_number,

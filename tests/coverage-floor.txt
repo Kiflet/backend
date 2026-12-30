@@ -29,11 +29,14 @@ internal/modules/notify/app 93.5
 internal/modules/notify/domain 99.0
 internal/modules/notify/http 99.0
 internal/modules/notify/store 83.3
+internal/modules/proof 99.0
+internal/modules/proof/app 81.6
+internal/modules/proof/store 82.3
 internal/modules/shipments 99.0
-internal/modules/shipments/app 98.2
-internal/modules/shipments/domain 97.3
+internal/modules/shipments/app 98.3
+internal/modules/shipments/domain 97.4
 internal/modules/shipments/http 98.4
-internal/modules/shipments/store 86.2
+internal/modules/shipments/store 86.5
 internal/modules/tenancy/app 99.0
 internal/modules/tenancy/domain 99.0
 internal/modules/tenancy/http 94.7

@@ -25,10 +25,6 @@ FROM shipments
 WHERE shipments.driver_id = sqlc.arg(driver_id) AND shipments.tenant_id = sqlc.arg(tenant_id)
   AND shipments.created_at >= sqlc.arg(since);
 
--- name: GetSyncMetadata :one
--- tenant: none, sync_metadata has no tenant_id: a row per driver, by the driver's ID, which belongs to one company.
-SELECT * FROM sync_metadata WHERE driver_id = $1;
-
 -- name: ListStaleActiveDrivers :many
 -- Drivers carrying a shipment who have not been heard from since the cutoff.
 -- Last contact is the later of the last app sync and the shipment's last

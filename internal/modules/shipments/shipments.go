@@ -10,38 +10,68 @@
 package shipments
 
 import (
+	"time"
+
 	"github.com/kiflet/backend/internal/modules/shipments/store"
 	"github.com/kiflet/backend/internal/platform/apperror"
 )
 
-// A shipment, an entry of its history, and what the queries return.
 type (
-	Shipment      = store.Shipment
-	Event         = store.ShipmentEvent
-	StatusCount   = store.CountShipmentsByStatusRow
-	PublicEvent   = store.ListPublicShipmentEventsRow
+	// Shipment is a load, from its booking on.
+	Shipment = store.Shipment
+	// Event is an entry of a shipment's history.
+	Event = store.ShipmentEvent
+	// PublicEvent is one that the tracking page shows.
+	PublicEvent = store.ListPublicShipmentEventsRow
+	// ActivityEntry is one with its shipment's number.
 	ActivityEntry = store.ListTenantActivityRow
+	// DriverMessage is one that is written to a driver.
 	DriverMessage = store.ListDriverMessagesRow
+	// PhoneShipment is a shipment as a list of a phone's shows it.
 	PhoneShipment = store.ListShipmentsByPhoneRow
+	// StatusCount is how many shipments have a status.
+	StatusCount = store.CountShipmentsByStatusRow
 )
 
-// The arguments of what app.Service does.
+// Seen is where a load's truck was last seen, as its driver's phone said.
+type Seen struct {
+	Lat, Lng float64
+	// SpeedKPH and Battery, in percent, are nil when it didn't say.
+	SpeedKPH *float64
+	Battery  *int
+	At       time.Time
+}
+
+// What app.Service is asked: each is named after what it is about.
 type (
-	DriverChange         = store.SetShipmentDriverParams
+	// DriverChange is SetDriver's.
+	DriverChange = store.SetShipmentDriverParams
+	// CustomerConfirmation is SetCustomerConfirmation's.
 	CustomerConfirmation = store.SetCustomerConfirmationParams
-	CustomerFeedback     = store.SetCustomerFeedbackParams
-	DriverShipments      = store.ListActiveShipmentsByDriverParams
-	DriverCount          = store.CountActiveShipmentsByDriverParams
-	SyncQuery            = store.ListShipmentsForDriverSyncParams
-	DriverRecent         = store.ListRecentShipmentsByDriverParams
-	DeliveredSince       = store.CountDeliveredSinceParams
-	CreatedSince         = store.CountShipmentsCreatedSinceParams
-	EventsQuery          = store.ListShipmentEventsParams
-	ActivityQuery        = store.ListTenantActivityParams
-	DriverMessagesQuery  = store.ListDriverMessagesParams
-	UnassignedQuery      = store.ListShipmentsUnassignedFromDriverSinceParams
-	AssignedQuery        = store.WasAssignedToParams
-	HeldQuery            = store.HeldAmongParams
+	// CustomerFeedback is SetCustomerFeedback's.
+	CustomerFeedback = store.SetCustomerFeedbackParams
+	// DriverShipments is ActiveForDriver's.
+	DriverShipments = store.ListActiveShipmentsByDriverParams
+	// DriverCount is CountActiveForDriver's.
+	DriverCount = store.CountActiveShipmentsByDriverParams
+	// DriverRecent is RecentForDriver's.
+	DriverRecent = store.ListRecentShipmentsByDriverParams
+	// SyncQuery is ForDriverSync's.
+	SyncQuery = store.ListShipmentsForDriverSyncParams
+	// UnassignedQuery is UnassignedFromDriverSince's.
+	UnassignedQuery = store.ListShipmentsUnassignedFromDriverSinceParams
+	// AssignedQuery is WasAssignedTo's.
+	AssignedQuery = store.WasAssignedToParams
+	// HeldQuery is HeldAmong's.
+	HeldQuery = store.HeldAmongParams
+	// DeliveredSince is CountDeliveredSince's.
+	DeliveredSince = store.CountDeliveredSinceParams
+	// CreatedSince is CountCreatedSince's.
+	CreatedSince = store.CountShipmentsCreatedSinceParams
+	// ActivityQuery is Activity's.
+	ActivityQuery = store.ListTenantActivityParams
+	// DriverMessagesQuery is DriverMessages's.
+	DriverMessagesQuery = store.ListDriverMessagesParams
 )
 
 var (

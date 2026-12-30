@@ -47,9 +47,6 @@ type Shipments interface {
 	// CountCreatedSince counts bookings since a time.
 	CountCreatedSince(ctx context.Context, conn database.Conn, arg shipments.CreatedSince) (int64, error)
 
-	// Events are a shipment's history, oldest first.
-	Events(ctx context.Context, conn database.Conn, arg shipments.EventsQuery) ([]shipments.Event, error)
-
 	// Activity is a company's latest history, newest first.
 	Activity(ctx context.Context, conn database.Conn, arg shipments.ActivityQuery) ([]shipments.ActivityEntry, error)
 

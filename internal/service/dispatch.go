@@ -22,17 +22,6 @@ import (
 // Messages to every driver on the road
 // ---------------------------------------------------------------------------
 
-// QuickMessages are the messages a dispatcher sends most, one tap away
-// (FR-035 AC-035.5).
-var QuickMessages = []string{
-	"Call the office as soon as you can.",
-	"Open the driver app so we can see where you are.",
-	"Report your status in the app or by SMS.",
-	"The road ahead is closed. Wait for instructions.",
-	"Checkpoint delays reported ahead. Drive carefully.",
-	"Return to the depot after your delivery.",
-}
-
 // DriversOnTheRoad are the drivers a message to everyone on the road
 // reaches: those with a shipment assigned or under way.
 func (s *ShipmentService) DriversOnTheRoad(ctx context.Context, tenantID uuid.UUID) ([]db.ListDriversOnTheRoadRow, error) {

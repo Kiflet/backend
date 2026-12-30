@@ -110,7 +110,7 @@ func New(cfg *config.Config, raw *pgxpool.Pool, log *slog.Logger, opts Options) 
 		shipmentsOperations: loads.operations, tenancyOperations: newSettings(cfg, mods, notify.wording),
 	}, apihttp.NewErrors(log))
 	served := web.Modules{
-		Operations: ops, Board: loads.board, Papers: loads.papers, Texts: notify.callbacks,
+		Operations: ops, Board: loads.board, Texts: notify.callbacks,
 		Companies: mods.companies, Sessions: mods.sessions, Access: mods.access, Cookies: cookies,
 	}
 	srv, err := web.New(cfg, svc, conns.pool, hub, conns.redis, served, log)

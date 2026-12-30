@@ -152,7 +152,6 @@ func readOnly(p *identity.Principal) bool { return service.StandingOf(p, time.No
 // shipmentsModule is what the office does with its loads, and its operations.
 type shipmentsModule struct {
 	board      *shipmentsapp.Board
-	papers     *shipmentsapp.Papers
 	dispatch   *shipmentsapp.Dispatch
 	operations *shipmentshttp.Handler
 }
@@ -171,9 +170,13 @@ func newShipments(
 	papers := shipmentsapp.NewPapers(shipmentsapp.PapersDeps{
 		DB: pool, Loads: mods.shipments, Standing: svc.ForFleet, Files: files, Audit: mods.audit, Log: log,
 	})
-	return shipmentsModule{board: board, papers: papers, dispatch: d, operations: shipmentshttp.New(shipmentshttp.Deps{
+	page := shipmentsapp.NewPage(shipmentsapp.PageDeps{
+		DB: pool, Companies: mods.companies, People: mods.users, Phones: mods.driversync,
+		Fleet: fleetapp.Fleet{}, Papers: papers, Deliveries: svc.Shipments, Trail: svc.Shipments,
+	})
+	return shipmentsModule{board: board, dispatch: d, operations: shipmentshttp.New(shipmentshttp.Deps{
 		Board: board, Views: shipmentsapp.NewViews(pool), Positions: svc.Tracking,
-		Bookings: d, Imports: d, Assignments: d, Moves: mods.moves, Notes: mods.notes, Papers: papers,
+		Bookings: d, Imports: d, Assignments: d, Moves: mods.moves, Notes: mods.notes, Papers: papers, Page: page,
 		ReadOnly: readOnly, Site: cfg.PublicURL, Now: time.Now, Zone: cfg.Timezone,
 	})}
 }

@@ -92,8 +92,7 @@ At `main` on 2026-11-19 (`dcd7225`; the figures are the audit's):
   scheduler,relay`), so the web server, the queue workers, the scheduler
   and the outbox relay run in one container or several.
 - **Modules moved:** audit, tenancy, identity and fleet; shipments in part
-  (its tables, its history, which it records and publishes on the bus, the
-  status rules, documents and charges). 13,100 lines of rules are still in
+  (all but the GPS trail and the overview's figures). 13,100 lines of rules are still in
   `internal/service`, with `internal/db` (sqlc) and `internal/model`.
   `internal/modules/boundaries_test.go` keeps the moved modules from
   reaching back.
@@ -200,7 +199,7 @@ This repository stops serving HTML. Its only HTTP surfaces are `/api/v1/*`
 Moved already: audit, tenancy, identity, fleet, and of shipments its
 tables, history, rules, documents and charges, and booking, importing, editing,
 assigning, reopening, moving on, delivering and cancelling a load, writing
-about it, and the list of them with its saved views.
+about it, the list of them with its saved views, and a load's own page.
 
 ### Pages and the driver app's modules
 

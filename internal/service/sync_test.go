@@ -4,6 +4,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/kiflet/backend/internal/modules/proof"
 	"github.com/kiflet/backend/internal/modules/shipments"
 )
 
@@ -25,7 +26,7 @@ func TestSyncResultClassification(t *testing.T) {
 		{errNotYours, "not_found"},
 		{forbidden("Not this one."), "not_found"},
 		{notFound("Shipment not found."), "not_found"},
-		{heldForReview(HeldReassigned), "held_for_review"},
+		{heldForReview(proof.HeldReassigned), "held_for_review"},
 		{invalid("reason", "Choose a reason."), "invalid"},
 	} {
 		r := resultFor(base, c.err)

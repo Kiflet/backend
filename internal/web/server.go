@@ -67,7 +67,6 @@ type Server struct {
 	// ops are the operations of the modules rewritten so far.
 	ops       *api.ServerInterfaceWrapper
 	board     Board
-	papers    Papers
 	texts     TextCallbacks
 	companies Companies
 	sessions  Sessions
@@ -86,13 +85,6 @@ type Sessions interface {
 type Board interface {
 	List(ctx context.Context, tenantID uuid.UUID, f shipmentsapp.Filter, page, length int) ([]shipmentsapp.Listed, int, error)
 	Counts(ctx context.Context, tenantID uuid.UUID) (map[string]int, error)
-}
-
-// Papers are what is kept with a load (shipments/app.Papers), which its page sums
-// up.
-type Papers interface {
-	Documents(ctx context.Context, tenantID, load uuid.UUID) ([]shipmentsapp.Document, error)
-	Charges(ctx context.Context, tenantID, load uuid.UUID) (charges []shipmentsapp.Charge, total int64, err error)
 }
 
 // Access gives someone a PIN or a password to sign in with once
@@ -117,7 +109,6 @@ type TextCallbacks interface {
 type Modules struct {
 	Operations *api.ServerInterfaceWrapper
 	Board      Board
-	Papers     Papers
 	Texts      TextCallbacks
 	Companies  Companies
 	Sessions   Sessions
@@ -139,7 +130,7 @@ func New(cfg *config.Config, svc *service.Services, pool *database.Pool, hub *we
 	s := &Server{
 		cfg: cfg, svc: svc, log: log, hub: hub, pool: pool, assets: assets, started: time.Now(), redis: rdb,
 		replays: apihttp.NewReplays(svc.Idempotency, log),
-		ops:     modules.Operations, board: modules.Board, papers: modules.Papers, texts: modules.Texts, companies: modules.Companies,
+		ops:     modules.Operations, board: modules.Board, texts: modules.Texts, companies: modules.Companies,
 		sessions: modules.Sessions, access: modules.Access, cookies: modules.Cookies,
 		mockSMS: cfg.SMS.Provider == config.Mock, mockMail: cfg.Mail.Provider == config.Mock,
 	}

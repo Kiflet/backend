@@ -207,8 +207,6 @@ type Querier interface {
 	GetPayment(ctx context.Context, arg GetPaymentParams) (GetPaymentRow, error)
 	// What the stand-in payment prompt shows: the reference is the secret.
 	GetPaymentByReference(ctx context.Context, reference string) (GetPaymentByReferenceRow, error)
-	// tenant: none, sync_metadata has no tenant_id: a row per driver, by the driver's ID, which belongs to one company.
-	GetSyncMetadata(ctx context.Context, driverID uuid.UUID) (SyncMetadatum, error)
 	// Every company with activity figures from other modules' tables (users,
 	// shipments, invoices), for the platform's companies page: a read model,
 	// which moves to reports with that module. The tenants table itself is the

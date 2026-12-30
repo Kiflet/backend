@@ -15,6 +15,7 @@ import (
 	"github.com/kiflet/backend/internal/db"
 	"github.com/kiflet/backend/internal/model"
 	"github.com/kiflet/backend/internal/modules/driversync"
+	"github.com/kiflet/backend/internal/modules/proof"
 	"github.com/kiflet/backend/internal/modules/shipments"
 	shipmentsapp "github.com/kiflet/backend/internal/modules/shipments/app"
 	"github.com/kiflet/backend/internal/platform/database"
@@ -24,32 +25,6 @@ import (
 	"github.com/kiflet/backend/pkg/storage"
 )
 
-// What happened to a proof of delivery, matching the proof_of_deliveries
-// check constraint.
-const (
-	PODAccepted  = "accepted"
-	PODHeld      = "held"
-	PODDismissed = "dismissed"
-)
-
-// Why a proof of delivery was held for the office to review.
-const (
-	HeldCancelled  = "cancelled"
-	HeldReassigned = "reassigned"
-	HeldUnassigned = "unassigned"
-	HeldDuplicate  = "duplicate"
-	// HeldChanged stands for any other: the shipment changed.
-	HeldChanged = "changed"
-)
-
-// HeldCodes are every reason a proof may be held, for their words.
-var HeldCodes = []string{HeldCancelled, HeldReassigned, HeldUnassigned, HeldDuplicate, HeldChanged}
-
-// HeldReasonLabel explains to the office why a proof was held.
-func HeldReasonLabel(code string) string {
-	return heldWords(text.Office, code)
-}
-
 // heldForReview answers a driver whose proof was held: kept, for the
 // office to review, with nothing more to send.
 func heldForReview(code string) error {
@@ -58,16 +33,7 @@ func heldForReview(code string) error {
 
 // heldMessage is what the driver's app says about a held proof.
 func heldMessage(code string) string {
-	return heldWords(text.Driver, code)
-}
-
-// heldWords are an audience's words for why a proof was held, in English;
-// a reason without its own words is the shipment having changed.
-func heldWords(audience, code string) string {
-	if !text.HasLabel(text.English, audience, text.KindHeld, code) {
-		code = HeldChanged
-	}
-	return text.Label(text.English, audience, text.KindHeld, code)
+	return proof.WhyHeld(text.Driver, code)
 }
 
 // PODInput is a recorded proof of delivery whose media is already stored.
@@ -184,7 +150,7 @@ func (s *ShipmentService) RecordPOD(ctx context.Context, a Actor, id uuid.UUID, 
 			prior, err := q.GetPODByClientID(ctx, db.GetPODByClientIDParams{TenantID: a.TenantID, DriverID: database.OrZero(driverID), ClientID: &in.ClientID})
 			switch {
 			case err == nil:
-				if prior.Status != PODAccepted {
+				if prior.Status != proof.Accepted {
 					result = heldForReview(deref(prior.HeldReason))
 				}
 				return nil
@@ -214,13 +180,13 @@ func (s *ShipmentService) RecordPOD(ctx context.Context, a Actor, id uuid.UUID, 
 		var held string
 		switch {
 		case cur.Status == model.StatusCancelled:
-			held = HeldCancelled
+			held = proof.HeldCancelled
 		case reassigned && cur.DriverID != nil:
-			held = HeldReassigned
+			held = proof.HeldReassigned
 		case reassigned:
-			held = HeldUnassigned
+			held = proof.HeldUnassigned
 		case hasAccepted:
-			held = HeldDuplicate
+			held = proof.HeldDuplicate
 		}
 
 		verified := false
@@ -232,9 +198,9 @@ func (s *ShipmentService) RecordPOD(ctx context.Context, a Actor, id uuid.UUID, 
 			verified = distance <= geo.DeliveryTolerance(cur.DestinationPrecise)
 			mismatch = toNumeric(float64(int(distance)))
 		}
-		status := PODAccepted
+		status := proof.Accepted
 		if held != "" {
-			status = PODHeld
+			status = proof.Held
 		}
 		podID, err := q.CreatePOD(ctx, db.CreatePODParams{
 			TenantID:       a.TenantID,
@@ -327,12 +293,6 @@ func (s *ShipmentService) RecordPOD(ctx context.Context, a Actor, id uuid.UUID, 
 	return out, result
 }
 
-// ReviewPODs lists a shipment's proofs of delivery that are held for review
-// or were dismissed.
-func (s *ShipmentService) ReviewPODs(ctx context.Context, tenantID, id uuid.UUID) ([]db.ListReviewPODsRow, error) {
-	return s.q.ListReviewPODs(ctx, db.ListReviewPODsParams{ShipmentID: id, TenantID: tenantID})
-}
-
 // AcceptHeldPOD completes a shipment with a proof of delivery that was held
 // for review, crediting the delivery to the driver who recorded it. A
 // cancelled shipment becomes delivered: the signature says it was.
@@ -372,7 +332,7 @@ func (s *ShipmentService) AcceptHeldPOD(ctx context.Context, a Actor, id, podID 
 				return err
 			}
 		}
-		if err := q.ReviewPOD(ctx, db.ReviewPODParams{Status: PODAccepted, ReviewedBy: database.OrNull(a.UserID), ID: podID, TenantID: a.TenantID}); err != nil {
+		if err := q.ReviewPOD(ctx, db.ReviewPODParams{Status: proof.Accepted, ReviewedBy: database.OrNull(a.UserID), ID: podID, TenantID: a.TenantID}); err != nil {
 			return err
 		}
 		if err := s.event(ctx, q, tx, a, cur, shipments.Change{
@@ -411,7 +371,7 @@ func (s *ShipmentService) DismissHeldPOD(ctx context.Context, a Actor, id, podID
 		if err != nil {
 			return err
 		}
-		if err := q.ReviewPOD(ctx, db.ReviewPODParams{Status: PODDismissed, ReviewedBy: database.OrNull(a.UserID), ID: podID, TenantID: a.TenantID}); err != nil {
+		if err := q.ReviewPOD(ctx, db.ReviewPODParams{Status: proof.Dismissed, ReviewedBy: database.OrNull(a.UserID), ID: podID, TenantID: a.TenantID}); err != nil {
 			return err
 		}
 		if err := s.event(ctx, q, tx, a, cur, shipments.Change{
@@ -430,7 +390,7 @@ func (s *ShipmentService) DismissHeldPOD(ctx context.Context, a Actor, id, podID
 // HeldPODMedia finds the stored file n (0 for the signature, then photos)
 // of a proof under review, for the shipment page.
 func (s *ShipmentService) HeldPODMedia(ctx context.Context, tenantID, id, podID uuid.UUID, n int) (string, error) {
-	pods, err := s.ReviewPODs(ctx, tenantID, id)
+	pods, err := s.q.ListReviewPODs(ctx, db.ListReviewPODsParams{ShipmentID: id, TenantID: tenantID})
 	if err != nil {
 		return "", err
 	}
