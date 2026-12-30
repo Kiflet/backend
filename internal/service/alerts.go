@@ -105,16 +105,33 @@ func (c *core) alertsFor(ctx context.Context, tx *database.Tx, ev events.Event) 
 	}
 	e, sh, a := m.Change, m.Shipment, m.Actor
 	q := db.New(tx)
+	// failed is the first query that did. It ends the transaction, so nothing more
+	// is asked of it, and the change fails with the cause.
+	var failed error
 	clear := func(types ...string) {
-		_ = q.AcknowledgeShipmentAlerts(ctx, db.AcknowledgeShipmentAlertsParams{TenantID: sh.TenantID, ShipmentID: database.OrNull(sh.ID), AlertTypes: types})
+		if failed != nil {
+			return
+		}
+		if err := q.AcknowledgeShipmentAlerts(ctx, db.AcknowledgeShipmentAlertsParams{
+			TenantID: sh.TenantID, ShipmentID: database.OrNull(sh.ID), AlertTypes: types,
+		}); err != nil {
+			failed = fmt.Errorf("close alerts: %w", err)
+		}
 	}
 	raise := func(driver uuid.UUID, typ, severity, msg string) {
+		if failed != nil {
+			return
+		}
 		c.raise(ctx, q, tx, newAlert{TenantID: sh.TenantID, ShipmentID: sh.ID, DriverID: driver, Type: typ, Severity: severity, Message: msg})
 	}
 	// Proof the office has reviewed clears the alerts about it, once none
 	// is left waiting.
 	clearHeld := func() {
-		if n, err := c.proofs.CountHeld(ctx, tx, sh.TenantID, sh.ID); err == nil && n == 0 {
+		n, err := c.proofs.CountHeld(ctx, tx, sh.TenantID, sh.ID)
+		switch {
+		case err != nil:
+			failed = err
+		case n == 0:
 			clear(AlertDeliveryHeld, AlertDeliveryOnCanceled)
 		}
 	}
@@ -148,6 +165,9 @@ func (c *core) alertsFor(ctx context.Context, tx *database.Tx, ev events.Event) 
 			if e.By == model.ActorDriverSMS {
 				raise(database.OrZero(sh.DriverID), AlertDeliveredNoPOD, SeverityWarning, fmt.Sprintf(
 					"%s reported %s delivered by SMS, without a signature or photos. Confirm with the customer.", who("The driver"), sh.TrackingNumber))
+			}
+			if failed != nil {
+				return failed
 			}
 			t, err := c.tenant(ctx, q, sh.TenantID)
 			if err != nil {
@@ -226,7 +246,7 @@ func (c *core) alertsFor(ctx context.Context, tx *database.Tx, ev events.Event) 
 			raise(a.UserID, AlertDriverMessage, SeverityInfo, fmt.Sprintf("%s on %s: %s", a.Name, sh.TrackingNumber, truncate(e.Note, 200)))
 		}
 	}
-	return nil
+	return failed
 }
 
 // raise records an alert within the caller's transaction and pushes it to

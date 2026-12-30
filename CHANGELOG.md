@@ -105,6 +105,11 @@ What changed in each release, newest first.
   could change places from one look to the next, and a row could be on two pages or
   on none. Each has something last now that settles it, and a test asks it of every
   query.
+- **A change that fails because of its alerts says why** (`docs/rewrite.md`,
+  section 10). When the alerts of a load couldn't be closed, or the deliveries
+  still to review counted, the error was dropped and the change failed at its
+  commit with another. The log has the cause now. What the person sees is the
+  same: nothing was saved, try again.
 - **The audit log has words for five more actions** (`docs/rewrite.md`, section
   10): adding and removing a shipment's document or charge, and reminding a driver
   of their licence. They were read as their codes, and the operator couldn't
