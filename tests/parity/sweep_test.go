@@ -3,6 +3,7 @@
 package parity
 
 import (
+	"encoding/json"
 	"maps"
 	"net/http"
 	"slices"
@@ -135,6 +136,7 @@ func (r *run) reading(t *testing.T) {
 			}
 		})
 	}
+	refused := maps.Clone(refusedNow)
 	for op, def := range r.operations {
 		method, template, _ := strings.Cut(op, " ")
 		// The specification may be corrected, in a pull request of its own;
@@ -168,17 +170,25 @@ func (r *run) reading(t *testing.T) {
 					path += "&to=" + yesterday.Format(time.DateOnly) + "&created_to=" + yesterday.UTC().Format(time.RFC3339)
 				}
 				asks <- ask{owner(template), path}
+				delete(refused, path)
 			}
 		}
 	}
 	close(asks)
 	readers.Wait()
+	for path := range refused {
+		t.Errorf("GET %s is to be refused, and wasn't asked", path)
+	}
 }
 
 // read compares one reading. A difference has to show twice: a list may be
 // read on one app a second before the clock moves on, and on the other
 // after.
 func (r *run) read(t *testing.T, by, path string) {
+	if _, ok := refusedNow[path]; ok {
+		r.readRefused(t, by, path)
+		return
+	}
 	var diffs []string
 	for range 3 {
 		older, newer := r.send(t, by, r.both(http.MethodGet, path, nil, nil))
@@ -187,6 +197,23 @@ func (r *run) read(t *testing.T, by, path string) {
 		}
 	}
 	t.Errorf("GET %s as %q:\n\t%s", path, by, strings.Join(diffs[:min(len(diffs), 8)], "\n\t"))
+}
+
+// readRefused checks a reading that the old app answered and the new one refuses.
+func (r *run) readRefused(t *testing.T, by, path string) {
+	older, newer := r.send(t, by, r.both(http.MethodGet, path, nil, nil))
+	var said struct {
+		Error struct {
+			Fields map[string]string `json:"fields"`
+		} `json:"error"`
+	}
+	err := json.Unmarshal(newer.body, &said)
+	want := refusedNow[path]
+	if older.status != http.StatusOK || newer.status != http.StatusBadRequest || err != nil ||
+		len(said.Error.Fields) != 1 || said.Error.Fields[want.field] != want.message {
+		t.Errorf("GET %s as %q: status %d, was %d, and says %.300s: want it refused now with %q",
+			path, by, newer.status, older.status, newer.body, want.message)
+	}
 }
 
 // values are what a parameter is tried with: each of its codes, or a few
@@ -227,6 +254,8 @@ var words = map[string][]string{
 	"severity": {"critical", "warning", "info"},
 	"action":   {"login", "shipment.create", "settings.update"},
 	"ip":       {"10.0.0.1", "127.0.0.1"},
+	// Whatever is no ID is refused alike: "wrong" is tried of every parameter.
+	"driver_id": {nothing},
 }
 
 // refusals sends every operation that changes something what it must
