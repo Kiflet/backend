@@ -40,7 +40,7 @@ end-to-end test names one; unit tests may.
 | FR-024 SMS Fallback for Status Updates | TestCodesDontWait, TestDriverSMSCommands, TestEveryMoveTexted, TestInboundSMSOnceAndRepliesLimited, TestTextOvertakesAnUnsentMove, TestTextedMovesAreNotConflicts, TestTextedStartKeepsTheArrival, TestTextsThroughTheGateway |  |  |
 | FR-025 Offline Map Support (in part not built: Appendix D) | TestPositionsInBatches |  |  |
 | FR-026 App Settings | TestDriverSettingsFollowTheDriver, TestLivePositions, TestPositionsInBatches |  |  |
-| FR-027 Dashboard Overview | TestLivePositions, TestLiveSocketForTheWeb, TestLiveUpdatesByRole, TestOverviewAPI, TestTwoInstances |  |  |
+| FR-027 Dashboard Overview | TestLiveFromTheStart, TestLivePositions, TestLiveSocketForTheWeb, TestLiveUpdatesByRole, TestOverviewAPI, TestTwoInstances |  |  |
 | FR-028 Live Map View | TestFleetMapAPI, TestFleetMapKeepsTheNewestPosition, TestPositionsOfAnotherCompany |  |  |
 | FR-029 Shipment List View (Dispatcher) | TestShipmentBoardAPI |  |  |
 | FR-030 Shipment Detail View (Dispatcher) | TestALongTripEndsWhereTheTruckIs, TestPositionsOfAnotherCompany, TestSMSLogAPI, TestShipmentMovesAPI, TestShipmentPageAPI |  |  |
