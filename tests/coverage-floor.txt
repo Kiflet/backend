@@ -5,7 +5,6 @@ cmd/sandbox 0.0
 cmd/server 0.0
 internal/app 78.9
 internal/db 79.1
-internal/model 93.4
 internal/modules/alerts/app 99.0
 internal/modules/alerts/domain 99.0
 internal/modules/alerts/http 97.9
@@ -15,6 +14,10 @@ internal/modules/audit/app 94.0
 internal/modules/audit/domain 99.0
 internal/modules/audit/http 98.0
 internal/modules/audit/store 83.3
+internal/modules/billing/app 98.8
+internal/modules/billing/domain 98.7
+internal/modules/billing/http 97.9
+internal/modules/billing/store 89.4
 internal/modules/customer/app 99.0
 internal/modules/customer/domain 99.0
 internal/modules/customer/http 99.0
