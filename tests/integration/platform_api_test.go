@@ -263,7 +263,7 @@ func TestPlatformHealthAPI(t *testing.T) {
 	started := time.Now()
 	ctx, stop := context.WithCancel(everyone)
 	defer stop()
-	go e.svc.Jobs.Run(ctx)
+	go e.app.Jobs.Run(ctx)
 	waitFor(t, "every job to run", func() bool {
 		return scalar[int64](t, `SELECT COUNT(*) FROM job_runs WHERE started_at >= $1 AND name = 'retention'`, started) > 0
 	})

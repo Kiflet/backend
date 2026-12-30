@@ -1,5 +1,5 @@
 -- The audit module's own table, audit_logs: append-only, except for a
--- company's deletion (data's purgeTx).
+-- company's deletion (the data module's forgetting).
 
 -- name: CreateAuditLog :exec
 INSERT INTO audit_logs (
@@ -29,6 +29,6 @@ ORDER BY a.created_at DESC, a.id DESC
 LIMIT sqlc.arg(max_rows);
 
 -- name: DeleteTenantAuditLogs :exec
--- A deleted company's rows; only within purgeTx, which lets the
+-- A deleted company's rows; only within the data module's forgetting, which lets the
 -- append-only trigger allow it.
 DELETE FROM audit_logs WHERE tenant_id = $1;

@@ -52,17 +52,3 @@ func asStaff(next http.HandlerFunc) http.HandlerFunc {
 		next(w, r.WithContext(identity.WithActor(r.Context(), actor(r))))
 	}
 }
-
-// done answers an action that returns nothing.
-func (s *Server) done(w http.ResponseWriter, r *http.Request, err error) {
-	if err != nil {
-		s.apiError(w, r, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
-}
-
-// apiNotFound answers for a path whose ID isn't one.
-func (s *Server) apiNotFound(w http.ResponseWriter, r *http.Request) {
-	writeJSONError(w, r, http.StatusNotFound, "not_found", "Not found.")
-}

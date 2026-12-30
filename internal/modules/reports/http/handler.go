@@ -34,6 +34,11 @@ type alerts interface {
 	Newest(ctx context.Context, tenantID uuid.UUID, most int) ([]api.Alert, int, error)
 }
 
+// system is how Kiflet runs (app.System).
+type system interface {
+	Health(ctx context.Context, by identity.Actor) (app.Health, error)
+}
+
 // Handler answers the operations.
 type Handler struct{ Deps }
 
@@ -46,6 +51,9 @@ type Deps struct {
 	Alerts alerts
 	// DriverApp is the address that drivers get the app from.
 	DriverApp string
+	// System and Server are for whoever runs Kiflet.
+	System system
+	Server Server
 }
 
 // New makes a Handler.

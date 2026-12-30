@@ -228,7 +228,7 @@ func TestPushesThroughExpo(t *testing.T) {
 	// Not asked about at once: Expo doesn't know yet.
 	check := func() {
 		t.Helper()
-		if err := e.svc.Jobs.RunJob(everyone, "push_receipts"); err != nil {
+		if err := e.app.Jobs.Do(everyone, "push_receipts"); err != nil {
 			t.Fatal(err)
 		}
 	}

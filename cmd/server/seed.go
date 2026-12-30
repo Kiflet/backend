@@ -19,7 +19,6 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/kiflet/backend/internal/app"
-	"github.com/kiflet/backend/internal/model"
 	billing "github.com/kiflet/backend/internal/modules/billing/domain"
 	"github.com/kiflet/backend/internal/modules/driversync"
 	driversyncapp "github.com/kiflet/backend/internal/modules/driversync/app"
@@ -36,7 +35,6 @@ import (
 	"github.com/kiflet/backend/internal/platform/config"
 	"github.com/kiflet/backend/internal/platform/database"
 	"github.com/kiflet/backend/internal/platform/geo"
-	"github.com/kiflet/backend/internal/service"
 	"github.com/kiflet/backend/pkg/hash"
 )
 
@@ -121,7 +119,7 @@ func seed(ctx context.Context, cfg *config.Config, pool *pgxpool.Pool, log *slog
 	if err != nil {
 		return err
 	}
-	ci := service.ClientInfo{IP: "127.0.0.1", UserAgent: "seed"}
+	ci := identity.ClientInfo{IP: "127.0.0.1", UserAgent: "seed"}
 	rng := rand.New(rand.NewPCG(2026, 10)) //nolint:gosec // G404: demo data, the same on every seed
 	now := time.Now()
 
@@ -133,7 +131,7 @@ func seed(ctx context.Context, cfg *config.Config, pool *pgxpool.Pool, log *slog
 	if err != nil {
 		return fmt.Errorf("platform tenant: %w", err)
 	}
-	if _, err := pool.Exec(ctx, `UPDATE users SET role = $2 WHERE id = $1`, plat.Principal.UserID, model.RolePlatformAdmin); err != nil {
+	if _, err := pool.Exec(ctx, `UPDATE users SET role = $2 WHERE id = $1`, plat.Principal.UserID, identitydomain.RolePlatformAdmin); err != nil {
 		return err
 	}
 	// The platform's own account never pays: Enterprise limits, no period.
@@ -141,7 +139,7 @@ func seed(ctx context.Context, cfg *config.Config, pool *pgxpool.Pool, log *slog
 		return err
 	}
 	operator := plat.Principal
-	operator.Role = model.RolePlatformAdmin
+	operator.Role = identitydomain.RolePlatformAdmin
 
 	// The demo company.
 	res, err := a.SignUp.Register(ctx, identitydomain.SignUp{
@@ -170,8 +168,8 @@ func seed(ctx context.Context, cfg *config.Config, pool *pgxpool.Pool, log *slog
 	if err := a.Operator.MarkPaid(ctx, paid, invoice, "CBE-DEMO-0001", "Demo data"); err != nil {
 		return fmt.Errorf("demo payment: %w", err)
 	}
-	disp, err := a.Team.Invite(ctx, admin.Actor(service.SourceDashboard, ci.IP, ci.UserAgent), identitydomain.Details{
-		Name: "Dawit Bekele", Email: "dispatch@kiflet.et", Phone: "0911000003", Role: model.RoleDispatcher,
+	disp, err := a.Team.Invite(ctx, admin.Actor(identity.SourceDashboard, ci.IP, ci.UserAgent), identitydomain.Details{
+		Name: "Dawit Bekele", Email: "dispatch@kiflet.et", Phone: "0911000003", Role: identitydomain.RoleDispatcher,
 	})
 	if err != nil {
 		return fmt.Errorf("dispatcher: %w", err)
@@ -204,7 +202,7 @@ func seed(ctx context.Context, cfg *config.Config, pool *pgxpool.Pool, log *slog
 	}
 	var vehicleIDs []uuid.UUID
 	for _, v := range vehicles {
-		vh, err := a.Vehicles.Create(ctx, admin.Actor(service.SourceDashboard, ci.IP, ci.UserAgent), v)
+		vh, err := a.Vehicles.Create(ctx, admin.Actor(identity.SourceDashboard, ci.IP, ci.UserAgent), v)
 		if err != nil {
 			return fmt.Errorf("vehicle %s: %w", v.Plate, err)
 		}
@@ -224,7 +222,7 @@ func seed(ctx context.Context, cfg *config.Config, pool *pgxpool.Pool, log *slog
 	}
 	var drivers []identity.Account
 	for i, d := range driverInputs {
-		acct, err := a.Drivers.Add(ctx, admin.Actor(service.SourceDashboard, ci.IP, ci.UserAgent), fleetapp.DriverDetails{
+		acct, err := a.Drivers.Add(ctx, admin.Actor(identity.SourceDashboard, ci.IP, ci.UserAgent), fleetapp.DriverDetails{
 			Name: d.name, Phone: d.phone, VehicleID: vehicleIDs[i].String(), LicenceUntil: in(d.licence),
 		})
 		if err != nil {
@@ -236,9 +234,9 @@ func seed(ctx context.Context, cfg *config.Config, pool *pgxpool.Pool, log *slog
 		drivers = append(drivers, acct.Account)
 	}
 
-	officeActor := admin.Actor(service.SourceDashboard, ci.IP, ci.UserAgent)
-	driverActor := func(u identity.Account) service.Actor {
-		return service.Actor{UserID: u.ID, TenantID: tenantID, Name: u.Name, Role: model.RoleDriver, Source: service.SourceApp}
+	officeActor := admin.Actor(identity.SourceDashboard, ci.IP, ci.UserAgent)
+	driverActor := func(u identity.Account) identity.Actor {
+		return identity.Actor{UserID: u.ID, TenantID: tenantID, Name: u.Name, Role: identitydomain.RoleDriver, Source: identity.SourceApp}
 	}
 	pick := func(list []string) string { return list[rng.IntN(len(list))] }
 
@@ -277,12 +275,12 @@ func seed(ctx context.Context, cfg *config.Config, pool *pgxpool.Pool, log *slog
 	for i := range 48 {
 		r := demoRoutes[rng.IntN(len(demoRoutes))]
 		dr := i % len(drivers)
-		sh, err := book(r, dr, model.PriorityNormal)
+		sh, err := book(r, dr, shipmentsdomain.PriorityNormal)
 		if err != nil {
 			return fmt.Errorf("history shipment: %w", err)
 		}
 		driver := driverActor(drivers[dr])
-		for _, st := range []string{model.StatusInTransit, model.StatusArrived} {
+		for _, st := range []string{shipmentsdomain.StatusInTransit, shipmentsdomain.StatusArrived} {
 			if _, err := a.Moves.Change(ctx, driver, sh.ID, nil, shipments.StatusChange{Status: st}); err != nil {
 				return fmt.Errorf("history %s: %w", st, err)
 			}
@@ -335,15 +333,15 @@ func seed(ctx context.Context, cfg *config.Config, pool *pgxpool.Pool, log *slog
 		progress float64
 	}
 	board := []active{
-		{demoRoute{"Addis Ababa", "Djibouti"}, 0, model.PriorityHigh, []string{model.StatusInTransit}, "", 0.45},
-		{demoRoute{"Addis Ababa", "Hawassa"}, 1, model.PriorityNormal, []string{model.StatusInTransit}, "", 0.7},
-		{demoRoute{"Addis Ababa", "Mekelle"}, 2, model.PriorityNormal, []string{model.StatusInTransit, model.StatusDelayed}, "road_conditions", 0.3},
-		{demoRoute{"Adama", "Addis Ababa"}, 3, model.PriorityNormal, []string{model.StatusInTransit, model.StatusArrived}, "", 1},
-		{demoRoute{"Addis Ababa", "Dire Dawa"}, 4, model.PriorityUrgent, []string{model.StatusInTransit, model.StatusIssue}, "breakdown", 0.55},
-		{demoRoute{"Addis Ababa", "Bahir Dar"}, 0, model.PriorityNormal, nil, "", 0},
-		{demoRoute{"Addis Ababa", "Jimma"}, 1, model.PriorityNormal, nil, "", 0},
-		{demoRoute{"Addis Ababa", "Adama"}, -1, model.PriorityHigh, nil, "", 0},
-		{demoRoute{"Addis Ababa", "Gondar"}, -1, model.PriorityNormal, nil, "", 0},
+		{demoRoute{"Addis Ababa", "Djibouti"}, 0, shipmentsdomain.PriorityHigh, []string{shipmentsdomain.StatusInTransit}, "", 0.45},
+		{demoRoute{"Addis Ababa", "Hawassa"}, 1, shipmentsdomain.PriorityNormal, []string{shipmentsdomain.StatusInTransit}, "", 0.7},
+		{demoRoute{"Addis Ababa", "Mekelle"}, 2, shipmentsdomain.PriorityNormal, []string{shipmentsdomain.StatusInTransit, shipmentsdomain.StatusDelayed}, "road_conditions", 0.3},
+		{demoRoute{"Adama", "Addis Ababa"}, 3, shipmentsdomain.PriorityNormal, []string{shipmentsdomain.StatusInTransit, shipmentsdomain.StatusArrived}, "", 1},
+		{demoRoute{"Addis Ababa", "Dire Dawa"}, 4, shipmentsdomain.PriorityUrgent, []string{shipmentsdomain.StatusInTransit, shipmentsdomain.StatusIssue}, "breakdown", 0.55},
+		{demoRoute{"Addis Ababa", "Bahir Dar"}, 0, shipmentsdomain.PriorityNormal, nil, "", 0},
+		{demoRoute{"Addis Ababa", "Jimma"}, 1, shipmentsdomain.PriorityNormal, nil, "", 0},
+		{demoRoute{"Addis Ababa", "Adama"}, -1, shipmentsdomain.PriorityHigh, nil, "", 0},
+		{demoRoute{"Addis Ababa", "Gondar"}, -1, shipmentsdomain.PriorityNormal, nil, "", 0},
 	}
 	for _, b := range board {
 		sh, err := book(b.route, b.driver, b.priority)
@@ -356,7 +354,7 @@ func seed(ctx context.Context, cfg *config.Config, pool *pgxpool.Pool, log *slog
 		u := drivers[b.driver]
 		for _, st := range b.status {
 			reason := ""
-			if st == model.StatusDelayed || st == model.StatusIssue {
+			if st == shipmentsdomain.StatusDelayed || st == shipmentsdomain.StatusIssue {
 				reason = b.reason
 			}
 			if _, err := a.Moves.Change(ctx, driverActor(u), sh.ID, nil, shipments.StatusChange{Status: st, Reason: reason}); err != nil {

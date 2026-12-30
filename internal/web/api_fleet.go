@@ -2,14 +2,11 @@ package web
 
 import (
 	"net/http"
-	"slices"
-	"strconv"
 
 	"github.com/go-chi/chi/v5"
 
 	apihttp "github.com/kiflet/backend/internal/http"
-	"github.com/kiflet/backend/internal/platform/api"
-	"github.com/kiflet/backend/internal/service"
+	"github.com/kiflet/backend/internal/modules/identity"
 )
 
 // The routes of the pages about drivers, vehicles and the office's staff, whose
@@ -31,7 +28,7 @@ func (s *Server) mountFleetAPI(r chi.Router) {
 		r.Post("/broadcasts", asStaff(s.replays.Once(s.ops.SendBroadcast)))
 
 		r.Group(func(r chi.Router) {
-			r.Use(s.requireAPIRole((*service.Principal).CanManageFleet))
+			r.Use(s.requireAPIRole((*identity.Principal).CanManageFleet))
 			r.Get("/drivers/options", s.ops.GetDriverOptions)
 			r.Post("/drivers", asStaff(s.replays.Once(s.ops.CreateDriver)))
 			r.Patch("/drivers/{id}", asStaff(s.ops.UpdateDriver))
@@ -44,7 +41,7 @@ func (s *Server) mountFleetAPI(r chi.Router) {
 		})
 
 		r.Group(func(r chi.Router) {
-			r.Use(s.requireAPIRole((*service.Principal).CanManageCompany))
+			r.Use(s.requireAPIRole((*identity.Principal).CanManageCompany))
 			r.Post("/drivers/{id}/anonymise", asStaff(s.ops.AnonymiseDriver))
 			r.Get("/team", s.ops.ListTeam)
 			r.Post("/team", asStaff(s.replays.Once(s.ops.InviteStaff)))
@@ -58,41 +55,14 @@ func (s *Server) mountFleetAPI(r chi.Router) {
 }
 
 // requireAPIRole lets in someone whose role allows it.
-func (s *Server) requireAPIRole(allowed func(*service.Principal) bool) func(http.Handler) http.Handler {
+func (s *Server) requireAPIRole(allowed func(*identity.Principal) bool) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if !allowed(principal(r)) {
-				s.apiError(w, r, service.ErrUnauthorized)
+				s.apiError(w, r, identity.ErrNotAllowed)
 				return
 			}
 			next.ServeHTTP(w, r)
 		})
 	}
-}
-
-// officeCode is a code with the office's words for it.
-func officeCode(kind, code string) api.CodeLabel {
-	return apihttp.Code(kind, code)
-}
-
-// askedTab is the tab a request names, one of codes; none is the first.
-func askedTab(r *http.Request, codes []string) (string, error) {
-	tab := r.URL.Query().Get("tab")
-	switch {
-	case tab == "":
-		return codes[0], nil
-	case !slices.Contains(codes, tab):
-		return "", &service.Error{Kind: service.KindInvalid, Field: "tab", Message: "There is no tab " + strconv.Quote(tab) + "."}
-	}
-	return tab, nil
-}
-
-// askedPage reads page and per_page: 50 a page, at most 100.
-func askedPage(r *http.Request) (page, perPage int) {
-	page, _ = strconv.Atoi(r.URL.Query().Get("page"))
-	perPage, _ = strconv.Atoi(r.URL.Query().Get("per_page"))
-	if perPage <= 0 || perPage > 100 {
-		perPage = 50
-	}
-	return max(page, 1), perPage
 }

@@ -131,6 +131,29 @@ func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (User, e
 	return i, err
 }
 
+const forgetUser = `-- name: ForgetUser :execrows
+UPDATE users
+SET full_name = $1, phone = NULL, email = NULL, password_hash = NULL, pin_hash = NULL,
+    email_verified_at = NULL, alert_emails = '{}', alert_sms = '{}', language = NULL, vehicle_id = NULL,
+    licence_expires_on = NULL, anonymised_at = NOW(), updated_at = NOW()
+WHERE id = $2 AND tenant_id = $3 AND NOT is_active AND anonymised_at IS NULL
+`
+
+type ForgetUserParams struct {
+	FullName string    `db:"full_name" json:"full_name"`
+	ID       uuid.UUID `db:"id" json:"id"`
+	TenantID uuid.UUID `db:"tenant_id" json:"tenant_id"`
+}
+
+// A person who has left: what identifies them goes, their history stays (AC-041.6).
+func (q *Queries) ForgetUser(ctx context.Context, arg ForgetUserParams) (int64, error) {
+	result, err := q.db.Exec(ctx, forgetUser, arg.FullName, arg.ID, arg.TenantID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const getUserByEmail = `-- name: GetUserByEmail :one
 SELECT id, tenant_id, role, full_name, phone, email, password_hash, pin_hash, is_active, created_at, updated_at, failed_login_attempts, locked_until, password_reset_required, vehicle_id, last_login_at, email_verified_at, alert_emails, language, app_battery_saver, app_vibrate, anonymised_at, alerts_seen_at, licence_expires_on, alert_sms, version FROM users
 WHERE lower(email) = lower($1)
@@ -184,7 +207,7 @@ type GetUserByIDParams struct {
 
 // The identity module's people: who they are, their role and how they
 // sign in. The driver profile columns (vehicle_id, licence_expires_on and
-// the app settings) are fleet's: sqlc/queries/drivers.sql until it moves.
+// the app settings) are fleet's.
 func (q *Queries) GetUserByID(ctx context.Context, arg GetUserByIDParams) (User, error) {
 	row := q.db.QueryRow(ctx, getUserByID, arg.ID, arg.TenantID)
 	var i User

@@ -19,6 +19,7 @@ import (
 	"github.com/testcontainers/testcontainers-go/wait"
 
 	"github.com/kiflet/backend/internal/platform/database"
+	"github.com/kiflet/backend/internal/platform/jobs"
 )
 
 // pgbouncerImage is the version deployments/ runs.
@@ -135,7 +136,7 @@ func TestOneSchedulerLeadsBehindPgBouncer(t *testing.T) {
 		stop[i] = cancel
 		var done sync.WaitGroup
 		done.Go(func() {
-			e.svc.Jobs.Schedule(ctx, func(context.Context, string) error {
+			e.app.Jobs.Schedule(ctx, func(context.Context, jobs.Job) error {
 				named[i].Add(1)
 				return nil
 			})

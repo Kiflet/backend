@@ -20,7 +20,7 @@ func TestRetentionGoesOn(t *testing.T) {
 	defer exec(t, `DROP FUNCTION test_refuse CASCADE`)
 	exec(t, `CREATE TRIGGER test_refuse BEFORE DELETE ON alerts FOR EACH STATEMENT EXECUTE FUNCTION test_refuse()`)
 
-	err := e.svc.Jobs.Retention(everyone)
+	err := e.job(everyone, "retention")
 	if err == nil || !strings.Contains(err.Error(), "alerts: ") || !strings.Contains(err.Error(), "not today") {
 		t.Errorf("the part that failed: %v", err)
 	}

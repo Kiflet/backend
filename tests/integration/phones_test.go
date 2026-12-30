@@ -173,7 +173,7 @@ func TestDriverDiagnostics(t *testing.T) {
 		t.Errorf("%d reports kept, want 20", n)
 	}
 	exec(t, `UPDATE driver_diagnostics SET created_at = NOW() - INTERVAL '31 days' WHERE driver_id = $1`, driverID)
-	if err := e.svc.Jobs.Retention(everyone); err != nil {
+	if err := e.job(everyone, "retention"); err != nil {
 		t.Fatal(err)
 	}
 	if n := count(); n != 0 {

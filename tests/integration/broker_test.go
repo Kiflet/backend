@@ -31,7 +31,7 @@ import (
 	"github.com/kiflet/backend/internal/modules/shipments"
 	"github.com/kiflet/backend/internal/platform/api"
 	"github.com/kiflet/backend/internal/platform/config"
-	"github.com/kiflet/backend/internal/service"
+	"github.com/kiflet/backend/internal/platform/jobs"
 	"github.com/kiflet/backend/pkg/broker"
 	"github.com/kiflet/backend/pkg/console"
 	"github.com/kiflet/backend/pkg/logger"
@@ -578,23 +578,14 @@ func TestParkedMessages(t *testing.T) {
 func TestScheduledJobs(t *testing.T) {
 	amqpURL := rabbitURL(t)
 	runs := func() map[string]int64 {
-		got := map[string]int64{}
-		for _, name := range service.JobNames() {
-			got[name] = scalar[int64](t, `SELECT COALESCE((SELECT runs FROM job_runs WHERE name = $1), 0)`, name)
-		}
-		return got
+		return scalar[map[string]int64](t, `SELECT COALESCE(jsonb_object_agg(name, runs), '{}') FROM job_runs`)
 	}
 	before := runs()
 	first, second := newEnv(t, withRabbitMQ(amqpURL), withJobs), newEnv(t, withRabbitMQ(amqpURL), withJobs)
 
 	within(t, 30*time.Second, "every job run", func() bool {
 		now := runs()
-		for name := range now {
-			if now[name] == before[name] {
-				return false
-			}
-		}
-		return true
+		return !slices.ContainsFunc(first.app.Jobs.List, func(j jobs.Job) bool { return now[j.Name] == before[j.Name] })
 	})
 	// Until the next minute, nothing runs again.
 	time.Sleep(2 * time.Second)

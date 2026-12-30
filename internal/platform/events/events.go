@@ -25,6 +25,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/kiflet/backend/internal/platform/database"
+	"github.com/kiflet/backend/internal/platform/events/store"
 	"github.com/kiflet/backend/pkg/tracing"
 )
 
@@ -147,9 +148,10 @@ func (b *InProcess) write(ctx context.Context, conn database.Conn, e Event) erro
 	if err != nil {
 		return fmt.Errorf("event %s: %w", e.Type, err)
 	}
-	_, err = conn.Exec(ctx, `INSERT INTO event_outbox (id, tenant_id, type, version, exchange, routing_key, payload, created_at, trace_id)
-		VALUES ($1, $2, $3, 1, 'kiflet.events', $3, $4, $5, NULLIF($6, ''))`,
-		uuid.New(), database.OrNull(e.TenantID), e.Type, raw, b.now(), tracing.Carrier(ctx))
+	err = store.New(conn).WriteEvent(ctx, store.WriteEventParams{
+		ID: uuid.New(), TenantID: database.OrNull(e.TenantID), Type: e.Type, Payload: raw,
+		CreatedAt: b.now(), TraceID: database.OrNull(tracing.Carrier(ctx)),
+	})
 	if err != nil {
 		return fmt.Errorf("write event %s to the outbox: %w", e.Type, err)
 	}

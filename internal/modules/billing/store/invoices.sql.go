@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-
 	"github.com/kiflet/backend/internal/modules/billing/domain"
 )
 
@@ -454,6 +453,33 @@ func (q *Queries) VoidInvoice(ctx context.Context, arg VoidInvoiceParams) (int64
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const voidOpenInvoices = `-- name: VoidOpenInvoices :many
+UPDATE invoices SET status = 'void', voided_at = NOW()
+WHERE tenant_id = $1 AND status = 'open'
+RETURNING number
+`
+
+// Invoices outlive a deleted company; those still open are cancelled.
+func (q *Queries) VoidOpenInvoices(ctx context.Context, tenantID *uuid.UUID) ([]string, error) {
+	rows, err := q.db.Query(ctx, voidOpenInvoices, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var number string
+		if err := rows.Scan(&number); err != nil {
+			return nil, err
+		}
+		items = append(items, number)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const voidOpenPlanInvoices = `-- name: VoidOpenPlanInvoices :exec

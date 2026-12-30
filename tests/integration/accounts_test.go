@@ -97,7 +97,7 @@ func TestRetentionClearsAccountLinks(t *testing.T) {
 	exec(t, `INSERT INTO pending_signups (token_hash, company, city, full_name, email, phone, password_hash, expires_at)
 		VALUES ($1, 'Stale Co', 'Adama', 'Someone', $2, $3, 'x', NOW() - INTERVAL '1 minute')`, "stale-"+ph, ph+"@example.et", ph)
 
-	if err := e.svc.Jobs.Retention(everyone); err != nil {
+	if err := e.job(everyone, "retention"); err != nil {
 		t.Fatal(err)
 	}
 	if n := scalar[int64](t, `SELECT COUNT(*) FROM email_tokens WHERE email = $1`, office.email); n != 0 {

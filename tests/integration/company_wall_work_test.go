@@ -179,7 +179,7 @@ func TestBackgroundWorkIsWalledOff(t *testing.T) {
 		t.Fatal(err)
 	}
 	w.confined(t, "late loads", []string{ours, theirs}, "CreateAlert", "ListEmailCopies")
-	if err := e.svc.Jobs.CheckPapers(everyone); err != nil {
+	if err := e.job(everyone, "papers_check"); err != nil {
 		t.Fatal(err)
 	}
 	w.confined(t, "a licence running out", []string{ours}, "AcknowledgePapersAlerts", "CreateAlert")

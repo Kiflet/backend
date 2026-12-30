@@ -46,7 +46,7 @@ func TestDriverLicence(t *testing.T) {
 	}
 
 	for range 2 {
-		if err := e.svc.Jobs.CheckPapers(ctx); err != nil {
+		if err := e.job(ctx, "papers_check"); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -68,7 +68,7 @@ func TestDriverLicence(t *testing.T) {
 	// It runs out: the reminder gives way to a critical alert, and the
 	// driver can't be given a trip.
 	exec(t, `UPDATE users SET licence_expires_on = CURRENT_DATE - 2 WHERE id = $1`, driverID)
-	if err := e.svc.Jobs.CheckPapers(ctx); err != nil {
+	if err := e.job(ctx, "papers_check"); err != nil {
 		t.Fatal(err)
 	}
 	if got := open(); got != "critical" {
@@ -113,7 +113,7 @@ func TestVehiclePapers(t *testing.T) {
 		t.Errorf("the vehicles page should say the inspection is due: %+v", due)
 	}
 
-	if err := e.svc.Jobs.CheckPapers(ctx); err != nil {
+	if err := e.job(ctx, "papers_check"); err != nil {
 		t.Fatal(err)
 	}
 	open := func() string {
@@ -128,7 +128,7 @@ func TestVehiclePapers(t *testing.T) {
 
 	// Insurance lapses too: each paper has its own alert.
 	office.call(http.StatusOK, "PATCH", path, fields{"insurance_expires_on": inDays(-1)}, nil)
-	if err := e.svc.Jobs.CheckPapers(ctx); err != nil {
+	if err := e.job(ctx, "papers_check"); err != nil {
 		t.Fatal(err)
 	}
 	if got := open(); got != "inspection_due:warning,insurance_due:critical" {

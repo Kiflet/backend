@@ -14,19 +14,14 @@ var queryName = regexp.MustCompile(`(?m)^-- name: (\w+) :(\w+)`)
 // query is one that sqlc generates a method from. kind is one, many or exec.
 type query struct{ file, name, kind, body string }
 
-// everyQuery are the queries of the app: internal/db's, the modules', and those of the
-// platform packages that keep something.
+// everyQuery are the queries of the app: the modules', and those of the platform packages
+// that keep something.
 func everyQuery(t *testing.T) []query {
 	t.Helper()
-	files, err := filepath.Glob("queries/*.sql")
+	files, err := filepath.Glob("../internal/*/*/store/queries/*.sql")
 	if err != nil {
 		t.Fatal(err)
 	}
-	stores, err := filepath.Glob("../internal/*/*/store/queries/*.sql")
-	if err != nil {
-		t.Fatal(err)
-	}
-	files = append(files, stores...)
 	if len(files) < 20 {
 		t.Fatalf("found only %d queries files", len(files))
 	}

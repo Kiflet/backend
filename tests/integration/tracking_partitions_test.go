@@ -38,7 +38,7 @@ func TestTrackingPartitions(t *testing.T) {
 	if p := where("40 days"); p != "tracking_events_default" {
 		t.Fatalf("a position from 40 days ago went to %s, want the default partition", p)
 	}
-	if err := e.svc.Jobs.TrackingPartitions(ctx); err != nil {
+	if err := e.job(ctx, "tracking_partitions"); err != nil {
 		t.Fatal(err)
 	}
 	if p := where("40 days"); p == "tracking_events_default" {
@@ -49,7 +49,7 @@ func TestTrackingPartitions(t *testing.T) {
 	}
 
 	// Retention: 100 days ago goes, 40 days ago and today stay.
-	if err := e.svc.Jobs.Retention(ctx); err != nil {
+	if err := e.job(ctx, "retention"); err != nil {
 		t.Fatal(err)
 	}
 	if n := scalar[int64](t, `SELECT count(*) FROM tracking_events WHERE shipment_id = $1`, id); n != 2 {

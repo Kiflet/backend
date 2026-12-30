@@ -65,7 +65,7 @@ help:
 	@echo "  make migrate            apply migrations"
 	@echo "  make vet                go vet, the tests included"
 	@echo "  make lint               golangci-lint, the JavaScript parsed, and a secret scan of the history"
-	@echo "  make sqlc               regenerate internal/db from sqlc/queries"
+	@echo "  make sqlc               regenerate the modules' stores from their queries"
 	@echo "  make docker-build       build the production image and the sandbox's"
 
 db:

@@ -1,7 +1,6 @@
 package web
 
 import (
-	"encoding/json"
 	"net/http"
 	"strings"
 
@@ -11,8 +10,6 @@ import (
 
 // The answers of the operations still in this package, in the shape
 // internal/http gives every operation's.
-
-func writeJSON(w http.ResponseWriter, status int, v any) { apihttp.WriteJSON(w, status, v) }
 
 // notFound answers for an address nothing here has.
 func notFound(w http.ResponseWriter, r *http.Request) {
@@ -35,11 +32,4 @@ func (s *Server) apiError(w http.ResponseWriter, r *http.Request, err error) {
 // words in it.
 func (s *Server) apiErrorIn(w http.ResponseWriter, r *http.Request, lang string, err error) {
 	apihttp.NewErrors(s.log).Write(w, r, lang, err)
-}
-
-func decodeJSON(r *http.Request, v any) error {
-	if err := json.NewDecoder(r.Body).Decode(v); err != nil {
-		return apihttp.BodyError(err)
-	}
-	return nil
 }

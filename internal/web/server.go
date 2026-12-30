@@ -7,7 +7,6 @@ import (
 	"embed"
 	"io/fs"
 	"log/slog"
-	"math"
 	"net/http"
 	"os"
 	"time"
@@ -25,8 +24,6 @@ import (
 	"github.com/kiflet/backend/internal/platform/api"
 	"github.com/kiflet/backend/internal/platform/config"
 	"github.com/kiflet/backend/internal/platform/database"
-	"github.com/kiflet/backend/internal/service"
-	"github.com/kiflet/backend/pkg/metrics"
 	"github.com/kiflet/backend/pkg/websocket"
 )
 
@@ -35,21 +32,16 @@ var embedded embed.FS
 
 // Server holds what the handlers need.
 type Server struct {
-	cfg     *config.Config
-	svc     *service.Services
-	log     *slog.Logger
-	hub     *websocket.Hub
-	pool    *database.Pool
-	assets  fs.FS
-	version string
+	cfg    *config.Config
+	log    *slog.Logger
+	hub    *websocket.Hub
+	pool   *database.Pool
+	assets fs.FS
 	// driverBuild is the driver app's version, served as
 	// /driver/build.json (driver.go). Nil with DEV_RELOAD, which works it
 	// out on each request.
 	driverBuild []byte
 	upgrader    gorillaws.Upgrader
-	mockSMS     bool
-	mockMail    bool
-	started     time.Time
 	// redis, when set, keeps the request limits' counts, shared by every
 	// instance.
 	redis redis.UniversalClient
@@ -98,8 +90,10 @@ type Modules struct {
 	Operations *api.ServerInterfaceWrapper
 	// Noted goes before the driver's sync and reports (driversync/http.Handler).
 	Noted func(http.HandlerFunc) http.HandlerFunc
-	Texts TextCallbacks
-	Keys  Keys
+	// Replays has a create run once for each Idempotency-Key.
+	Replays apihttp.Replays
+	Texts   TextCallbacks
+	Keys    Keys
 	// Payments answer the payment providers' calls, by the provider's code, and Simulator
 	// plays the providers; nil unless payments are simulated (billing/http).
 	Payments  map[string]http.Handler
@@ -129,30 +123,21 @@ func Version(reload bool) (string, error) {
 
 // New builds the server.
 // rdb, when not nil, shares the request limits between instances.
-func New(cfg *config.Config, svc *service.Services, pool *database.Pool, hub *websocket.Hub, rdb redis.UniversalClient, modules Modules, log *slog.Logger) (*Server, error) {
+func New(
+	cfg *config.Config, pool *database.Pool, hub *websocket.Hub, rdb redis.UniversalClient, modules Modules,
+	log *slog.Logger,
+) (*Server, error) {
 	assets, err := openAssets(cfg.HTTP.DevReload)
 	if err != nil {
 		return nil, err
 	}
 	s := &Server{
-		cfg: cfg, svc: svc, log: log, hub: hub, pool: pool, assets: assets, started: time.Now(), redis: rdb,
-		replays: apihttp.NewReplays(svc.Idempotency, log),
+		cfg: cfg, log: log, hub: hub, pool: pool, assets: assets, redis: rdb,
+		replays: modules.Replays,
 		ops:     modules.Operations, noted: modules.Noted, texts: modules.Texts, keys: modules.Keys,
 		payments: modules.Payments, simulator: modules.Simulator,
 		sessions: modules.Sessions, access: modules.Access, cookies: modules.Cookies,
-		mockSMS: cfg.SMS.Provider == config.Mock, mockMail: cfg.Mail.Provider == config.Mock,
 	}
-	if cfg.Storage.Type == "local" {
-		dir := cfg.Storage.Path
-		metrics.WatchDisk(func() float64 {
-			free, total, err := diskSpace(dir)
-			if err != nil || total == 0 {
-				return math.NaN()
-			}
-			return float64(free) / float64(total)
-		})
-	}
-	s.version = assetVersion(assets)
 	if !cfg.HTTP.DevReload {
 		if s.driverBuild, err = driverBuild(assets); err != nil {
 			return nil, err

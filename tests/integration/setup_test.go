@@ -42,7 +42,6 @@ import (
 	"github.com/kiflet/backend/internal/platform/api"
 	"github.com/kiflet/backend/internal/platform/config"
 	"github.com/kiflet/backend/internal/platform/database"
-	"github.com/kiflet/backend/internal/service"
 	"github.com/kiflet/backend/migrations"
 	"github.com/kiflet/backend/pkg/console"
 	"github.com/kiflet/backend/pkg/logger"
@@ -155,7 +154,6 @@ type env struct {
 	t     *testing.T
 	srv   *httptest.Server
 	app   *app.App
-	svc   *service.Services
 	stop  func() // stops the background workers, once they finish what they hold
 	inbox *console.Console
 	// texts, when set, are the texts a phone has received, for an app whose
@@ -228,7 +226,7 @@ func newEnv(t *testing.T, options ...func(*setup)) *env {
 	if err != nil {
 		t.Fatal(err)
 	}
-	e := &env{t: t, srv: ts, app: a, svc: a.Services, inbox: inbox, texts: s.texts, seen: map[string]time.Time{}, files: cfg.Storage.Path}
+	e := &env{t: t, srv: ts, app: a, inbox: inbox, texts: s.texts, seen: map[string]time.Time{}, files: cfg.Storage.Path}
 	if os.Getenv("TEST_RABBITMQ") != "" && e.texts == nil {
 		// Any running app's worker may take a text from the shared queue,
 		// as with one real provider: every running app's outbox is read.
@@ -245,6 +243,16 @@ func newEnv(t *testing.T, options ...func(*setup)) *env {
 	ts.Start()
 	t.Cleanup(ts.Close)
 	return e
+}
+
+// job does one of the timed jobs now, whichever process has its turn.
+func (e *env) job(ctx context.Context, name string) error {
+	e.t.Helper()
+	job, ok := e.app.Jobs.List.Find(name)
+	if !ok {
+		e.t.Fatalf("there is no job %q", name)
+	}
+	return job.Do(ctx)
 }
 
 // work starts the app's background workers, as the server does on start.
