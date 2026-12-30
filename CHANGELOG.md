@@ -904,6 +904,15 @@ What changed in each release, newest first.
   that phones hold stay good. An error in closing the alert of a driver not heard
   from, or in reading the driver's company or usual vehicle, is no longer passed
   over in silence. Clients see no difference.
+- **The billing module has what companies pay for** (`docs/rewrite.md`, step 5):
+  the plans, choosing one, renewing it, turning that off, invoices, paying them,
+  what the providers report, the texts beyond a month's allowance, the reminders,
+  the operator's side and the pages that play a provider while payments are
+  simulated. What a choice of plan comes to, when a period runs, what a company
+  owes and may still do, and the words of every email are rules of their own, apart
+  from the database, so each case is one line of a test. A provider that can't be
+  reached, when noting that fails too, and an offer whose open invoice can't be
+  read are no longer passed over in silence. Clients see no difference.
 - **The integrations module has API keys and webhooks** (`docs/rewrite.md`, step
   5): making, revoking and recognising a key; a company's webhooks; what each was
   sent, sending it again, and the sending itself. Which changes to a load are sent,

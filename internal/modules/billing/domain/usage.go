@@ -130,7 +130,7 @@ func (u Use) Alerts(now time.Time) []alerts.Alert {
 		said := fmt.Sprintf("%s of the %s text messages included this month have been sent.",
 			text.Number(u.Sent), text.Number(int64(u.Texts)))
 		if u.Plan != Trial {
-			said += fmt.Sprintf(" Texts keep going out beyond that, at %s each on next month's invoice.", Money(ExtraText))
+			said += " Texts keep going out beyond that, at " + Money(ExtraText) + " each on next month's invoice."
 		}
 		out = append(out, alerts.Alert{
 			TenantID: u.Company, Type: alerts.SMSQuotaNear, Severity: alerts.Info, Message: said,

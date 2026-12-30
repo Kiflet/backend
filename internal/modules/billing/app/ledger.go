@@ -51,7 +51,8 @@ func (l *Ledger) Settle(ctx context.Context, provider string, n payments.Notific
 		if n.Status == payments.StatusPaid {
 			if n.Amount != p.Amount {
 				l.books.Log.WarnContext(ctx, "a payment was reported with another amount",
-					slog.String("reference", p.Reference), slog.Int64("expected", p.Amount), slog.Int64("reported", n.Amount))
+					slog.String("reference", p.Reference), slog.Int64("expected", p.Amount),
+					slog.Int64("reported", n.Amount))
 				return apperror.Invalid("amount", "The amount does not match the payment.")
 			}
 			p.Status = domain.PaymentPaid
@@ -247,7 +248,8 @@ func (l *Ledger) AskAll(ctx context.Context) error {
 			break
 		}
 		if err := l.ask(ctx, p.ID, domain.AskEvery); err != nil {
-			l.books.Log.WarnContext(ctx, "ask how a payment went", logger.Err(err), slog.String("reference", p.Reference))
+			l.books.Log.WarnContext(ctx, "ask how a payment went",
+				logger.Err(err), slog.String("reference", p.Reference))
 		}
 	}
 	return nil

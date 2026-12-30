@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"errors"
 	"testing"
 	"time"
 
@@ -92,10 +93,13 @@ func TestNoPlace(t *testing.T) {
 func TestExtendTrial(t *testing.T) {
 	a := trying()
 	for _, days := range []int{0, -1, 91} {
-		_, err := a.ExtendTrial(days, now)
+		err := MoreDays(days)
 		if e, ok := apperror.As(err); !ok || e.Field != "days" {
 			t.Errorf("%d days: %v, want them refused", days, err)
 		}
+	}
+	if err := errors.Join(MoreDays(1), MoreDays(90)); err != nil {
+		t.Error(err)
 	}
 	got, err := a.ExtendTrial(90, now)
 	if err != nil || !got.Equal(a.TrialEnds.AddDate(0, 0, 90)) {

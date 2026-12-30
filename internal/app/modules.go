@@ -42,6 +42,7 @@ import (
 	"github.com/kiflet/backend/internal/platform/live"
 	"github.com/kiflet/backend/internal/platform/work"
 	"github.com/kiflet/backend/internal/service"
+	"github.com/kiflet/backend/internal/web"
 	"github.com/kiflet/backend/pkg/storage"
 )
 
@@ -152,6 +153,15 @@ func (m modules) forServices() service.Deps {
 	}
 }
 
+// forWeb is what the web server needs of the modules, but for what is made after them.
+func (m modules) forWeb() web.Modules {
+	return web.Modules{
+		Whereabouts: m.tracking.fleet, Alerts: m.alerts.inbox, Keys: m.keys,
+		Payments: m.billing.callbacks, Simulator: m.billing.simulator, Operator: m.billing.operator, Usage: m.billing.usage,
+		Companies: m.companies, Sessions: m.sessions, Access: m.access,
+	}
+}
+
 // integrations are the operations of the API about a company's keys and webhooks.
 func (m modules) integrations(site string) *integrationsOperations {
 	return integrationshttp.New(integrationshttp.Deps{
@@ -179,7 +189,8 @@ func newFleet(cfg *config.Config, pool *database.Pool, mods modules, svc *servic
 	services := svc.ForFleet
 	f := fleetModule{
 		vehicles: fleetapp.NewVehicles(fleetapp.VehiclesDeps{
-			DB: pool, Audit: mods.audit, Alerts: mods.alerts.alerts, Standing: mods.plans, Loads: services, Today: today,
+			DB: pool, Audit: mods.audit, Alerts: mods.alerts.alerts, Standing: mods.plans, Loads: services,
+			Today: today,
 		}),
 		drivers: fleetapp.NewDrivers(fleetapp.DriversDeps{
 			DB: pool, Accounts: mods.accounts, Access: mods.access, Details: svc.Data, People: mods.users,

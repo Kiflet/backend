@@ -50,7 +50,8 @@ func (h *Handler) GetBilling(ctx context.Context, _ api.GetBillingRequestObject)
 		Standing: StandingJSON(o.Standing, true), Renews: o.Running && !o.Ending,
 		Plan: planJSON(o), NextPeriod: nextPeriod(o),
 		ThisMonth: api.BillingMonth{
-			Booked: int(used.Booked), Delivered: int(used.Delivered), Vehicles: int(used.Vehicles), Staff: int(used.Staff),
+			Booked: int(used.Booked), Delivered: int(used.Delivered),
+			Vehicles: int(used.Vehicles), Staff: int(used.Staff),
 		},
 		Drivers: api.Allowance{Used: int(used.Drivers), Allowed: int(used.DriversAllowed)},
 		Texts:   api.Allowance{Used: int(used.Texts), Allowed: int(used.TextsAllowed)},

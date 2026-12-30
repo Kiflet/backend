@@ -140,13 +140,18 @@ func (a Account) NoPlace() error {
 		"Deactivate one, or move to a bigger plan on the Billing page.", PlanName(a.Plan), a.Drivers))
 }
 
-// ExtendTrial is when a company's free trial ends with more days, which count from now for a
-// trial that has ended.
-func (a Account) ExtendTrial(days int, now time.Time) (time.Time, error) {
+// MoreDays refuses a number of days that no trial is extended by, whoever's it is.
+func MoreDays(days int) error {
 	const most = 90
 	if days < 1 || days > most {
-		return time.Time{}, apperror.Invalid("days", "Extend by 1 to 90 days.")
+		return apperror.Invalid("days", "Extend by 1 to 90 days.")
 	}
+	return nil
+}
+
+// ExtendTrial is when a company's free trial ends with more days (MoreDays), which count
+// from now for a trial that has ended.
+func (a Account) ExtendTrial(days int, now time.Time) (time.Time, error) {
 	if !a.OnTrial() {
 		return time.Time{}, apperror.Conflict(a.Name + " is not on a free trial.")
 	}

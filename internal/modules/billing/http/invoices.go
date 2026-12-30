@@ -37,8 +37,9 @@ func (h *Handler) invoiceJSON(d app.Detail) api.Invoice {
 		PeriodStart: apihttp.UTC(i.PeriodStart), PeriodEnd: apihttp.UTC(i.PeriodEnd),
 		Plan: PlanJSON(i.Plan), Cycle: apihttp.Code(text.KindCycle, i.Cycle),
 		BilledTo:       api.BilledTo{Name: i.BilledTo.Name, Tin: i.BilledTo.TIN, City: i.BilledTo.City},
-		SubtotalSantim: int(i.Subtotal), VatPercent: domain.VATPercent, VatSantim: int(i.VAT), TotalSantim: sum.TotalSantim,
-		Lines: make([]api.InvoiceLine, len(i.Lines)), Payments: make([]api.InvoicePayment, len(d.Payments)),
+		SubtotalSantim: int(i.Subtotal), VatPercent: domain.VATPercent, VatSantim: int(i.VAT),
+		TotalSantim: sum.TotalSantim,
+		Lines:       make([]api.InvoiceLine, len(i.Lines)), Payments: make([]api.InvoicePayment, len(d.Payments)),
 		SupportEmail: h.SupportEmail,
 	}
 	for n, l := range i.Lines {
@@ -54,7 +55,8 @@ func (h *Handler) invoiceJSON(d app.Detail) api.Invoice {
 	for n, p := range d.Payments {
 		out.Payments[n] = api.InvoicePayment{
 			Id: p.ID, Provider: h.providerJSON(p.Provider), Status: apihttp.Code(text.KindPayment, p.Status),
-			AmountSantim: int(p.Amount), At: p.CreatedAt.UTC(), Reference: p.Reference, Note: p.Note, RefundDue: p.RefundDue,
+			AmountSantim: int(p.Amount), At: p.CreatedAt.UTC(), Reference: p.Reference, Note: p.Note,
+			RefundDue: p.RefundDue,
 		}
 		if p.Payer != nil {
 			out.Payments[n].PayerPhone = new(phone.Mask(*p.Payer))
@@ -125,6 +127,7 @@ func (h *Handler) GetPayment(
 	return api.GetPayment200JSONResponse{
 		Id: p.ID, Invoice: api.PaymentInvoice{Id: p.InvoiceID, Number: p.InvoiceNumber},
 		Provider: h.providerJSON(p.Provider), Status: apihttp.Code(text.KindPayment, p.Status),
-		AmountSantim: int(p.Amount), At: p.CreatedAt.UTC(), Note: p.Note, RefundDue: p.RefundDue, Simulated: h.simulated(),
+		AmountSantim: int(p.Amount), At: p.CreatedAt.UTC(), Note: p.Note, RefundDue: p.RefundDue,
+		Simulated: h.simulated(),
 	}, nil
 }

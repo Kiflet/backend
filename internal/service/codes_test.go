@@ -4,10 +4,9 @@ import (
 	"slices"
 	"testing"
 
-	billing "github.com/kiflet/backend/internal/modules/billing/domain"
-
 	"github.com/kiflet/backend/internal/model"
 	alertsdomain "github.com/kiflet/backend/internal/modules/alerts/domain"
+	billing "github.com/kiflet/backend/internal/modules/billing/domain"
 	driversyncdomain "github.com/kiflet/backend/internal/modules/driversync/domain"
 	fleet "github.com/kiflet/backend/internal/modules/fleet/domain"
 	identity "github.com/kiflet/backend/internal/modules/identity/domain"

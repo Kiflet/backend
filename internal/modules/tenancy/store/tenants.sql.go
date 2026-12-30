@@ -93,9 +93,8 @@ const getTenantByID = `-- name: GetTenantByID :one
 SELECT id, name, slug, plan, max_drivers, is_active, created_at, updated_at, contact_phone, contact_email, region_city, max_active_per_driver, sms_on_created, sms_on_dispatched, sms_on_arrived, sms_on_delivered, sms_on_cancelled, sms_on_delayed, sms_driver_on_assign, trial_ends_at, billing_cycle, period_start, period_end, pending_plan, pending_cycle, enterprise_price_santim, enterprise_max_drivers, enterprise_sms_quota, subscribed_at, sms_quota, sms_month_quota, sms_billed_month, tin, alert_on_delivery, billing_anchor_day, renewal_cancelled_at, customer_language, version FROM tenants WHERE id = $1
 `
 
-// The tenancy module's own table, tenants: the companies. Billing's plan
-// and standing columns are still written by internal/service until the
-// billing module moves (docs/migration.md, phase 4).
+// The tenancy module's own table, tenants: the companies. What a company
+// pays for, in the same table, is changed by the billing module only.
 // tenant: none, the company itself, by its ID; the caller holds it from the principal or the payment.
 func (q *Queries) GetTenantByID(ctx context.Context, id uuid.UUID) (Tenant, error) {
 	row := q.db.QueryRow(ctx, getTenantByID, id)

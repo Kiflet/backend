@@ -1,6 +1,5 @@
--- The tenancy module's own table, tenants: the companies. Billing's plan
--- and standing columns are still written by internal/service until the
--- billing module moves (docs/migration.md, phase 4).
+-- The tenancy module's own table, tenants: the companies. What a company
+-- pays for, in the same table, is changed by the billing module only.
 
 -- name: GetTenantByID :one
 -- tenant: none, the company itself, by its ID; the caller holds it from the principal or the payment.

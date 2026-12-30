@@ -98,7 +98,8 @@ func (a Account) changesTo(next string, activeDrivers int64) (plan, why string) 
 	case err != nil:
 		return a.Plan, cancelled + "it is no longer available."
 	case activeDrivers > int64(terms.Drivers):
-		return a.Plan, cancelled + fmt.Sprintf("you have %d active drivers and it allows %d.", activeDrivers, terms.Drivers)
+		return a.Plan, cancelled +
+			fmt.Sprintf("you have %d active drivers and it allows %d.", activeDrivers, terms.Drivers)
 	default:
 		return next, ""
 	}

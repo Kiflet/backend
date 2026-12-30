@@ -154,7 +154,7 @@ This repository stops serving HTML. Its only HTTP surfaces are `/api/v1/*`
 | `cmd/sandbox`, `internal/sandbox` | stay | |
 | `internal/app` | stays | builds each role from its settings, as now |
 | `internal/db` | each module's `internal/modules/*/store` | sqlc with an entry per module |
-| `internal/model` | each module's `domain/` | transitions to `shipments/domain` and roles to `identity/domain` (done), plans to `billing/domain` |
+| `internal/model` | each module's `domain/` | transitions to `shipments/domain`, roles to `identity/domain` and plans to `billing/domain` (done) |
 | `internal/service/*.go` | `internal/modules/*/app` | file by file (table below), each when its part of the API is built |
 | `internal/web/server.go`, middleware | `internal/http`: router, who is calling, the cross-origin check, rate limits, request IDs, idempotency | |
 | `internal/web/api_driver.go` | `internal/modules/*/http`, under `/api/v1/driver` | the rewrite (done) |
@@ -190,13 +190,13 @@ This repository stops serving HTML. Its only HTTP surfaces are `/api/v1/*`
 | `support.go` | support | phase 4, wave 3 |
 | `alerts.go`, `alert_rules.go`, the checks in `jobs.go` | alerts | phase 4, wave 7, and the rewrite (done) |
 | `api.go`, `api_json.go`, `webhooks.go` | integrations | phase 4, wave 7, and the rewrite (done) |
-| `billing*.go` | billing | phase 4, wave 7 |
+| `billing*.go` | billing | phase 4, wave 7, and the rewrite (done) |
 | `tenants.go`, the settings parts of `notify.go` | tenancy (settings, suspending: done), identity (signing up) | the rewrite |
 | `data.go`, retention in `jobs.go` | data | phase 4, wave 7 |
 | `health.go` | platform (the operator's) | phase 4, wave 8 |
 | `jobs.go` | the scheduler and each module's job handlers | with each module |
 
-Moved already: audit, tenancy, identity, fleet, proof, customer, and of shipments its
+Moved already: audit, tenancy, identity, fleet, proof, customer, billing, and of shipments its
 tables, history, rules, documents and charges, and booking, importing, editing,
 assigning, reopening, moving on, delivering and cancelling a load, writing
 about it, the list of them with its saved views, and a load's own page.
@@ -267,7 +267,8 @@ What moving audit, tenancy, identity, fleet and part of shipments taught:
   which are notify's, as the small interface it declares (`CodesDeps.Texts`).
 - **A table may have columns of two modules:** `users` is identity's, but
   its driver profile columns (`vehicle_id`, `licence_expires_on`, the app
-  settings) are fleet's, and fleet's store has their queries.
+  settings) are fleet's, and fleet's store has their queries. `tenants` is
+  tenancy's, but its plan, trial and allowances are billing's.
 - **Pages that gather from several modules are read models:** the
   platform's companies (`tenants.sql`), the drivers page
   (`drivers.sql`), the map and the
@@ -280,10 +281,9 @@ What moving audit, tenancy, identity, fleet and part of shipments taught:
   `internal/service` and `internal/web`, and a read model that embeds
   `db.Shipment` converts with `shipments.Shipment(row.Shipment)`.
 - **What still reaches into moved modules' tables**, to go through their
-  interfaces when that code moves: `tenants` (billing's plan, trial and SMS
-  allowance updates, the company's deletion, and joins in the billing,
-  dashboard, shipments, platform, sessions, accounts and api queries);
-  `users` (joins for names and drivers in the alerts, billing, dashboard,
+  interfaces when that code moves: `tenants` (the company's deletion, and
+  joins in the dashboard, shipments, platform, sessions, accounts and api queries);
+  `users` (joins for names and drivers in the alerts, dashboard,
   pod, reports, shipments, tracking, platform and driver queries, and fleet's,
   and anonymising people).
 - **The events bus** has two kinds of subscriber: `Within` runs in the

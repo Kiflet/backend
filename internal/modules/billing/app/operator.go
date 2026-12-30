@@ -186,6 +186,9 @@ func (o *Operator) ExtendTrial(ctx context.Context, by identity.Actor, company u
 	if !by.IsPlatformAdmin() {
 		return identity.ErrNotAllowed
 	}
+	if err := domain.MoreDays(days); err != nil {
+		return err
+	}
 	return o.books.DB.InTx(ctx, func(ctx context.Context, tx *database.Tx) error {
 		a, err := hold(ctx, tx, company)
 		if err != nil {

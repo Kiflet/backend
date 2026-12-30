@@ -79,7 +79,8 @@ func (s *Simulator) step(ctx context.Context, cbe *payments.CBEBirr, pay bool, p
 	paid := payments.CBEBirrTransaction{
 		TransType: "Pay Bill", TransID: "CB" + strings.ToUpper(hex.EncodeToString(id)),
 		TransTime:   s.Now().In(time.FixedZone("EAT", 3*60*60)).Format("20060102150405"),
-		TransAmount: bill.Amount, BusinessShortCode: q.BusinessShortCode, BillRefNumber: q.BillRefNumber, MSISDN: q.MSISDN,
+		TransAmount: bill.Amount, BusinessShortCode: q.BusinessShortCode, BillRefNumber: q.BillRefNumber,
+		MSISDN: q.MSISDN,
 	}
 	var result payments.CBEBirrResult
 	if err := s.ask(ctx, to, "/validation", paid, &result); err != nil {

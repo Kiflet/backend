@@ -91,7 +91,8 @@ func (s *Simulator) Answer(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	n := payments.Notification{
-		Reference: p.Reference, ProviderRef: database.OrZero(p.ProviderRef), Status: payments.StatusFailed, Amount: p.Amount,
+		Reference: p.Reference, ProviderRef: database.OrZero(p.ProviderRef), Status: payments.StatusFailed,
+		Amount: p.Amount,
 	}
 	if r.PostFormValue("answer") == "approve" {
 		n.Status = payments.StatusPaid

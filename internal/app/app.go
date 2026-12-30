@@ -152,13 +152,9 @@ func New(cfg *config.Config, raw *pgxpool.Pool, log *slog.Logger, opts Options) 
 		shipmentsOperations:    loads.operations, tenancyOperations: newSettings(cfg, mods, notify.wording),
 		trackingOperations: mods.tracking.operations(cfg, loads),
 	}, apihttp.NewErrors(log))
-	served := web.Modules{
-		Operations: ops, Noted: phones.operations.Noted,
-		Board: loads.board, Whereabouts: mods.tracking.fleet, Alerts: mods.alerts.inbox,
-		Texts: notify.callbacks, Keys: mods.keys, Payments: mods.billing.callbacks, Simulator: mods.billing.simulator,
-		Operator: mods.billing.operator, Usage: mods.billing.usage,
-		Companies: mods.companies, Sessions: mods.sessions, Access: mods.access, Cookies: cookies,
-	}
+	served := mods.forWeb()
+	served.Operations, served.Noted, served.Cookies = ops, phones.operations.Noted, cookies
+	served.Board, served.Texts = loads.board, notify.callbacks
 	srv, err := web.New(cfg, svc, conns.pool, hub, conns.redis, served, log)
 	if err != nil {
 		return nil, err

@@ -67,7 +67,8 @@ func (j *Jobs) each(
 			return do(ctx, tx, a)
 		})
 		if err != nil {
-			j.books.Log.ErrorContext(ctx, doing, logger.Err(err), slog.String("tenant", id.String()))
+			j.books.Log.ErrorContext(ctx, "bill a company", logger.Err(err),
+				slog.String("doing", doing), slog.String("tenant", id.String()))
 		}
 	}
 }
@@ -147,7 +148,8 @@ func (j *Jobs) billTexts(ctx context.Context, tx *database.Tx, a domain.Account)
 		}
 	}
 	month := domain.StoredDay(domain.MonthStart(now))
-	return wrap(q.SettleTexts(ctx, store.SettleTextsParams{ID: a.ID, SmsBilledMonth: &month}), "settle a company's texts")
+	err := q.SettleTexts(ctx, store.SettleTextsParams{ID: a.ID, SmsBilledMonth: &month})
+	return wrap(err, "settle a company's texts")
 }
 
 // Remind sends the emails that are due: a trial that ends soon or has ended, a debt past its
