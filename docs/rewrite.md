@@ -460,9 +460,10 @@ and dropped errors. Their design stays.
 
 ### Step 7: the end (1)
 
-`internal/web` becomes `internal/http`, and the last linter exceptions go. `AGENTS.md`, `CONTRIBUTING.md`,
-`docs/architecture.md`, `docs/migration.md`, `ROADMAP.md` and the diagrams
-in `architecture/` say how things are. This document is deleted.
+`internal/web` becomes `internal/http`, and the last linter exceptions go.
+`AGENTS.md`, `CONTRIBUTING.md`, `docs/architecture.md`, `docs/migration.md`,
+`ROADMAP.md` and the diagrams in `architecture/` say how things are. This
+document is deleted.
 
 ---
 

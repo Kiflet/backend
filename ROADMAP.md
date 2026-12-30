@@ -143,7 +143,7 @@ pages and the PWA (phase 6).
 - [ ] M7: the two-step sign-in; positions attributed to every load the
       driver carries; mock locations stored and shown.
 
-The modules these touch move out of `internal/service` with them:
+The modules that these touch are written:
 driversync, proof, tracking, messaging, notify and the rest of identity.
 
 ### Phase 4: the web's API, with Kiflet/web
