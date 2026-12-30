@@ -9,8 +9,9 @@ import (
 	integrationsapp "github.com/kiflet/backend/internal/modules/integrations/app"
 	notifyapp "github.com/kiflet/backend/internal/modules/notify/app"
 	"github.com/kiflet/backend/internal/platform/config"
+	"github.com/kiflet/backend/internal/platform/events"
+	"github.com/kiflet/backend/internal/platform/jobs"
 	"github.com/kiflet/backend/internal/platform/work"
-	"github.com/kiflet/backend/internal/service"
 )
 
 // loop is background work that runs until its context ends, and returns once
@@ -29,7 +30,8 @@ type workers struct {
 	texts    *notifyapp.Texts
 	emails   *notifyapp.Emails
 	webhooks *integrationsapp.Webhooks
-	svc      *service.Services
+	// jobs run on time.
+	jobs *jobs.Jobs
 	// tracking stores the positions, and tells the dashboards of them.
 	tracking trackingModule
 	// noJobs leaves out the scheduler (Options).
@@ -64,7 +66,8 @@ func (w workers) loops() []loop {
 	}
 	if roles.Has("relay") && w.conns.broker != nil {
 		r := &relay{
-			pool: w.conns.pool, direct: w.conns.direct, broker: w.conns.broker, log: component(w.log, "relay"),
+			outbox: events.NewOutbox(w.conns.pool), direct: w.conns.direct, broker: w.conns.broker,
+			log: component(w.log, "relay"),
 		}
 		out = append(out, r.Run)
 	}
@@ -101,7 +104,7 @@ func (w workers) consumers() []loop {
 	}
 	if w.cfg.Queues.Jobs == config.Queue {
 		out = append(out, func(ctx context.Context) {
-			b.Consume(ctx, "jobs.scheduled", jobsPrefetch, runJobs(w.svc.Jobs))
+			b.Consume(ctx, "jobs.scheduled", jobsPrefetch, runJobs(w.jobs))
 		})
 	}
 	return out
@@ -111,8 +114,8 @@ func (w workers) consumers() []loop {
 // them itself without one.
 func (w workers) scheduler() loop {
 	if w.cfg.Queues.Jobs != config.Queue {
-		return w.svc.Jobs.Run
+		return w.jobs.Run
 	}
-	jobs := brokerJobs{w.conns.broker}
-	return func(ctx context.Context) { w.svc.Jobs.Schedule(ctx, jobs.Publish) }
+	queue := brokerJobs{w.conns.broker}
+	return func(ctx context.Context) { w.jobs.Schedule(ctx, queue.Publish) }
 }

@@ -904,6 +904,16 @@ What changed in each release, newest first.
   that phones hold stay good. An error in closing the alert of a driver not heard
   from, or in reading the driver's company or usual vehicle, is no longer passed
   over in silence. Clients see no difference.
+- **The support, reports and data modules** (`docs/rewrite.md`, step 5): a
+  company's questions and their answers; the figures, the overview and how the
+  system runs; and a company's download, the removal of people's and customers'
+  details, and deleting a company. Each module removes its own part of what is
+  removed. The timed jobs are a list in `internal/app`, run by
+  `internal/platform/jobs`, and the events that wait for RabbitMQ are
+  `internal/platform/events`'. `internal/service`, `internal/db` and
+  `internal/model` are gone: every rule and query is in the module it belongs to.
+  A file that can't be deleted from storage is no longer passed over in silence.
+  Clients see no difference.
 - **The billing module has what companies pay for** (`docs/rewrite.md`, step 5):
   the plans, choosing one, renewing it, turning that off, invoices, paying them,
   what the providers report, the texts beyond a month's allowance, the reminders,

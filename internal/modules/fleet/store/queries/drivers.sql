@@ -56,6 +56,12 @@ WHERE u.tenant_id = sqlc.arg(tenant_id)
        OR u.phone ILIKE '%' || sqlc.narg(search)::text || '%')
 ORDER BY u.is_active DESC, u.full_name, u.id;
 
+-- name: ListDriverNames :many
+-- Those who have left too, in the order of ListDrivers.
+SELECT id, full_name, is_active FROM users
+WHERE tenant_id = sqlc.arg(tenant_id) AND role = 'driver'
+ORDER BY is_active DESC, full_name, id;
+
 -- name: SetDriverProfile :exec
 -- A driver's usual vehicle, and the last day their licence holds; null is none.
 UPDATE users

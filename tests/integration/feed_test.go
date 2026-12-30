@@ -202,7 +202,7 @@ func TestFeedFullDownloads(t *testing.T) {
 	// The retention job deleted entries after the cursor.
 	office.tell(load, "Gate 4")
 	exec(t, `UPDATE driver_feed SET created_at = NOW() - INTERVAL '31 days' WHERE driver_id = $1`, driverID)
-	if err := e.svc.Jobs.Retention(everyone); err != nil {
+	if err := e.job(everyone, "retention"); err != nil {
 		t.Fatal(err)
 	}
 	if n := scalar[int64](t, `SELECT count(*) FROM driver_feed WHERE driver_id = $1`, driverID); n != 0 {

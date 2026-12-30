@@ -54,3 +54,22 @@ SELECT COALESCE(SUM(amount_santim), 0)::bigint FROM payments WHERE status = 'pai
 -- tenant: none, the platform's revenue, across every company, for operators.
 SELECT plan, billing_cycle, enterprise_price_santim FROM tenants
 WHERE is_active AND plan <> 'trial' AND period_end IS NOT NULL;
+
+-- name: ListCompanies :many
+-- tenant: none, every company for the operator's pages, or one when id is given.
+-- With how much each does and the oldest invoice that it owes. A time there is none of is
+-- Go's zero time.
+SELECT sqlc.embed(t),
+       (SELECT COUNT(*) FROM users u WHERE u.tenant_id = t.id AND u.role = 'driver' AND u.is_active)::bigint AS drivers,
+       (SELECT COUNT(*) FROM users u WHERE u.tenant_id = t.id AND u.role <> 'driver' AND u.is_active)::bigint AS staff,
+       (SELECT COUNT(*) FROM shipments s
+        WHERE s.tenant_id = t.id AND s.created_at > NOW() - INTERVAL '30 days')::bigint AS booked,
+       COALESCE((SELECT MAX(s.created_at) FROM shipments s WHERE s.tenant_id = t.id), '0001-01-01 00:00:00+00')::timestamptz AS last_booked,
+       COALESCE((SELECT MIN(i.due_at) FROM invoices i
+        WHERE i.tenant_id = t.id AND i.status = 'open' AND i.kind IN ('renewal', 'usage')), '0001-01-01 00:00:00+00')::timestamptz AS debt_due_at,
+       COALESCE((SELECT i.number FROM invoices i
+        WHERE i.tenant_id = t.id AND i.status = 'open' AND i.kind IN ('renewal', 'usage')
+        ORDER BY i.due_at LIMIT 1), '')::text AS debt_number
+FROM tenants t
+WHERE (sqlc.narg(id)::uuid IS NULL OR t.id = sqlc.narg(id))
+ORDER BY t.created_at DESC, t.id;

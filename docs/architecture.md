@@ -310,7 +310,7 @@ flowchart TD
 | reports | read models (materialised views) | | `jobs.reports.refresh` |
 | support | `support_tickets`, `support_messages` | `support.message` | |
 | audit | `audit_logs` (append-only) | | `audit.*` |
-| data | | | `jobs.retention`, `data.export_requested` |
+| data | none: each module removes its own part when data asks it to | | `jobs.retention`, `data.export_requested` |
 
 ### Inside a module
 
@@ -374,8 +374,8 @@ its own database without untangling joins.
   database had at the check before. When it hasn't, or a read fails there,
   the main database answers.
 - **Append-only tables:** `shipment_events` and `audit_logs` keep their
-  triggers that reject UPDATE, DELETE and TRUNCATE. Purges run in
-  `purgeTx`, as today.
+  triggers that reject UPDATE, DELETE and TRUNCATE. Only the data module's
+  transactions may (`data/app/app.go`, `forgetting`).
 - **Migrations:** goose, run by `server migrate` as a one-off container before
   a deploy, not at API start (several replicas must not race). Each
   migration is rerunnable and backwards-compatible with the version
@@ -481,7 +481,7 @@ What Garage does not do, and what covers it:
   2026-12-27). A file leaves the off-site bucket once no backup lists it.
   `scripts/restore.sh` makes the app's bucket what a list says. The app
   never deletes a POD file except through retention and company deletion
-  (`purgeTx`), and those are logged.
+  (the data module), and those are logged.
 - **Not a backup of itself.** Replication protects against a disk or a VM,
   not against the site. Database backups and archived WAL therefore go to
   the off-site bucket, as `docs/deploy.md` describes today, never only to

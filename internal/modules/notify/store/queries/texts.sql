@@ -130,3 +130,9 @@ SELECT COUNT(*) FROM sms_messages WHERE tenant_id = sqlc.arg(tenant_id);
 -- name: DeleteOldTexts :exec
 -- tenant: none, retention, across every company.
 DELETE FROM sms_messages WHERE created_at < sqlc.arg(before);
+
+-- name: CountWaitingTexts :one
+-- tenant: none, the figures of the whole platform.
+-- Read off the partial index of the queue, so it is cheap to run every minute.
+SELECT COUNT(*)::bigint AS waiting, COALESCE(EXTRACT(EPOCH FROM now() - MIN(created_at)), 0)::float8 AS oldest_seconds
+FROM sms_messages WHERE status = 'queued';

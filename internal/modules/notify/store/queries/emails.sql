@@ -77,3 +77,9 @@ WHERE status = 'sending' AND next_attempt_at < NOW();
 -- name: DeleteOldEmails :exec
 -- tenant: none, retention, across every company.
 DELETE FROM emails WHERE created_at < sqlc.arg(before);
+
+-- name: CountWaitingEmails :one
+-- tenant: none, the figures of the whole platform.
+-- Read off the partial index of the queue, so it is cheap to run every minute.
+SELECT COUNT(*)::bigint AS waiting, COALESCE(EXTRACT(EPOCH FROM now() - MIN(created_at)), 0)::float8 AS oldest_seconds
+FROM emails WHERE status = 'queued';

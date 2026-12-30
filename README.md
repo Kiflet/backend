@@ -109,7 +109,7 @@ are in [`docs/architecture.md`](docs/architecture.md) and
   ┌─────▼──────┐ API, WebSocket ┌─────▼─────────────────────────▼────────────┐
   │ Kiflet/web ├───────────────▶│  kiflet (cmd/server)                       │
   │ (Next.js)  │                │  internal/web      the API, live updates   │
-  └────────────┘                │  internal/service  business rules          │
+  └────────────┘                │  internal/modules  business rules          │
                                 │  jobs: outboxes, alerts, billing, cleanup  │
                                 └─────────────────────┬──────────────────────┘
                                               PostgreSQL + PostGIS
@@ -161,12 +161,10 @@ internal/app/        builds the app from its settings: providers, services, web,
 internal/web/        HTTP: routes, middleware, the API's handlers, the driver app (static/driver)
 internal/modules/    the modules (docs/architecture.md, section 4), each with its rules (domain),
                      use cases (app), queries (store) and operations of the API (http)
-internal/service/    what isn't in a module yet: support, reports, a company's data, jobs
-internal/model/      the old names of what moved to the modules
-internal/db/         sqlc-generated queries (from sqlc/queries)
-internal/platform/   no business rules: config (the settings), geo (Ethiopian towns, distances,
-                     transit-time estimates), phone (number normalisation), text (the words
-                     customers read, in English and Amharic)
+internal/platform/   no business rules: config (the settings), database, events (the bus), jobs
+                     (what runs on time), geo (Ethiopian towns, distances, transit-time
+                     estimates), phone (number normalisation), text (the words customers
+                     read, in English and Amharic)
 internal/sandbox/    the providers' side of the SMS, telebirr and CBE Birr contracts, with
                      phones, wallets and faults (standard library only)
 migrations/          goose migrations, embedded

@@ -39,17 +39,17 @@ func (h *Handler) GetShipmentBoard(
 	if err != nil {
 		return nil, err
 	}
-	view := BoardView{Site: h.site, ReadOnly: h.readOnly(caller), Now: h.now(), Seen: seen}
+	view := boardView{site: h.site, readOnly: h.readOnly(caller), now: h.now(), seen: seen}
 	out := api.GetShipmentBoard200JSONResponse{
 		Tabs:      apihttp.Tabs(text.KindShipmentTab, domain.Tabs, domain.TabCounts(counts)),
-		Shipments: view.Loads(found),
+		Shipments: view.loads(found),
 		Page:      number,
 		PerPage:   length,
 		Total:     total,
 		Actions:   []string{},
 	}
 	// Read-only, a company books nothing and assigns no waiting load.
-	if !view.ReadOnly {
+	if !view.readOnly {
 		out.Actions = append(out.Actions, "book", "import", "assign")
 	}
 	return out, nil
@@ -79,19 +79,19 @@ func (h *Handler) GetShipmentFilters(
 	return out, nil
 }
 
-// BoardView is how the lists show loads: this one, and the overview's.
-type BoardView struct {
-	// Site is the public address, which the tracking page is under.
-	Site string
-	// ReadOnly is a company that hasn't paid.
-	ReadOnly bool
-	Now      time.Time
-	// Seen is where the drivers were last seen, by their IDs.
-	Seen map[uuid.UUID]fleet.Position
+// boardView is how the lists show loads: this one, and the overview's.
+type boardView struct {
+	// site is the public address, which the tracking page is under.
+	site string
+	// readOnly is a company that hasn't paid.
+	readOnly bool
+	now      time.Time
+	// seen is where the drivers were last seen, by their IDs.
+	seen map[uuid.UUID]fleet.Position
 }
 
-// Loads are the loads as a list shows them.
-func (v BoardView) Loads(found []app.Listed) []api.BoardShipment {
+// loads are the loads as a list shows them.
+func (v boardView) loads(found []app.Listed) []api.BoardShipment {
 	out := make([]api.BoardShipment, len(found))
 	for i, l := range found {
 		out[i] = v.load(l)
@@ -99,11 +99,11 @@ func (v BoardView) Loads(found []app.Listed) []api.BoardShipment {
 	return out
 }
 
-func (v BoardView) load(l app.Listed) api.BoardShipment {
+func (v boardView) load(l app.Listed) api.BoardShipment {
 	out := api.BoardShipment{
 		Id:             l.ID,
 		TrackingNumber: l.TrackingNumber,
-		TrackingUrl:    v.Site + "/track/" + l.TrackingNumber,
+		TrackingUrl:    v.site + "/track/" + l.TrackingNumber,
 		Status:         apihttp.Code(text.KindStatus, l.Status),
 		Priority:       apihttp.Code(text.KindPriority, l.Priority),
 		Origin:         api.BoardPlace{Town: l.OriginCity, Address: l.OriginAddress},
@@ -117,9 +117,9 @@ func (v BoardView) load(l app.Listed) api.BoardShipment {
 		Due:         apihttp.UTC(l.EstimatedDelivery),
 		DeliveredAt: apihttp.UTC(l.ActualDelivery),
 		CreatedAt:   l.CreatedAt.UTC(),
-		Late:        domain.Late(l.Status, l.EstimatedDelivery, v.Now),
+		Late:        domain.Late(l.Status, l.EstimatedDelivery, v.now),
 		Actions: domain.OfficeActions(l.Status, domain.Standing{
-			ReadOnly: v.ReadOnly, Forgotten: l.AnonymisedAt != nil,
+			ReadOnly: v.readOnly, Forgotten: l.AnonymisedAt != nil,
 		}),
 	}
 	if l.StatusReason != nil {
@@ -134,15 +134,15 @@ func (v BoardView) load(l app.Listed) api.BoardShipment {
 	if l.DriverID != nil {
 		out.Driver = &api.BoardDriver{
 			Id: *l.DriverID, Name: l.Driver, LastSyncAt: apihttp.UTC(l.DriverSyncedAt),
-			Connection: apihttp.Code(text.KindConnection, driversync.ConnectionAt(l.DriverSyncedAt, v.Now)),
+			Connection: apihttp.Code(text.KindConnection, driversync.ConnectionAt(l.DriverSyncedAt, v.now)),
 		}
 	}
 	return out
 }
 
-func (v BoardView) progress(l app.Listed) *int {
+func (v boardView) progress(l app.Listed) *int {
 	var at *domain.Pin
-	if seen, ok := v.Seen[database.OrZero(l.DriverID)]; ok {
+	if seen, ok := v.seen[database.OrZero(l.DriverID)]; ok {
 		at = &domain.Pin{Lat: seen.Lat, Lng: seen.Lng}
 	}
 	return domain.Progress(l.Status,

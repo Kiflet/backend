@@ -407,12 +407,14 @@ A module comes after the ones it calls.
 | 8 | **alerts** (done) | 719 | 1 | what the office is told of, the checks that look for it, the rules, and who gets a copy |
 | 9 | **integrations** (done) | 990 | 1 | API keys, webhooks |
 | 10 | **billing** (done) | 2,270 | 1 | plans, invoices, payments, the operator's side, and the pages that play a payment provider |
-| 11 | support, reports, data | 885 | 1 | tickets, figures, exports, retention |
+| 11 | **support, reports, data** (done) | 885 | 1 | tickets, figures, exports, retention; the system's health; the timed jobs |
 
 The API handlers (6,014 lines in `internal/web/api_*.go`) move with the
-module they serve. The other 1,419 lines of `internal/service` are the timed
-jobs, which go to `internal/app`, the idempotency keys, which go to
-`internal/platform`, and shared helpers, most of which are no longer needed.
+module they serve. The other 1,419 lines of `internal/service` were the timed
+jobs, the idempotency keys and shared helpers. How jobs run and what is said of
+them is `internal/platform/jobs`, which ones there are is `internal/app/jobs.go`,
+and the keys are `internal/platform/idempotency`. With the last module,
+`internal/service`, `internal/model` and `internal/db` went too.
 
 **Fleet goes first because it is the smallest, and it sets the pattern.
 The work stops there for you to read it,** before the rest is written the
@@ -440,6 +442,17 @@ Notify settled one more. **Two modules that need each other are joined by the
 one that is made first** (`notify/app.Texts.WhenPaused`): texts tell the
 office when a company has used them up, by an alert, and alerts are texted.
 
+The last three settled how a page or a deed of several modules is put together:
+
+- **A page of several modules' parts is reports',** and each module's `http`
+  writes its own part (`FillOverview`): reports asks, and knows nothing of what
+  the parts hold.
+- **What is done with all that a company holds is data's, which owns no table.**
+  It opens the one kind of transaction that may change what is append-only, and
+  each module removes its own part in it (`app/forget.go`).
+- **The operator's pages of companies are billing's:** what they show and change
+  is the plan, the trial, the offer and what is owed.
+
 ### Step 6: the rest up to the rules (3)
 
 `pkg`, `internal/platform`, and the sandbox: names, comments, long lines
@@ -447,10 +460,10 @@ and dropped errors. Their design stays.
 
 ### Step 7: the end (1)
 
-`internal/service`, `internal/model`, `internal/db` and `internal/web` are
-gone, with the last linter exceptions. `AGENTS.md`, `CONTRIBUTING.md`,
-`docs/architecture.md`, `docs/migration.md`, `ROADMAP.md` and the diagrams
-in `architecture/` say how things are. This document is deleted.
+`internal/web` becomes `internal/http`, and the last linter exceptions go.
+`AGENTS.md`, `CONTRIBUTING.md`, `docs/architecture.md`, `docs/migration.md`,
+`ROADMAP.md` and the diagrams in `architecture/` say how things are. This
+document is deleted.
 
 ---
 

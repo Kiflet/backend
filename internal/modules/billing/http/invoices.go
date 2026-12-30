@@ -30,12 +30,12 @@ func (h *Handler) GetInvoice(
 }
 
 func (h *Handler) invoiceJSON(d app.Detail) api.Invoice {
-	i, sum := d.Invoice, SummaryJSON(d.Invoice, h.Now())
+	i, sum := d.Invoice, summaryJSON(d.Invoice, h.Now())
 	out := api.Invoice{
 		Id: sum.Id, Number: sum.Number, Kind: sum.Kind, Status: sum.Status, IssuedAt: sum.IssuedAt, DueAt: sum.DueAt,
 		PaidAt: sum.PaidAt, CancelledAt: apihttp.UTC(i.VoidedAt), Lapses: sum.Lapses,
 		PeriodStart: apihttp.UTC(i.PeriodStart), PeriodEnd: apihttp.UTC(i.PeriodEnd),
-		Plan: PlanJSON(i.Plan), Cycle: apihttp.Code(text.KindCycle, i.Cycle),
+		Plan: planNamed(i.Plan), Cycle: apihttp.Code(text.KindCycle, i.Cycle),
 		BilledTo:       api.BilledTo{Name: i.BilledTo.Name, Tin: i.BilledTo.TIN, City: i.BilledTo.City},
 		SubtotalSantim: int(i.Subtotal), VatPercent: domain.VATPercent, VatSantim: int(i.VAT),
 		TotalSantim: sum.TotalSantim,

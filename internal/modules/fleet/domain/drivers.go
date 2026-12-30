@@ -99,6 +99,8 @@ func (d ListedDriver) LastSyncAt() *time.Time {
 type Sighting struct {
 	Town   string
 	Inside bool
+	// Meters is how far away its middle was.
+	Meters float64
 	At     time.Time
 }
 
@@ -109,7 +111,7 @@ func (d ListedDriver) LastSeen(now time.Time) *Sighting {
 		return nil
 	}
 	town, away := geo.Nearest(d.Position.Lat, d.Position.Lng)
-	return &Sighting{Town: town.Name, Inside: away < inTown, At: d.Position.At}
+	return &Sighting{Town: town.Name, Inside: away < inTown, Meters: away, At: d.Position.At}
 }
 
 // DriverTabs are the drivers page's tabs, in its order: those who work here,

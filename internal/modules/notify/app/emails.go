@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 	netmail "net/mail"
 	"time"
@@ -166,4 +167,13 @@ func (e *Emails) RequeueStuck(ctx context.Context) error { return e.q.RequeueStu
 // DeleteOld deletes the email written before a time.
 func (e *Emails) DeleteOld(ctx context.Context, before time.Time) error {
 	return e.q.DeleteOldEmails(ctx, before)
+}
+
+// Waiting is how much email waits to be sent, and for how long the oldest has.
+func (e *Emails) Waiting(ctx context.Context) (emails int, oldest time.Duration, err error) {
+	row, err := e.q.CountWaitingEmails(ctx)
+	if err != nil {
+		return 0, 0, fmt.Errorf("count the email that waits: %w", err)
+	}
+	return int(row.Waiting), time.Duration(row.OldestSeconds * float64(time.Second)), nil
 }

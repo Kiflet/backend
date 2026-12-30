@@ -4,14 +4,11 @@ import (
 	"context"
 	"errors"
 	"log/slog"
-	"reflect"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/kiflet/backend/internal/modules/alerts"
 	"github.com/kiflet/backend/internal/modules/audit"
@@ -22,6 +19,7 @@ import (
 	"github.com/kiflet/backend/internal/modules/shipments"
 	"github.com/kiflet/backend/internal/platform/apperror"
 	"github.com/kiflet/backend/internal/platform/database"
+	"github.com/kiflet/backend/internal/platform/database/databasetest"
 	"github.com/kiflet/backend/internal/platform/live"
 	"github.com/kiflet/backend/pkg/payments"
 )
@@ -69,55 +67,41 @@ func owed(kind string) store.Invoice {
 	}
 }
 
-// played plays Postgres, with the rows that each query finds, and the rest of the app.
+// played plays Postgres and the rest of the app.
 type played struct {
-	pgx.Tx
-	finds map[string][]any
-	// makes are what a query answers for what it was given.
-	makes map[string]func(args []any) any
-	// changes are how many rows a query changes, when it isn't one.
-	changes map[string]int
-	// fails are the errors of what is asked of anyone, by its name.
-	fails map[string]error
-	gave  map[string][][]any // what each query was given, each time
-	ran   []string           // the queries, in order
+	*databasetest.Postgres
 
-	drivers   int64
-	recorded  []audit.Entry
-	emailed   []notify.Email
-	told      []live.Update
-	raised    []alerts.Alert
-	since     []time.Time
-	committed bool
+	drivers  int64
+	recorded []audit.Entry
+	emailed  []notify.Email
+	told     []live.Update
+	raised   []alerts.Alert
+	since    []time.Time
 }
 
 func newPlayed(a store.Tenant) *played {
-	return &played{
-		finds: map[string][]any{
-			"GetAccount": {a}, "HoldAccount": {a}, "NextInvoiceNumber": {int32(12)},
-			"ListContacts": {store.ListContactsRow{FullName: "Almaz", Email: "almaz@abay.et", Verified: true}},
-		},
-		makes: map[string]func([]any) any{
-			"CreateInvoice": func(args []any) any {
-				in := as[store.CreateInvoiceParams](args)
-				return store.Invoice{
-					ID: uuid.New(), TenantID: in.TenantID, Number: in.Number, Kind: in.Kind, Plan: in.Plan,
-					BillingCycle: in.BillingCycle, PeriodStart: in.PeriodStart, PeriodEnd: in.PeriodEnd, Lines: in.Lines,
-					Usage: in.Usage, SubtotalSantim: in.SubtotalSantim, VatSantim: in.VatSantim, TotalSantim: in.TotalSantim,
-					Status: domain.InvoiceOpen, IssuedAt: in.IssuedAt, DueAt: in.DueAt, CustomerName: in.CustomerName,
-				}
-			},
-			"CreatePayment": func(args []any) any {
-				in := as[store.CreatePaymentParams](args)
-				return store.Payment{
-					ID: uuid.New(), TenantID: in.TenantID, InvoiceID: in.InvoiceID, Provider: in.Provider,
-					Reference: in.Reference, ProviderRef: in.ProviderRef, AmountSantim: in.AmountSantim, Status: in.Status,
-					CreatedAt: now, CompletedAt: in.CompletedAt,
-				}
-			},
-		},
-		changes: map[string]int{}, fails: map[string]error{}, gave: map[string][][]any{},
+	p := &played{Postgres: databasetest.New()}
+	p.Finds["GetAccount"], p.Finds["HoldAccount"] = []any{a}, []any{a}
+	p.Finds["NextInvoiceNumber"] = []any{int32(12)}
+	p.Finds["ListContacts"] = []any{store.ListContactsRow{FullName: "Almaz", Email: "almaz@abay.et", Verified: true}}
+	p.Makes["CreateInvoice"] = func(args []any) any {
+		in := databasetest.As[store.CreateInvoiceParams](args)
+		return store.Invoice{
+			ID: uuid.New(), TenantID: in.TenantID, Number: in.Number, Kind: in.Kind, Plan: in.Plan,
+			BillingCycle: in.BillingCycle, PeriodStart: in.PeriodStart, PeriodEnd: in.PeriodEnd, Lines: in.Lines,
+			Usage: in.Usage, SubtotalSantim: in.SubtotalSantim, VatSantim: in.VatSantim, TotalSantim: in.TotalSantim,
+			Status: domain.InvoiceOpen, IssuedAt: in.IssuedAt, DueAt: in.DueAt, CustomerName: in.CustomerName,
+		}
 	}
+	p.Makes["CreatePayment"] = func(args []any) any {
+		in := databasetest.As[store.CreatePaymentParams](args)
+		return store.Payment{
+			ID: uuid.New(), TenantID: in.TenantID, InvoiceID: in.InvoiceID, Provider: in.Provider,
+			Reference: in.Reference, ProviderRef: in.ProviderRef, AmountSantim: in.AmountSantim, Status: in.Status,
+			CreatedAt: now, CompletedAt: in.CompletedAt,
+		}
+	}
+	return p
 }
 
 // books are made with the providers given.
@@ -128,30 +112,6 @@ func (p *played) books(providers ...payments.Provider) *Books {
 		Log:   slog.New(slog.DiscardHandler),
 	})
 }
-
-// last is what a query was given the last time.
-func last[T any](t *testing.T, p *played, query string) T {
-	t.Helper()
-	gave := p.gave[query]
-	if len(gave) == 0 {
-		t.Fatalf("%s never ran: %v", query, p.ran)
-	}
-	return as[T](gave[len(gave)-1])
-}
-
-// as is a query's parameters again, from what the store passed on.
-func as[T any](args []any) T {
-	var out T
-	to := reflect.ValueOf(&out).Elem()
-	for i, a := range args {
-		if a != nil {
-			to.Field(i).Set(reflect.ValueOf(a))
-		}
-	}
-	return out
-}
-
-func (p *played) did(query string) bool { return len(p.gave[query]) > 0 }
 
 // actions are what the audit log was told, in order.
 func (p *played) actions() string {
@@ -171,36 +131,33 @@ func (p *played) subjects() string {
 	return strings.Join(out, "; ")
 }
 
-// kept says whether the query ran and what it was part of was kept.
-func (p *played) kept(query string) bool { return p.did(query) && p.committed }
-
 // The rest of the app.
 
 func (p *played) CountDrivers(context.Context, database.Conn, uuid.UUID) (int64, error) {
-	return p.drivers, p.fails["drivers"]
+	return p.drivers, p.Fails["drivers"]
 }
 
 func (p *played) CountStaff(context.Context, database.Conn, uuid.UUID) (int64, error) {
-	return 3, p.fails["staff"]
+	return 3, p.Fails["staff"]
 }
 
 func (p *played) CountInService(context.Context, database.Conn, uuid.UUID) (int64, error) {
-	return 4, p.fails["vehicles"]
+	return 4, p.Fails["vehicles"]
 }
 
 func (p *played) CountCreatedSince(_ context.Context, _ database.Conn, s shipments.CreatedSince) (int64, error) {
 	p.since = append(p.since, s.CreatedAt)
-	return 5, p.fails["booked"]
+	return 5, p.Fails["booked"]
 }
 
 func (p *played) CountDeliveredSince(_ context.Context, _ database.Conn, s shipments.DeliveredSince) (int64, error) {
 	p.since = append(p.since, *s.ActualDelivery)
-	return 6, p.fails["delivered"]
+	return 6, p.Fails["delivered"]
 }
 
 func (p *played) PartsSentSince(_ context.Context, _ database.Conn, _ uuid.UUID, since time.Time) (int64, error) {
 	p.since = append(p.since, since)
-	return 7, p.fails["texts"]
+	return 7, p.Fails["texts"]
 }
 
 func (p *played) Write(_ context.Context, _ database.Conn, e audit.Entry) {
@@ -215,90 +172,7 @@ func (p *played) Send(_ context.Context, _ uuid.UUID, u live.Update) { p.told = 
 
 func (p *played) Raise(_ context.Context, _ *database.Tx, a alerts.Alert) error {
 	p.raised = append(p.raised, a)
-	return p.fails["alerts"]
-}
-
-// Postgres.
-
-func (p *played) InTx(ctx context.Context, fn func(context.Context, *database.Tx) error) error {
-	p.committed = false
-	return database.Run(ctx, p, fn)
-}
-
-func (p *played) Commit(context.Context) error {
-	p.committed = p.fails["the end"] == nil
-	return p.fails["the end"]
-}
-func (p *played) Rollback(context.Context) error { return nil }
-
-// query notes a query, and is what it finds.
-func (p *played) query(sql string, args []any) (string, []any, error) {
-	name, _, _ := strings.Cut(strings.TrimPrefix(sql, "-- name: "), " ")
-	p.ran, p.gave[name] = append(p.ran, name), append(p.gave[name], args)
-	if answer := p.makes[name]; answer != nil {
-		return name, []any{answer(args)}, p.fails[name]
-	}
-	return name, p.finds[name], p.fails[name]
-}
-
-func (p *played) Exec(_ context.Context, sql string, args ...any) (pgconn.CommandTag, error) {
-	name, _, err := p.query(sql, args)
-	if n, ok := p.changes[name]; ok && n == 0 {
-		return pgconn.NewCommandTag("UPDATE 0"), err
-	}
-	return pgconn.NewCommandTag("UPDATE 1"), err
-}
-
-func (p *played) QueryRow(_ context.Context, sql string, args ...any) pgx.Row {
-	_, found, err := p.query(sql, args)
-	if err == nil && len(found) == 0 {
-		err = pgx.ErrNoRows
-	}
-	return &rows{of: found, at: 1, err: err}
-}
-
-func (p *played) Query(_ context.Context, sql string, args ...any) (pgx.Rows, error) {
-	_, found, err := p.query(sql, args)
-	return &rows{of: found}, err
-}
-
-// rows are structs, whose fields are the columns, or the only column's values.
-type rows struct {
-	pgx.Rows
-	of  []any
-	at  int
-	err error
-}
-
-func (r *rows) Next() bool { r.at++; return r.at <= len(r.of) }
-func (r *rows) Close()     {}
-func (r *rows) Err() error { return r.err }
-func (r *rows) Scan(to ...any) error {
-	if r.err != nil {
-		return r.err
-	}
-	columns := []reflect.Value{reflect.ValueOf(r.of[r.at-1])}
-	if len(to) > 1 {
-		columns = columnsOf(columns[0])
-	}
-	for i, dest := range to {
-		reflect.ValueOf(dest).Elem().Set(columns[i])
-	}
-	return nil
-}
-
-// columnsOf are a row's, those of a table that is embedded in it among them.
-func columnsOf(row reflect.Value) []reflect.Value {
-	var out []reflect.Value
-	for i := range row.NumField() {
-		switch f := row.Field(i); f.Interface().(type) {
-		case store.Invoice, store.Payment:
-			out = append(out, columnsOf(f)...)
-		default:
-			out = append(out, f)
-		}
-	}
-	return out
+	return p.Fails["alerts"]
 }
 
 func same[T comparable](t *testing.T, what string, got, want T) {
@@ -322,9 +196,9 @@ func eachFailing(t *testing.T, start func() *played, do func(p *played) error, n
 	t.Helper()
 	for _, name := range names {
 		p := start()
-		p.fails[name] = errDown
-		if err := do(p); !errors.Is(err, errDown) || p.committed {
-			t.Errorf("without %s: %v, kept %v; want the failure, and nothing kept", name, err, p.committed)
+		p.Fails[name] = errDown
+		if err := do(p); !errors.Is(err, errDown) || p.Committed {
+			t.Errorf("without %s: %v, kept %v; want the failure, and nothing kept", name, err, p.Committed)
 		}
 	}
 }

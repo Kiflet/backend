@@ -114,12 +114,7 @@ func TestUploadsOfAnotherCompany(t *testing.T) {
 	photo, _ := uploadFiles(t)
 	ticket := e.signIn(phone, pin).prepare(describe("photo", photo))[0]
 
-	files, err := storage.NewLocalStorage(e.files)
-	if err != nil {
-		t.Fatal(err)
-	}
 	ctx, q := t.Context(), store.New(pool)
-	uploads := proofapp.NewUploads(proofapp.UploadsDeps{DB: everyRow{pool}, Files: files, Now: time.Now})
 	for company, want := range map[uuid.UUID]error{us: pgx.ErrNoRows, them: nil} {
 		if _, err := q.GetUpload(ctx, store.GetUploadParams{TenantID: company, ID: ticket.Id}); !errors.Is(err, want) {
 			t.Errorf("by its ID, by %v: %v, want %v", company, err, want)
@@ -128,11 +123,11 @@ func TestUploadsOfAnotherCompany(t *testing.T) {
 		if !errors.Is(err, want) {
 			t.Errorf("by its key, by %v: %v, want %v", company, err, want)
 		}
-		if keys, err := uploads.TenantKeys(ctx, pool, company); err != nil || slices.Contains(keys, ticket.Key) != (want == nil) {
+		if keys, err := new(proofapp.Proofs).Pictures(ctx, pool, company); err != nil || slices.Contains(keys, ticket.Key) != (want == nil) {
 			t.Errorf("among all of %v's: %v, %v", company, keys, err)
 		}
 	}
-	_, err = q.GetDriverUploadByKey(ctx, store.GetDriverUploadByKeyParams{TenantID: them, DriverID: uuid.MustParse(colleague), StorageKey: ticket.Key})
+	_, err := q.GetDriverUploadByKey(ctx, store.GetDriverUploadByKeyParams{TenantID: them, DriverID: uuid.MustParse(colleague), StorageKey: ticket.Key})
 	if !errors.Is(err, pgx.ErrNoRows) {
 		t.Errorf("a colleague's, by its key: %v", err)
 	}

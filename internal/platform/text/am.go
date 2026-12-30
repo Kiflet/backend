@@ -69,7 +69,7 @@ var am = map[string]string{
 
 	"sms.lookup_code": "%[1]s: ጭነቶችዎን ለማየት ኮድዎ %[2]s ነው። በ10 ደቂቃ ውስጥ ጊዜው ያበቃል።",
 
-	// Why a shipment is late or stuck: the list in internal/model, which
+	// Why a shipment is late or stuck: the list in shipments/domain, which
 	// holds the English.
 	"reason.road_conditions":       "የመንገድ ሁኔታ",
 	"reason.weather":               "የአየር ሁኔታ",

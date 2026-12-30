@@ -7,7 +7,6 @@ import (
 	"embed"
 	"io/fs"
 	"log/slog"
-	"math"
 	"net/http"
 	"os"
 	"time"
@@ -19,19 +18,12 @@ import (
 	"github.com/redis/go-redis/v9"
 
 	apihttp "github.com/kiflet/backend/internal/http"
-	"github.com/kiflet/backend/internal/modules/alerts"
-	billingapp "github.com/kiflet/backend/internal/modules/billing/app"
-	billing "github.com/kiflet/backend/internal/modules/billing/domain"
 	billinghttp "github.com/kiflet/backend/internal/modules/billing/http"
-	"github.com/kiflet/backend/internal/modules/fleet"
 	"github.com/kiflet/backend/internal/modules/identity"
 	identityhttp "github.com/kiflet/backend/internal/modules/identity/http"
-	shipmentsapp "github.com/kiflet/backend/internal/modules/shipments/app"
 	"github.com/kiflet/backend/internal/platform/api"
 	"github.com/kiflet/backend/internal/platform/config"
 	"github.com/kiflet/backend/internal/platform/database"
-	"github.com/kiflet/backend/internal/service"
-	"github.com/kiflet/backend/pkg/metrics"
 	"github.com/kiflet/backend/pkg/websocket"
 )
 
@@ -40,21 +32,16 @@ var embedded embed.FS
 
 // Server holds what the handlers need.
 type Server struct {
-	cfg     *config.Config
-	svc     *service.Services
-	log     *slog.Logger
-	hub     *websocket.Hub
-	pool    *database.Pool
-	assets  fs.FS
-	version string
+	cfg    *config.Config
+	log    *slog.Logger
+	hub    *websocket.Hub
+	pool   *database.Pool
+	assets fs.FS
 	// driverBuild is the driver app's version, served as
 	// /driver/build.json (driver.go). Nil with DEV_RELOAD, which works it
 	// out on each request.
 	driverBuild []byte
 	upgrader    gorillaws.Upgrader
-	mockSMS     bool
-	mockMail    bool
-	started     time.Time
 	// redis, when set, keeps the request limits' counts, shared by every
 	// instance.
 	redis redis.UniversalClient
@@ -64,22 +51,12 @@ type Server struct {
 	ops *api.ServerInterfaceWrapper
 	// noted notes when a driver app's request arrived and which app sent it.
 	noted func(http.HandlerFunc) http.HandlerFunc
-	board Board
-	// whereabouts says where the drivers are, for the overview.
-	whereabouts Whereabouts
-	// alerts are what the office is told of, for the overview.
-	alerts Alerts
-	texts  TextCallbacks
-	keys   Keys
+	texts TextCallbacks
+	keys  Keys
 	// payments answer the payment providers' calls, and simulator plays the providers; nil
 	// unless payments are simulated.
 	payments  map[string]http.Handler
 	simulator *billinghttp.Simulator
-	// operator is what the platform's operator does about a company's plan, and usage what
-	// it uses, for the company's page there.
-	operator  Operator
-	usage     Usage
-	companies Companies
 	sessions  Sessions
 	access    Access
 	cookies   identityhttp.Cookies
@@ -91,49 +68,10 @@ type Sessions interface {
 	Active(ctx context.Context, id uuid.UUID) (bool, error)
 }
 
-// Board is the list of loads (shipments/app.Board), of which the overview shows
-// the first.
-type Board interface {
-	List(ctx context.Context, tenantID uuid.UUID, f shipmentsapp.Filter, page, length int) ([]shipmentsapp.Listed, int, error)
-	Counts(ctx context.Context, tenantID uuid.UUID) (map[string]int, error)
-}
-
-// Alerts are what a company's office is told of (alerts/app.Inbox).
-type Alerts interface {
-	// Open are the newest of its open alerts, and how many there are in all.
-	Open(ctx context.Context, tenantID uuid.UUID, most int) ([]alerts.Listed, int, error)
-}
-
-// Whereabouts say where a company's drivers were last seen, by their IDs
-// (tracking/app.Map).
-type Whereabouts interface {
-	LastPositions(ctx context.Context, tenantID uuid.UUID) (map[uuid.UUID]fleet.Position, error)
-}
-
 // Access gives someone a PIN or a password to sign in with once
 // (identity/app.Access). What is answered is still made with their page.
 type Access interface {
 	GiveTemporary(ctx context.Context, by identity.Actor, id uuid.UUID) (identity.Temporary, error)
-}
-
-// Companies are what the operator does to a company (tenancy/app.Companies),
-// whose page is still made of billing's parts too.
-type Companies interface {
-	SetActive(ctx context.Context, by identity.Actor, id uuid.UUID, active bool) error
-}
-
-// Operator is what the platform's operator does about what a company pays
-// (billing/app.Operator).
-type Operator interface {
-	InvoicesOf(ctx context.Context, by identity.Actor, company uuid.UUID) ([]billing.Invoice, error)
-	ExtendTrial(ctx context.Context, by identity.Actor, company uuid.UUID, days int) error
-	SetOffer(ctx context.Context, by identity.Actor, company uuid.UUID, terms billing.Offer) error
-	WithdrawOffer(ctx context.Context, by identity.Actor, company uuid.UUID) error
-}
-
-// Usage is what a company uses of its plan (billing/app.Usage).
-type Usage interface {
-	Of(ctx context.Context, company uuid.UUID) (billingapp.Used, error)
 }
 
 // Keys say which company's own system is asking (integrations/app.Keys).
@@ -151,19 +89,15 @@ type TextCallbacks interface {
 type Modules struct {
 	Operations *api.ServerInterfaceWrapper
 	// Noted goes before the driver's sync and reports (driversync/http.Handler).
-	Noted       func(http.HandlerFunc) http.HandlerFunc
-	Board       Board
-	Whereabouts Whereabouts
-	Alerts      Alerts
-	Texts       TextCallbacks
-	Keys        Keys
+	Noted func(http.HandlerFunc) http.HandlerFunc
+	// Replays has a create run once for each Idempotency-Key.
+	Replays apihttp.Replays
+	Texts   TextCallbacks
+	Keys    Keys
 	// Payments answer the payment providers' calls, by the provider's code, and Simulator
 	// plays the providers; nil unless payments are simulated (billing/http).
 	Payments  map[string]http.Handler
 	Simulator *billinghttp.Simulator
-	Operator  Operator
-	Usage     Usage
-	Companies Companies
 	Sessions  Sessions
 	Access    Access
 	Cookies   identityhttp.Cookies
@@ -189,30 +123,21 @@ func Version(reload bool) (string, error) {
 
 // New builds the server.
 // rdb, when not nil, shares the request limits between instances.
-func New(cfg *config.Config, svc *service.Services, pool *database.Pool, hub *websocket.Hub, rdb redis.UniversalClient, modules Modules, log *slog.Logger) (*Server, error) {
+func New(
+	cfg *config.Config, pool *database.Pool, hub *websocket.Hub, rdb redis.UniversalClient, modules Modules,
+	log *slog.Logger,
+) (*Server, error) {
 	assets, err := openAssets(cfg.HTTP.DevReload)
 	if err != nil {
 		return nil, err
 	}
 	s := &Server{
-		cfg: cfg, svc: svc, log: log, hub: hub, pool: pool, assets: assets, started: time.Now(), redis: rdb,
-		replays: apihttp.NewReplays(svc.Idempotency, log),
-		ops:     modules.Operations, noted: modules.Noted, board: modules.Board, whereabouts: modules.Whereabouts, alerts: modules.Alerts, texts: modules.Texts, keys: modules.Keys, companies: modules.Companies,
-		payments: modules.Payments, simulator: modules.Simulator, operator: modules.Operator, usage: modules.Usage,
+		cfg: cfg, log: log, hub: hub, pool: pool, assets: assets, redis: rdb,
+		replays: modules.Replays,
+		ops:     modules.Operations, noted: modules.Noted, texts: modules.Texts, keys: modules.Keys,
+		payments: modules.Payments, simulator: modules.Simulator,
 		sessions: modules.Sessions, access: modules.Access, cookies: modules.Cookies,
-		mockSMS: cfg.SMS.Provider == config.Mock, mockMail: cfg.Mail.Provider == config.Mock,
 	}
-	if cfg.Storage.Type == "local" {
-		dir := cfg.Storage.Path
-		metrics.WatchDisk(func() float64 {
-			free, total, err := diskSpace(dir)
-			if err != nil || total == 0 {
-				return math.NaN()
-			}
-			return float64(free) / float64(total)
-		})
-	}
-	s.version = assetVersion(assets)
 	if !cfg.HTTP.DevReload {
 		if s.driverBuild, err = driverBuild(assets); err != nil {
 			return nil, err
@@ -328,7 +253,6 @@ func (s *Server) Handler() http.Handler {
 			s.mountCustomerAPI(r, lookup, strict)
 			s.mountSessionAPI(r, signIn, lookup, strict)
 			s.mountAccountAPI(r, signIn)
-			s.mountReportsAPI(r)
 			s.mountFleetAPI(r)
 			s.mountShipmentsAPI(r)
 			s.mountShipmentAPI(r)

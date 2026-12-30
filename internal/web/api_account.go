@@ -4,13 +4,8 @@ import (
 	"net/http"
 
 	"github.com/go-chi/chi/v5"
-	"github.com/google/uuid"
 
-	"github.com/kiflet/backend/internal/db"
 	"github.com/kiflet/backend/internal/modules/identity"
-	"github.com/kiflet/backend/internal/platform/api"
-	"github.com/kiflet/backend/internal/platform/text"
-	"github.com/kiflet/backend/internal/service"
 )
 
 // The operations of a person's own account and of the questions a company
@@ -33,17 +28,17 @@ func (s *Server) mountAccountAPI(r chi.Router, signIn func(http.Handler) http.Ha
 
 			// Kiflet's operator answers any company's question; the rest is
 			// for the company's own people.
-			r.Get("/tickets/{id}", s.apiTicket)
-			r.Post("/tickets/{id}/reply", asStaff(s.replays.Once(s.apiTicketReply)))
-			r.Post("/tickets/{id}/close", s.apiTicketClose)
+			r.Get("/tickets/{id}", asStaff(s.ops.GetTicket))
+			r.Post("/tickets/{id}/reply", asStaff(s.replays.Once(s.ops.ReplyToTicket)))
+			r.Post("/tickets/{id}/close", asStaff(s.ops.CloseTicket))
 
 			r.Group(func(r chi.Router) {
 				r.Use(s.requireCompany)
 				r.Get("/me/alert-emails", asStaff(s.ops.GetAlertEmails))
 				r.Put("/me/alert-emails", asStaff(s.ops.SetAlertEmails))
-				r.Get("/support", s.apiSupport)
-				r.Get("/tickets", s.apiTickets)
-				r.Post("/tickets", asStaff(s.replays.Once(s.apiOpenTicket)))
+				r.Get("/support", s.ops.GetSupport)
+				r.Get("/tickets", asStaff(s.ops.ListTickets))
+				r.Post("/tickets", asStaff(s.replays.Once(s.ops.OpenTicket)))
 				r.Get("/audit", asStaff(s.ops.ListAudit))
 			})
 		})
@@ -56,128 +51,4 @@ func asStaff(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		next(w, r.WithContext(identity.WithActor(r.Context(), actor(r))))
 	}
-}
-
-// done answers an action that returns nothing.
-func (s *Server) done(w http.ResponseWriter, r *http.Request, err error) {
-	if err != nil {
-		s.apiError(w, r, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
-}
-
-// apiNotFound answers for a path whose ID isn't one.
-func (s *Server) apiNotFound(w http.ResponseWriter, r *http.Request) {
-	writeJSONError(w, r, http.StatusNotFound, "not_found", "Not found.")
-}
-
-// ---------------------------------------------------------------------------
-// Questions to Kiflet
-// ---------------------------------------------------------------------------
-
-func ticketStatus(status string) api.CodeLabel {
-	return api.CodeLabel{Code: status, Label: text.Label(text.English, text.Office, text.KindTicket, status)}
-}
-
-func ticketSummary(t db.ListCompanyTicketsRow) api.TicketSummary {
-	return api.TicketSummary{
-		Id: t.ID, Number: t.Number, Subject: t.Subject, Status: ticketStatus(t.Status), OpenedBy: t.OpenedByName,
-		Messages: int(t.Messages), CreatedAt: t.CreatedAt.UTC(), UpdatedAt: t.UpdatedAt.UTC(),
-	}
-}
-
-// apiSupport says how to reach Kiflet, and what the help pages name.
-func (s *Server) apiSupport(w http.ResponseWriter, _ *http.Request) {
-	writeJSON(w, http.StatusOK, api.Support{
-		Phone: s.cfg.Support.Phone, Telegram: s.cfg.Support.Telegram, Email: s.cfg.Support.Email, Hours: s.cfg.Support.Hours,
-		DriverAppUrl: s.cfg.PublicURL + "/driver", SmsNumber: s.cfg.SMS.Number,
-	})
-}
-
-func (s *Server) apiTickets(w http.ResponseWriter, r *http.Request) {
-	list, err := s.svc.Support.List(r.Context(), principal(r))
-	if err != nil {
-		s.apiError(w, r, err)
-		return
-	}
-	out := api.Tickets{Tickets: make([]api.TicketSummary, len(list))}
-	for i, t := range list {
-		out.Tickets[i] = ticketSummary(t)
-	}
-	writeJSON(w, http.StatusOK, out)
-}
-
-func (s *Server) writeTicket(w http.ResponseWriter, r *http.Request, status int, id uuid.UUID) {
-	t, err := s.svc.Support.Get(r.Context(), principal(r), id)
-	if err != nil {
-		s.apiError(w, r, err)
-		return
-	}
-	out := api.Ticket{
-		Id: t.ID, Number: t.Number, Subject: t.Subject, Status: ticketStatus(t.Status), Company: t.Company,
-		OpenedBy: t.OpenedBy, CreatedAt: t.CreatedAt.UTC(), Messages: make([]api.TicketMessage, len(t.Messages)),
-		Actions: []string{"reply"},
-	}
-	if t.Status != service.TicketClosed {
-		out.Actions = append(out.Actions, "close")
-	}
-	for i, m := range t.Messages {
-		out.Messages[i] = api.TicketMessage{Author: m.AuthorName, FromKiflet: m.FromPlatform, Body: m.Body, At: m.CreatedAt.UTC()}
-	}
-	writeJSON(w, status, out)
-}
-
-func (s *Server) apiOpenTicket(w http.ResponseWriter, r *http.Request) {
-	var in api.NewTicket
-	if err := decodeJSON(r, &in); err != nil {
-		s.apiError(w, r, err)
-		return
-	}
-	id, err := s.svc.Support.Open(r.Context(), principal(r), in.Subject, in.Body)
-	if err != nil {
-		s.apiError(w, r, err)
-		return
-	}
-	s.writeTicket(w, r, http.StatusCreated, id)
-}
-
-func (s *Server) apiTicket(w http.ResponseWriter, r *http.Request) {
-	id, err := pathID(r, "id")
-	if err != nil {
-		s.apiNotFound(w, r)
-		return
-	}
-	s.writeTicket(w, r, http.StatusOK, id)
-}
-
-func (s *Server) apiTicketReply(w http.ResponseWriter, r *http.Request) {
-	id, err := pathID(r, "id")
-	if err != nil {
-		s.apiNotFound(w, r)
-		return
-	}
-	var in api.TicketReply
-	if err := decodeJSON(r, &in); err != nil {
-		s.apiError(w, r, err)
-		return
-	}
-	if err := s.svc.Support.Reply(r.Context(), principal(r), id, in.Body); err != nil {
-		s.apiError(w, r, err)
-		return
-	}
-	s.writeTicket(w, r, http.StatusOK, id)
-}
-
-func (s *Server) apiTicketClose(w http.ResponseWriter, r *http.Request) {
-	id, err := pathID(r, "id")
-	if err != nil {
-		s.apiNotFound(w, r)
-		return
-	}
-	if err := s.svc.Support.Close(r.Context(), principal(r), id); err != nil {
-		s.apiError(w, r, err)
-		return
-	}
-	s.writeTicket(w, r, http.StatusOK, id)
 }

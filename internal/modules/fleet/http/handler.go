@@ -44,6 +44,11 @@ type directory interface {
 	Find(ctx context.Context, tenantID uuid.UUID, f app.DriverFilter) ([]domain.ListedDriver, error)
 }
 
+// crew is who of the drivers is at work, for the overview (app.Drivers).
+type crew interface {
+	Crew(ctx context.Context, tenantID uuid.UUID) (app.CrewPage, error)
+}
+
 // papers are the use cases about papers (app.Papers).
 type papers interface {
 	RemindDriver(ctx context.Context, by identity.Actor, driverID uuid.UUID) error
@@ -54,6 +59,7 @@ type Handler struct {
 	vehicles  vehicles
 	drivers   drivers
 	directory directory
+	crew      crew
 	papers    papers
 	site      string
 	readOnly  func(*identity.Principal) bool
@@ -65,6 +71,7 @@ type Deps struct {
 	Vehicles  vehicles
 	Drivers   drivers
 	Directory directory
+	Crew      crew
 	Papers    papers
 	// Site is the address that the driver app is under.
 	Site string
@@ -78,7 +85,7 @@ type Deps struct {
 // New makes a Handler.
 func New(d Deps) *Handler {
 	return &Handler{
-		vehicles: d.Vehicles, drivers: d.Drivers, directory: d.Directory, papers: d.Papers, site: d.Site,
-		readOnly: d.ReadOnly, today: d.Today,
+		vehicles: d.Vehicles, drivers: d.Drivers, directory: d.Directory, crew: d.Crew, papers: d.Papers,
+		site: d.Site, readOnly: d.ReadOnly, today: d.Today,
 	}
 }

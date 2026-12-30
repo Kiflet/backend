@@ -34,6 +34,7 @@ type Board struct {
 	db    readDB
 	loads Service
 	fleet fleetNames
+	today func() time.Time
 }
 
 // BoardDeps are what Board needs of the rest of the app.
@@ -41,10 +42,14 @@ type BoardDeps struct {
 	DB    readDB
 	Loads Service
 	Fleet fleetNames
+	// Today is the time where the companies are.
+	Today func() time.Time
 }
 
 // NewBoard makes it.
-func NewBoard(d BoardDeps) *Board { return &Board{db: d.DB, loads: d.Loads, fleet: d.Fleet} }
+func NewBoard(d BoardDeps) *Board {
+	return &Board{db: d.DB, loads: d.Loads, fleet: d.Fleet, today: d.Today}
+}
 
 // Filter narrows a list of loads. What is zero in it doesn't.
 type Filter struct {

@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -56,6 +57,10 @@ func (p *played) of(tenantID uuid.UUID, what string) error {
 func (p *played) Page(_ context.Context, tenantID uuid.UUID, asked app.Asked) (app.Page, error) {
 	p.asked = asked
 	return p.page, p.of(tenantID, "Page")
+}
+
+func (p *played) Open(_ context.Context, tenantID uuid.UUID, most int) ([]domain.Listed, int, error) {
+	return []domain.Listed{{ID: almaz.UserID, Type: domain.DriverLimitNear, Message: "Of the newest " + strconv.Itoa(most)}}, 9, p.of(tenantID, "Open")
 }
 
 func (p *played) MarkSeen(_ context.Context, by identity.Actor) error {

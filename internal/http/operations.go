@@ -9,6 +9,7 @@
 package http
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"net/http"
@@ -79,19 +80,30 @@ func Language(ctx context.Context) string {
 // paramError is what a caller is told about a parameter that can't be read.
 // One in the path names a record there can't be.
 func paramError(r *http.Request, err error) error {
+	own, _ := r.Context().Value(refusalsKey{}).(map[string]error)
 	if e, ok := errors.AsType[*api.InvalidParamFormatError](err); ok {
 		if chi.URLParam(r, e.ParamName) != "" {
 			return apperror.NotFound("Not found.")
 		}
-		return apperror.Invalid(e.ParamName, "This isn't a value it can have.")
+		return cmp.Or(own[e.ParamName], apperror.Invalid(e.ParamName, "This isn't a value it can have."))
 	}
 	if e, ok := errors.AsType[*api.RequiredParamError](err); ok {
-		return apperror.Invalid(e.ParamName, "This is needed.")
+		return cmp.Or(own[e.ParamName], apperror.Invalid(e.ParamName, "This is needed."))
 	}
 	if e, ok := errors.AsType[*api.TooManyValuesForParamError](err); ok {
 		return apperror.Invalid(e.ParamName, "Send this once.")
 	}
 	return apperror.Invalid("", "The request could not be read.")
+}
+
+type refusalsKey struct{}
+
+// Refusing answers for the parameters that are missing or can't be read with an operation's
+// own errors, by the parameter's name, in place of the words for any.
+func Refusing(with map[string]error, next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), refusalsKey{}, with)))
+	})
 }
 
 const (
@@ -158,4 +170,18 @@ func Mismatch(ctx context.Context) api.Error {
 		out.Error.RequestId = &id
 	}
 	return out
+}
+
+// WithoutEmpty passes over a parameter that was sent with nothing in it, as a form sends the
+// choice that no one made, instead of refusing it for not being an ID.
+func WithoutEmpty(name string, next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		q := r.URL.Query()
+		if q.Has(name) && q.Get(name) == "" {
+			q.Del(name)
+			r = r.Clone(r.Context())
+			r.URL.RawQuery = q.Encode()
+		}
+		next.ServeHTTP(w, r)
+	})
 }

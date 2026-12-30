@@ -12,11 +12,11 @@ import (
 	identityapp "github.com/kiflet/backend/internal/modules/identity/app"
 	identitydomain "github.com/kiflet/backend/internal/modules/identity/domain"
 	identityhttp "github.com/kiflet/backend/internal/modules/identity/http"
+	reportsdomain "github.com/kiflet/backend/internal/modules/reports/domain"
 	"github.com/kiflet/backend/internal/platform/api"
 	"github.com/kiflet/backend/internal/platform/config"
 	"github.com/kiflet/backend/internal/platform/database"
 	"github.com/kiflet/backend/internal/platform/geo"
-	"github.com/kiflet/backend/internal/service"
 )
 
 // identityModule is what of the identity module needs billing and the companies' data: signing
@@ -28,7 +28,7 @@ type identityModule struct {
 }
 
 func newIdentity(
-	cfg *config.Config, pool *database.Pool, mods modules, svc *service.Services, cookies identityhttp.Cookies,
+	cfg *config.Config, pool *database.Pool, mods modules, data dataModule, cookies identityhttp.Cookies,
 	log *slog.Logger,
 ) identityModule {
 	m := identityModule{
@@ -42,8 +42,8 @@ func newIdentity(
 		}),
 	}
 	m.operations = identityhttp.New(identityhttp.Deps{
-		Access: mods.access, Sessions: mods.sessions, Team: m.team, Details: svc.Data, SignUp: m.signUp,
-		Options: signUpOptions(), Frame: frame(cfg, svc, mods), Cookies: cookies, Site: cfg.PublicURL,
+		Access: mods.access, Sessions: mods.sessions, Team: m.team, Details: data.people, SignUp: m.signUp,
+		Options: signUpOptions(), Frame: frame(cfg, mods), Cookies: cookies, Site: cfg.PublicURL,
 	})
 	return m
 }
@@ -77,7 +77,7 @@ func signUpOptions() api.GetSignupOptions200JSONResponse {
 }
 
 // frame is what billing, alerts and support say in the dashboard's frame.
-func frame(cfg *config.Config, svc *service.Services, mods modules) identityhttp.Frame {
+func frame(cfg *config.Config, mods modules) identityhttp.Frame {
 	return identityhttp.Frame{
 		Standing: func(p *identity.Principal) *api.Standing {
 			return new(billinghttp.StandingJSON(billingdomain.StandingFor(p, time.Now()), p.CanManageCompany()))
@@ -85,10 +85,7 @@ func frame(cfg *config.Config, svc *service.Services, mods modules) identityhttp
 		Alerts: func(ctx context.Context, p *identity.Principal) (int, error) {
 			return mods.alerts.inbox.Unread(ctx, p.TenantID, p.UserID)
 		},
-		Questions: func(ctx context.Context) (int, error) {
-			n, err := svc.Support.Waiting(ctx)
-			return int(n), err
-		},
+		Questions: mods.tickets.Waiting,
 		Simulated: simulated(cfg, mods.billing.providers),
 		Zone:      cfg.Timezone,
 	}
@@ -98,13 +95,13 @@ func frame(cfg *config.Config, svc *service.Services, mods modules) identityhttp
 func simulated(cfg *config.Config, pays billingapp.Providers) []string {
 	var out []string
 	if cfg.SMS.Provider == config.Mock {
-		out = append(out, "sms")
+		out = append(out, reportsdomain.SMS)
 	}
 	if cfg.Mail.Provider == config.Mock {
-		out = append(out, "email")
+		out = append(out, reportsdomain.Email)
 	}
 	if pays.Mock() {
-		out = append(out, "payments")
+		out = append(out, reportsdomain.Payments)
 	}
 	return out
 }

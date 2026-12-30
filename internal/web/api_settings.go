@@ -1,12 +1,10 @@
 package web
 
 import (
-	"net/http"
-
 	"github.com/go-chi/chi/v5"
 
 	apihttp "github.com/kiflet/backend/internal/http"
-	"github.com/kiflet/backend/internal/service"
+	"github.com/kiflet/backend/internal/modules/identity"
 )
 
 // The operations of the alerts page and of the company's settings: the
@@ -22,14 +20,14 @@ func (s *Server) mountSettingsAPI(r chi.Router) {
 		r.Get("/alert-rules", s.ops.GetAlertRules)
 
 		r.Group(func(r chi.Router) {
-			r.Use(s.requireAPIRole((*service.Principal).CanManageCompany))
+			r.Use(s.requireAPIRole((*identity.Principal).CanManageCompany))
 			r.Put("/alert-rules", asStaff(s.ops.SetAlertRules))
 			r.Get("/alert-recipients", s.ops.GetAlertRecipients)
 			r.Put("/alert-recipients", asStaff(s.ops.SetAlertRecipients))
 
 			r.Get("/settings", asStaff(s.ops.GetSettings))
 			r.Patch("/settings", asStaff(s.ops.UpdateSettings))
-			r.Post("/export", s.apiExport)
+			r.Post("/export", asStaff(s.ops.ExportData))
 
 			r.Get("/api-keys", s.ops.ListApiKeys)
 			r.Post("/api-keys", asStaff(s.replays.Once(s.ops.CreateApiKey)))
@@ -52,17 +50,4 @@ func (s *Server) mountSettingsAPI(r chi.Router) {
 			r.Post("/sms/simulate", s.ops.SimulateSms)
 		})
 	})
-}
-
-// ---------------------------------------------------------------------------
-// The company's data
-// ---------------------------------------------------------------------------
-
-func (s *Server) apiExport(w http.ResponseWriter, r *http.Request) {
-	ex, err := s.svc.Data.Export(r.Context(), principal(r), clientInfo(r))
-	if err != nil {
-		s.apiError(w, r, err)
-		return
-	}
-	s.sendExport(w, r, ex)
 }

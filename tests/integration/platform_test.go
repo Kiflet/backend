@@ -132,7 +132,7 @@ func TestRetentionRemovesOldCustomerDetails(t *testing.T) {
 	exec(t, `UPDATE shipments SET actual_delivery = NOW() - INTERVAL '400 days', status_changed_at = NOW() - INTERVAL '400 days',
 		updated_at = NOW() - INTERVAL '400 days' WHERE id = $1`, oldID)
 
-	if err := e.svc.Jobs.Retention(everyone); err != nil {
+	if err := e.job(everyone, "retention"); err != nil {
 		t.Fatal(err)
 	}
 	if got := scalar[string](t, `SELECT customer_name || '|' || customer_phone || '|' || destination_address || '|' || destination_city || '|' || status
@@ -159,7 +159,7 @@ func TestRetentionRemovesOldCustomerDetails(t *testing.T) {
 	if o := office.overview(oldID); o.DetailsRemovedAt == nil || o.Shipment.Customer.Name != "Former customer" {
 		t.Errorf("the old shipment: removed %v, for %+v", o.DetailsRemovedAt, o.Shipment.Customer)
 	}
-	if n, err := e.svc.Data.AnonymiseFinished(everyone, time.Now().Add(-365*24*time.Hour)); err != nil || n != 0 {
+	if n, err := e.app.Keeping.ForgetCustomers(everyone, time.Now().Add(-365*24*time.Hour)); err != nil || n != 0 {
 		t.Errorf("second run: %d shipments, %v; want nothing left to do", n, err)
 	}
 }

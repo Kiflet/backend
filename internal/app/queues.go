@@ -14,8 +14,8 @@ import (
 	"github.com/kiflet/backend/internal/modules/tracking"
 	trackingapp "github.com/kiflet/backend/internal/modules/tracking/app"
 	"github.com/kiflet/backend/internal/platform/config"
+	"github.com/kiflet/backend/internal/platform/jobs"
 	"github.com/kiflet/backend/internal/platform/work"
-	"github.com/kiflet/backend/internal/service"
 	"github.com/kiflet/backend/pkg/broker"
 	"github.com/kiflet/backend/pkg/logger"
 )
@@ -207,21 +207,20 @@ type jobMessage struct {
 	Job string `json:"job"`
 }
 
-func (j brokerJobs) Publish(ctx context.Context, name string) error {
-	env, err := broker.NewEnvelope("jobs.scheduled", "", jobMessage{Job: name})
+func (j brokerJobs) Publish(ctx context.Context, job jobs.Job) error {
+	env, err := broker.NewEnvelope("jobs.scheduled", "", jobMessage{Job: job.Name})
 	if err != nil {
 		return err
 	}
 	// A job not taken before its next turn would only run twice in a row.
-	every, _ := service.JobEvery(name)
 	return j.b.Publish(ctx, broker.Message{
-		Exchange: broker.Jobs, RoutingKey: "jobs.scheduled", Envelope: env, Expires: every,
+		Exchange: broker.Jobs, RoutingKey: "jobs.scheduled", Envelope: env, Expires: job.Every,
 	})
 }
 
 // runJobs is the consumer of jobs.scheduled: the jobs in a batch run side
 // by side.
-func runJobs(jobs *service.Jobs) broker.Handler {
+func runJobs(all *jobs.Jobs) broker.Handler {
 	return func(ctx context.Context, batch []broker.Delivery) error {
 		errs := make([]error, len(batch))
 		var wg sync.WaitGroup
@@ -229,7 +228,7 @@ func runJobs(jobs *service.Jobs) broker.Handler {
 			wg.Go(func() {
 				var m jobMessage
 				if errs[i] = json.Unmarshal(d.Envelope.Payload, &m); errs[i] == nil {
-					errs[i] = jobs.RunJob(ctx, m.Job)
+					errs[i] = all.Do(ctx, m.Job)
 				}
 			})
 		}

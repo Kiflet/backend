@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/kiflet/backend/internal/model"
+	shipmentsdomain "github.com/kiflet/backend/internal/modules/shipments/domain"
 	"github.com/kiflet/backend/internal/platform/api"
 	"github.com/kiflet/backend/internal/platform/appversion"
 )
@@ -81,16 +81,16 @@ func TestDriverConfig(t *testing.T) {
 	}
 
 	// The buttons, main one first.
-	if got := config.Transitions[model.StatusInTransit]; !slices.Equal(got, []string{"arrived", "delayed", "issue"}) {
+	if got := config.Transitions[shipmentsdomain.StatusInTransit]; !slices.Equal(got, []string{"arrived", "delayed", "issue"}) {
 		t.Errorf("transitions from in transit: %v", got)
 	}
-	if got := config.Moves[model.StatusArrived]; len(got) == 0 || got[0] != (api.DriverMove{To: "delivered", Move: "delivered"}) {
+	if got := config.Moves[shipmentsdomain.StatusArrived]; len(got) == 0 || got[0] != (api.DriverMove{To: "delivered", Move: "delivered"}) {
 		t.Errorf("the main button once arrived should record the delivery: %v", got)
 	}
-	if got := config.Moves[model.StatusDelayed]; len(got) == 0 || got[0] != (api.DriverMove{To: "in_transit", Move: "resume"}) {
+	if got := config.Moves[shipmentsdomain.StatusDelayed]; len(got) == 0 || got[0] != (api.DriverMove{To: "in_transit", Move: "resume"}) {
 		t.Errorf("the main button when delayed should be back on the road: %v", got)
 	}
-	if got := config.Moves[model.StatusDelivered]; got == nil || len(got) != 0 {
+	if got := config.Moves[shipmentsdomain.StatusDelivered]; got == nil || len(got) != 0 {
 		t.Errorf("a delivered load has no buttons: %v", got)
 	}
 
@@ -124,7 +124,7 @@ func TestDriverConfig(t *testing.T) {
 		t.Errorf("gps %+v, photos of %d px, a sync every %d s, SMS after %d s",
 			config.Gps, config.PhotoMaxPx, config.SyncIntervalS, config.SmsFallbackAfterS)
 	}
-	if got := config.SmsCommands[model.StatusArrived]; got != "ET {ref} 3" {
+	if got := config.SmsCommands[shipmentsdomain.StatusArrived]; got != "ET {ref} 3" {
 		t.Errorf("the SMS for arrived: %q", got)
 	}
 	if config.MapStyles != nil {

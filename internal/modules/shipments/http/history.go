@@ -94,14 +94,14 @@ func (h *Handler) GetShipmentTimeline(
 	}
 	out := api.GetShipmentTimeline200JSONResponse{Items: make([]api.TimelineItem, len(events))}
 	for i, e := range events {
-		out.Items[len(events)-1-i] = TimelineItem(e, names)
+		out.Items[len(events)-1-i] = timelineItem(e, names)
 	}
 	return out, nil
 }
 
-// TimelineItem is an entry of a load's history in the office's words, for its page
+// timelineItem is an entry of a load's history in the office's words, for its page
 // and for the overview's latest. names are those of the company's drivers.
-func TimelineItem(e shipments.Event, names map[uuid.UUID]string) api.TimelineItem {
+func timelineItem(e shipments.Event, names map[uuid.UUID]string) api.TimelineItem {
 	out := api.TimelineItem{
 		Kind: e.EventType, Title: titleOf(e.EventType), Note: database.OrZero(e.Note),
 		By: e.ActorName, Source: apihttp.Code(text.KindSource, e.Source),

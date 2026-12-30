@@ -75,7 +75,7 @@ func TestDocumentsExportedAndRemoved(t *testing.T) {
 	}
 
 	exec(t, `UPDATE shipments SET status = 'cancelled', status_changed_at = NOW() - INTERVAL '400 days', updated_at = NOW() - INTERVAL '400 days' WHERE id = $1`, id)
-	if err := e.svc.Jobs.Retention(everyone); err != nil {
+	if err := e.job(everyone, "retention"); err != nil {
 		t.Fatal(err)
 	}
 	if left := read[api.ShipmentDocuments](office, shipmentsPath+"/"+id+"/documents").Documents; len(left) != 0 || len(storedFiles(t, e.files)) != before {

@@ -14,6 +14,7 @@ import (
 	"github.com/kiflet/backend/internal/modules/billing/domain"
 	"github.com/kiflet/backend/internal/modules/billing/store"
 	"github.com/kiflet/backend/internal/modules/identity"
+	"github.com/kiflet/backend/internal/platform/database/databasetest"
 	"github.com/kiflet/backend/internal/platform/live"
 	"github.com/kiflet/backend/pkg/payments"
 )
@@ -66,12 +67,12 @@ func waiting(i store.Invoice) store.Payment {
 func owing(i store.Invoice) *played {
 	p := newPlayed(paying())
 	for _, q := range []string{"GetInvoice", "HoldInvoice", "GetInvoiceByNumber", "HoldInvoiceByNumber"} {
-		p.finds[q] = []any{i}
+		p.Finds[q] = []any{i}
 	}
 	pay := waiting(i)
-	p.finds["HoldPaymentByReference"] = []any{pay}
-	p.finds["ListPaymentsByInvoice"] = []any{pay}
-	p.finds["GetPayment"] = []any{store.GetPaymentRow{Payment: pay, InvoiceNumber: i.Number}}
+	p.Finds["HoldPaymentByReference"] = []any{pay}
+	p.Finds["ListPaymentsByInvoice"] = []any{pay}
+	p.Finds["GetPayment"] = []any{store.GetPaymentRow{Payment: pay, InvoiceNumber: i.Number}}
 	return p
 }
 
@@ -82,11 +83,11 @@ func TestGetInvoice(t *testing.T) {
 	if err != nil || got.ID != i.ID || len(got.Payments) != 1 || got.Payments[0].Reference != "PAY-ABC" {
 		t.Errorf("%+v, %v", got, err)
 	}
-	same(t, "asked for the company's", *last[store.GetInvoiceParams](t, p, "GetInvoice").TenantID, company)
+	same(t, "asked for the company's", *databasetest.Last[store.GetInvoiceParams](t, p.Postgres, "GetInvoice").TenantID, company)
 	if _, err = NewInvoices(p.books()).Get(t.Context(), hana, i.ID); !errors.Is(err, identity.ErrNotAllowed) {
 		t.Errorf("a dispatcher: %v", err)
 	}
-	delete(p.finds, "GetInvoice")
+	delete(p.Finds, "GetInvoice")
 	_, err = NewInvoices(p.books()).Get(t.Context(), almaz, i.ID)
 	refused(t, "one that there isn't", err, "Invoice not found.")
 	eachFailing(t, func() *played { return owing(i) }, func(p *played) error {
@@ -103,7 +104,7 @@ func TestPay(t *testing.T) {
 	if err != nil || got.Page != "https://telebirr.example/pay" || got.Payment == uuid.Nil {
 		t.Fatalf("%+v, %v", got, err)
 	}
-	made := last[store.CreatePaymentParams](t, p, "CreatePayment")
+	made := databasetest.Last[store.CreatePaymentParams](t, p.Postgres, "CreatePayment")
 	if made.Status != domain.PaymentPending || made.AmountSantim != i.TotalSantim || !strings.HasPrefix(made.Reference, "PAY-") {
 		t.Errorf("the payment: %+v", made)
 	}
@@ -111,12 +112,12 @@ func TestPay(t *testing.T) {
 	if c.Reference != made.Reference || c.Amount != i.TotalSantim || c.Description != "Kiflet invoice INV-2026-00007 for Abay Freight" {
 		t.Errorf("the charge: %+v", c)
 	}
-	same(t, "the provider's name for it", *last[store.SetProviderRefParams](t, p, "SetProviderRef").ProviderRef, "TB1")
+	same(t, "the provider's name for it", *databasetest.Last[store.SetProviderRefParams](t, p.Postgres, "SetProviderRef").ProviderRef, "TB1")
 	same(t, "recorded", p.actions(), "payment_started")
 
 	// The payer goes on even when that can't be kept.
 	p = owing(i)
-	p.fails["SetProviderRef"] = errDown
+	p.Fails["SetProviderRef"] = errDown
 	if _, err = NewInvoices(p.books(telebirr)).Pay(t.Context(), payer, i.ID, "telebirr"); err != nil {
 		t.Errorf("without the provider's name for it: %v", err)
 	}
@@ -147,9 +148,9 @@ func TestPayRefused(t *testing.T) {
 	const unreachable = "telebirr could not be reached. Try again in a moment, or pay by bank transfer."
 	p := owing(i)
 	refused(t, "a provider that is down", pay(p, payer, "telebirr", &till{err: errDown}), unreachable)
-	same(t, "the try has failed", last[store.FinishPaymentParams](t, p, "FinishPayment").Status, domain.PaymentFailed)
+	same(t, "the try has failed", databasetest.Last[store.FinishPaymentParams](t, p.Postgres, "FinishPayment").Status, domain.PaymentFailed)
 	p = owing(i)
-	p.fails["FinishPayment"] = errDown
+	p.Fails["FinishPayment"] = errDown
 	refused(t, "with the database down too", pay(p, payer, "telebirr", &till{err: errDown}), unreachable)
 	eachFailing(t, func() *played { return owing(i) }, func(p *played) error {
 		return pay(p, payer, "telebirr", &till{})
@@ -168,13 +169,13 @@ func TestSettle(t *testing.T) {
 	if err := p.ledger(&till{}).Settle(t.Context(), "telebirr", n); err != nil {
 		t.Fatal(err)
 	}
-	done := last[store.FinishPaymentParams](t, p, "FinishPayment")
+	done := databasetest.Last[store.FinishPaymentParams](t, p.Postgres, "FinishPayment")
 	var kept payments.Notification
 	if err := json.Unmarshal(done.Raw, &kept); err != nil || kept != n || done.Status != domain.PaymentPaid || *done.ProviderRef != "TB1" {
 		t.Errorf("the payment: %+v, %v", done, err)
 	}
-	same(t, "the invoice is paid", last[store.MarkInvoicePaidParams](t, p, "MarkInvoicePaid").ID, i.ID)
-	same(t, "the change is made", p.did("SaveSubscription"), true)
+	same(t, "the invoice is paid", databasetest.Last[store.MarkInvoicePaidParams](t, p.Postgres, "MarkInvoicePaid").ID, i.ID)
+	same(t, "the change is made", p.Did("SaveSubscription"), true)
 	same(t, "recorded", p.actions(), "invoice_paid")
 	same(t, "the receipt", p.subjects(), "Receipt for invoice INV-2026-00007")
 	if !strings.Contains(p.emailed[0].Paragraphs[0], "by telebirr (reference PAY-ABC)") {
@@ -184,7 +185,7 @@ func TestSettle(t *testing.T) {
 		t.Errorf("the dashboards were told %+v", p.told)
 	}
 	// The company is held before its invoice, so that two payments can't wait for each other.
-	held := strings.Join(p.ran, " ")
+	held := strings.Join(p.Ran, " ")
 	if strings.Index(held, "HoldAccount") > strings.Index(held, "HoldInvoice") {
 		t.Errorf("held in another order: %s", held)
 	}
@@ -196,15 +197,15 @@ func TestSettleOtherwise(t *testing.T) {
 		return p.ledger(&till{}).Settle(t.Context(), provider, n)
 	}
 	p := owing(i)
-	if err := settle(p, "telebirr", report(payments.StatusFailed, 0)); err != nil || p.did("MarkInvoicePaid") {
+	if err := settle(p, "telebirr", report(payments.StatusFailed, 0)); err != nil || p.Did("MarkInvoicePaid") {
 		t.Errorf("one that failed: %v", err)
 	}
-	same(t, "it failed", last[store.FinishPaymentParams](t, p, "FinishPayment").Status, domain.PaymentFailed)
+	same(t, "it failed", databasetest.Last[store.FinishPaymentParams](t, p.Postgres, "FinishPayment").Status, domain.PaymentFailed)
 	same(t, "the dashboards", len(p.told), 1)
 
 	p = owing(i)
 	refused(t, "another amount", settle(p, "telebirr", report(payments.StatusPaid, 1)), "The amount does not match the payment.")
-	same(t, "nothing is kept", p.committed, false)
+	same(t, "nothing is kept", p.Committed, false)
 	refused(t, "another provider", settle(owing(i), "cbebirr", report(payments.StatusPaid, 1)),
 		"This payment was not made with this provider.")
 	refused(t, "a payment that there isn't", settle(newPlayed(paying()), "telebirr", report(payments.StatusPaid, 1)),
@@ -214,8 +215,8 @@ func TestSettleOtherwise(t *testing.T) {
 	p = owing(i)
 	ended := waiting(i)
 	ended.Status = domain.PaymentPaid
-	p.finds["HoldPaymentByReference"] = []any{ended}
-	if err := settle(p, "telebirr", report(payments.StatusPaid, i.TotalSantim)); err != nil || p.did("FinishPayment") || len(p.told) > 0 {
+	p.Finds["HoldPaymentByReference"] = []any{ended}
+	if err := settle(p, "telebirr", report(payments.StatusPaid, i.TotalSantim)); err != nil || p.Did("FinishPayment") || len(p.told) > 0 {
 		t.Errorf("a repeat: %v", err)
 	}
 	eachFailing(t, func() *played { return owing(i) }, func(p *played) error {
@@ -235,7 +236,7 @@ func TestMoneyToSendBack(t *testing.T) {
 	if err := p.ledger(&till{}).Settle(t.Context(), "telebirr", report(payments.StatusPaid, void.TotalSantim)); err != nil {
 		t.Fatal(err)
 	}
-	same(t, "why", *last[store.FlagRefundDueParams](t, p, "FlagRefundDue").Note,
+	same(t, "why", *databasetest.Last[store.FlagRefundDueParams](t, p.Postgres, "FlagRefundDue").Note,
 		"Invoice INV-2026-00007 was cancelled before this payment arrived, so it will be refunded.")
 	same(t, "recorded", p.actions(), "payment_refund_due")
 	same(t, "about the invoice", p.recorded[0].EntityID, void.ID)
@@ -246,7 +247,7 @@ func TestMoneyToSendBack(t *testing.T) {
 	if err := p.ledger(&till{}).Settle(t.Context(), "telebirr", report(payments.StatusPaid, gone.TotalSantim)); err != nil {
 		t.Fatal(err)
 	}
-	same(t, "why", *last[store.FlagRefundDueParams](t, p, "FlagRefundDue").Note, domain.CompanyGone)
+	same(t, "why", *databasetest.Last[store.FlagRefundDueParams](t, p.Postgres, "FlagRefundDue").Note, domain.CompanyGone)
 	same(t, "about the payment", p.recorded[0].EntityType, onPayment)
 	eachFailing(t, func() *played { return owing(void) }, func(p *played) error {
 		return p.ledger(&till{}).Settle(t.Context(), "telebirr", report(payments.StatusPaid, void.TotalSantim))
@@ -292,7 +293,7 @@ func fromPhone(amount int64) payments.BillPayment {
 // quoted is a company with an invoice that someone pays from their phone.
 func quoted(i store.Invoice) *played {
 	p := owing(i)
-	delete(p.finds, "HoldPaymentByReference")
+	delete(p.Finds, "HoldPaymentByReference")
 	return p
 }
 
@@ -302,13 +303,13 @@ func TestBillPaid(t *testing.T) {
 	if err := p.ledger(phoneOnly{}).BillPaid(t.Context(), "cbebirr", fromPhone(i.TotalSantim)); err != nil {
 		t.Fatal(err)
 	}
-	made := last[store.CreatePaymentParams](t, p, "CreatePayment")
+	made := databasetest.Last[store.CreatePaymentParams](t, p.Postgres, "CreatePayment")
 	if made.Reference != "CBEBIRR-CB1" || *made.ProviderRef != "CB1" || *made.PayerPhone != "0911223344" ||
 		made.Status != domain.PaymentPaid || !made.CompletedAt.Equal(now.Add(-time.Minute)) {
 		t.Errorf("the payment: %+v", made)
 	}
 	same(t, "the invoice is paid when the money moved",
-		last[store.MarkInvoicePaidParams](t, p, "MarkInvoicePaid").PaidAt.Equal(now.Add(-time.Minute)), true)
+		databasetest.Last[store.MarkInvoicePaidParams](t, p.Postgres, "MarkInvoicePaid").PaidAt.Equal(now.Add(-time.Minute)), true)
 	same(t, "the receipt", p.subjects(), "Receipt for invoice INV-2026-00007")
 
 	// A payer whose number can't be read, at a time that hasn't come, still paid.
@@ -318,7 +319,7 @@ func TestBillPaid(t *testing.T) {
 	if err := p.ledger(phoneOnly{}).BillPaid(t.Context(), "cbebirr", odd); err != nil {
 		t.Fatal(err)
 	}
-	made = last[store.CreatePaymentParams](t, p, "CreatePayment")
+	made = databasetest.Last[store.CreatePaymentParams](t, p.Postgres, "CreatePayment")
 	if made.PayerPhone != nil || !made.CompletedAt.Equal(now) {
 		t.Errorf("an odd report: %+v", made)
 	}
@@ -330,29 +331,29 @@ func TestBillPaidOtherwise(t *testing.T) {
 		return p.ledger(phoneOnly{}).BillPaid(t.Context(), "cbebirr", paid)
 	}
 	p := quoted(i)
-	if err := pay(p, fromPhone(100)); err != nil || p.did("MarkInvoicePaid") {
+	if err := pay(p, fromPhone(100)); err != nil || p.Did("MarkInvoicePaid") {
 		t.Errorf("another amount: %v", err)
 	}
-	same(t, "it goes back", *last[store.FlagRefundDueParams](t, p, "FlagRefundDue").Note,
+	same(t, "it goes back", *databasetest.Last[store.FlagRefundDueParams](t, p.Postgres, "FlagRefundDue").Note,
 		"ETB 1.00 was paid, but invoice INV-2026-00007 asks for ETB 10,350.00, so it will be refunded.")
 
 	p = owing(i) // the payment is there already
-	if err := pay(p, fromPhone(i.TotalSantim)); err != nil || p.did("CreatePayment") {
+	if err := pay(p, fromPhone(i.TotalSantim)); err != nil || p.Did("CreatePayment") {
 		t.Errorf("a repeat: %v", err)
 	}
 	p = quoted(i)
-	p.fails["CreatePayment"] = &pgconn.PgError{Code: "23505", ConstraintName: "payments_reference_key"}
-	if err := pay(p, fromPhone(i.TotalSantim)); err != nil || p.committed {
+	p.Fails["CreatePayment"] = &pgconn.PgError{Code: "23505", ConstraintName: "payments_reference_key"}
+	if err := pay(p, fromPhone(i.TotalSantim)); err != nil || p.Committed {
 		t.Errorf("a repeat at the same moment: %v", err)
 	}
 
 	gone := i
 	gone.TenantID = nil
 	p = quoted(gone)
-	if err := pay(p, fromPhone(i.TotalSantim)); err != nil || p.did("HoldAccount") {
+	if err := pay(p, fromPhone(i.TotalSantim)); err != nil || p.Did("HoldAccount") {
 		t.Errorf("a company that is gone: %v", err)
 	}
-	same(t, "it goes back", *last[store.FlagRefundDueParams](t, p, "FlagRefundDue").Note, domain.CompanyGone)
+	same(t, "it goes back", *databasetest.Last[store.FlagRefundDueParams](t, p.Postgres, "FlagRefundDue").Note, domain.CompanyGone)
 
 	const id = "The transaction needs an ID of at most 64 characters."
 	unnamed, long, unread := fromPhone(1), fromPhone(1), fromPhone(1)
@@ -372,16 +373,16 @@ func TestBillPaidOtherwise(t *testing.T) {
 func TestPayment(t *testing.T) {
 	i := owed(domain.ForRenewal)
 	p := owing(i)
-	id := p.finds["GetPayment"][0].(store.GetPaymentRow).Payment.ID
-	p.finds["ClaimPaymentCheck"] = []any{store.ClaimPaymentCheckRow{Provider: "telebirr", Reference: "PAY-ABC"}}
+	id := p.Finds["GetPayment"][0].(store.GetPaymentRow).Payment.ID
+	p.Finds["ClaimPaymentCheck"] = []any{store.ClaimPaymentCheckRow{Provider: "telebirr", Reference: "PAY-ABC"}}
 	telebirr := &till{says: report(payments.StatusPaid, i.TotalSantim), done: true}
 	got, err := p.ledger(telebirr).Payment(t.Context(), almaz, id)
 	if err != nil || got.ID != id || got.InvoiceNumber != i.Number {
 		t.Fatalf("%+v, %v", got, err)
 	}
 	same(t, "telebirr was asked", strings.Join(telebirr.asked, " "), "PAY-ABC")
-	same(t, "and its answer used", p.kept("MarkInvoicePaid"), true)
-	claim := last[store.ClaimPaymentCheckParams](t, p, "ClaimPaymentCheck")
+	same(t, "and its answer used", p.Kept("MarkInvoicePaid"), true)
+	claim := databasetest.Last[store.ClaimPaymentCheckParams](t, p.Postgres, "ClaimPaymentCheck")
 	same(t, "at most every", claim.Now.Sub(*claim.CheckedBefore), 10*time.Second)
 
 	// Whatever comes of asking, the payment is shown.
@@ -390,20 +391,20 @@ func TestPayment(t *testing.T) {
 		claim    []any
 		fails    error
 	}{
-		"while it waits":     {&till{}, p.finds["ClaimPaymentCheck"], nil},
-		"telebirr is down":   {&till{err: errDown}, p.finds["ClaimPaymentCheck"], nil},
+		"while it waits":     {&till{}, p.Finds["ClaimPaymentCheck"], nil},
+		"telebirr is down":   {&till{err: errDown}, p.Finds["ClaimPaymentCheck"], nil},
 		"asked a moment ago": {&till{}, nil, nil},
 		"the claim fails":    {&till{}, nil, errDown},
 	} {
 		p := owing(i)
-		p.finds["ClaimPaymentCheck"], p.fails["ClaimPaymentCheck"] = c.claim, c.fails
+		p.Finds["ClaimPaymentCheck"], p.Fails["ClaimPaymentCheck"] = c.claim, c.fails
 		if got, err := p.ledger(c.telebirr).Payment(t.Context(), almaz, id); err != nil || got.Status != domain.PaymentPending {
 			t.Errorf("%s: %+v, %v", name, got, err)
 		}
 	}
 	for _, code := range []string{"gone", "cbebirr"} { // can't be asked
 		p := owing(i)
-		p.finds["ClaimPaymentCheck"] = []any{store.ClaimPaymentCheckRow{Provider: code}}
+		p.Finds["ClaimPaymentCheck"] = []any{store.ClaimPaymentCheckRow{Provider: code}}
 		if _, err := p.ledger(phoneOnly{}).Payment(t.Context(), almaz, id); err != nil {
 			t.Errorf("%s: %v", code, err)
 		}
@@ -419,23 +420,23 @@ func TestAskAll(t *testing.T) {
 	i := owed(domain.ForRenewal)
 	start := func() *played {
 		p := owing(i)
-		p.finds["ListPaymentsToCheck"] = []any{
+		p.Finds["ListPaymentsToCheck"] = []any{
 			store.ListPaymentsToCheckRow{ID: uuid.New(), Reference: "PAY-1"}, store.ListPaymentsToCheckRow{ID: uuid.New(), Reference: "PAY-2"},
 		}
-		p.finds["ClaimPaymentCheck"] = []any{store.ClaimPaymentCheckRow{Provider: "telebirr", Reference: "PAY-ABC"}}
+		p.Finds["ClaimPaymentCheck"] = []any{store.ClaimPaymentCheckRow{Provider: "telebirr", Reference: "PAY-ABC"}}
 		return p
 	}
 	p, telebirr := start(), &till{err: errDown}
 	if err := p.ledger(telebirr, phoneOnly{}).AskAll(t.Context()); err != nil || len(telebirr.asked) != 2 {
 		t.Errorf("%v, asked %v; want one that fails not to stop the next", err, telebirr.asked)
 	}
-	in := last[store.ListPaymentsToCheckParams](t, p, "ListPaymentsToCheck")
+	in := databasetest.Last[store.ListPaymentsToCheckParams](t, p.Postgres, "ListPaymentsToCheck")
 	if len(in.Providers) != 1 || in.Providers[0] != "telebirr" || !in.StartedBefore.Equal(now.Add(-domain.AskAfter)) {
 		t.Errorf("looked for %+v", in)
 	}
 	p = start()
-	if err := p.ledger(phoneOnly{}).AskAll(t.Context()); err != nil || len(p.ran) > 0 {
-		t.Errorf("with no one to ask: %v, %v", err, p.ran)
+	if err := p.ledger(phoneOnly{}).AskAll(t.Context()); err != nil || len(p.Ran) > 0 {
+		t.Errorf("with no one to ask: %v, %v", err, p.Ran)
 	}
 	stopped, stop := context.WithCancel(t.Context())
 	stop()
@@ -450,14 +451,14 @@ func TestPrompt(t *testing.T) {
 	pay := waiting(owed(domain.ForRenewal))
 	pay.Provider = "cbebirr"
 	p := newPlayed(paying())
-	p.finds["GetPaymentByReference"] = []any{store.GetPaymentByReferenceRow{Payment: pay, InvoiceNumber: "INV-1", Company: "Abay Freight"}}
+	p.Finds["GetPaymentByReference"] = []any{store.GetPaymentByReferenceRow{Payment: pay, InvoiceNumber: "INV-1", Company: "Abay Freight"}}
 	got, by, err := p.ledger(&till{}, phoneOnly{}).Prompt(t.Context(), "PAY-ABC")
 	if err != nil || by.Code() != "cbebirr" || got.InvoiceNumber != "INV-1" || got.CompanyName != "Abay Freight" {
 		t.Errorf("%+v, %v, %v", got, by, err)
 	}
 	const missing = "There is no payment with this reference."
 	pay.Provider = "telebirr" // takes money, and has a page of its own
-	p.finds["GetPaymentByReference"] = []any{store.GetPaymentByReferenceRow{Payment: pay}}
+	p.Finds["GetPaymentByReference"] = []any{store.GetPaymentByReferenceRow{Payment: pay}}
 	_, _, err = p.ledger(&till{}).Prompt(t.Context(), "PAY-ABC")
 	refused(t, "a real provider's", err, missing)
 	_, _, err = newPlayed(paying()).ledger().Prompt(t.Context(), "PAY-ABC")

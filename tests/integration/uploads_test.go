@@ -339,7 +339,7 @@ func TestDeliveryByUploadedFiles(t *testing.T) {
 		t.Fatalf("upload the unused photo: %d %s", st, body)
 	}
 	exec(t, `UPDATE uploads SET created_at = now() - interval '31 days' WHERE storage_key = ANY($1)`, []string{unused.Key, tk[1].Key})
-	if err := e.svc.Jobs.Retention(everyone); err != nil {
+	if err := e.job(everyone, "retention"); err != nil {
 		t.Fatal(err)
 	}
 	for key, want := range map[string]int64{unused.Key: 0, tk[1].Key: 1, recent.Key: 1} {

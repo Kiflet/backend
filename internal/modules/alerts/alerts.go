@@ -13,9 +13,6 @@ import "github.com/kiflet/backend/internal/modules/alerts/domain"
 // Alert is something that a company's office should know of.
 type Alert = domain.Alert
 
-// Listed is an alert on the office's list.
-type Listed = domain.Listed
-
 // What the modules that raise an alert themselves tell of.
 const (
 	DriverLimitNear = domain.DriverLimitNear

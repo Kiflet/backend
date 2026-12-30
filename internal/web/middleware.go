@@ -25,22 +25,22 @@ import (
 
 	apihttp "github.com/kiflet/backend/internal/http"
 	"github.com/kiflet/backend/internal/modules/identity"
+	"github.com/kiflet/backend/internal/platform/apperror"
 	"github.com/kiflet/backend/internal/platform/database"
 	"github.com/kiflet/backend/internal/platform/text"
-	"github.com/kiflet/backend/internal/service"
 	"github.com/kiflet/backend/pkg/logger"
 	"github.com/kiflet/backend/pkg/metrics"
 	"github.com/kiflet/backend/pkg/tracing"
 )
 
-func principal(r *http.Request) *service.Principal {
+func principal(r *http.Request) *identity.Principal {
 	return identity.PrincipalFrom(r.Context())
 }
 
 // withPrincipal is the request of someone who has signed in. From here on it
 // sees their company's rows and no others, whatever its queries ask for; the
 // platform's own people work across companies.
-func withPrincipal(r *http.Request, p *service.Principal) *http.Request {
+func withPrincipal(r *http.Request, p *identity.Principal) *http.Request {
 	ctx := identity.WithPrincipal(r.Context(), p)
 	if !p.IsPlatformAdmin() {
 		ctx = database.ForCompany(ctx, p.TenantID)
@@ -59,10 +59,10 @@ func (s *Server) everyCompany(next http.Handler) http.Handler {
 
 func remoteIP(r *http.Request) string { return clientInfo(r).IP }
 
-func clientInfo(r *http.Request) service.ClientInfo { return identity.ClientFrom(r.Context()) }
+func clientInfo(r *http.Request) identity.ClientInfo { return identity.ClientFrom(r.Context()) }
 
-func actor(r *http.Request) service.Actor {
-	return principal(r).Actor(service.SourceDashboard, remoteIP(r), r.UserAgent())
+func actor(r *http.Request) identity.Actor {
+	return principal(r).Actor(identity.SourceDashboard, remoteIP(r), r.UserAgent())
 }
 
 // client notes where a request came from (identity.ClientFrom). Forwarding headers are believed
@@ -256,17 +256,20 @@ func (s *Server) requireDriver(next http.Handler) http.Handler {
 			return
 		}
 		if !p.IsDriver() {
-			s.apiError(w, r, service.ErrNotDriver)
+			s.apiError(w, r, errNotDriver)
 			return
 		}
 		next.ServeHTTP(w, withPrincipal(r, p))
 	})
 }
 
+// errNotDriver answers someone else's token.
+var errNotDriver = apperror.Forbidden("Only drivers can use the driver app.")
+
 // errAppTooOld answers an app below the minimum version: it keeps everything
 // it holds and asks the driver to update.
-var errAppTooOld = &service.Error{
-	Kind:    service.KindUpgrade,
+var errAppTooOld = &apperror.Error{
+	Kind:    apperror.KindUpgrade,
 	Message: "This version of Kiflet is too old. Update the app to go on; nothing on this phone is lost.",
 }
 
@@ -288,7 +291,7 @@ func (s *Server) requireAppVersion(next http.Handler) http.Handler {
 func asActor(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		ci := clientInfo(r)
-		a := principal(r).Actor(service.SourceApp, ci.IP, ci.UserAgent)
+		a := principal(r).Actor(identity.SourceApp, ci.IP, ci.UserAgent)
 		next(w, r.WithContext(identity.WithActor(r.Context(), a)))
 	}
 }

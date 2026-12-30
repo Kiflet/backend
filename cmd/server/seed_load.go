@@ -16,8 +16,8 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/kiflet/backend/internal/app"
-	"github.com/kiflet/backend/internal/model"
 	fleetapp "github.com/kiflet/backend/internal/modules/fleet/app"
+	"github.com/kiflet/backend/internal/modules/identity"
 	identityapp "github.com/kiflet/backend/internal/modules/identity/app"
 	identitydomain "github.com/kiflet/backend/internal/modules/identity/domain"
 	"github.com/kiflet/backend/internal/modules/shipments"
@@ -25,7 +25,6 @@ import (
 	shipmentsdomain "github.com/kiflet/backend/internal/modules/shipments/domain"
 	"github.com/kiflet/backend/internal/platform/config"
 	"github.com/kiflet/backend/internal/platform/database"
-	"github.com/kiflet/backend/internal/service"
 	"github.com/kiflet/backend/pkg/hash"
 )
 
@@ -140,7 +139,7 @@ func makeLoad(ctx context.Context, cfg *config.Config, pool *pgxpool.Pool, log *
 // loadCompany makes one company on the Enterprise plan, with its drivers
 // each on the road and signed in.
 func loadCompany(ctx context.Context, a *app.App, pool *pgxpool.Pool, pinHash string, c, drivers int) ([]loadPhone, error) {
-	ci := service.ClientInfo{IP: "127.0.0.1", UserAgent: "seed-load"}
+	ci := identity.ClientInfo{IP: "127.0.0.1", UserAgent: "seed-load"}
 	res, err := a.SignUp.Register(ctx, identitydomain.SignUp{
 		Company: fmt.Sprintf("Load Freight %d", c), City: "Addis Ababa", Password: "load-test-password-1",
 		Admin: identitydomain.Details{
@@ -155,7 +154,7 @@ func loadCompany(ctx context.Context, a *app.App, pool *pgxpool.Pool, pinHash st
 		admin.TenantID, drivers); err != nil {
 		return nil, err
 	}
-	office := admin.Actor(service.SourceDashboard, ci.IP, ci.UserAgent)
+	office := admin.Actor(identity.SourceDashboard, ci.IP, ci.UserAgent)
 	phones := make([]loadPhone, 0, drivers)
 	for d := 1; d <= drivers; d++ {
 		if err := ctx.Err(); err != nil {
@@ -185,8 +184,8 @@ func loadCompany(ctx context.Context, a *app.App, pool *pgxpool.Pool, pinHash st
 		if err != nil {
 			return phones, fmt.Errorf("shipment %d: %w", d, err)
 		}
-		driver := service.Actor{UserID: acct.ID, TenantID: admin.TenantID, Name: acct.Name, Role: model.RoleDriver, Source: service.SourceApp}
-		if _, err := a.Moves.Change(ctx, driver, sh.ID, nil, shipments.StatusChange{Status: model.StatusInTransit}); err != nil {
+		driver := identity.Actor{UserID: acct.ID, TenantID: admin.TenantID, Name: acct.Name, Role: identitydomain.RoleDriver, Source: identity.SourceApp}
+		if _, err := a.Moves.Change(ctx, driver, sh.ID, nil, shipments.StatusChange{Status: shipmentsdomain.StatusInTransit}); err != nil {
 			return phones, fmt.Errorf("depart %d: %w", d, err)
 		}
 		login, err := a.Access.SignInDriver(ctx, number, loadPIN, ci)

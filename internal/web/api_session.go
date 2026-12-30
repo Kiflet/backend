@@ -7,7 +7,7 @@ import (
 
 	"github.com/kiflet/backend/internal/modules/identity"
 	identityhttp "github.com/kiflet/backend/internal/modules/identity/http"
-	"github.com/kiflet/backend/internal/service"
+	"github.com/kiflet/backend/internal/platform/apperror"
 )
 
 // The operations of signing in, signing up and choosing a new password,
@@ -51,7 +51,7 @@ func (s *Server) requireSession(next http.Handler) http.Handler {
 		}
 		p, err := s.sessions.Authenticate(r.Context(), c.Value, identity.SessionWeb)
 		if err != nil {
-			if _, ended := service.AsError(err); ended {
+			if _, ended := apperror.As(err); ended {
 				http.SetCookie(w, s.cookies.Ended())
 			}
 			s.apiError(w, r, err)
@@ -68,7 +68,7 @@ func (s *Server) maybeSession(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if c, err := r.Cookie(identityhttp.CookieName); err == nil {
 			p, err := s.sessions.Authenticate(r.Context(), c.Value, identity.SessionWeb)
-			if _, ended := service.AsError(err); err != nil && !ended {
+			if _, ended := apperror.As(err); err != nil && !ended {
 				s.apiError(w, r, err)
 				return
 			}

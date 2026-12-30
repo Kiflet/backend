@@ -99,6 +99,101 @@ func (q *Queries) HoldPayment(ctx context.Context, id uuid.UUID) (HoldPaymentRow
 	return i, err
 }
 
+const listCompanies = `-- name: ListCompanies :many
+SELECT t.id, t.name, t.slug, t.plan, t.max_drivers, t.is_active, t.created_at, t.updated_at, t.contact_phone, t.contact_email, t.region_city, t.max_active_per_driver, t.sms_on_created, t.sms_on_dispatched, t.sms_on_arrived, t.sms_on_delivered, t.sms_on_cancelled, t.sms_on_delayed, t.sms_driver_on_assign, t.trial_ends_at, t.billing_cycle, t.period_start, t.period_end, t.pending_plan, t.pending_cycle, t.enterprise_price_santim, t.enterprise_max_drivers, t.enterprise_sms_quota, t.subscribed_at, t.sms_quota, t.sms_month_quota, t.sms_billed_month, t.tin, t.alert_on_delivery, t.billing_anchor_day, t.renewal_cancelled_at, t.customer_language, t.version,
+       (SELECT COUNT(*) FROM users u WHERE u.tenant_id = t.id AND u.role = 'driver' AND u.is_active)::bigint AS drivers,
+       (SELECT COUNT(*) FROM users u WHERE u.tenant_id = t.id AND u.role <> 'driver' AND u.is_active)::bigint AS staff,
+       (SELECT COUNT(*) FROM shipments s
+        WHERE s.tenant_id = t.id AND s.created_at > NOW() - INTERVAL '30 days')::bigint AS booked,
+       COALESCE((SELECT MAX(s.created_at) FROM shipments s WHERE s.tenant_id = t.id), '0001-01-01 00:00:00+00')::timestamptz AS last_booked,
+       COALESCE((SELECT MIN(i.due_at) FROM invoices i
+        WHERE i.tenant_id = t.id AND i.status = 'open' AND i.kind IN ('renewal', 'usage')), '0001-01-01 00:00:00+00')::timestamptz AS debt_due_at,
+       COALESCE((SELECT i.number FROM invoices i
+        WHERE i.tenant_id = t.id AND i.status = 'open' AND i.kind IN ('renewal', 'usage')
+        ORDER BY i.due_at LIMIT 1), '')::text AS debt_number
+FROM tenants t
+WHERE ($1::uuid IS NULL OR t.id = $1)
+ORDER BY t.created_at DESC, t.id
+`
+
+type ListCompaniesRow struct {
+	Tenant     Tenant    `db:"tenant" json:"tenant"`
+	Drivers    int64     `db:"drivers" json:"drivers"`
+	Staff      int64     `db:"staff" json:"staff"`
+	Booked     int64     `db:"booked" json:"booked"`
+	LastBooked time.Time `db:"last_booked" json:"last_booked"`
+	DebtDueAt  time.Time `db:"debt_due_at" json:"debt_due_at"`
+	DebtNumber string    `db:"debt_number" json:"debt_number"`
+}
+
+// tenant: none, every company for the operator's pages, or one when id is given.
+// With how much each does and the oldest invoice that it owes. A time there is none of is
+// Go's zero time.
+func (q *Queries) ListCompanies(ctx context.Context, id *uuid.UUID) ([]ListCompaniesRow, error) {
+	rows, err := q.db.Query(ctx, listCompanies, id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListCompaniesRow{}
+	for rows.Next() {
+		var i ListCompaniesRow
+		if err := rows.Scan(
+			&i.Tenant.ID,
+			&i.Tenant.Name,
+			&i.Tenant.Slug,
+			&i.Tenant.Plan,
+			&i.Tenant.MaxDrivers,
+			&i.Tenant.IsActive,
+			&i.Tenant.CreatedAt,
+			&i.Tenant.UpdatedAt,
+			&i.Tenant.ContactPhone,
+			&i.Tenant.ContactEmail,
+			&i.Tenant.RegionCity,
+			&i.Tenant.MaxActivePerDriver,
+			&i.Tenant.SmsOnCreated,
+			&i.Tenant.SmsOnDispatched,
+			&i.Tenant.SmsOnArrived,
+			&i.Tenant.SmsOnDelivered,
+			&i.Tenant.SmsOnCancelled,
+			&i.Tenant.SmsOnDelayed,
+			&i.Tenant.SmsDriverOnAssign,
+			&i.Tenant.TrialEndsAt,
+			&i.Tenant.BillingCycle,
+			&i.Tenant.PeriodStart,
+			&i.Tenant.PeriodEnd,
+			&i.Tenant.PendingPlan,
+			&i.Tenant.PendingCycle,
+			&i.Tenant.EnterprisePriceSantim,
+			&i.Tenant.EnterpriseMaxDrivers,
+			&i.Tenant.EnterpriseSmsQuota,
+			&i.Tenant.SubscribedAt,
+			&i.Tenant.SmsQuota,
+			&i.Tenant.SmsMonthQuota,
+			&i.Tenant.SmsBilledMonth,
+			&i.Tenant.Tin,
+			&i.Tenant.AlertOnDelivery,
+			&i.Tenant.BillingAnchorDay,
+			&i.Tenant.RenewalCancelledAt,
+			&i.Tenant.CustomerLanguage,
+			&i.Tenant.Version,
+			&i.Drivers,
+			&i.Staff,
+			&i.Booked,
+			&i.LastBooked,
+			&i.DebtDueAt,
+			&i.DebtNumber,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listOpenInvoices = `-- name: ListOpenInvoices :many
 SELECT i.id, i.tenant_id, i.number, i.kind, i.plan, i.billing_cycle, i.period_start, i.period_end, i.lines, i.usage, i.subtotal_santim, i.vat_santim, i.total_santim, i.status, i.issued_at, i.due_at, i.paid_at, i.voided_at, i.customer_name, i.customer_tin, i.customer_city, i.created_by, COALESCE(t.name, i.customer_name)::text AS company
 FROM invoices i LEFT JOIN tenants t ON t.id = i.tenant_id

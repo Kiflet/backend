@@ -76,6 +76,8 @@ type board interface {
 	Every(ctx context.Context, tenantID uuid.UUID, f app.Filter) iter.Seq2[app.Listed, error]
 	Counts(ctx context.Context, tenantID uuid.UUID) (map[string]int, error)
 	Names(ctx context.Context, tenantID uuid.UUID) (fleet.Names, error)
+	Latest(ctx context.Context, tenantID uuid.UUID, most int) ([]app.Latest, error)
+	DeliveredToday(ctx context.Context, tenantID uuid.UUID) (int, error)
 }
 
 // views are the views of the list that people save (app.Views).

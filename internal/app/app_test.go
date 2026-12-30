@@ -5,7 +5,6 @@ import (
 	"testing"
 
 	"github.com/kiflet/backend/internal/platform/config"
-	"github.com/kiflet/backend/internal/service"
 	"github.com/kiflet/backend/pkg/broker"
 	"github.com/kiflet/backend/pkg/logger"
 	"github.com/kiflet/backend/pkg/websocket"
@@ -99,7 +98,7 @@ func TestLoops(t *testing.T) {
 				cfg: &config.Config{Roles: roles, Queues: tc.queues}, conns: conns,
 				live:   newLive(tc.queues, conns, websocket.NewHub(logger.Discard()), logger.Discard()),
 				queues: newQueues(tc.queues, conns.broker),
-				svc:    &service.Services{}, noJobs: tc.noJobs, log: logger.Discard(),
+				noJobs: tc.noJobs, log: logger.Discard(),
 			}
 			if got := len(w.loops()); got != tc.want {
 				t.Errorf("%d loops, want %d", got, tc.want)

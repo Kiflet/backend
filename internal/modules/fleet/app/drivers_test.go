@@ -308,7 +308,7 @@ func TestNames(t *testing.T) {
 	if len(names.Vehicles) != 1 || names.Vehicles[0].Plate != "3-A1 AA" {
 		t.Errorf("vehicles: %+v", names.Vehicles)
 	}
-	for _, query := range []string{"ListDrivers", "ListVehiclesWithDrivers"} {
+	for _, query := range []string{"ListDriverNames", "ListVehiclesWithDrivers"} {
 		p := someone()
 		p.fails = map[string]error{query: errors.New("the database is down")}
 		if _, err := (Fleet{}).Names(t.Context(), p, p.company.ID); err == nil {

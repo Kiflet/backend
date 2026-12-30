@@ -4,9 +4,9 @@
 // a shipment between them, are in domain.
 //
 // This package is what other modules may use of it: its types and errors. The
-// use cases are in app and the API's operations in http. The arguments of what
-// internal/service still does to shipments are the store's types, named here,
-// until that has moved in (docs/rewrite.md).
+// use cases are in app and the API's operations in http. A load, its events and
+// what app.Service is asked are the store's types, which hold nothing of the
+// database's own, named here for the modules that work with them.
 package shipments
 
 import (
@@ -24,8 +24,6 @@ type (
 	Event = store.ShipmentEvent
 	// PublicEvent is one that the tracking page shows.
 	PublicEvent = store.ListPublicShipmentEventsRow
-	// ActivityEntry is one with its shipment's number.
-	ActivityEntry = store.ListTenantActivityRow
 	// DriverMessage is one that is written to a driver.
 	DriverMessage = store.ListDriverMessagesRow
 	// PhoneShipment is a shipment as a list of a phone's shows it.
@@ -53,10 +51,6 @@ type (
 	CustomerFeedback = store.SetCustomerFeedbackParams
 	// DriverShipments is ActiveForDriver's.
 	DriverShipments = store.ListActiveShipmentsByDriverParams
-	// DriverCount is CountActiveForDriver's.
-	DriverCount = store.CountActiveShipmentsByDriverParams
-	// DriverRecent is RecentForDriver's.
-	DriverRecent = store.ListRecentShipmentsByDriverParams
 	// SyncQuery is ForDriverSync's.
 	SyncQuery = store.ListShipmentsForDriverSyncParams
 	// UnassignedQuery is UnassignedFromDriverSince's.
@@ -69,8 +63,6 @@ type (
 	DeliveredSince = store.CountDeliveredSinceParams
 	// CreatedSince is CountCreatedSince's.
 	CreatedSince = store.CountShipmentsCreatedSinceParams
-	// ActivityQuery is Activity's.
-	ActivityQuery = store.ListTenantActivityParams
 	// DriverMessagesQuery is DriverMessages's.
 	DriverMessagesQuery = store.ListDriverMessagesParams
 )

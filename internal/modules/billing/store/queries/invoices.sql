@@ -72,3 +72,9 @@ SET status = 'paid', paid_at = sqlc.arg(paid_at),
     period_start = COALESCE(sqlc.narg(period_start), period_start),
     period_end = COALESCE(sqlc.narg(period_end), period_end)
 WHERE id = sqlc.arg(id) AND tenant_id = sqlc.arg(tenant_id);
+
+-- name: VoidOpenInvoices :many
+-- Invoices outlive a deleted company; those still open are cancelled.
+UPDATE invoices SET status = 'void', voided_at = NOW()
+WHERE tenant_id = $1 AND status = 'open'
+RETURNING number;

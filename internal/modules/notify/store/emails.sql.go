@@ -110,6 +110,25 @@ func (q *Queries) ClaimEmailsByID(ctx context.Context, ids []uuid.UUID) ([]Email
 	return items, nil
 }
 
+const countWaitingEmails = `-- name: CountWaitingEmails :one
+SELECT COUNT(*)::bigint AS waiting, COALESCE(EXTRACT(EPOCH FROM now() - MIN(created_at)), 0)::float8 AS oldest_seconds
+FROM emails WHERE status = 'queued'
+`
+
+type CountWaitingEmailsRow struct {
+	Waiting       int64   `db:"waiting" json:"waiting"`
+	OldestSeconds float64 `db:"oldest_seconds" json:"oldest_seconds"`
+}
+
+// tenant: none, the figures of the whole platform.
+// Read off the partial index of the queue, so it is cheap to run every minute.
+func (q *Queries) CountWaitingEmails(ctx context.Context) (CountWaitingEmailsRow, error) {
+	row := q.db.QueryRow(ctx, countWaitingEmails)
+	var i CountWaitingEmailsRow
+	err := row.Scan(&i.Waiting, &i.OldestSeconds)
+	return i, err
+}
+
 const deleteOldEmails = `-- name: DeleteOldEmails :exec
 DELETE FROM emails WHERE created_at < $1
 `

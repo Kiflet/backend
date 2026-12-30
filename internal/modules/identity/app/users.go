@@ -87,6 +87,19 @@ func (u Users) People(
 	return out, nil
 }
 
+// Forget removes what identifies someone who has left, whom the caller has found inactive and
+// still named; name is what they are called from then on.
+func (Users) Forget(ctx context.Context, conn database.Conn, tenantID, id uuid.UUID, name string) error {
+	n, err := store.New(conn).ForgetUser(ctx, store.ForgetUserParams{FullName: name, ID: id, TenantID: tenantID})
+	if err != nil {
+		return fmt.Errorf("remove someone's details: %w", err)
+	}
+	if n == 0 {
+		return identity.ErrNoUser
+	}
+	return nil
+}
+
 // SetPassword and SetPIN keep the hash of the one that each of the demo's
 // people signs in with.
 func (Users) SetPassword(ctx context.Context, conn database.Conn, id uuid.UUID, hash string) error {
