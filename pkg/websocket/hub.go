@@ -1,6 +1,7 @@
 package websocket
 
 import (
+	"context"
 	"encoding/json"
 	"log/slog"
 	"maps"
@@ -13,14 +14,17 @@ import (
 // Hub sends each company's live updates to that company's open dashboards,
 // and to nobody else's.
 type Hub struct {
-	Register   chan *Client
 	Unregister chan *Client
 
 	broadcast chan tenantMessage
 	changed   chan struct{}
 	mutex     sync.RWMutex
 	tenants   map[string]map[*Client]bool // each company's clients, by tenant ID
-	log       *slog.Logger
+	// heard are the companies whose updates come here, nil while every company's do.
+	heard map[string]bool
+	// hears is closed, and made anew, each time there is another of them.
+	hears chan struct{}
+	log   *slog.Logger
 }
 
 type tenantMessage struct {
@@ -30,11 +34,11 @@ type tenantMessage struct {
 
 func NewHub(log *slog.Logger) *Hub {
 	return &Hub{
-		Register:   make(chan *Client),
 		Unregister: make(chan *Client),
 		broadcast:  make(chan tenantMessage, 512),
 		changed:    make(chan struct{}, 1),
 		tenants:    make(map[string]map[*Client]bool),
+		hears:      make(chan struct{}),
 		log:        log,
 	}
 }
@@ -42,9 +46,6 @@ func NewHub(log *slog.Logger) *Hub {
 func (h *Hub) Run() {
 	for {
 		select {
-		case client := <-h.Register:
-			h.registerClient(client)
-
 		case client := <-h.Unregister:
 			h.unregisterClient(client)
 
@@ -54,7 +55,9 @@ func (h *Hub) Run() {
 	}
 }
 
-func (h *Hub) registerClient(client *Client) {
+// Join has a client sent its company's updates from now on. What comes before its
+// connection is open waits for it.
+func (h *Hub) Join(client *Client) {
 	h.mutex.Lock()
 	defer h.mutex.Unlock()
 
@@ -100,6 +103,57 @@ func (h *Hub) signal() {
 	select {
 	case h.changed <- struct{}{}:
 	default:
+	}
+}
+
+// Lost says that no company's updates come here until Heard says so, one company at a
+// time: through RabbitMQ an instance asks for those of the companies it needs. A hub
+// that was never told so counts on hearing everything, as through Postgres.
+func (h *Hub) Lost() {
+	h.mutex.Lock()
+	defer h.mutex.Unlock()
+	h.heard = map[string]bool{}
+}
+
+// Heard says that a company's updates come here from now on.
+func (h *Hub) Heard(tenantID string) {
+	h.mutex.Lock()
+	defer h.mutex.Unlock()
+	if h.heard == nil || h.heard[tenantID] {
+		return
+	}
+	h.heard[tenantID] = true
+	close(h.hears)
+	h.hears = make(chan struct{})
+}
+
+// Drop asks whether a company's updates may stop coming here: not while it has a
+// dashboard open. After a yes the next dashboard waits for Heard again.
+func (h *Hub) Drop(tenantID string) bool {
+	h.mutex.Lock()
+	defer h.mutex.Unlock()
+	if len(h.tenants[tenantID]) > 0 {
+		return false
+	}
+	delete(h.heard, tenantID)
+	return true
+}
+
+// Await waits until a company's updates come here, or ctx ends. A client joins first:
+// that is what has them asked for.
+func (h *Hub) Await(ctx context.Context, tenantID string) error {
+	for {
+		h.mutex.RLock()
+		heard, more := h.heard == nil || h.heard[tenantID], h.hears
+		h.mutex.RUnlock()
+		if heard {
+			return nil
+		}
+		select {
+		case <-more:
+		case <-ctx.Done():
+			return ctx.Err()
+		}
 	}
 }
 

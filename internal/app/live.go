@@ -34,6 +34,7 @@ type liveUpdates interface {
 // newLive is through RabbitMQ or Postgres, as the settings say.
 func newLive(cfg config.Queues, conns *connections, hub watchedHub, log *slog.Logger) liveUpdates {
 	if cfg.Live == config.Queue {
+		hub.Lost() // until Run asks RabbitMQ for them
 		return &brokerLive{broker: conns.broker, hub: hub, log: log}
 	}
 	return &liveRelay{pool: conns.raw, direct: conns.direct, hub: hub, log: log}
