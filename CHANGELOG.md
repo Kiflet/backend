@@ -908,6 +908,13 @@ What changed in each release, newest first.
   that phones hold stay good. An error in closing the alert of a driver not heard
   from, or in reading the driver's company or usual vehicle, is no longer passed
   over in silence. Clients see no difference.
+- **What the modules stand on is up to the rules** (`docs/rewrite.md`, step 6):
+  `pkg`, `internal/platform`, the provider sandbox and the demo data. Long files and
+  functions are split by what they do, the clock and the context are handed in, what
+  nothing used is gone, and no error is dropped without a reason beside it. A message
+  that RabbitMQ can't be told is done ends its connection and is reported; before, no
+  one heard of it. The providers' contracts, the messages, the backups' format and the
+  demo data are as they were.
 - **The support, reports and data modules** (`docs/rewrite.md`, step 5): a
   company's questions and their answers; the figures, the overview and how the
   system runs; and a company's download, the removal of people's and customers'
