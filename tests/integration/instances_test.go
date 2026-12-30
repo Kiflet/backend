@@ -10,11 +10,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kiflet/backend/pkg/broker"
-	"github.com/kiflet/backend/pkg/logger"
-
 	trackingapp "github.com/kiflet/backend/internal/modules/tracking/app"
 	"github.com/kiflet/backend/internal/service"
+	"github.com/kiflet/backend/pkg/broker"
+	"github.com/kiflet/backend/pkg/logger"
 )
 
 // TestTwoInstances (FR-005, FR-027; audit O4): two instances of the app
