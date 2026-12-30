@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	auditapp "github.com/kiflet/backend/internal/modules/audit/app"
 	fleetapp "github.com/kiflet/backend/internal/modules/fleet/app"
 	"github.com/kiflet/backend/internal/modules/identity"
 	"github.com/kiflet/backend/internal/modules/shipments"
@@ -22,7 +23,9 @@ import (
 	"github.com/kiflet/backend/internal/modules/shipments/store"
 	"github.com/kiflet/backend/internal/platform/api"
 	"github.com/kiflet/backend/internal/platform/apperror"
+	"github.com/kiflet/backend/internal/platform/database"
 	"github.com/kiflet/backend/internal/platform/events"
+	"github.com/kiflet/backend/pkg/storage"
 )
 
 // TestShipmentsOfAnotherCompany (FR-005): each of the queries behind booking,
@@ -200,6 +203,14 @@ func (everyRow) FromCopy(ctx context.Context, read func(context.Context) error) 
 	return read(ctx)
 }
 
+func (e everyRow) InTx(ctx context.Context, fn func(context.Context, *database.Tx) error) error {
+	tx, err := e.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	return database.Run(ctx, tx, fn)
+}
+
 // TestBoardOfAnotherCompany (FR-005): the list of loads, however it is narrowed,
 // and the views saved of it, hold nothing of another company's; nor does one
 // person's hold what a colleague saved.
@@ -262,5 +273,79 @@ func TestBoardOfAnotherCompany(t *testing.T) {
 	}
 	if got, err := views.List(ctx, person(them)); err != nil || len(got) != 1 || got[0] != mine {
 		t.Errorf("their own: %+v, %v", got, err)
+	}
+}
+
+// paid is a company that may take on work.
+type paid struct{}
+
+func (paid) RequireWritable(context.Context, database.Conn, uuid.UUID) error { return nil }
+
+// TestPapersOfAnotherCompany (FR-010): the documents and charges of a load, asked
+// for by another company or as another load's, can't be found, read or removed, and
+// none can be added.
+func TestPapersOfAnotherCompany(t *testing.T) {
+	e := newEnv(t)
+	ours, theirs := e.company("Asking Papers"), e.company("Asked Papers")
+	us, them := uuid.MustParse(ours.tenant()), uuid.MustParse(theirs.tenant())
+	id, _ := theirs.book("Addis Ababa", "Adama", "")
+	second, _ := theirs.book("Addis Ababa", "Mojo", "")
+	load, other := uuid.MustParse(id), uuid.MustParse(second)
+
+	ctx, files := t.Context(), t.TempDir()
+	disk, err := storage.NewLocalStorage(files)
+	if err != nil {
+		t.Fatal(err)
+	}
+	log := slog.New(slog.DiscardHandler)
+	papers := shipmentsapp.NewPapers(shipmentsapp.PapersDeps{
+		DB: everyRow{pool}, Loads: shipmentsapp.New(events.New(false, nil, log)), Standing: paid{},
+		Files: disk, Audit: auditapp.NewLog(log), Log: log,
+	})
+	clerk := identity.Actor{TenantID: them, Name: "Almaz"}
+	added, err := papers.AddDocument(ctx, clerk, shipmentsapp.Upload{Load: load, Kind: "customs", Content: pdf})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := papers.AddCharge(ctx, clerk, load, "Freight", 900_000); err != nil {
+		t.Fatal(err)
+	}
+	charges, _, err := papers.Charges(ctx, them, load)
+	if err != nil || len(charges) != 1 {
+		t.Fatalf("their charges: %+v, %v", charges, err)
+	}
+
+	for who, asked := range map[string]struct{ company, load uuid.UUID }{
+		"another company": {us, load}, "as another load's": {them, other},
+	} {
+		by := identity.Actor{TenantID: asked.company, Name: "Bekele"}
+		if got, err := papers.Documents(ctx, asked.company, asked.load); err != nil || len(got) != 0 {
+			t.Errorf("%s lists %+v, %v", who, got, err)
+		}
+		if got, sum, err := papers.Charges(ctx, asked.company, asked.load); err != nil || len(got) != 0 || sum != 0 {
+			t.Errorf("%s lists the charges %+v, %v", who, got, err)
+		}
+		_, _, opened := papers.OpenDocument(ctx, asked.company, asked.load, added.ID)
+		for what, err := range map[string]error{
+			"opens it": opened, "removes it": papers.RemoveDocument(ctx, by, asked.load, added.ID),
+			"removes the charge": papers.RemoveCharge(ctx, by, asked.load, charges[0].ID),
+		} {
+			if known, ok := apperror.As(err); !ok || known.Kind != apperror.KindNotFound {
+				t.Errorf("%s %s: %v", who, what, err)
+			}
+		}
+	}
+	stranger := identity.Actor{TenantID: us, Name: "Bekele"}
+	if _, err := papers.AddDocument(ctx, stranger, shipmentsapp.Upload{Load: load, Kind: "other", Content: pdf}); !errors.Is(err, shipments.ErrNoShipment) {
+		t.Errorf("another company adds a document: %v", err)
+	}
+	if err := papers.AddCharge(ctx, stranger, load, "Freight", 1); !errors.Is(err, shipments.ErrNoShipment) {
+		t.Errorf("another company adds a charge: %v", err)
+	}
+	if kept, err := papers.Documents(ctx, them, load); err != nil || len(kept) != 1 || kept[0] != added {
+		t.Errorf("their own: %+v, %v", kept, err)
+	}
+	if left := storedFiles(t, files); len(left) != 1 {
+		t.Errorf("in storage: %v", left)
 	}
 }

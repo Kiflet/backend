@@ -83,28 +83,3 @@ type Moves interface {
 type Notes interface {
 	WriteToOffice(ctx context.Context, by identity.Actor, id uuid.UUID, message, clientID string, at time.Time) error
 }
-
-// ShipmentFiles are a shipment's documents and charges. The files themselves are
-// kept by the caller, in object storage; this keeps their record.
-type ShipmentFiles interface {
-	// Documents are a shipment's documents, newest first.
-	Documents(ctx context.Context, conn database.Conn, tenantID, shipmentID uuid.UUID) ([]shipments.Document, error)
-	// Document is one of them; one not there is ErrNoDocument.
-	Document(ctx context.Context, conn database.Conn, tenantID, shipmentID, id uuid.UUID) (shipments.Document, error)
-	// HasRoomForDocument is domain.ErrTooManyDocuments when a shipment
-	// holds all it may: checked before a file is stored, and again by
-	// AddDocument.
-	HasRoomForDocument(ctx context.Context, conn database.Conn, tenantID, shipmentID uuid.UUID) error
-	AddDocument(ctx context.Context, conn database.Conn, d shipments.NewDocument) (shipments.Document, error)
-	// RemoveDocument forgets a document and returns where its file is
-	// stored, for the caller to delete; one not there is ErrNoDocument.
-	RemoveDocument(ctx context.Context, conn database.Conn, tenantID, shipmentID, id uuid.UUID) (storageKey string, err error)
-
-	// Charges are a shipment's charges, in the order they were added.
-	Charges(ctx context.Context, conn database.Conn, tenantID, shipmentID uuid.UUID) ([]shipments.Charge, error)
-	// AddCharge checks a charge (domain.CheckCharge) and adds it, up to
-	// domain.MaxChargesPerShipment.
-	AddCharge(ctx context.Context, conn database.Conn, tenantID, shipmentID, by uuid.UUID, description string, santim int64) error
-	// RemoveCharge removes one; one not there is ErrNoCharge.
-	RemoveCharge(ctx context.Context, conn database.Conn, tenantID, shipmentID, id uuid.UUID) error
-}

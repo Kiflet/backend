@@ -1125,7 +1125,7 @@ delivery never thrown away, but held for review.
 - **Rate limits** shared across replicas in Redis, per IP and per account,
   strict on sign-in, codes and tracking look-ups.
 - **Files:** presigned URLs valid for minutes, keys prefixed by tenant, file
-  types checked by content after upload (as `shipment_files.go` does now).
+  types checked by content after upload (as `shipments/domain/files.go` does now).
   Garage has no bucket policies, so a bucket is never public: every read
   goes through a presigned URL, and each process has its own key limited
   to the buckets it uses.

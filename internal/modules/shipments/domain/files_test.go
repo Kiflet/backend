@@ -66,9 +66,9 @@ func TestCheckCharge(t *testing.T) {
 	}{
 		"no description": {" ", 1000, "description"},
 		"too long":       {strings.Repeat("x", 121), 1000, "description"},
-		"zero":           {"Fee", 0, "amount"},
-		"too much":       {"Fee", MaxCharge, "amount"},
-		"too much off":   {"Fee", -MaxCharge, "amount"},
+		"zero":           {"Fee", 0, "amount_santim"},
+		"too much":       {"Fee", MaxCharge, "amount_santim"},
+		"too much off":   {"Fee", -MaxCharge, "amount_santim"},
 	} {
 		_, err := CheckCharge(c.desc, c.santim)
 		if e, ok := apperror.As(err); !ok || e.Field != c.want {

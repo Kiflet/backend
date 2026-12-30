@@ -2,8 +2,6 @@ package service
 
 import (
 	"context"
-	"crypto/rand"
-	"encoding/base64"
 	"time"
 
 	"github.com/google/uuid"
@@ -63,11 +61,4 @@ func (f ForIdentity) ChoosePlan(
 		return uuid.Nil, err
 	}
 	return change.Invoice.ID, nil
-}
-
-// randomToken is n random bytes, as text that an address may hold.
-func randomToken(n int) string {
-	b := make([]byte, n)
-	_, _ = rand.Read(b) // it never fails
-	return base64.RawURLEncoding.EncodeToString(b)
 }
