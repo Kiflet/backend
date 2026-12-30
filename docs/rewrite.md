@@ -507,11 +507,11 @@ would carry over. Each is fixed in a pull request of its own, with a test:
     raises its version again, so the next change from that copy was refused as
     if someone else had changed the load
     (`internal/modules/shipments/app/moves.go`, `expect`).
-12. **A company's own system isn't told that its filter is wrong.** `GET
-    /shipments` passes over a `driver_id`, a `priority` or a `sort` that it
-    can't read, so every load passes for those that were asked for
-    (`internal/modules/shipments/http/loads.go`, `plainFilterOf`). It should be
-    refused, as the dashboard's list does.
+12. **A company's own system isn't told that its filter is wrong** (fixed).
+    `GET /shipments` passed over a `driver_id`, a `priority` or a `sort` that it
+    couldn't read, so every load passed for those that were asked for
+    (`internal/modules/shipments/http/loads.go`, `plainFilterOf`). It is refused,
+    as the dashboard's list does.
 
 The other errors dropped today are each looked at as their module moves.
 
