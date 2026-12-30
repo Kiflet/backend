@@ -58,6 +58,7 @@ type Querier interface {
 	// The next events to publish, oldest first. Run in a transaction that
 	// marks them sent or failed before it commits; SKIP LOCKED lets a second
 	// relay take others instead of waiting.
+	// order: any, among one change's events: who hears of them can't count on which is first.
 	ClaimOutboxEvents(ctx context.Context, maxEvents int32) ([]ClaimOutboxEventsRow, error)
 	// tenant: none, a payment the caller has already found, by its ID.
 	// Notes that the provider is being asked how a payment ended, unless it was
@@ -121,6 +122,7 @@ type Querier interface {
 	DeleteWebhookEndpoint(ctx context.Context, arg DeleteWebhookEndpointParams) (WebhookEndpoint, error)
 	// tenant: none, the webhook queue, which delivers every company's events.
 	// Not a paused endpoint's: they would go round until it is resumed.
+	// order: any, among those due at one moment: each is sent on its own.
 	DueWebhookIDs(ctx context.Context, maxMessages int32) ([]uuid.UUID, error)
 	// A message to one endpoint, whatever it asked for: a test.
 	EnqueueWebhookTo(ctx context.Context, arg EnqueueWebhookToParams) (WebhookDelivery, error)
@@ -134,6 +136,7 @@ type Querier interface {
 	ExportDocuments(ctx context.Context, tenantID uuid.UUID) ([]ExportDocumentsRow, error)
 	ExportPODs(ctx context.Context, tenantID uuid.UUID) ([]ExportPODsRow, error)
 	ExportPeople(ctx context.Context, tenantID uuid.UUID) ([]ExportPeopleRow, error)
+	// order: events are only added, so those of one moment stay as they were written.
 	ExportShipmentEvents(ctx context.Context, tenantID uuid.UUID) ([]ExportShipmentEventsRow, error)
 	// Data rights: a company's export, removing personal data after the keeping
 	// period or on request, and deleting a company (FR-041, AC-049.3).
@@ -217,6 +220,7 @@ type Querier interface {
 	ListDriversOnTheRoad(ctx context.Context, tenantID uuid.UUID) ([]ListDriversOnTheRoadRow, error)
 	ListInvoices(ctx context.Context, arg ListInvoicesParams) ([]Invoice, error)
 	// tenant: none, the platform's own page, for operators.
+	// order: a row for each job, by its name.
 	ListJobRuns(ctx context.Context) ([]JobRun, error)
 	// Across tenants. Loads on the road whose truck has stood within 300 m of
 	// one place for the company's stop_minutes (alert_rules) or longer, going by
@@ -342,6 +346,7 @@ type Querier interface {
 	NextInvoiceNumber(ctx context.Context, year int32) (int32, error)
 	// tenant: none, the platform's own page, for operators.
 	// Texts and emails waiting, and those sent or failed in the last day.
+	// order: a row for each channel and status.
 	OutboxHealth(ctx context.Context) ([]OutboxHealthRow, error)
 	// tenant: none, the event relay, which publishes every company's events.
 	// How many events wait, and how long the oldest has, for /metrics.
@@ -360,7 +365,9 @@ type Querier interface {
 	ReleaseWebhooks(ctx context.Context, ids []uuid.UUID) error
 	// Why shipments were cancelled, and how many of them after the cargo had
 	// left: a refused or returned load cost a trip.
+	// order: a row for each reason.
 	ReportCancellations(ctx context.Context, arg ReportCancellationsParams) ([]ReportCancellationsRow, error)
+	// order: a row for each customer.
 	ReportCustomers(ctx context.Context, arg ReportCustomersParams) ([]ReportCustomersRow, error)
 	// Reports cover the half-open interval [from, to). Days are bucketed in the
 	// caller's time zone so "deliveries on Tuesday" means Tuesday in Addis Ababa,
@@ -369,11 +376,13 @@ type Querier interface {
 	// Every report takes the same optional filters (FR-034 AC-034.5): one
 	// driver, and a route given by its origin town, its destination town or
 	// both.
+	// order: a row for each day.
 	ReportDeliveriesPerDay(ctx context.Context, arg ReportDeliveriesPerDayParams) ([]ReportDeliveriesPerDayRow, error)
 	// Every active driver, and any other who delivered in the period; with a
 	// route filter, only those who drove it.
 	// Counted once for the company, not again for each driver.
 	ReportDriverPerformance(ctx context.Context, arg ReportDriverPerformanceParams) ([]ReportDriverPerformanceRow, error)
+	// order: a row for each two towns.
 	ReportRoutes(ctx context.Context, arg ReportRoutesParams) ([]ReportRoutesRow, error)
 	ReportSummary(ctx context.Context, arg ReportSummaryParams) (ReportSummaryRow, error)
 	// tenant: none, the webhook queue, which delivers every company's events.

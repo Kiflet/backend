@@ -201,7 +201,7 @@ SELECT * FROM payments
 WHERE status IN ('pending', 'expired') AND provider = ANY(sqlc.arg(providers)::text[])
   AND created_at < sqlc.arg(started_before) AND created_at > sqlc.arg(started_after)
   AND (checked_at IS NULL OR checked_at < sqlc.arg(checked_before))
-ORDER BY created_at
+ORDER BY created_at, id
 LIMIT 50;
 
 -- name: ExpirePendingPayments :exec
@@ -211,7 +211,7 @@ UPDATE payments SET status = 'expired', completed_at = NOW()
 WHERE status = 'pending' AND created_at < $1;
 
 -- name: ListPaymentsByInvoice :many
-SELECT * FROM payments WHERE invoice_id = $1 AND tenant_id = $2 ORDER BY created_at DESC;
+SELECT * FROM payments WHERE invoice_id = $1 AND tenant_id = $2 ORDER BY created_at DESC, id;
 
 -- name: AddBillingNotice :execrows
 INSERT INTO billing_notices (tenant_id, kind, episode) VALUES ($1, $2, $3)
@@ -222,7 +222,7 @@ ON CONFLICT DO NOTHING;
 -- notices go to those who confirmed theirs.
 SELECT full_name, email::text AS email, (email_verified_at IS NOT NULL)::bool AS verified FROM users
 WHERE tenant_id = $1 AND role = 'admin' AND is_active AND email IS NOT NULL
-ORDER BY created_at;
+ORDER BY created_at, id;
 
 -- name: CountSMSSentBetween :one
 -- In SMS parts: a long text counts as several.
@@ -307,7 +307,7 @@ WHERE p.reference = $1;
 SELECT i.*, COALESCE(t.name, i.customer_name)::text AS tenant_name
 FROM invoices i LEFT JOIN tenants t ON t.id = i.tenant_id
 WHERE (sqlc.arg(status)::text = '' OR i.status = sqlc.arg(status)::text)
-ORDER BY i.issued_at DESC
+ORDER BY i.issued_at DESC, i.id
 LIMIT sqlc.arg(max_rows);
 
 -- name: ListRecentPayments :many
@@ -315,7 +315,7 @@ SELECT p.*, i.number AS invoice_number, COALESCE(t.name, i.customer_name)::text 
 FROM payments p
 JOIN invoices i ON i.id = p.invoice_id
 LEFT JOIN tenants t ON t.id = p.tenant_id
-ORDER BY p.created_at DESC
+ORDER BY p.created_at DESC, p.id
 LIMIT $1;
 
 -- name: ListRefundsDue :many
@@ -324,7 +324,7 @@ FROM payments p
 JOIN invoices i ON i.id = p.invoice_id
 LEFT JOIN tenants t ON t.id = p.tenant_id
 WHERE p.refund_due
-ORDER BY p.created_at;
+ORDER BY p.created_at, p.id;
 
 -- name: SumPaidSince :one
 -- tenant: none, the platform's revenue, across every company, for operators.

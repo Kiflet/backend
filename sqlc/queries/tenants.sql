@@ -23,4 +23,4 @@ SELECT t.*,
         ORDER BY i.due_at LIMIT 1), '')::text AS debt_number
 FROM tenants t
 WHERE (sqlc.narg(id)::uuid IS NULL OR t.id = sqlc.narg(id))
-ORDER BY t.created_at DESC;
+ORDER BY t.created_at DESC, t.id;

@@ -104,7 +104,7 @@ func (q *Queries) GetLastSync(ctx context.Context, driverID uuid.UUID) (*time.Ti
 const listDevices = `-- name: ListDevices :many
 SELECT tenant_id, driver_id, device_id, platform, app_version, app_build, model, os_version, battery_level, power_saving, tracking_paused, pending, oldest_pending_at, positions_waiting, storage_kb, data_today_kb, clock_offset_seconds, location_permission, location_precise, notifications, battery_exempt, recording, recording_stopped_at, last_fix_at, first_sync_at, last_sync_at FROM driver_devices
 WHERE driver_id = $1 AND tenant_id = $2
-ORDER BY last_sync_at DESC
+ORDER BY last_sync_at DESC, device_id
 LIMIT 10
 `
 
@@ -164,7 +164,7 @@ func (q *Queries) ListDevices(ctx context.Context, arg ListDevicesParams) ([]Dri
 const listDiagnostics = `-- name: ListDiagnostics :many
 SELECT id, device_id, platform, app_version, app_build, created_at FROM driver_diagnostics
 WHERE driver_id = $1 AND tenant_id = $2
-ORDER BY created_at DESC
+ORDER BY created_at DESC, id
 `
 
 type ListDiagnosticsParams struct {

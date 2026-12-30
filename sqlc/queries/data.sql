@@ -18,9 +18,10 @@ FROM shipments s
 LEFT JOIN users u ON u.id = s.driver_id
 LEFT JOIN vehicles v ON v.id = s.vehicle_id
 WHERE s.tenant_id = $1
-ORDER BY s.created_at;
+ORDER BY s.created_at, s.id;
 
 -- name: ExportShipmentEvents :many
+-- order: events are only added, so those of one moment stay as they were written.
 SELECT s.tracking_number, e.occurred_at, e.event_type,
        COALESCE(e.from_status, '')::text AS from_status, COALESCE(e.to_status, '')::text AS to_status,
        COALESCE(e.reason, '')::text AS reason, COALESCE(e.note, '')::text AS note,
@@ -44,7 +45,7 @@ FROM proof_of_deliveries p
 JOIN shipments s ON s.id = p.shipment_id AND s.tenant_id = p.tenant_id
 LEFT JOIN users u ON u.id = p.driver_id
 WHERE p.tenant_id = $1
-ORDER BY p.recorded_at;
+ORDER BY p.recorded_at, p.id;
 
 -- name: ExportPeople :many
 SELECT u.full_name, u.role, COALESCE(u.phone, '')::text AS phone, COALESCE(u.email, '')::text AS email,
@@ -53,7 +54,7 @@ SELECT u.full_name, u.role, COALESCE(u.phone, '')::text AS phone, COALESCE(u.ema
 FROM users u
 LEFT JOIN vehicles v ON v.id = u.vehicle_id
 WHERE u.tenant_id = $1
-ORDER BY u.role = 'driver', u.full_name;
+ORDER BY u.role = 'driver', u.full_name, u.id;
 
 -- name: ExportVehicles :many
 SELECT plate_number, vehicle_type, COALESCE(capacity_kg, 0)::float8 AS capacity_kg, is_active, created_at,
@@ -70,7 +71,7 @@ ORDER BY plate_number;
 SELECT id FROM shipments
 WHERE anonymised_at IS NULL AND status IN ('delivered', 'cancelled')
   AND COALESCE(actual_delivery, status_changed_at, updated_at) < sqlc.arg(before)
-ORDER BY updated_at
+ORDER BY updated_at, id
 LIMIT sqlc.arg(max_rows);
 
 -- name: ListPODMediaForShipments :many
@@ -188,11 +189,11 @@ SELECT s.tracking_number, d.kind, d.name, d.storage_key, d.size_bytes, d.uploade
 FROM shipment_documents d
 JOIN shipments s ON s.id = d.shipment_id AND s.tenant_id = d.tenant_id
 WHERE d.tenant_id = $1
-ORDER BY s.created_at, d.created_at;
+ORDER BY s.created_at, d.created_at, d.id;
 
 -- name: ExportCharges :many
 SELECT s.tracking_number, c.description, c.amount_santim, c.created_at
 FROM shipment_charges c
 JOIN shipments s ON s.id = c.shipment_id AND s.tenant_id = c.tenant_id
 WHERE c.tenant_id = $1
-ORDER BY s.created_at, c.created_at;
+ORDER BY s.created_at, c.created_at, c.id;

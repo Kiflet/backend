@@ -37,7 +37,7 @@ FROM shipments s
 JOIN tenants t ON t.id = s.tenant_id
 WHERE (s.customer_phone = sqlc.arg(phone) OR s.consignee_phone = sqlc.arg(phone))
   AND s.created_at > NOW() - INTERVAL '90 days'
-ORDER BY s.created_at DESC
+ORDER BY s.created_at DESC, s.id
 LIMIT 50;
 
 -- name: CreateShipment :one
@@ -192,7 +192,7 @@ WHERE driver_id = $1
   AND status IN ('assigned', 'in_transit', 'delayed', 'arrived', 'issue')
 ORDER BY CASE priority WHEN 'urgent' THEN 0 WHEN 'high' THEN 1 ELSE 2 END,
          estimated_delivery ASC NULLS LAST,
-         created_at ASC;
+         created_at ASC, id;
 
 -- name: CountActiveShipmentsByDriver :one
 SELECT COUNT(*) FROM shipments
@@ -211,7 +211,7 @@ WHERE driver_id = sqlc.arg(driver_id)
     status IN ('assigned', 'in_transit', 'delayed', 'arrived', 'issue')
     OR updated_at > NOW() - INTERVAL '7 days'
   )
-ORDER BY created_at DESC
+ORDER BY created_at DESC, id
 LIMIT 200;
 
 -- name: ListShipmentsByIDs :many
@@ -236,7 +236,7 @@ WHERE tenant_id = $1 AND created_at >= $2;
 -- name: ListRecentShipmentsByDriver :many
 SELECT * FROM shipments
 WHERE driver_id = $1 AND tenant_id = $2
-ORDER BY created_at DESC
+ORDER BY created_at DESC, id
 LIMIT $3;
 
 -- name: RouteTransitHours :many
@@ -250,7 +250,7 @@ WHERE tenant_id = $1
   AND destination_city = $3
   AND actual_delivery IS NOT NULL
   AND actual_delivery > COALESCE(picked_up_at, created_at)
-ORDER BY actual_delivery DESC
+ORDER BY actual_delivery DESC, id
 LIMIT 50;
 
 -- name: SetCustomerFeedback :one

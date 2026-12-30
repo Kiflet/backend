@@ -24,7 +24,7 @@ SELECT t.id, t.number, t.subject, t.status, t.created_at, t.updated_at, t.closed
 FROM support_tickets t
 LEFT JOIN users u ON u.id = t.opened_by
 WHERE t.tenant_id = $1
-ORDER BY t.status = 'closed', t.updated_at DESC
+ORDER BY t.status = 'closed', t.updated_at DESC, t.id
 LIMIT 200;
 
 -- name: GetCompanyTicket :one
@@ -36,7 +36,7 @@ WHERE t.id = $1 AND t.tenant_id = $2;
 -- name: ListTicketMessages :many
 SELECT * FROM support_messages
 WHERE ticket_id = $1 AND tenant_id = $2
-ORDER BY created_at;
+ORDER BY created_at, id;
 
 -- name: ListSupportInbox :many
 -- Every company's tickets for the platform: waiting for an answer first.
@@ -71,7 +71,7 @@ SELECT COUNT(*) FROM support_tickets WHERE status = 'open';
 -- tenant: none, the platform's own page, for operators.
 SELECT full_name, email::text AS email FROM users
 WHERE role = 'platform_admin' AND is_active AND email IS NOT NULL
-ORDER BY created_at;
+ORDER BY created_at, id;
 
 -- name: RecordJobRun :exec
 -- tenant: none, the platform's background jobs, which serve every company.
@@ -86,6 +86,7 @@ SET started_at = EXCLUDED.started_at, duration_ms = EXCLUDED.duration_ms, error 
 
 -- name: ListJobRuns :many
 -- tenant: none, the platform's own page, for operators.
+-- order: a row for each job, by its name.
 SELECT * FROM job_runs ORDER BY name;
 
 -- name: LastBackup :one
@@ -95,6 +96,7 @@ SELECT last_ok_at FROM job_runs WHERE name = 'backup';
 -- name: OutboxHealth :many
 -- tenant: none, the platform's own page, for operators.
 -- Texts and emails waiting, and those sent or failed in the last day.
+-- order: a row for each channel and status.
 SELECT 'sms'::text AS channel, status, COUNT(*)::bigint AS messages, MIN(created_at)::timestamptz AS oldest
 FROM sms_messages
 WHERE direction = 'outbound' AND (status IN ('queued', 'sending') OR created_at > NOW() - INTERVAL '24 hours')

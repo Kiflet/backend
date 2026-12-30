@@ -20,7 +20,7 @@ WHERE a.tenant_id = sqlc.arg(tenant_id)
   AND (cardinality(sqlc.arg(severities)::text[]) = 0 OR a.severity = ANY(sqlc.arg(severities)::text[]))
   AND (sqlc.narg(alert_type)::text IS NULL OR a.alert_type = sqlc.narg(alert_type)::text)
   AND (sqlc.narg(resolved_since)::timestamptz IS NULL OR a.acknowledged_at >= sqlc.narg(resolved_since)::timestamptz)
-ORDER BY a.created_at DESC
+ORDER BY a.created_at DESC, a.id
 LIMIT sqlc.arg(row_limit) OFFSET sqlc.arg(row_offset);
 
 -- name: CountAlerts :one

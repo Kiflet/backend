@@ -89,7 +89,7 @@ func (q *Queries) GetAPIKeyByHash(ctx context.Context, keyHash string) (GetAPIKe
 }
 
 const listAPIKeys = `-- name: ListAPIKeys :many
-SELECT id, tenant_id, name, prefix, key_hash, created_by, created_at, last_used_at, revoked_at FROM api_keys WHERE tenant_id = $1 ORDER BY revoked_at IS NOT NULL, created_at DESC
+SELECT id, tenant_id, name, prefix, key_hash, created_by, created_at, last_used_at, revoked_at FROM api_keys WHERE tenant_id = $1 ORDER BY revoked_at IS NOT NULL, created_at DESC, id
 `
 
 func (q *Queries) ListAPIKeys(ctx context.Context, tenantID uuid.UUID) ([]ApiKey, error) {

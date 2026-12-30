@@ -192,7 +192,7 @@ SELECT s.tracking_number, c.description, c.amount_santim, c.created_at
 FROM shipment_charges c
 JOIN shipments s ON s.id = c.shipment_id AND s.tenant_id = c.tenant_id
 WHERE c.tenant_id = $1
-ORDER BY s.created_at, c.created_at
+ORDER BY s.created_at, c.created_at, c.id
 `
 
 type ExportChargesRow struct {
@@ -232,7 +232,7 @@ SELECT s.tracking_number, d.kind, d.name, d.storage_key, d.size_bytes, d.uploade
 FROM shipment_documents d
 JOIN shipments s ON s.id = d.shipment_id AND s.tenant_id = d.tenant_id
 WHERE d.tenant_id = $1
-ORDER BY s.created_at, d.created_at
+ORDER BY s.created_at, d.created_at, d.id
 `
 
 type ExportDocumentsRow struct {
@@ -287,7 +287,7 @@ FROM proof_of_deliveries p
 JOIN shipments s ON s.id = p.shipment_id AND s.tenant_id = p.tenant_id
 LEFT JOIN users u ON u.id = p.driver_id
 WHERE p.tenant_id = $1
-ORDER BY p.recorded_at
+ORDER BY p.recorded_at, p.id
 `
 
 type ExportPODsRow struct {
@@ -353,7 +353,7 @@ SELECT u.full_name, u.role, COALESCE(u.phone, '')::text AS phone, COALESCE(u.ema
 FROM users u
 LEFT JOIN vehicles v ON v.id = u.vehicle_id
 WHERE u.tenant_id = $1
-ORDER BY u.role = 'driver', u.full_name
+ORDER BY u.role = 'driver', u.full_name, u.id
 `
 
 type ExportPeopleRow struct {
@@ -425,6 +425,7 @@ type ExportShipmentEventsRow struct {
 	Longitude      *float64  `db:"longitude" json:"longitude"`
 }
 
+// order: events are only added, so those of one moment stay as they were written.
 func (q *Queries) ExportShipmentEvents(ctx context.Context, tenantID uuid.UUID) ([]ExportShipmentEventsRow, error) {
 	rows, err := q.db.Query(ctx, exportShipmentEvents, tenantID)
 	if err != nil {
@@ -475,7 +476,7 @@ FROM shipments s
 LEFT JOIN users u ON u.id = s.driver_id
 LEFT JOIN vehicles v ON v.id = s.vehicle_id
 WHERE s.tenant_id = $1
-ORDER BY s.created_at
+ORDER BY s.created_at, s.id
 `
 
 type ExportShipmentsRow struct {
@@ -663,7 +664,7 @@ const listShipmentsToAnonymise = `-- name: ListShipmentsToAnonymise :many
 SELECT id FROM shipments
 WHERE anonymised_at IS NULL AND status IN ('delivered', 'cancelled')
   AND COALESCE(actual_delivery, status_changed_at, updated_at) < $1
-ORDER BY updated_at
+ORDER BY updated_at, id
 LIMIT $2
 `
 

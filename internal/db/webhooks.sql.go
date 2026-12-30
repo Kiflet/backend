@@ -215,6 +215,7 @@ LIMIT $1
 
 // tenant: none, the webhook queue, which delivers every company's events.
 // Not a paused endpoint's: they would go round until it is resumed.
+// order: any, among those due at one moment: each is sent on its own.
 func (q *Queries) DueWebhookIDs(ctx context.Context, maxMessages int32) ([]uuid.UUID, error) {
 	rows, err := q.db.Query(ctx, dueWebhookIDs, maxMessages)
 	if err != nil {
@@ -482,7 +483,7 @@ SELECT e.id, e.tenant_id, e.url, e.events, e.secret, e.active, e.created_by, e.c
        COALESCE((SELECT MAX(d.delivered_at) FROM webhook_deliveries d WHERE d.endpoint_id = e.id), '0001-01-01 00:00:00+00')::timestamptz AS last_delivered_at
 FROM webhook_endpoints e
 WHERE e.tenant_id = $1
-ORDER BY e.created_at
+ORDER BY e.created_at, e.id
 `
 
 type ListWebhookEndpointsRow struct {

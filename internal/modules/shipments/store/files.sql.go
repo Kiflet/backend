@@ -238,7 +238,7 @@ const listShipmentDocuments = `-- name: ListShipmentDocuments :many
 
 SELECT id, tenant_id, shipment_id, kind, name, storage_key, content_type, size_bytes, uploaded_by, uploaded_by_name, created_at FROM shipment_documents
 WHERE tenant_id = $1 AND shipment_id = $2
-ORDER BY created_at DESC
+ORDER BY created_at DESC, id
 `
 
 type ListShipmentDocumentsParams struct {

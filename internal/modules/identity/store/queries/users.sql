@@ -26,7 +26,7 @@ WHERE lower(email) = lower(sqlc.arg(email));
 -- name: ListUsersByTenant :many
 SELECT * FROM users
 WHERE tenant_id = $1 AND role <> 'driver'
-ORDER BY is_active DESC, full_name
+ORDER BY is_active DESC, full_name, id
 LIMIT $2 OFFSET $3;
 
 -- name: CountStaffByTenant :one
