@@ -6,6 +6,8 @@ import (
 
 	apihttp "github.com/kiflet/backend/internal/http"
 	"github.com/kiflet/backend/internal/model"
+	alertsapp "github.com/kiflet/backend/internal/modules/alerts/app"
+	alertshttp "github.com/kiflet/backend/internal/modules/alerts/http"
 	auditapp "github.com/kiflet/backend/internal/modules/audit/app"
 	audithttp "github.com/kiflet/backend/internal/modules/audit/http"
 	customerapp "github.com/kiflet/backend/internal/modules/customer/app"
@@ -61,8 +63,9 @@ type modules struct {
 	pushes     *notifyapp.Pushes
 	texts      *notifyapp.Texts
 	emails     *notifyapp.Emails
-	// tracking needs the queue and the live updates, so New adds it.
+	// tracking and alerts need the queue or the live updates, so New adds them.
 	tracking trackingModule
+	alerts   alertsModule
 }
 
 func newModules(
@@ -126,7 +129,7 @@ func (m modules) forServices() service.Deps {
 		Audit: m.audit, Companies: m.companies, Sessions: m.sessions, Codes: m.codes, Access: m.access, Users: m.users,
 		Fleet: fleetapp.Fleet{}, Shipments: m.shipments, Feed: m.feed, Phones: m.phones,
 		Pushes: m.pushes, Texts: m.texts, Emails: m.emails, Proofs: m.proofs, Uploads: m.uploads,
-		Partitions: m.tracking.partitions, Broadcasts: m.broadcasts,
+		Partitions: m.tracking.partitions, Broadcasts: m.broadcasts, Alerts: m.alerts.alerts, Checks: m.alerts.checks,
 	}
 }
 
@@ -143,23 +146,23 @@ type fleetModule struct {
 	operations *fleethttp.Handler
 }
 
-// newFleet makes the fleet module. It needs alerts, billing and what shipments still
+// newFleet makes the fleet module. It needs billing and what shipments still
 // has in internal/service, so it is made after them.
 func newFleet(cfg *config.Config, pool *database.Pool, mods modules, svc *service.Services) fleetModule {
 	today := func() time.Time { return time.Now().In(cfg.Timezone) }
 	services := svc.ForFleet
 	f := fleetModule{
 		vehicles: fleetapp.NewVehicles(fleetapp.VehiclesDeps{
-			DB: pool, Audit: mods.audit, Alerts: services, Standing: services, Loads: services, Today: today,
+			DB: pool, Audit: mods.audit, Alerts: mods.alerts.alerts, Standing: services, Loads: services, Today: today,
 		}),
 		drivers: fleetapp.NewDrivers(fleetapp.DriversDeps{
 			DB: pool, Accounts: mods.accounts, Access: mods.access, Details: svc.Data, People: mods.users,
 			Companies: mods.companies, Places: services, Work: services, Trail: mods.tracking.fleet,
-			Phones: mods.phones, Alerts: services, Texts: mods.texts, Audit: mods.audit,
+			Phones: mods.phones, Alerts: mods.alerts.alerts, Texts: mods.texts, Audit: mods.audit,
 			Site: cfg.PublicURL, Today: today,
 		}),
 		papers: fleetapp.NewPapers(fleetapp.PapersDeps{
-			DB: pool, Audit: mods.audit, Alerts: services, People: mods.users,
+			DB: pool, Audit: mods.audit, Alerts: mods.alerts.alerts, People: mods.users,
 			Companies: mods.companies, Texts: mods.texts, Today: today,
 		}),
 	}
@@ -232,6 +235,35 @@ func newTracking(
 	}
 }
 
+// alertsModule is what the companies' offices are told of, and its operations.
+type alertsModule struct {
+	alerts     *alertsapp.Alerts
+	checks     *alertsapp.Checks
+	inbox      *alertsapp.Inbox
+	operations *alertshttp.Handler
+}
+
+// newAlerts makes the alerts module, and has it told of what happens to loads and of
+// companies that are out of texts.
+func newAlerts(
+	cfg *config.Config, pool *database.Pool, bus events.Bus, mods modules, updates *live.Updates,
+) alertsModule {
+	raised := alertsapp.New(alertsapp.Deps{
+		DB: pool, Deliveries: mods.proofs, Texts: mods.texts, Emails: mods.emails, Dashboards: updates,
+		Product: cfg.AppName, Site: cfg.PublicURL, Zone: cfg.Timezone, Now: time.Now,
+	})
+	bus.Within("shipment.*", raised.Follow)
+	mods.texts.WhenPaused(raised.TextsPaused)
+	inbox := alertsapp.NewInbox(pool, cfg.Timezone, time.Now)
+	return alertsModule{
+		alerts: raised, inbox: inbox,
+		checks: alertsapp.NewChecks(alertsapp.ChecksDeps{
+			DB: pool, Alerts: raised, Zone: cfg.Timezone, Now: time.Now,
+		}),
+		operations: alertshttp.New(inbox, alertsapp.NewSettings(pool, mods.companies, mods.audit)),
+	}
+}
+
 // operations are the module's, which find a load as the office does.
 func (t trackingModule) operations(cfg *config.Config, loads shipmentsModule) *trackinghttp.Handler {
 	return trackinghttp.New(trackinghttp.Deps{
@@ -245,17 +277,15 @@ type driversyncModule struct {
 	operations *driversynchttp.Handler
 }
 
-// newDriverSync makes the part of the driversync module that calls the others. The
-// alerts about drivers are still in internal/service, so it is made after it. version is
+// newDriverSync makes the part of the driversync module that calls the others. version is
 // the server's.
 func newDriverSync(
-	cfg *config.Config, pool *database.Pool, mods modules, alerts *service.AlertService,
-	version string, log *slog.Logger,
+	cfg *config.Config, pool *database.Pool, mods modules, version string, log *slog.Logger,
 ) (driversyncModule, error) {
 	s := driversyncapp.NewSync(driversyncapp.SyncDeps{
 		DB: pool, Phones: mods.phones, Moves: mods.moves, Notes: mods.notes, Proofs: mods.proofs,
 		Positions: mods.tracking.positions, Loads: mods.shipments, Fleet: fleetapp.Fleet{}, People: mods.users,
-		Companies: mods.companies, Broadcasts: mods.broadcasts, Alerts: alerts, SMSNumber: cfg.SMS.Number,
+		Companies: mods.companies, Broadcasts: mods.broadcasts, Alerts: mods.alerts.alerts, SMSNumber: cfg.SMS.Number,
 		Now: time.Now, Log: component(log, "driversync"),
 	})
 	phone := cfg.DriverApp
@@ -367,6 +397,7 @@ func newSettings(cfg *config.Config, mods modules, wording notifydomain.Wording)
 // operations are the API's operations that the modules implement.
 type operations struct {
 	apihttp.NotMoved
+	*alertsOperations
 	*auditOperations
 	*customerOperations
 	*driversyncOperations
@@ -382,6 +413,7 @@ type operations struct {
 
 // These name the modules' Handlers, since each module's type has that name.
 type (
+	alertsOperations     = alertshttp.Handler
 	auditOperations      = audithttp.Handler
 	customerOperations   = customerhttp.Handler
 	driversyncOperations = driversynchttp.Handler

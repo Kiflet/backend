@@ -12,6 +12,7 @@ import (
 
 	"github.com/kiflet/backend/internal/db"
 	"github.com/kiflet/backend/internal/model"
+	"github.com/kiflet/backend/internal/modules/alerts"
 	"github.com/kiflet/backend/internal/modules/notify"
 	"github.com/kiflet/backend/internal/platform/database"
 	"github.com/kiflet/backend/internal/platform/text"
@@ -286,7 +287,7 @@ func (s *BillingService) CheckUsage(ctx context.Context) error {
 	if err != nil || len(near) == 0 {
 		return err
 	}
-	return s.tx(ctx, func(q *db.Queries, tx *database.Tx) error {
+	return s.tx(ctx, func(_ *db.Queries, tx *database.Tx) error {
 		for _, t := range near {
 			plan := model.PlanName(t.Plan)
 			if t.MaxDrivers > 0 && t.ActiveDrivers*5 >= int64(t.MaxDrivers)*4 {
@@ -294,22 +295,28 @@ func (s *BillingService) CheckUsage(ctx context.Context) error {
 				if t.PeriodStart != nil {
 					period = strconv.FormatInt(t.PeriodStart.Unix(), 10)
 				}
-				s.raise(ctx, q, tx, newAlert{
-					TenantID: t.ID, Type: AlertDriverLimitNear, Severity: SeverityInfo,
+				err := s.alerts.Raise(ctx, tx, alerts.Alert{
+					TenantID: t.ID, Type: alerts.DriverLimitNear, Severity: alerts.Info,
 					Message: fmt.Sprintf("%d of the %d driver places on your %s plan are in use. An administrator can move to a bigger plan on the Billing page.",
 						t.ActiveDrivers, t.MaxDrivers, plan),
 					Episode: fmt.Sprintf("%d/%s", t.MaxDrivers, period),
 				})
+				if err != nil {
+					return err
+				}
 			}
 			if t.SmsMonthQuota > 0 && t.SmsSent*5 >= int64(t.SmsMonthQuota)*4 {
 				msg := fmt.Sprintf("%s of the %s text messages included this month have been sent.", text.Number(t.SmsSent), text.Number(int64(t.SmsMonthQuota)))
 				if t.Plan != model.PlanTrial {
 					msg += fmt.Sprintf(" Texts keep going out beyond that, at %s each on next month's invoice.", money(model.SMSOverageSantim))
 				}
-				s.raise(ctx, q, tx, newAlert{
-					TenantID: t.ID, Type: AlertSMSQuotaNear, Severity: SeverityInfo, Message: msg,
+				err := s.alerts.Raise(ctx, tx, alerts.Alert{
+					TenantID: t.ID, Type: alerts.SMSQuotaNear, Severity: alerts.Info, Message: msg,
 					Episode: fmt.Sprintf("%s/%d", month.Format("2006-01"), t.SmsMonthQuota),
 				})
+				if err != nil {
+					return err
+				}
 			}
 		}
 		return nil

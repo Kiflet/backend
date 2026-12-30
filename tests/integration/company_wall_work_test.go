@@ -175,10 +175,10 @@ func TestBackgroundWorkIsWalledOff(t *testing.T) {
 	exec(t, `UPDATE shipments SET status = 'in_transit', estimated_delivery = NOW() - INTERVAL '1 hour' WHERE id = ANY($1::uuid[])`, []string{load, next})
 	exec(t, `UPDATE users SET licence_expires_on = CURRENT_DATE + 10 WHERE id = $1`, driverID)
 	w.forget()
-	if err := e.svc.Jobs.CheckETAs(everyone); err != nil {
+	if err := e.app.Checks.ETAs(everyone); err != nil {
 		t.Fatal(err)
 	}
-	w.confined(t, "late loads", []string{ours, theirs}, "CreateAlert", "ListAlertEmailRecipients")
+	w.confined(t, "late loads", []string{ours, theirs}, "CreateAlert", "ListEmailCopies")
 	if err := e.svc.Jobs.CheckPapers(everyone); err != nil {
 		t.Fatal(err)
 	}

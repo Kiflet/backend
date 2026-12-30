@@ -122,7 +122,7 @@ func TestHeadingAwayFromTheDestination(t *testing.T) {
 	ping(8.5833, 39.1167, now.Add(-60*time.Minute))
 	ping(9.03, 38.74, now.Add(-5*time.Minute))
 	for range 2 {
-		if err := e.svc.Jobs.CheckRoutes(ctx); err != nil {
+		if err := e.app.Checks.Routes(ctx); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -233,12 +233,12 @@ func TestPlannedPickup(t *testing.T) {
 	if !scalar[bool](t, `SELECT estimated_delivery > planned_pickup_at FROM shipments WHERE id = $1`, shipmentID) {
 		t.Error("the booking ETA should count from the planned pickup")
 	}
-	if err := e.svc.Jobs.CheckPickups(ctx); err != nil {
+	if err := e.app.Checks.Pickups(ctx); err != nil {
 		t.Fatal(err)
 	}
 	// Even with its ETA in the past, a load not yet on the road is not "late".
 	exec(t, `UPDATE shipments SET estimated_delivery = NOW() - INTERVAL '1 hour' WHERE id = $1`, shipmentID)
-	if err := e.svc.Jobs.CheckETAs(ctx); err != nil {
+	if err := e.app.Checks.ETAs(ctx); err != nil {
 		t.Fatal(err)
 	}
 	if n := scalar[int64](t, `SELECT count(*) FROM alerts WHERE shipment_id = $1`, shipmentID); n != 0 {
@@ -246,7 +246,7 @@ func TestPlannedPickup(t *testing.T) {
 	}
 
 	exec(t, `UPDATE shipments SET planned_pickup_at = NOW() - INTERVAL '3 hours' WHERE id = $1`, shipmentID)
-	if err := e.svc.Jobs.CheckPickups(ctx); err != nil {
+	if err := e.app.Checks.Pickups(ctx); err != nil {
 		t.Fatal(err)
 	}
 	msg := scalar[string](t, `SELECT message FROM alerts WHERE shipment_id = $1 AND alert_type = 'pickup_overdue' AND acknowledged_at IS NULL`, shipmentID)
@@ -258,7 +258,7 @@ func TestPlannedPickup(t *testing.T) {
 	if r := d.status(clientID(), shipmentID, "in_transit"); !r.Ok {
 		t.Fatalf("depart: %+v", r)
 	}
-	if err := e.svc.Jobs.CheckPickups(ctx); err != nil {
+	if err := e.app.Checks.Pickups(ctx); err != nil {
 		t.Fatal(err)
 	}
 	if n := scalar[int64](t, `SELECT count(*) FROM alerts WHERE shipment_id = $1 AND alert_type = 'pickup_overdue' AND acknowledged_at IS NULL`, shipmentID); n != 0 {
@@ -281,14 +281,14 @@ func TestDismissedAlertsStayDismissed(t *testing.T) {
 	}
 
 	exec(t, `UPDATE shipments SET estimated_delivery = NOW() - INTERVAL '1 hour' WHERE id = $1`, shipmentID)
-	if err := e.svc.Jobs.CheckETAs(ctx); err != nil {
+	if err := e.app.Checks.ETAs(ctx); err != nil {
 		t.Fatal(err)
 	}
 	alertID := scalar[string](t, `SELECT id::text FROM alerts WHERE shipment_id = $1 AND alert_type = 'eta_exceeded' AND acknowledged_at IS NULL`, shipmentID)
 	office.call(http.StatusOK, "POST", alertsPath+"/"+alertID+"/resolve", fields{}, nil)
 
 	for range 3 {
-		if err := e.svc.Jobs.CheckETAs(ctx); err != nil {
+		if err := e.app.Checks.ETAs(ctx); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -297,7 +297,7 @@ func TestDismissedAlertsStayDismissed(t *testing.T) {
 	}
 
 	exec(t, `UPDATE shipments SET estimated_delivery = NOW() - INTERVAL '10 minutes' WHERE id = $1`, shipmentID)
-	if err := e.svc.Jobs.CheckETAs(ctx); err != nil {
+	if err := e.app.Checks.ETAs(ctx); err != nil {
 		t.Fatal(err)
 	}
 	if n := scalar[int64](t, `SELECT count(*) FROM alerts WHERE shipment_id = $1 AND alert_type = 'eta_exceeded' AND acknowledged_at IS NULL`, shipmentID); n != 1 {
@@ -306,7 +306,7 @@ func TestDismissedAlertsStayDismissed(t *testing.T) {
 
 	// Back on time: the alert closes itself.
 	exec(t, `UPDATE shipments SET estimated_delivery = NOW() + INTERVAL '2 hours' WHERE id = $1`, shipmentID)
-	if err := e.svc.Jobs.CheckETAs(ctx); err != nil {
+	if err := e.app.Checks.ETAs(ctx); err != nil {
 		t.Fatal(err)
 	}
 	if n := scalar[int64](t, `SELECT count(*) FROM alerts WHERE shipment_id = $1 AND alert_type = 'eta_exceeded' AND acknowledged_at IS NULL`, shipmentID); n != 0 {

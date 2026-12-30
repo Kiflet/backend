@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/kiflet/backend/internal/model"
+	alertsdomain "github.com/kiflet/backend/internal/modules/alerts/domain"
 	driversyncdomain "github.com/kiflet/backend/internal/modules/driversync/domain"
 	fleet "github.com/kiflet/backend/internal/modules/fleet/domain"
 	identity "github.com/kiflet/backend/internal/modules/identity/domain"
@@ -50,7 +51,7 @@ func TestEveryCodeHasWords(t *testing.T) {
 		{text.Customer, text.KindReason, slices.Concat(model.DelayReasons, model.IssueReasons)},
 		{text.Driver, text.KindReason, slices.Concat(model.DelayReasons, model.IssueReasons, proof.LocationReasons)},
 		{text.Office, text.KindRole, roles},
-		{text.Office, text.KindAlert, AlertTypes},
+		{text.Office, text.KindAlert, alertsdomain.Types},
 		{text.Office, text.KindHeld, proof.HeldCodes},
 		{text.Driver, text.KindHeld, proof.HeldCodes},
 		{text.Office, text.KindInvoice, InvoiceStates},
@@ -74,10 +75,10 @@ func TestEveryCodeHasWords(t *testing.T) {
 		{text.Office, text.KindSource, []string{SourceDashboard, SourceApp, SourceSMS, SourceSystem, SourceCustomer, SourceAPI}},
 		{text.Office, text.KindDocument, shipdomain.DocumentKinds},
 		{text.Office, text.KindBoard, shipdomain.Boards},
-		{text.Office, text.KindSeverity, AlertSeverities},
+		{text.Office, text.KindSeverity, alertsdomain.Severities},
 		{text.Office, text.KindInvoiceKind, InvoiceKinds},
 		{text.Office, text.KindCycle, []string{model.CycleMonthly, model.CycleAnnual}},
-		{text.Office, text.KindAlertChannel, []string{ChannelAll, ChannelProblems, ChannelOwn, ChannelNone}},
+		{text.Office, text.KindAlertChannel, append([]string{alertsdomain.Own}, alertsdomain.Choices...)},
 		{text.Office, text.KindCustomerText, codesOf(notifydomain.CustomerTexts())},
 		{text.Office, text.KindWebhookEvent, append([]string{WebhookTest}, WebhookEvents...)},
 		{text.Office, text.KindWebhookState, WebhookStates},

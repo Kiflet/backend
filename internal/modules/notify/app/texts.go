@@ -41,7 +41,7 @@ type Texts struct {
 	provider   textProvider
 	work       *work.Handoff
 	allowances allowances
-	paused     func(ctx context.Context, tx *database.Tx, tenantID uuid.UUID, why string)
+	paused     func(ctx context.Context, tx *database.Tx, tenantID uuid.UUID, why string) error
 	now        func() time.Time
 	log        *slog.Logger
 }
@@ -60,7 +60,7 @@ type TextsDeps struct {
 func NewTexts(d TextsDeps) *Texts {
 	return &Texts{
 		db: d.DB, q: store.New(d.DB), provider: d.Provider, work: d.Work, allowances: d.Allowances,
-		paused: func(context.Context, *database.Tx, uuid.UUID, string) {}, now: d.Now, log: d.Log,
+		paused: func(context.Context, *database.Tx, uuid.UUID, string) error { return nil }, now: d.Now, log: d.Log,
 	}
 }
 
@@ -68,7 +68,9 @@ func NewTexts(d TextsDeps) *Texts {
 // company has sent all the texts it may, with what to tell its office. It is
 // set as the app is put together: the alerts it raises are texted, so they are
 // made after Texts.
-func (t *Texts) WhenPaused(tell func(ctx context.Context, tx *database.Tx, tenantID uuid.UUID, why string)) {
+func (t *Texts) WhenPaused(
+	tell func(ctx context.Context, tx *database.Tx, tenantID uuid.UUID, why string) error,
+) {
 	t.paused = tell
 }
 
@@ -94,7 +96,9 @@ func (t *Texts) queue(ctx context.Context, tx *database.Tx, m notify.Text) error
 		return fmt.Errorf("check the company's limits: %w", err)
 	}
 	if refusal != nil {
-		t.paused(ctx, tx, m.TenantID, refusal.Alert)
+		if err := t.paused(ctx, tx, m.TenantID, refusal.Alert); err != nil {
+			return fmt.Errorf("tell the office that its texts are paused: %w", err)
+		}
 		return t.skip(ctx, tx, m, refusal.Reason)
 	}
 	id, err := store.New(tx).QueueText(ctx, store.QueueTextParams{

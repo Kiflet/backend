@@ -28,8 +28,10 @@ func (s *ShipmentService) Activity(ctx context.Context, tenantID uuid.UUID, limi
 	return s.shipmentData.Activity(ctx, s.q.Conn(), shipments.ActivityQuery{TenantID: tenantID, Limit: limit})
 }
 
-// DeliveredSince counts deliveries since a moment, for "delivered today".
-func (s *ShipmentService) DeliveredSince(ctx context.Context, tenantID uuid.UUID, since time.Time) (int64, error) {
+// DeliveredToday counts the deliveries since the day began, where the companies are.
+func (s *ShipmentService) DeliveredToday(ctx context.Context, tenantID uuid.UUID) (int64, error) {
+	t := s.Today()
+	since := time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, t.Location())
 	return s.shipmentData.CountDeliveredSince(ctx, s.q.Conn(), shipments.DeliveredSince{TenantID: tenantID, ActualDelivery: database.OrNull(since)})
 }
 

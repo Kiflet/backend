@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/kiflet/backend/internal/model"
+	alertsapp "github.com/kiflet/backend/internal/modules/alerts/app"
 	"github.com/kiflet/backend/internal/modules/identity"
 	identityapp "github.com/kiflet/backend/internal/modules/identity/app"
 	identitydomain "github.com/kiflet/backend/internal/modules/identity/domain"
@@ -44,7 +45,7 @@ func newIdentity(
 	}
 	m.operations = identityhttp.New(identityhttp.Deps{
 		Access: mods.access, Sessions: mods.sessions, Team: m.team, Details: svc.Data, SignUp: m.signUp,
-		Options: signUpOptions(), Frame: frame(cfg, svc), Cookies: cookies, Site: cfg.PublicURL,
+		Options: signUpOptions(), Frame: frame(cfg, svc, mods.alerts.inbox), Cookies: cookies, Site: cfg.PublicURL,
 	})
 	return m
 }
@@ -80,14 +81,13 @@ func signUpOptions() api.GetSignupOptions200JSONResponse {
 }
 
 // frame is what billing, alerts and support say in the dashboard's frame.
-func frame(cfg *config.Config, svc *service.Services) identityhttp.Frame {
+func frame(cfg *config.Config, svc *service.Services, inbox *alertsapp.Inbox) identityhttp.Frame {
 	return identityhttp.Frame{
 		Standing: func(p *identity.Principal) *api.Standing {
 			return web.Standing(service.StandingOf(p, time.Now()), p.CanManageCompany())
 		},
 		Alerts: func(ctx context.Context, p *identity.Principal) (int, error) {
-			n, err := svc.Alerts.Unread(ctx, p)
-			return int(n), err
+			return inbox.Unread(ctx, p.TenantID, p.UserID)
 		},
 		Questions: func(ctx context.Context) (int, error) {
 			n, err := svc.Support.Waiting(ctx)

@@ -68,6 +68,16 @@ func (c *Companies) Names(ctx context.Context, conn database.Conn, ids []uuid.UU
 	return out, nil
 }
 
+// Hold is a company, held until tx ends, so that no other change to what it has set, or to
+// how much it uses, comes between reading it and writing it.
+func (*Companies) Hold(ctx context.Context, tx *database.Tx, id uuid.UUID) (tenancy.Company, error) {
+	row, err := hold(ctx, tx, id)
+	if err != nil {
+		return tenancy.Company{}, err
+	}
+	return companyOf(row), nil
+}
+
 // hold is a company about to be changed, held until the transaction ends.
 func hold(ctx context.Context, tx *database.Tx, id uuid.UUID) (store.Tenant, error) {
 	row, err := store.New(tx).GetTenantForUpdate(ctx, id)

@@ -20,6 +20,9 @@ const (
 	StatusCancelled = domain.StatusCancelled
 )
 
+// ByDriverText is a change that a driver made with a text (Change.By).
+const ByDriverText = domain.ActorDriverSMS
+
 // PriorityNormal is a load's priority unless someone raised it.
 const PriorityNormal = domain.PriorityNormal
 

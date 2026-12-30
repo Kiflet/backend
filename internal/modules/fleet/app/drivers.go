@@ -67,7 +67,7 @@ type trail interface {
 }
 
 // phones are the phones that drivers use, and what they report of themselves
-// (driversync.Devices).
+// (driversync/app.Phones).
 type phones interface {
 	List(ctx context.Context, tenantID, driverID uuid.UUID) ([]driversync.Device, error)
 	ListDiagnostics(ctx context.Context, tenantID, driverID uuid.UUID) ([]driversync.Diagnostics, error)
