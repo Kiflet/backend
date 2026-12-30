@@ -274,6 +274,7 @@ flowchart TD
   MS[messaging] --> FL
   MS --> SH
   DS[driversync] --> SH
+  DS --> FL
   DS --> PD
   DS --> TR
   DS --> MS

@@ -886,6 +886,14 @@ What changed in each release, newest first.
   step 5): who is on the road, what was sent, and sending one. It publishes
   `broadcast.sent`, and the drivers' feed listens for it like it does for what
   happens to loads, where sending a message used to write the feed itself.
+- **The driver app's sync is in the driversync module** (`docs/rewrite.md`,
+  step 5), with the app's configuration and the reports that drivers send from its
+  Help. Taking in what a phone sent, reading what it should hold, and its feed and
+  its state are apart now, and what a phone's clock means, when a cursor can be
+  carried on from and why an item is refused are rules of their own. The cursors
+  that phones hold stay good. An error in closing the alert of a driver not heard
+  from, or in reading the driver's company or usual vehicle, is no longer passed
+  over in silence. Clients see no difference.
 - **What the office does with a load is in the shipments module**
   (`docs/rewrite.md`, step 5), the first of its three parts: booking one, from
   a form or a file, changing what was booked, the estimate, giving loads to

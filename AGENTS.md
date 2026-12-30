@@ -85,11 +85,9 @@ the plan, not from those.
   module's transaction takes that transaction as a `database.Conn`
   (`internal/platform/database`; from `internal/service`, `q.Conn()`).
   **Fleet is written the way all of them will be** (`docs/rewrite.md`,
-  section 5), and so are notify, audit, tenancy, identity, tracking, messaging and what has moved
-  of shipments: the root has types and errors, and whoever calls it declares the
-  interface they need (`internal/service/fleet.go`, `identity.go`,
-  `messages.go`, `shipments_port.go`). The others still have one interface each
-  in `<name>.go`. A company is a
+  section 5), and so is every module there is: the root has types and errors, and
+  whoever calls it declares the interface they need (`internal/service/fleet.go`,
+  `identity.go`, `messages.go`, `shipments_port.go`). A company is a
   `tenancy.Company`; what it pays for is billing's, and only
   `internal/service` reads it (`core.tenant`).
   `internal/modules/boundaries_test.go` checks what each imports: the
@@ -112,8 +110,11 @@ the plan, not from those.
   in batches (`tracking/app.Positions`) and told to the dashboards every five
   seconds (`Live`), a load's trail (`Trips`) and the fleet map (`Map`); messaging:
   the messages to every driver on the road (`messaging/app.Broadcasts`), published
-  as `broadcast.sent`; driversync's feed; notify's texts, email and
-  pushes to drivers' phones; and customer: tracking a load by its number, a
+  as `broadcast.sent`; driversync: the driver app's round trip
+  (`driversync/app.Sync`), which calls the modules that its items are for, the feed
+  of what each phone must hear of (`Feed`, written from the bus), the phones and
+  their reports (`Phones`), and the app's configuration (its `http`); notify's
+  texts, email and pushes to drivers' phones; and customer: tracking a load by its number, a
   phone's loads, and confirming a delivery (`customer/app.Tracking`, `Lookups`,
   `Confirmations`).
 - `internal/service`: the business rules not yet in a module. Handlers
