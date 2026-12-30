@@ -28,11 +28,11 @@ type Client struct {
 	cancel   context.CancelFunc
 }
 
-func NewClient(hub *Hub, conn *websocket.Conn, tenantID, userID, role string) *Client {
+// NewClient is a client without its connection yet, which Open gives it.
+func NewClient(hub *Hub, tenantID, userID, role string) *Client {
 	ctx, cancel := context.WithCancel(context.Background())
 	return &Client{
 		Hub:      hub,
-		Conn:     conn,
 		Send:     make(chan []byte, 256),
 		TenantID: tenantID,
 		UserID:   userID,
@@ -40,6 +40,13 @@ func NewClient(hub *Hub, conn *websocket.Conn, tenantID, userID, role string) *C
 		ctx:      ctx,
 		cancel:   cancel,
 	}
+}
+
+// Open starts sending the client what it has been sent since it joined, and what comes.
+func (c *Client) Open(conn *websocket.Conn) {
+	c.Conn = conn
+	go c.WritePump()
+	go c.ReadPump()
 }
 
 func (c *Client) ReadPump() {

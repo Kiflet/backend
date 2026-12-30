@@ -722,7 +722,10 @@ the routing keys of the tenants whose dashboards are connected to it. A
 message names what changed (`shipment`, `alert`, `payment`) and the IDs;
 the page refetches the parts it shows. Those go at once. Where the trucks
 are goes every five seconds, one `locations` message a company with every
-truck that moved, however many phones synced. Live messages carry no data a user
+truck that moved, however many phones synced. A dashboard's connection opens
+once its replica's queue has its company's key, since the page fetches what it
+shows at that moment and counts on hearing of whatever changes after it. Live
+messages carry no data a user
 of that tenant couldn't read anyway, and are dropped rather than queued for
 long, because the page catches up on its next fetch.
 

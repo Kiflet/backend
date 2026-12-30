@@ -8,21 +8,39 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/kiflet/backend/internal/platform/database"
+	"github.com/kiflet/backend/pkg/logger"
 	"github.com/kiflet/backend/pkg/websocket"
 )
 
-// live upgrades to a WebSocket that streams the tenant's updates.
+// liveWait is how long a live feed waits for its company's updates to come to this
+// instance. Without them (RabbitMQ is away) it opens all the same, and misses what
+// changes until they do.
+const liveWait = 3 * time.Second
+
+// live upgrades to a WebSocket that streams the tenant's updates. The page fetches what
+// it shows again once it is open, so whatever changes from then on has to reach it: it
+// joins the others first, and opens when its company's updates come here.
 func (s *Server) live(w http.ResponseWriter, r *http.Request) {
 	p := principal(r)
+	c := websocket.NewClient(s.hub, p.TenantID.String(), p.UserID.String(), p.Role)
+	s.hub.Join(c)
+	s.awaitUpdates(r.Context(), c.TenantID)
 	conn, err := s.upgrader.Upgrade(w, r, nil)
 	if err != nil {
+		s.hub.Unregister <- c
 		return // the upgrader has already answered
 	}
-	c := websocket.NewClient(s.hub, conn, p.TenantID.String(), p.UserID.String(), p.Role)
-	s.hub.Register <- c
-	go c.WritePump()
-	go c.ReadPump()
-	go s.watchSession(c, p.SessionID)
+	c.Open(conn)
+	go s.watchSession(c, p.SessionID) //nolint:gosec // it outlives the request, by hours
+}
+
+// awaitUpdates waits for a company's updates to come here, for a while.
+func (s *Server) awaitUpdates(ctx context.Context, company string) {
+	waiting, cancel := context.WithTimeout(ctx, liveWait)
+	defer cancel()
+	if err := s.hub.Await(waiting, company); err != nil && ctx.Err() == nil {
+		s.log.WarnContext(ctx, "live feed opened before its updates come", logger.Err(err))
+	}
 }
 
 // liveSessionCheck is how often an open live feed checks that the session

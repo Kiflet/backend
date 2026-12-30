@@ -94,6 +94,11 @@ What changed in each release, newest first.
 
 ### Fixed
 
+- **A dashboard misses nothing in its first instant** (`docs/rewrite.md`, section
+  10). With RabbitMQ, an instance asked for a company's live updates only after the
+  company's first dashboard had connected, so one sent in between went nowhere, and
+  the page showed what was no longer so until the next change. The connection now
+  opens once the updates come, or after three seconds if RabbitMQ is away.
 - **Lists keep their order** (`docs/rewrite.md`, section 10). The reports' twenty
   customers and routes, the texts, alerts, invoices, drivers, documents and thirty
   other lists were sorted by a count, a name or a time alone, so rows that share it

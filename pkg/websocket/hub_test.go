@@ -1,8 +1,10 @@
 package websocket
 
 import (
+	"context"
 	"log/slog"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/stretchr/testify/assert"
@@ -16,14 +18,13 @@ func newTestHubLogger() *slog.Logger {
 }
 
 func newTestHubClient(t *testing.T, hub *Hub, tenantID, userID string) *Client {
-	return NewClient(hub, nil, tenantID, userID, "dispatcher")
+	return NewClient(hub, tenantID, userID, "dispatcher")
 }
 
 func TestNewHub(t *testing.T) {
 	hub := NewHub(newTestHubLogger())
 
 	require.NotNil(t, hub)
-	assert.NotNil(t, hub.Register)
 	assert.NotNil(t, hub.Unregister)
 	assert.Equal(t, 0, hub.ClientCount())
 }
@@ -33,7 +34,7 @@ func TestHub_registerClient(t *testing.T) {
 		hub := NewHub(newTestHubLogger())
 		client := newTestHubClient(t, hub, "tenant-123", "user-1")
 
-		hub.registerClient(client)
+		hub.Join(client)
 
 		assert.True(t, hub.tenants["tenant-123"][client])
 		assert.Equal(t, 1, hub.ClientCount())
@@ -44,8 +45,8 @@ func TestHub_registerClient(t *testing.T) {
 		client1 := newTestHubClient(t, hub, "tenant-123", "user-1")
 		client2 := newTestHubClient(t, hub, "tenant-123", "user-2")
 
-		hub.registerClient(client1)
-		hub.registerClient(client2)
+		hub.Join(client1)
+		hub.Join(client2)
 
 		assert.Equal(t, 2, hub.ClientCount())
 		assert.Len(t, hub.tenants, 1)
@@ -57,8 +58,8 @@ func TestHub_registerClient(t *testing.T) {
 		client1 := newTestHubClient(t, hub, "tenant-123", "user-1")
 		client2 := newTestHubClient(t, hub, "tenant-456", "user-2")
 
-		hub.registerClient(client1)
-		hub.registerClient(client2)
+		hub.Join(client1)
+		hub.Join(client2)
 
 		assert.Equal(t, 2, hub.ClientCount())
 		assert.Len(t, hub.tenants["tenant-123"], 1)
@@ -69,8 +70,8 @@ func TestHub_registerClient(t *testing.T) {
 		hub := NewHub(newTestHubLogger())
 		client := newTestHubClient(t, hub, "tenant-123", "user-1")
 
-		hub.registerClient(client)
-		hub.registerClient(client)
+		hub.Join(client)
+		hub.Join(client)
 
 		assert.Equal(t, 1, hub.ClientCount())
 	})
@@ -80,7 +81,7 @@ func TestHub_unregisterClient(t *testing.T) {
 	t.Run("removes the client and closes its channel", func(t *testing.T) {
 		hub := NewHub(newTestHubLogger())
 		client := newTestHubClient(t, hub, "tenant-123", "user-1")
-		hub.registerClient(client)
+		hub.Join(client)
 		require.Equal(t, 1, hub.ClientCount())
 
 		hub.unregisterClient(client)
@@ -103,7 +104,7 @@ func TestHub_unregisterClient(t *testing.T) {
 	t.Run("ignores a client unregistered twice", func(t *testing.T) {
 		hub := NewHub(newTestHubLogger())
 		client := newTestHubClient(t, hub, "tenant-123", "user-1")
-		hub.registerClient(client)
+		hub.Join(client)
 
 		assert.NotPanics(t, func() {
 			hub.unregisterClient(client)
@@ -116,8 +117,8 @@ func TestHub_unregisterClient(t *testing.T) {
 		client1 := newTestHubClient(t, hub, "tenant-123", "user-1")
 		client2 := newTestHubClient(t, hub, "tenant-123", "user-2")
 
-		hub.registerClient(client1)
-		hub.registerClient(client2)
+		hub.Join(client1)
+		hub.Join(client2)
 		require.Equal(t, 2, hub.ClientCount())
 
 		hub.unregisterClient(client1)
@@ -134,9 +135,9 @@ func TestHub_BroadcastToTenant(t *testing.T) {
 		client1 := newTestHubClient(t, hub, "tenant-123", "user-1")
 		client2 := newTestHubClient(t, hub, "tenant-123", "user-2")
 		other := newTestHubClient(t, hub, "tenant-456", "user-3")
-		hub.Register <- client1
-		hub.Register <- client2
-		hub.Register <- other
+		hub.Join(client1)
+		hub.Join(client2)
+		hub.Join(other)
 
 		message := []byte(`{"type":"test"}`)
 		hub.BroadcastToTenant("tenant-123", message)
@@ -159,7 +160,7 @@ func TestHub_BroadcastToTenant(t *testing.T) {
 	t.Run("does nothing for a company with no clients", func(t *testing.T) {
 		hub := NewHub(newTestHubLogger())
 		client := newTestHubClient(t, hub, "tenant-123", "user-1")
-		hub.registerClient(client)
+		hub.Join(client)
 
 		hub.send(tenantMessage{tenantID: "tenant-456", message: []byte("x")})
 
@@ -170,8 +171,8 @@ func TestHub_BroadcastToTenant(t *testing.T) {
 		hub := NewHub(newTestHubLogger())
 		slow := newTestHubClient(t, hub, "tenant-123", "user-1")
 		quick := newTestHubClient(t, hub, "tenant-123", "user-2")
-		hub.registerClient(slow)
-		hub.registerClient(quick)
+		hub.Join(slow)
+		hub.Join(quick)
 		for len(slow.Send) < cap(slow.Send) {
 			slow.Send <- []byte("earlier")
 		}
@@ -188,10 +189,10 @@ func TestHub_BroadcastToTenant(t *testing.T) {
 // (audit P1); one that names none reaches everyone in the company.
 func TestHub_Roles(t *testing.T) {
 	hub := NewHub(newTestHubLogger())
-	admin := NewClient(hub, nil, "tenant-123", "user-1", "admin")
-	dispatcher := NewClient(hub, nil, "tenant-123", "user-2", "dispatcher")
-	hub.registerClient(admin)
-	hub.registerClient(dispatcher)
+	admin := NewClient(hub, "tenant-123", "user-1", "admin")
+	dispatcher := NewClient(hub, "tenant-123", "user-2", "dispatcher")
+	hub.Join(admin)
+	hub.Join(dispatcher)
 
 	payment := []byte(`{"type":"payment","data":{},"roles":["admin","platform_admin"]}`)
 	hub.send(tenantMessage{tenantID: "tenant-123", message: payment})
@@ -209,11 +210,11 @@ func TestHub_ClientCount(t *testing.T) {
 	assert.Equal(t, 0, hub.ClientCount())
 
 	client1 := newTestHubClient(t, hub, "tenant-123", "user-1")
-	hub.registerClient(client1)
+	hub.Join(client1)
 	assert.Equal(t, 1, hub.ClientCount())
 
 	client2 := newTestHubClient(t, hub, "tenant-456", "user-2")
-	hub.registerClient(client2)
+	hub.Join(client2)
 	assert.Equal(t, 2, hub.ClientCount())
 
 	hub.unregisterClient(client1)
@@ -234,13 +235,67 @@ func TestHubTenants(t *testing.T) {
 	second := newTestHubClient(t, hub, "tenant-1", "user-2")
 	assert.False(t, changed())
 
-	hub.registerClient(first)
+	hub.Join(first)
 	assert.True(t, changed(), "a company's first dashboard")
 	assert.Equal(t, []string{"tenant-1"}, hub.Tenants())
-	hub.registerClient(second)
+	hub.Join(second)
 	hub.unregisterClient(first)
 	assert.False(t, changed(), "the company still has one open")
 	hub.unregisterClient(second)
 	assert.True(t, changed(), "its last one went")
 	assert.Empty(t, hub.Tenants())
+}
+
+// A dashboard that opens hears of whatever changes from then on: it waits for its
+// company's updates to come here, wherever they come from.
+func TestHubAwait(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		hub := NewHub(newTestHubLogger())
+		waits := func(company string) bool {
+			ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+			defer cancel()
+			return hub.Await(ctx, company) != nil
+		}
+		assert.False(t, waits("tenant-1"), "every company's updates come here, as through Postgres")
+
+		hub.Lost()
+		assert.True(t, waits("tenant-1"), "nobody asked for them")
+
+		opened := make(chan bool, 2)
+		for _, company := range []string{"tenant-1", "tenant-2"} {
+			go func() { opened <- waits(company) }()
+		}
+		synctest.Wait()
+		hub.Heard("tenant-1")
+		synctest.Wait()
+		assert.Len(t, opened, 1, "only the company whose updates come")
+		assert.False(t, <-opened)
+		assert.True(t, <-opened, "the other gives up after a while")
+
+		client := newTestHubClient(t, hub, "tenant-1", "user-1")
+		hub.Join(client)
+		assert.False(t, hub.Drop("tenant-1"), "it has a dashboard open")
+		assert.False(t, waits("tenant-1"))
+		hub.unregisterClient(client)
+		assert.True(t, hub.Drop("tenant-1"), "its last one went")
+		assert.True(t, waits("tenant-1"), "its updates were stopped")
+
+		hub.Heard("tenant-1")
+		hub.Lost()
+		assert.True(t, waits("tenant-1"), "the connection was lost")
+	})
+}
+
+// What comes while a client's connection opens is sent once it has.
+func TestJoinBeforeTheConnection(t *testing.T) {
+	hub := NewHub(newTestHubLogger())
+	client := newTestHubClient(t, hub, "tenant-1", "user-1")
+	hub.Join(client)
+	hub.send(tenantMessage{tenantID: "tenant-1", message: []byte(`{"type":"shipment"}`)})
+	select {
+	case got := <-client.Send:
+		assert.JSONEq(t, `{"type":"shipment"}`, string(got))
+	default:
+		t.Error("an update sent after it joined is lost")
+	}
 }
