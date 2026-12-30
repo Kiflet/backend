@@ -404,13 +404,13 @@ func newSupport(cfg *config.Config, mods modules) *supporthttp.Handler {
 // newReports makes the reports module's operations.
 func newReports(
 	cfg *config.Config, pool *database.Pool, mods modules, loads shipmentsModule, fleet fleetModule,
-	system *reportsapp.System, server reportshttp.Server,
+	running health,
 ) *reportshttp.Handler {
 	today := func() time.Time { return time.Now().In(cfg.Timezone) }
 	return reportshttp.New(reportshttp.Deps{
 		Reports: reportsapp.NewReports(pool, fleetapp.Fleet{}, today),
 		Loads:   loads.operations, Crew: fleet.operations, Alerts: mods.alerts.operations,
-		DriverApp: cfg.PublicURL + "/driver", System: system, Server: server,
+		DriverApp: cfg.PublicURL + "/driver", System: running.system, Server: running.server,
 	})
 }
 

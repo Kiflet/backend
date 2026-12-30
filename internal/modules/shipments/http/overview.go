@@ -65,7 +65,8 @@ func (h *Handler) overviewBoard(
 	ctx context.Context, caller *identity.Principal, code string, counts tally,
 ) (api.OverviewBoard, error) {
 	b := domain.BoardOf(code)
-	found, total, err := h.board.List(ctx, caller.TenantID, app.Filter{Statuses: b.Statuses, Sort: b.Sort}, 1, overviewLoads)
+	filter := app.Filter{Statuses: b.Statuses, Sort: b.Sort}
+	found, total, err := h.board.List(ctx, caller.TenantID, filter, 1, overviewLoads)
 	if err != nil {
 		return api.OverviewBoard{}, err
 	}

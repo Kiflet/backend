@@ -53,7 +53,7 @@ type upkeep struct {
 // jobs are what runs on time, in the order that it runs. The rule on jobs that have stopped
 // (deployments/grafana) names those of each minute.
 func (u upkeep) jobs() jobs.List {
-	checks, billing := u.mods.alerts.checks, u.mods.billing.jobs
+	checks, billing, pushes := u.mods.alerts.checks, u.mods.billing.jobs, u.mods.pushes
 	// These count every company's texts this month, or look at every paper.
 	const sometimes = 10 * time.Minute
 	return jobs.List{
@@ -64,10 +64,13 @@ func (u upkeep) jobs() jobs.List {
 		{Name: "stop_check", Label: "Long stops outside a town", Every: time.Minute, Do: checks.Stops},
 		{Name: "recording_check", Label: "Trips no phone is recording", Every: time.Minute, Do: checks.Recording},
 		{Name: "outbox_requeue", Label: "Stuck texts and emails", Every: time.Minute, Do: u.requeue},
-		{Name: "push_receipts", Label: "Phones that no longer have the app", Every: time.Minute, Do: u.mods.pushes.CheckReceipts},
+		{Name: "push_receipts", Label: "Phones that no longer have the app", Every: time.Minute, Do: pushes.CheckReceipts},
 		{Name: "billing", Label: "Renewals, reminders and read-only", Every: time.Minute, Do: billing.Run},
 		{Name: "plan_limits", Label: "Plan limits", Every: sometimes, Do: billing.CheckUsage},
-		{Name: "papers_check", Label: "Licences, insurance and inspections running out", Every: sometimes, Do: u.papers.Check},
+		{
+			Name: "papers_check", Label: "Licences, insurance and inspections running out", Every: sometimes,
+			Do: u.papers.Check,
+		},
 		{Name: "tracking_partitions", Label: "Days of GPS positions made ahead", Every: time.Hour, Do: u.partitions},
 		{Name: "retention", Label: "Data retention", Every: time.Hour, Do: u.retention},
 	}

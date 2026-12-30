@@ -175,7 +175,7 @@ func (j *Jobs) record(ctx context.Context, job Job) error {
 	metrics.JobDuration.WithLabelValues(job.Name).Observe(took.Seconds())
 	run := store.RecordJobRunParams{
 		Name: job.Name, StartedAt: started,
-		DurationMs: int32(min(took.Milliseconds(), 1<<31-1)), //nolint:gosec // it fits
+		DurationMs: int32(min(took.Milliseconds(), 1<<31-1)),
 	}
 	if err != nil {
 		run.Error = new(shortened(err.Error()))

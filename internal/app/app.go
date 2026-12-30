@@ -131,7 +131,9 @@ func New(cfg *config.Config, raw *pgxpool.Pool, log *slog.Logger, opts Options) 
 	mods.tracking = newTracking(conns.pool, mods, queues.positions, updates, log)
 	mods.alerts = newAlerts(cfg, conns.pool, bus, mods, updates)
 	mods.billing = newBilling(cfg, conns.pool, mods, updates, outside.payments, log)
-	a, err := assemble(cfg, conns, bus, hub, mods, outside.storage, log)
+	a, err := parts{
+		cfg: cfg, conns: conns, bus: bus, hub: hub, mods: mods, files: outside.storage, log: log,
+	}.assemble()
 	if err != nil {
 		return nil, err
 	}
@@ -146,58 +148,67 @@ func New(cfg *config.Config, raw *pgxpool.Pool, log *slog.Logger, opts Options) 
 	return a, nil
 }
 
-// assemble makes the parts that call the modules but that no module calls: the operations of
-// the API, the timed jobs and the web server.
-func assemble(
-	cfg *config.Config, conns *connections, bus events.Bus, hub *websocket.Hub, mods modules, files storage.Storage,
-	log *slog.Logger,
-) (*App, error) {
+// parts are what the app is put together from, once the modules are there.
+type parts struct {
+	cfg   *config.Config
+	conns *connections
+	bus   events.Bus
+	hub   *websocket.Hub
+	mods  modules
+	files storage.Storage
+	log   *slog.Logger
+}
+
+// assemble makes what calls the modules but that no module calls: the operations of the API,
+// the timed jobs and the web server.
+func (p parts) assemble() (*App, error) {
+	cfg, pool, mods, log := p.cfg, p.conns.pool, p.mods, p.log
 	version, err := web.Version(cfg.HTTP.DevReload)
 	if err != nil {
 		return nil, err
 	}
-	data := newData(cfg, conns.pool, mods, files, log)
-	fleet := newFleet(cfg, conns.pool, mods, data)
-	loads := newShipments(cfg, conns.pool, mods, files, log)
-	notify := newNotify(cfg, conns.pool, bus, mods, log)
+	data := newData(cfg, pool, mods, p.files, log)
+	fleet := newFleet(cfg, pool, mods, data)
+	loads := newShipments(cfg, pool, mods, p.files, log)
+	notify := newNotify(cfg, pool, p.bus, mods, log)
 	cookies := identityhttp.Cookies{Secure: cfg.SecureCookies()}
-	people := newIdentity(cfg, conns.pool, mods, data, cookies, log)
-	phones, err := newDriverSync(cfg, conns.pool, mods, version, log)
+	people := newIdentity(cfg, pool, mods, data, cookies, log)
+	phones, err := newDriverSync(cfg, pool, mods, version, log)
 	if err != nil {
 		return nil, err
 	}
 	keep := upkeep{
-		mods: mods, papers: fleet.papers, keeping: data.keeping, outbox: events.NewOutbox(conns.pool),
-		keys: idempotency.New(conns.pool, time.Now), conns: conns,
+		mods: mods, papers: fleet.papers, keeping: data.keeping, outbox: events.NewOutbox(pool),
+		keys: idempotency.New(pool, time.Now), conns: p.conns,
 		keepCustomers: time.Duration(cfg.RetainShipmentDays) * day, now: time.Now, log: component(log, "jobs"),
 	}
 	timed := jobs.New(jobs.Deps{
-		List: keep.jobs(), DB: conns.pool, Direct: conns.direct, Now: time.Now, Log: keep.log,
+		List: keep.jobs(), DB: pool, Direct: p.conns.direct, Now: time.Now, Log: keep.log,
 	})
-	server, err := newServer(cfg, mods, version, hub.ClientCount)
+	server, err := newServer(cfg, mods, version, p.hub.ClientCount)
 	if err != nil {
 		return nil, err
 	}
-	system := reportsapp.NewSystem(reportsapp.SystemDeps{
-		DB: conns.pool, Jobs: timed, Events: keep.outbox, Questions: mods.tickets, Now: time.Now,
-	})
+	running := health{server: server, system: reportsapp.NewSystem(reportsapp.SystemDeps{
+		DB: pool, Jobs: timed, Events: keep.outbox, Questions: mods.tickets, Now: time.Now,
+	})}
 	served := mods.forWeb()
 	served.Operations = apihttp.Operations(operations{
-		alertsOperations: mods.alerts.operations, auditOperations: newAuditLog(cfg, conns.pool, mods),
+		alertsOperations: mods.alerts.operations, auditOperations: newAuditLog(cfg, pool, mods),
 		billingOperations: mods.billing.operations, dataOperations: data.operations,
-		driversyncOperations: phones.operations, customerOperations: newCustomers(cfg, conns.pool, mods, log),
+		driversyncOperations: phones.operations, customerOperations: newCustomers(cfg, pool, mods, log),
 		fleetOperations: fleet.operations, identityOperations: people.operations, notifyOperations: notify.operations,
 		integrationsOperations: mods.integrations(cfg.PublicURL),
 		messagingOperations:    messaginghttp.New(mods.broadcasts, time.Now),
 		proofOperations:        newProofs(cfg, mods, loads),
-		reportsOperations:      newReports(cfg, conns.pool, mods, loads, fleet, system, server),
+		reportsOperations:      newReports(cfg, pool, mods, loads, fleet, running),
 		shipmentsOperations:    loads.operations, supportOperations: newSupport(cfg, mods),
 		tenancyOperations:  newSettings(cfg, mods, notify.wording),
 		trackingOperations: mods.tracking.operations(cfg, loads),
 	}, apihttp.NewErrors(log))
 	served.Noted, served.Cookies, served.Texts = phones.operations.Noted, cookies, notify.callbacks
 	served.Replays = apihttp.NewReplays(keep.keys, log)
-	srv, err := web.New(cfg, conns.pool, hub, conns.redis, served, log)
+	srv, err := web.New(cfg, pool, p.hub, p.conns.redis, served, log)
 	if err != nil {
 		return nil, err
 	}
@@ -210,7 +221,7 @@ func assemble(
 		Plans: mods.billing.plans, Operator: mods.billing.operator, Ledger: mods.billing.ledger,
 		Providers: mods.billing.providers, Billing: mods.billing.jobs,
 		DriverSync: phones.sync, Access: mods.access, SignUp: people.signUp, Team: people.team,
-		web: srv, roles: cfg.Roles, conns: conns,
+		web: srv, roles: cfg.Roles, conns: p.conns,
 	}, nil
 }
 

@@ -31,7 +31,7 @@ WHERE shipments.driver_id = sqlc.arg(driver_id) AND shipments.tenant_id = sqlc.a
 -- The latest loads that a vehicle carried, with their drivers.
 SELECT sqlc.embed(s), d.full_name AS driver_name
 FROM shipments s
-LEFT JOIN users d ON d.id = s.driver_id
+LEFT JOIN users d ON d.id = s.driver_id AND d.tenant_id = s.tenant_id
 WHERE s.vehicle_id = $1 AND s.tenant_id = $2
 ORDER BY s.created_at DESC, s.id
 LIMIT $3;

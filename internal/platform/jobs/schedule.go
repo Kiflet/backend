@@ -40,7 +40,7 @@ func (j *Jobs) lead(ctx context.Context, publish Publish) error {
 	if err != nil {
 		return fmt.Errorf("open the scheduler's connection: %w", err)
 	}
-	defer conn.Close(context.WithoutCancel(ctx)) //nolint:errcheck // it lets go either way
+	defer conn.Close(context.WithoutCancel(ctx))
 	leader, err := store.New(conn).Lead(ctx, scheduleLock)
 	if err != nil {
 		return fmt.Errorf("take the scheduler's lock: %w", err)

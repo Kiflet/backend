@@ -119,5 +119,6 @@ func (c *Companies) files(ctx context.Context, tx *database.Tx, id uuid.UUID) ([
 
 func (c *Companies) remove(ctx context.Context, id uuid.UUID, keys []string) {
 	remove(ctx, c.Files, c.Log, keys)
-	c.Log.InfoContext(ctx, "deleted a company's files", slog.String("company_id", id.String()), slog.Int("files", len(keys)))
+	c.Log.InfoContext(ctx, "deleted a company's files",
+		slog.String("company_id", id.String()), slog.Int("files", len(keys)))
 }

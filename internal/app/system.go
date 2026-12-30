@@ -5,6 +5,7 @@ import (
 	"slices"
 	"time"
 
+	reportsapp "github.com/kiflet/backend/internal/modules/reports/app"
 	reportsdomain "github.com/kiflet/backend/internal/modules/reports/domain"
 	reportshttp "github.com/kiflet/backend/internal/modules/reports/http"
 	"github.com/kiflet/backend/internal/platform/config"
@@ -12,6 +13,12 @@ import (
 	"github.com/kiflet/backend/migrations"
 	"github.com/kiflet/backend/pkg/metrics"
 )
+
+// health is how the system runs, and what this server says of itself.
+type health struct {
+	system *reportsapp.System
+	server reportshttp.Server
+}
 
 // newServer is what this server says of itself on the page of the system's health.
 // dashboards are how many are open on it.

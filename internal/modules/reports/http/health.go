@@ -109,7 +109,7 @@ func (f Files) json() api.HealthStorage {
 	}
 	out := api.HealthStorage{Place: "local"}
 	if free, total, err := f.Room(); err == nil {
-		out.FreeBytes, out.TotalBytes = new(int(free)), new(int(total)) //nolint:gosec // no disk is that large
+		out.FreeBytes, out.TotalBytes = new(int(free)), new(int(total))
 		out.Low = domain.LittleRoom(free, total)
 	}
 	return out

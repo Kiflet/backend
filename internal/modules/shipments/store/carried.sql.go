@@ -52,7 +52,7 @@ func (q *Queries) CountCarriedByDriver(ctx context.Context, arg CountCarriedByDr
 const listRecentShipmentsByVehicle = `-- name: ListRecentShipmentsByVehicle :many
 SELECT s.id, s.tenant_id, s.tracking_number, s.origin_address, s.destination_address, s.customer_name, s.customer_phone, s.cargo_description, s.cargo_weight, s.cargo_value, s.special_instructions, s.driver_id, s.vehicle_id, s.status, s.status_note, s.status_reason, s.estimated_delivery, s.actual_delivery, s.created_at, s.updated_at, s.created_by, s.status_changed_at, s.priority, s.origin_city, s.destination_city, s.origin_lat, s.origin_lng, s.destination_lat, s.destination_lng, s.destination_precise, s.picked_up_at, s.confirm_token, s.customer_confirmed_at, s.customer_feedback, s.eta_manual, s.planned_pickup_at, s.anonymised_at, s.consignee_name, s.consignee_phone, s.cargo_pieces, s.cargo_unit, s.cargo_value_santim, s.version, d.full_name AS driver_name
 FROM shipments s
-LEFT JOIN users d ON d.id = s.driver_id
+LEFT JOIN users d ON d.id = s.driver_id AND d.tenant_id = s.tenant_id
 WHERE s.vehicle_id = $1 AND s.tenant_id = $2
 ORDER BY s.created_at DESC, s.id
 LIMIT $3

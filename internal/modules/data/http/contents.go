@@ -83,22 +83,23 @@ func (l local) shipments(all []store.ExportShipmentsRow) table {
 	return table{
 		name: "shipments.csv",
 		columns: []string{
-			"Tracking number", "Status", "Reason", "Priority", "Booked", "Planned pickup", "Picked up", "Due", "Delivered",
-			"From city", "From address", "To city", "To address", "Customer", "Customer phone", "Receiver", "Receiver phone",
-			"Cargo", "Pieces", "Weight (kg)", "Value (ETB)", "Instructions", "Driver", "Vehicle",
+			"Tracking number", "Status", "Reason", "Priority", "Booked", "Planned pickup", "Picked up", "Due",
+			"Delivered", "From city", "From address", "To city", "To address", "Customer", "Customer phone", "Receiver",
+			"Receiver phone", "Cargo", "Pieces", "Weight (kg)", "Value (ETB)", "Instructions", "Driver", "Vehicle",
 			"Customer confirmed", "Customer feedback", "Details removed",
 		},
 		rows: each(all, func(s store.ExportShipmentsRow) []string {
 			return []string{
 				s.TrackingNumber, label(text.KindStatus, s.Status), label(text.KindReason, s.StatusReason), s.Priority,
 				l.time(s.CreatedAt), l.maybe(s.PlannedPickupAt), l.maybe(s.PickedUpAt), l.maybe(s.EstimatedDelivery),
-				l.maybe(s.ActualDelivery),
-				s.OriginCity, spreadsheet.Text(s.OriginAddress), s.DestinationCity, spreadsheet.Text(s.DestinationAddress),
+				l.maybe(s.ActualDelivery), s.OriginCity, spreadsheet.Text(s.OriginAddress), s.DestinationCity,
+				spreadsheet.Text(s.DestinationAddress),
 				spreadsheet.Text(s.CustomerName), spreadsheet.Text(s.CustomerPhone),
 				spreadsheet.Text(s.ConsigneeName), spreadsheet.Text(s.ConsigneePhone),
-				spreadsheet.Text(s.CargoDescription), spreadsheet.Text(shipments.PiecesText(s.CargoPieces, s.CargoUnit)),
-				spreadsheet.Number(s.CargoWeightKg), money.Text(s.CargoValueSantim), spreadsheet.Text(s.SpecialInstructions),
-				spreadsheet.Text(s.DriverName), s.VehiclePlate,
+				spreadsheet.Text(s.CargoDescription),
+				spreadsheet.Text(shipments.PiecesText(s.CargoPieces, s.CargoUnit)),
+				spreadsheet.Number(s.CargoWeightKg), money.Text(s.CargoValueSantim),
+				spreadsheet.Text(s.SpecialInstructions), spreadsheet.Text(s.DriverName), s.VehiclePlate,
 				l.maybe(s.CustomerConfirmedAt), spreadsheet.Text(s.CustomerFeedback), l.maybe(s.AnonymisedAt),
 			}
 		}),
@@ -115,8 +116,10 @@ func (l local) events(all []store.ExportEventsRow) table {
 		rows: each(all, func(e store.ExportEventsRow) []string {
 			return []string{
 				e.TrackingNumber, l.time(e.OccurredAt), strings.ReplaceAll(e.EventType, "_", " "),
-				label(text.KindStatus, e.FromStatus), label(text.KindStatus, e.ToStatus), label(text.KindReason, e.Reason),
-				spreadsheet.Text(e.Note), spreadsheet.Text(e.ActorName), e.Source, degrees(e.Latitude), degrees(e.Longitude),
+				label(text.KindStatus, e.FromStatus), label(text.KindStatus, e.ToStatus),
+				label(text.KindReason, e.Reason),
+				spreadsheet.Text(e.Note), spreadsheet.Text(e.ActorName), e.Source, degrees(e.Latitude),
+				degrees(e.Longitude),
 			}
 		}),
 	}
@@ -149,16 +152,18 @@ func (l local) deliveries(all []store.ExportDeliveriesRow) (table, []stored) {
 		return []string{
 			d.TrackingNumber, d.Status, l.time(d.RecordedAt), l.maybe(d.SyncedAt), spreadsheet.Text(d.RecipientName),
 			spreadsheet.Text(d.RecipientPhone), spreadsheet.Text(d.DriverName), latitude, longitude, near,
-			spreadsheet.Number(d.MismatchMeters), label(text.KindReason, d.LocationReason), spreadsheet.Text(d.DeliveryNotes),
+			spreadsheet.Number(d.MismatchMeters), label(text.KindReason, d.LocationReason),
+			spreadsheet.Text(d.DeliveryNotes),
 			strings.Join(names, " "),
 		}
 	})
 	return table{
 		name: "deliveries.csv",
 		columns: []string{
-			"Tracking number", "Status", "Delivered", "Received by the office", "Recipient", "Recipient phone", "Driver",
-			"Latitude", "Longitude", "At the drop-off", "Metres from the drop-off", "Reason away from the drop-off", "Notes",
-			"Files",
+			"Tracking number", "Status", "Delivered", "Received by the office", "Recipient", "Recipient phone",
+			"Driver",
+			"Latitude", "Longitude", "At the drop-off", "Metres from the drop-off", "Reason away from the drop-off",
+			"Notes", "Files",
 		},
 		rows: rows,
 	}, files
@@ -180,12 +185,15 @@ func (l local) people(all []store.ExportPeopleRow) table {
 	return table{
 		name: "people.csv",
 		columns: []string{
-			"Name", "Role", "Phone", "Email", "Active", "Vehicle", "Licence valid to", "Added", "Last sign-in", "Details removed",
+			"Name", "Role", "Phone", "Email", "Active", "Vehicle", "Licence valid to", "Added", "Last sign-in",
+			"Details removed",
 		},
 		rows: each(all, func(p store.ExportPeopleRow) []string {
 			return []string{
-				spreadsheet.Text(p.FullName), label(text.KindRole, p.Role), p.Phone, spreadsheet.Text(p.Email), yesNo(p.IsActive),
-				p.VehiclePlate, day(p.LicenceExpiresOn), l.time(p.CreatedAt), l.maybe(p.LastLoginAt), l.maybe(p.AnonymisedAt),
+				spreadsheet.Text(p.FullName), label(text.KindRole, p.Role), p.Phone, spreadsheet.Text(p.Email),
+				yesNo(p.IsActive),
+				p.VehiclePlate, day(p.LicenceExpiresOn), l.time(p.CreatedAt), l.maybe(p.LastLoginAt),
+				l.maybe(p.AnonymisedAt),
 			}
 		}),
 	}
@@ -197,7 +205,8 @@ func (l local) vehicles(all []store.ExportVehiclesRow) table {
 		columns: []string{"Plate", "Type", "Capacity (kg)", "Active", "Insurance valid to", "Inspection due", "Added"},
 		rows: each(all, func(v store.ExportVehiclesRow) []string {
 			return []string{
-				v.PlateNumber, label(text.KindVehicleType, v.VehicleType), spreadsheet.Number(v.CapacityKg), yesNo(v.IsActive),
+				v.PlateNumber, label(text.KindVehicleType, v.VehicleType), spreadsheet.Number(v.CapacityKg),
+				yesNo(v.IsActive),
 				day(v.InsuranceExpiresOn), day(v.InspectionDueOn), l.time(v.CreatedAt),
 			}
 		}),
@@ -214,7 +223,8 @@ func (l local) documents(all []store.ExportDocumentsRow) (table, []stored) {
 			slug(d.TrackingNumber), len(files)+1, slug(title), path.Ext(d.StorageKey))}
 		files = append(files, file)
 		return []string{
-			d.TrackingNumber, label(text.KindDocument, d.Kind), spreadsheet.Text(d.Name), strconv.Itoa(int(d.SizeBytes)),
+			d.TrackingNumber, label(text.KindDocument, d.Kind), spreadsheet.Text(d.Name),
+			strconv.Itoa(int(d.SizeBytes)),
 			spreadsheet.Text(d.UploadedByName), l.time(d.CreatedAt), file.name,
 		}
 	})
@@ -230,7 +240,9 @@ func (l local) charges(all []store.ExportChargesRow) table {
 		name:    "charges.csv",
 		columns: []string{"Tracking number", "Item", "Amount (ETB)", "Added"},
 		rows: each(all, func(c store.ExportChargesRow) []string {
-			return []string{c.TrackingNumber, spreadsheet.Text(c.Description), money.Text(c.AmountSantim), l.time(c.CreatedAt)}
+			return []string{
+				c.TrackingNumber, spreadsheet.Text(c.Description), money.Text(c.AmountSantim), l.time(c.CreatedAt),
+			}
 		}),
 	}
 }

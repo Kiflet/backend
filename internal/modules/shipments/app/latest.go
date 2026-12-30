@@ -20,7 +20,7 @@ type Latest struct {
 // Latest is what last happened to a company's loads, newest first.
 func (b *Board) Latest(ctx context.Context, tenantID uuid.UUID, most int) ([]Latest, error) {
 	rows, err := store.New(b.db).ListLatestEvents(ctx, store.ListLatestEventsParams{
-		TenantID: tenantID, Limit: int32(most), //nolint:gosec // a page's length
+		TenantID: tenantID, Limit: int32(most),
 	})
 	if err != nil {
 		return nil, fmt.Errorf("what last happened: %w", err)
@@ -37,7 +37,8 @@ func (b *Board) Latest(ctx context.Context, tenantID uuid.UUID, most int) ([]Lat
 func (b *Board) DeliveredToday(ctx context.Context, tenantID uuid.UUID) (int, error) {
 	now := b.today()
 	began := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
-	n, err := b.loads.CountDeliveredSince(ctx, b.db, shipments.DeliveredSince{TenantID: tenantID, ActualDelivery: &began})
+	since := shipments.DeliveredSince{TenantID: tenantID, ActualDelivery: &began}
+	n, err := b.loads.CountDeliveredSince(ctx, b.db, since)
 	if err != nil {
 		return 0, fmt.Errorf("count what was delivered today: %w", err)
 	}

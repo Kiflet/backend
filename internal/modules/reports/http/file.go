@@ -102,7 +102,9 @@ func driversTable(drivers []domain.Driver) table {
 	return table{
 		name: "drivers", columns: []string{"Driver", "Delivered", "On time %", "Average transit (h)", "Issues"},
 		rows: each(drivers, func(d domain.Driver) []string {
-			return []string{spreadsheet.Text(d.Name), count(d.Delivered), percent(d.Trips), hours(d.Trips), count(d.Issues)}
+			return []string{
+				spreadsheet.Text(d.Name), count(d.Delivered), percent(d.Trips), hours(d.Trips), count(d.Issues),
+			}
 		}),
 	}
 }
@@ -121,7 +123,8 @@ func customersTable(customers []domain.Customer) table {
 		name: "customers", columns: []string{"Customer", "Phone", "Shipments", "Delivered", "Last shipment"},
 		rows: each(customers, func(c domain.Customer) []string {
 			return []string{
-				spreadsheet.Text(c.Name), c.Phone, count(c.Booked), count(c.Delivered), c.LastBooked.Format(time.DateOnly),
+				spreadsheet.Text(c.Name), c.Phone, count(c.Booked), count(c.Delivered),
+				c.LastBooked.Format(time.DateOnly),
 			}
 		}),
 	}

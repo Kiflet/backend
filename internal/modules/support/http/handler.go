@@ -123,7 +123,9 @@ func (h *Handler) ListPlatformTickets(
 		Tickets: make([]api.PlatformTicket, len(page.Tickets)),
 	}
 	for i, t := range page.Tickets {
-		out.Tickets[i] = api.PlatformTicket{Company: api.CompanyRef{Id: &t.TenantID, Name: t.Company}, Ticket: summary(t)}
+		out.Tickets[i] = api.PlatformTicket{
+			Company: api.CompanyRef{Id: &t.TenantID, Name: t.Company}, Ticket: summary(t),
+		}
 	}
 	return out, nil
 }

@@ -38,8 +38,9 @@ func (h *Handler) ListCompanies(
 func (h *Handler) companyRow(c domain.Company) api.CompanyRow {
 	out := api.CompanyRow{
 		Id: c.ID, Name: c.Name, City: c.City, Phone: c.Phone, Since: c.CreatedAt.UTC(), Active: c.Active,
-		Plan: planNamed(c.Plan), Standing: StandingJSON(c.Standing(h.Now()), false), PeriodEnd: apihttp.UTC(c.PeriodEnd),
-		Drivers: api.Allowance{Used: c.Work.Drivers, Allowed: int(c.Subscription.Drivers)}, Staff: c.Work.Staff,
+		Plan: planNamed(c.Plan), Standing: StandingJSON(c.Standing(h.Now()), false),
+		PeriodEnd: apihttp.UTC(c.PeriodEnd),
+		Drivers:   api.Allowance{Used: c.Work.Drivers, Allowed: int(c.Drivers)}, Staff: c.Work.Staff,
 		Shipments30Days: c.Work.Booked, LastShipmentAt: apihttp.UTC(c.Work.LastBooked),
 	}
 	if !c.OnTrial() {
@@ -50,7 +51,8 @@ func (h *Handler) companyRow(c domain.Company) api.CompanyRow {
 	}
 	if o := c.Offer; o != nil {
 		out.Offer = &api.CompanyOffer{
-			MonthlySantim: int(o.Monthly), Drivers: int(database.OrZero(o.Drivers)), Texts: int(database.OrZero(o.Texts)),
+			MonthlySantim: int(o.Monthly), Drivers: int(database.OrZero(o.Drivers)),
+			Texts: int(database.OrZero(o.Texts)),
 		}
 	}
 	return out

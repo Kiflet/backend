@@ -72,7 +72,7 @@ func (h *Handler) addStored(ctx context.Context, z *zip.Writer, f stored) error 
 		h.Log.WarnContext(ctx, "a stored file is missing from a download", logger.Err(err), slog.String("key", f.key))
 		return nil
 	}
-	defer from.Close() //nolint:errcheck // it was only read
+	defer from.Close()
 	return add(z, f.name, from)
 }
 
