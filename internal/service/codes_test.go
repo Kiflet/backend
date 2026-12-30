@@ -19,7 +19,7 @@ import (
 // (internal/platform/text). A new status, reason, alert or state fails here
 // until it has them.
 func TestEveryCodeHasWords(t *testing.T) {
-	reasons := slices.Concat(model.DelayReasons, model.IssueReasons, model.CancelReasons, model.LocationReasons)
+	reasons := slices.Concat(model.DelayReasons, model.IssueReasons, model.CancelReasons, proof.LocationReasons)
 	// A driver's buttons: the statuses they may move a load to, the
 	// delivery, and going back on the road after a delay.
 	moves := []string{}
@@ -48,7 +48,7 @@ func TestEveryCodeHasWords(t *testing.T) {
 		{text.Driver, text.KindStatus, model.AllStatuses},
 		{text.Office, text.KindReason, reasons},
 		{text.Customer, text.KindReason, slices.Concat(model.DelayReasons, model.IssueReasons)},
-		{text.Driver, text.KindReason, slices.Concat(model.DelayReasons, model.IssueReasons, model.LocationReasons)},
+		{text.Driver, text.KindReason, slices.Concat(model.DelayReasons, model.IssueReasons, proof.LocationReasons)},
 		{text.Office, text.KindRole, roles},
 		{text.Office, text.KindAlert, AlertTypes},
 		{text.Office, text.KindHeld, proof.HeldCodes},

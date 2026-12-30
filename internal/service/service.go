@@ -18,7 +18,6 @@ import (
 	"github.com/kiflet/backend/internal/modules/customer"
 	"github.com/kiflet/backend/internal/modules/driversync"
 	"github.com/kiflet/backend/internal/modules/identity"
-	"github.com/kiflet/backend/internal/modules/proof"
 	"github.com/kiflet/backend/internal/modules/shipments"
 	"github.com/kiflet/backend/internal/modules/tenancy"
 	"github.com/kiflet/backend/internal/platform/database"
@@ -100,9 +99,9 @@ type Deps struct {
 	Pushes Pushes
 	Texts  Texts
 	Emails Emails
-	// Uploads are the proof module's: files a driver's app is about to
-	// store.
-	Uploads   proof.Uploads
+	// Proofs and Uploads are the proof module's.
+	Proofs    Proofs
+	Uploads   Uploads
 	Log       *slog.Logger
 	Publisher Publisher
 	// Positions, when set, takes GPS fixes for the tracking workers; nil
@@ -144,8 +143,6 @@ type Services struct {
 	Webhooks    *WebhookService
 	// Idempotency remembers the first answer to a keyed create.
 	Idempotency *idempotency.Keys
-	// Uploads are the proof module's, which the driver API calls.
-	Uploads proof.Uploads
 }
 
 // New wires the services together.
@@ -162,10 +159,10 @@ func New(d Deps) *Services {
 	if d.Publisher == nil {
 		d.Publisher = nopPublisher{}
 	}
-	c := &core{pool: d.Pool, direct: d.Direct, q: db.New(d.Pool), log: d.Log, pub: d.Publisher, now: d.Now, cfg: d.Settings, auditLog: d.Audit, companies: d.Companies, sessions: d.Sessions, codes: d.Codes, access: d.Access, users: d.Users, fleet: d.Fleet, shipmentData: d.Shipments, moves: d.Moves, notes: d.Notes, feed: d.Feed, devices: d.Devices, pushes: d.Pushes, texts: d.Texts, emails: d.Emails, uploads: d.Uploads,
+	c := &core{pool: d.Pool, direct: d.Direct, q: db.New(d.Pool), log: d.Log, pub: d.Publisher, now: d.Now, cfg: d.Settings, auditLog: d.Audit, companies: d.Companies, sessions: d.Sessions, codes: d.Codes, access: d.Access, users: d.Users, fleet: d.Fleet, shipmentData: d.Shipments, moves: d.Moves, notes: d.Notes, feed: d.Feed, devices: d.Devices, pushes: d.Pushes, texts: d.Texts, emails: d.Emails, proofs: d.Proofs, uploads: d.Uploads,
 		positions: d.Positions, bus: d.Bus, work: d.Work}
 
-	s := &Services{Uploads: d.Uploads}
+	s := &Services{}
 	s.Idempotency = idempotency.New(d.Pool, d.Now)
 	c.texts.WhenPaused(c.textsPaused)
 	s.Webhooks = newWebhookService(c)
@@ -175,8 +172,8 @@ func New(d Deps) *Services {
 	c.bus.After("shipment.*", c.liveShipment)
 	s.Alerts = &AlertService{core: c}
 	c.alerts = s.Alerts
-	s.Media = &MediaService{core: c, store: d.Storage, pod: podStorage(d.Storage)}
-	s.Shipments = &ShipmentService{core: c, media: s.Media}
+	s.Media = &MediaService{core: c, store: d.Storage}
+	s.Shipments = &ShipmentService{core: c}
 	s.Customers = newCustomers(s.Shipments)
 	s.Fleet, s.ForFleet = d.Fleet, ForFleet{core: c}
 	s.Billing = &BillingService{core: c, providers: d.Payments}
@@ -184,7 +181,7 @@ func New(d Deps) *Services {
 	s.Tenants = &TenantService{core: c}
 	s.Reports = &ReportService{core: c}
 	s.Tracking = &TrackingService{core: c}
-	s.Sync = &SyncService{core: c, shipments: s.Shipments, media: s.Media, tracking: s.Tracking}
+	s.Sync = &SyncService{core: c, tracking: s.Tracking}
 	s.Data = &DataService{core: c, media: s.Media}
 	s.Support = &SupportService{core: c}
 	s.Health = &HealthService{core: c}
@@ -223,7 +220,8 @@ type core struct {
 	pushes       Pushes
 	texts        Texts
 	emails       Emails
-	uploads      proof.Uploads
+	proofs       Proofs
+	uploads      Uploads
 	// positions and outbox: see Deps.
 	positions PositionQueue
 	bus       events.Bus

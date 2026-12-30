@@ -30,8 +30,10 @@ internal/modules/notify/domain 99.0
 internal/modules/notify/http 99.0
 internal/modules/notify/store 83.3
 internal/modules/proof 99.0
-internal/modules/proof/app 81.6
-internal/modules/proof/store 82.3
+internal/modules/proof/app 99.0
+internal/modules/proof/domain 97.2
+internal/modules/proof/http 99.0
+internal/modules/proof/store 89.6
 internal/modules/shipments 99.0
 internal/modules/shipments/app 98.3
 internal/modules/shipments/domain 97.4

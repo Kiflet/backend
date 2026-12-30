@@ -25,6 +25,7 @@ import (
 	"github.com/kiflet/backend/internal/modules/identity"
 	identityapp "github.com/kiflet/backend/internal/modules/identity/app"
 	identitydomain "github.com/kiflet/backend/internal/modules/identity/domain"
+	"github.com/kiflet/backend/internal/modules/proof"
 	"github.com/kiflet/backend/internal/modules/shipments"
 	shipmentsapp "github.com/kiflet/backend/internal/modules/shipments/app"
 	shipmentsdomain "github.com/kiflet/backend/internal/modules/shipments/domain"
@@ -285,13 +286,9 @@ func seed(ctx context.Context, cfg *config.Config, pool *pgxpool.Pool, log *slog
 				return fmt.Errorf("history %s: %w", st, err)
 			}
 		}
-		sig, _, err := svc.Media.SavePOD(ctx, sh.ID.String(), signature, nil)
-		if err != nil {
-			return fmt.Errorf("signature: %w", err)
-		}
 		lat, lng := jitter(rng, *sh.DestinationLat, *sh.DestinationLng, 0.002)
-		if _, err := svc.Shipments.RecordPOD(ctx, driver, sh.ID, service.PODInput{
-			RecipientName: demoRecipients[rng.IntN(len(demoRecipients))], Signature: sig, Lat: &lat, Lng: &lng,
+		if err := a.Proofs.Record(ctx, driver, proof.Recorded{
+			Load: sh.ID, ReceivedBy: demoRecipients[rng.IntN(len(demoRecipients))], Signature: signature, Lat: &lat, Lng: &lng,
 		}); err != nil {
 			return fmt.Errorf("history pod: %w", err)
 		}

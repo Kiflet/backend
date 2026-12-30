@@ -17,6 +17,7 @@ import (
 	fleetapp "github.com/kiflet/backend/internal/modules/fleet/app"
 	identityapp "github.com/kiflet/backend/internal/modules/identity/app"
 	identityhttp "github.com/kiflet/backend/internal/modules/identity/http"
+	proofapp "github.com/kiflet/backend/internal/modules/proof/app"
 	shipmentsapp "github.com/kiflet/backend/internal/modules/shipments/app"
 	"github.com/kiflet/backend/internal/platform/config"
 	"github.com/kiflet/backend/internal/platform/database"
@@ -47,6 +48,8 @@ type App struct {
 	Dispatch *shipmentsapp.Dispatch
 	// Moves move them on.
 	Moves *shipmentsapp.Moves
+	// Proofs are the deliveries recorded, for the demo data.
+	Proofs *proofapp.Proofs
 	// Vehicles and Drivers are the fleet module's, for the demo data.
 	Vehicles *fleetapp.Vehicles
 	Drivers  *fleetapp.Drivers
@@ -107,6 +110,7 @@ func New(cfg *config.Config, raw *pgxpool.Pool, log *slog.Logger, opts Options) 
 	ops := apihttp.Operations(operations{
 		auditOperations: newAuditLog(cfg, conns.pool, mods), fleetOperations: fleet.operations,
 		identityOperations: people.operations, notifyOperations: notify.operations,
+		proofOperations:     newProofs(cfg, mods, loads),
 		shipmentsOperations: loads.operations, tenancyOperations: newSettings(cfg, mods, notify.wording),
 	}, apihttp.NewErrors(log))
 	served := web.Modules{
@@ -123,7 +127,8 @@ func New(cfg *config.Config, raw *pgxpool.Pool, log *slog.Logger, opts Options) 
 	}
 	log.Info("roles", slog.String("roles", cfg.Roles.String()))
 	return &App{
-		Services: svc, Dispatch: loads.dispatch, Moves: mods.moves, Vehicles: fleet.vehicles, Drivers: fleet.drivers,
+		Services: svc, Dispatch: loads.dispatch, Moves: mods.moves, Proofs: mods.proofs,
+		Vehicles: fleet.vehicles, Drivers: fleet.drivers,
 		Access: mods.access, SignUp: people.signUp, Team: people.team, Work: handoff,
 		web: srv, roles: cfg.Roles, loops: w.loops(), conns: conns,
 	}, nil

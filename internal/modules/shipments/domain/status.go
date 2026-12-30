@@ -285,9 +285,6 @@ var (
 		"recipient_refused", "returned_to_origin", "cargo_lost_damaged",
 		"customer_request", "address_problem", "payment_problem", "other",
 	}
-	// Why a delivery was recorded away from its destination, chosen by the
-	// driver when the app warns them (FR-022 AC-022.2).
-	LocationReasons = []string{"met_elsewhere", "address_wrong", "gps_inaccurate", "other"}
 )
 
 // CancelReasonsFor returns the cancellation reasons that make sense for a

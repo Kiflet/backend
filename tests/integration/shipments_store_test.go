@@ -19,6 +19,7 @@ import (
 	fleetapp "github.com/kiflet/backend/internal/modules/fleet/app"
 	"github.com/kiflet/backend/internal/modules/identity"
 	identityapp "github.com/kiflet/backend/internal/modules/identity/app"
+	proofapp "github.com/kiflet/backend/internal/modules/proof/app"
 	"github.com/kiflet/backend/internal/modules/shipments"
 	shipmentsapp "github.com/kiflet/backend/internal/modules/shipments/app"
 	"github.com/kiflet/backend/internal/modules/shipments/domain"
@@ -307,7 +308,7 @@ func TestPageOfAnotherCompany(t *testing.T) {
 	page := shipmentsapp.NewPage(shipmentsapp.PageDeps{
 		DB: everyRow{pool}, People: users, Phones: driversyncapp.New(everyRow{pool}, nil), Fleet: fleetapp.Fleet{},
 		Papers:     shipmentsapp.NewPapers(shipmentsapp.PapersDeps{DB: everyRow{pool}, Loads: loads}),
-		Deliveries: e.svc.Shipments, Trail: e.svc.Shipments,
+		Deliveries: proofapp.NewProofs(proofapp.ProofsDeps{DB: everyRow{pool}}), Trail: e.svc.Shipments,
 	})
 	load, err := loads.Get(everyone, pool, uuid.MustParse(theirs.tenant()), uuid.MustParse(id))
 	if err != nil {

@@ -3,7 +3,6 @@ package service
 import (
 	"context"
 	"errors"
-	"fmt"
 	"maps"
 	"slices"
 	"sort"
@@ -21,7 +20,6 @@ import (
 	"github.com/kiflet/backend/internal/platform/geo"
 	"github.com/kiflet/backend/pkg/logger"
 	"github.com/kiflet/backend/pkg/metrics"
-	"github.com/kiflet/backend/pkg/storage"
 )
 
 // SyncService is the driver app's offline sync (FR-009–013): the device
@@ -29,9 +27,7 @@ import (
 // round trip.
 type SyncService struct {
 	*core
-	shipments *ShipmentService
-	media     *MediaService
-	tracking  *TrackingService
+	tracking *TrackingService
 }
 
 // SyncRequest is one sync round trip from the driver app.
@@ -460,104 +456,23 @@ func (s *SyncService) applyPOD(ctx context.Context, a Actor, in SyncPOD, at time
 	if err != nil {
 		return resultFor(r, notFound("Shipment not found."))
 	}
-	pod := PODInput{
-		RecipientName: in.RecipientName, RecipientPhone: in.RecipientPhone, Notes: in.Notes,
-		Lat: in.Lat, Lng: in.Lng, LocationReason: in.LocationReason, RecordedAt: at, ClientID: in.ClientID,
+	delivery := proof.Recorded{
+		Load: id, ClientID: in.ClientID, At: at,
+		ReceivedBy: in.RecipientName, ReceivedByPhone: in.RecipientPhone, Notes: in.Notes,
+		Lat: in.Lat, Lng: in.Lng, AwayBecause: in.LocationReason,
+		Signature: in.Signature, Photos: in.Photos, SignatureFile: in.SignatureFile.named(),
 	}
-	// Whatever will be refused is refused before any image is stored.
-	if err := pod.Check(); err != nil {
-		return resultFor(r, err)
+	for _, f := range in.PhotoFiles {
+		delivery.PhotoFiles = append(delivery.PhotoFiles, *f.named())
 	}
-	// A replay of a proof already stored must not upload its images again.
-	if in.ClientID != "" {
-		prior, err := s.q.GetPODByClientID(ctx, db.GetPODByClientIDParams{TenantID: a.TenantID, DriverID: a.UserID, ClientID: &in.ClientID})
-		if err == nil {
-			if prior.Status != proof.Accepted {
-				return resultFor(r, heldForReview(deref(prior.HeldReason)))
-			}
-			return r
-		}
-	}
-	sh, err := s.shipments.Get(ctx, a.TenantID, id)
-	if err != nil {
-		return resultFor(r, err)
-	}
-	if database.OrZero(sh.DriverID) != a.UserID {
-		// Handed over while this driver was offline: their proof is held for
-		// review, but only if the shipment was ever theirs.
-		had, err := s.shipmentData.WasAssignedTo(ctx, s.q.Conn(), shipments.AssignedQuery{TenantID: a.TenantID, ShipmentID: id, DriverID: database.OrNull(a.UserID)})
-		if err != nil {
-			return resultFor(r, err)
-		}
-		if !had {
-			return resultFor(r, errNotYours)
-		}
-	}
-	if in.SignatureFile != nil || len(in.PhotoFiles) > 0 {
-		pod.Signature, pod.Photos, err = s.uploadedFiles(ctx, a, in)
-	} else {
-		pod.Signature, pod.Photos, err = s.media.SavePOD(ctx, id.String(), in.Signature, in.Photos)
-	}
-	if err != nil {
-		return resultFor(r, err)
-	}
-	_, err = s.shipments.RecordPOD(ctx, a, id, pod)
-	return resultFor(r, err)
+	return resultFor(r, s.proofs.Record(ctx, a, delivery))
 }
 
-// errFilesMissing is a delivery naming files not yet in storage.
-var errFilesMissing = &Error{Kind: KindConflict, Code: driversync.RefusedFilesMissing, Message: "The photos haven't reached the server yet. They will be sent again."}
-
-// maxPODPhotos is the most photos a delivery has, as the config tells the
-// app (max_photos).
-const maxPODPhotos = 3
-
-// uploadedFiles are a delivery's files the app uploaded, found by their
-// keys: the driver's own, of the kind named, and in storage.
-func (s *SyncService) uploadedFiles(ctx context.Context, a Actor, in SyncPOD) (PODFile, []PODFile, error) {
-	if in.Signature != "" || len(in.Photos) > 0 {
-		return PODFile{}, nil, invalid("signature_file", "Send a delivery's files by key or inline, not both.")
+func (f *SyncPODFile) named() *proof.Named {
+	if f == nil {
+		return nil
 	}
-	if in.SignatureFile == nil {
-		return PODFile{}, nil, invalid("signature_file", "The recipient's signature is required.")
-	}
-	if len(in.PhotoFiles) > maxPODPhotos {
-		return PODFile{}, nil, invalid("photo_files", fmt.Sprintf("A delivery has at most %d photos.", maxPODPhotos))
-	}
-	if s.uploads == nil {
-		return PODFile{}, nil, errors.New("uploads are not configured")
-	}
-	d := proof.Driver{TenantID: a.TenantID, UserID: a.UserID}
-	file := func(kind string, f SyncPODFile) (PODFile, error) {
-		u, err := s.uploads.Find(ctx, d, kind, f.Key)
-		if errors.Is(err, proof.ErrNotStored) {
-			return PODFile{}, errFilesMissing
-		}
-		if err != nil {
-			return PODFile{}, err
-		}
-		out := PODFile{File: storage.File{Key: u.Key, ContentType: u.ContentType, Size: u.Size, MD5: u.MD5}, Uploaded: true}
-		if f.TakenAt != nil && !f.TakenAt.After(s.now()) {
-			out.TakenAt = *f.TakenAt
-		}
-		if f.Lat != nil && f.Lng != nil && geo.Valid(*f.Lat, *f.Lng) {
-			out.Lat, out.Lng = f.Lat, f.Lng
-		}
-		return out, nil
-	}
-	sig, err := file(proof.KindSignature, *in.SignatureFile)
-	if err != nil {
-		return PODFile{}, nil, err
-	}
-	photos := make([]PODFile, 0, len(in.PhotoFiles))
-	for _, f := range in.PhotoFiles {
-		p, err := file(proof.KindPhoto, f)
-		if err != nil {
-			return PODFile{}, nil, err
-		}
-		photos = append(photos, p)
-	}
-	return sig, photos, nil
+	return &proof.Named{Key: f.Key, TakenAt: f.TakenAt, Lat: f.Lat, Lng: f.Lng}
 }
 
 // syncOutcome names a result for /metrics.
@@ -774,15 +689,9 @@ func (s *SyncService) addShipments(ctx context.Context, q *db.Queries, p *Princi
 	if err != nil {
 		return err
 	}
-	signed := map[string][]string{}
-	rows, err := q.ListRecentRecipients(ctx, db.ListRecentRecipientsParams{TenantID: p.TenantID, Phones: phones})
+	signed, err := s.proofs.Recipients(ctx, q.Conn(), p.TenantID, phones, recentRecipients)
 	if err != nil {
 		return err
-	}
-	for _, r := range rows {
-		if len(signed[r.ReceiverPhone]) < recentRecipients {
-			signed[r.ReceiverPhone] = append(signed[r.ReceiverPhone], r.RecipientName)
-		}
 	}
 	for _, sh := range ships {
 		ds := toDriverShipment(sh, plates[database.OrZero(sh.VehicleID)])

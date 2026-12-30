@@ -73,24 +73,12 @@ func (m *Moves) Change(
 	return now, overtaken
 }
 
-// Delivery is what a proof of delivery says of a load.
-type Delivery struct {
-	ReceivedBy string
-	// At is when the driver recorded it.
-	At       time.Time
-	Lat, Lng *float64
-	// Reviewed says that the office accepts the proof now, after it was held;
-	// Note is then what the history says of that.
-	Reviewed bool
-	Note     string
-}
-
 // Deliver completes a load that the caller holds, in the transaction that keeps
 // its proof of delivery. A signature is stronger evidence than anything recorded
 // since, so it counts however old it is. It returns shipments.ErrSameStatus for a
 // load that is delivered already.
 func (m *Moves) Deliver(
-	ctx context.Context, tx *database.Tx, by identity.Actor, was shipments.Shipment, d Delivery,
+	ctx context.Context, tx *database.Tx, by identity.Actor, was shipments.Shipment, d shipments.Delivery,
 ) (shipments.Shipment, error) {
 	c, err := m.within(ctx, tx, by)
 	if err != nil {

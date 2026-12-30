@@ -16,23 +16,8 @@ import (
 )
 
 // ShipmentService is what is still to move from here: a load's GPS trail, which is
-// tracking's; proof of delivery, the proof module's; messages to every driver,
-// messaging's; and the overview's figures.
-type ShipmentService struct {
-	*core
-	media *MediaService
-}
-
-func (s *ShipmentService) lock(ctx context.Context, q *db.Queries, tenantID, id uuid.UUID) (shipments.Shipment, error) {
-	sh, err := s.shipmentData.GetForUpdate(ctx, q.Conn(), tenantID, id)
-	if isNoRows(err) {
-		return sh, notFound("Shipment not found.")
-	}
-	if err == nil {
-		err = CheckVersion(ctx, sh.Version)
-	}
-	return sh, err
-}
+// tracking's; messages to every driver, messaging's; and the overview's figures.
+type ShipmentService struct{ *core }
 
 // ---------------------------------------------------------------------------
 // Queries

@@ -9,7 +9,9 @@
 #   types or picks are strings here, which the use case reads.
 # - A yes or no that is left out must be refused, not read as no.
 # - What the estimate needs is refused together, with one message, and an ID in
-#   a query, or of a load's document or charge, with the words for what it is of.
+#   a query, or of a load's document, charge or proof, or of an upload, with the
+#   words for what it is of. An upload without its token is refused as one with
+#   another's is.
 overlay: 1.0.0
 info:
   title: Kiflet API, for its Go types
@@ -53,3 +55,9 @@ actions:
   update: {x-go-type: string}
 - target: $.paths['/shipments/options'].get.parameters[?(@.name == 'shipment')].schema
   update: {x-go-type: string}
+- target: $.paths['/shipments/{ref}/pods/{pod}/accept', '/shipments/{ref}/pods/{pod}/dismiss', '/shipments/{ref}/pods/{pod}/media/{n}'].parameters[?(@.name == 'pod' || @.name == 'n')].schema
+  update: {x-go-type: string}
+- target: $.paths['/driver/uploads/{id}'].put.parameters[?(@.name == 'id')].schema
+  update: {x-go-type: string}
+- target: $.paths['/driver/uploads/{id}'].put.parameters[?(@.name == 'token')]
+  update: {required: false}

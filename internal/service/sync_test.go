@@ -4,7 +4,6 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/kiflet/backend/internal/modules/proof"
 	"github.com/kiflet/backend/internal/modules/shipments"
 )
 
@@ -23,10 +22,10 @@ func TestSyncResultClassification(t *testing.T) {
 		{conflict("Can't go from delivered to in transit."), "stale"},
 		{&Error{Kind: KindConflict, Code: "cancelled", Message: "The office cancelled this shipment."}, "cancelled"},
 		{&Error{Kind: KindForbidden, Code: "reassigned", Message: "This shipment is not assigned to you."}, "reassigned"},
-		{errNotYours, "not_found"},
+		{&Error{Kind: KindForbidden, Code: "not_found", Message: "This shipment is not assigned to you."}, "not_found"},
 		{forbidden("Not this one."), "not_found"},
 		{notFound("Shipment not found."), "not_found"},
-		{heldForReview(proof.HeldReassigned), "held_for_review"},
+		{&Error{Kind: KindConflict, Code: "held_for_review", Message: "Kept, for the office to review."}, "held_for_review"},
 		{invalid("reason", "Choose a reason."), "invalid"},
 	} {
 		r := resultFor(base, c.err)
@@ -38,7 +37,8 @@ func TestSyncResultClassification(t *testing.T) {
 		t.Errorf("internal error should be retried: %+v", r)
 	}
 	// Files not in storage yet: not now, rather than never.
-	if r := resultFor(base, errFilesMissing); r.OK || !r.Retry || r.Code != "files_missing" {
+	missing := &Error{Kind: KindConflict, Code: "files_missing", Message: "The photos haven't reached the server yet."}
+	if r := resultFor(base, missing); r.OK || !r.Retry || r.Code != "files_missing" {
 		t.Errorf("files missing should be retried: %+v", r)
 	}
 }

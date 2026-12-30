@@ -1,7 +1,6 @@
 package service
 
 import (
-	"github.com/kiflet/backend/internal/modules/driversync"
 	"github.com/kiflet/backend/internal/modules/identity"
 	"github.com/kiflet/backend/internal/platform/apperror"
 )
@@ -45,8 +44,3 @@ var (
 // suspended is the error for a suspended company's users: they can't sign in
 // to ask on the Help page, so it says where to write.
 func (c *core) suspended() error { return identity.Suspended(c.cfg.SupportEmail) }
-
-// errNotYours is a driver's item about a load that never was theirs.
-var errNotYours = &Error{
-	Kind: KindForbidden, Code: driversync.RefusedNotFound, Message: "This shipment is not assigned to you.",
-}

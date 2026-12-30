@@ -17,7 +17,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kiflet/backend/internal/modules/proof"
 	"github.com/kiflet/backend/internal/platform/api"
 	"github.com/kiflet/backend/internal/service"
 )
@@ -227,7 +226,7 @@ func TestDeleteCompany(t *testing.T) {
 	// A photo uploaded for a delivery not yet sent.
 	photo, _ := uploadFiles(t)
 	var prepared tickets
-	e.api(http.MethodPost, "/api/v1/driver/uploads", d.token, map[string]any{"files": []proof.File{describe(proof.KindPhoto, photo)}}, &prepared)
+	e.api(http.MethodPost, "/api/v1/driver/uploads", d.token, map[string]any{"files": []api.UploadFile{describe("photo", photo)}}, &prepared)
 	if len(prepared.Uploads) != 1 {
 		t.Fatalf("prepare an upload: %+v", prepared)
 	}
