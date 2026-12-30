@@ -196,9 +196,12 @@ func TestPublicAPI(t *testing.T) {
 	if st := e.api(http.MethodGet, "/api/v1/shipments?status=pending,assigned&per_page=1", key, nil, &list); st != http.StatusOK || list.Total != 2 || len(list.Data) != 1 {
 		t.Errorf("two statuses, a page of one: status %d %+v", st, list)
 	}
-	fail = apiFault{}
-	if st := e.api(http.MethodGet, "/api/v1/shipments?status=lost", key, nil, &fail); st != http.StatusBadRequest || fail.field() != "status" {
-		t.Errorf("an unknown status: status %d", st)
+	// A filter that can't be read is refused, not passed over: every load would come.
+	for query, field := range map[string]string{"status=lost": "status", "driver_id=me": "driver_id", "priority=low": "priority", "sort=weight": "sort"} {
+		fail = apiFault{}
+		if st := e.api(http.MethodGet, "/api/v1/shipments?"+query, key, nil, &fail); st != http.StatusBadRequest || fail.field() != field {
+			t.Errorf("%s: status %d, about %q", query, st, fail.field())
+		}
 	}
 
 	// Cancelling, with the reasons the dashboard offers.

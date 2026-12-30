@@ -50,13 +50,17 @@ func (h *Handler) filterOf(p api.GetShipmentBoardParams) (app.Filter, error) {
 	if f.Until != nil { // that day is included
 		f.Until = new(f.Until.AddDate(0, 0, 1))
 	}
+	return f, checkPriorityAndSort(f)
+}
+
+func checkPriorityAndSort(f app.Filter) error {
 	if f.Priority != "" && !slices.Contains(domain.Priorities, f.Priority) {
-		return f, apperror.Invalid("priority", "Choose a priority.")
+		return apperror.Invalid("priority", "Choose a priority.")
 	}
 	if f.Sort != "" && !slices.Contains(domain.Sorts, f.Sort) {
-		return f, apperror.Invalid("sort", "The list can't be sorted by "+strconv.Quote(f.Sort)+".")
+		return apperror.Invalid("sort", "The list can't be sorted by "+strconv.Quote(f.Sort)+".")
 	}
-	return f, nil
+	return nil
 }
 
 func checkStatuses(asked []string) error {

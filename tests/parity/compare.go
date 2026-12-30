@@ -287,6 +287,15 @@ var onPurpose = map[string]string{
 	"POST /team": `error.fields.role: new, "Choose a role."`,
 }
 
+// refusedNow are the readings that the old app answered as if a parameter that it
+// couldn't read wasn't there, and that are refused since (docs/rewrite.md, section
+// 10): the parameter, and what the refusal says of it.
+var refusedNow = map[string]struct{ field, message string }{
+	"/shipments?driver_id=wrong": {"driver_id", "Write driver_id as the ID of one of your drivers."},
+	"/shipments?priority=wrong":  {"priority", "Choose a priority."},
+	"/shipments?sort=wrong":      {"sort", `The list can't be sorted by "wrong".`},
+}
+
 // unexpected are the differences in an operation's answer but for the one made
 // on purpose, and whether that was among them.
 func unexpected(operation string, diffs []string) (rest []string, mended bool) {
