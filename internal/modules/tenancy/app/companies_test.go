@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"errors"
 	"regexp"
 	"slices"
@@ -13,6 +14,7 @@ import (
 	"github.com/kiflet/backend/internal/modules/tenancy"
 	"github.com/kiflet/backend/internal/modules/tenancy/store"
 	"github.com/kiflet/backend/internal/platform/apperror"
+	"github.com/kiflet/backend/internal/platform/database"
 	"github.com/kiflet/backend/internal/platform/versions"
 )
 
@@ -72,6 +74,28 @@ func TestNames(t *testing.T) {
 		if got, err := c.Names(t.Context(), p, []uuid.UUID{uuid.New()}); !errors.Is(err, errDown) || got != nil {
 			t.Errorf("the database lost %s: %v, %v, want %v", when, got, err, errDown)
 		}
+	}
+}
+
+func TestHold(t *testing.T) {
+	p := &played{company: abay()}
+	c, _ := companiesOn(p)
+	hold := func(id uuid.UUID) (got tenancy.Company, err error) {
+		err = p.InTx(t.Context(), func(ctx context.Context, tx *database.Tx) error {
+			got, err = c.Hold(ctx, tx, id)
+			return err
+		})
+		return got, err
+	}
+	if got, err := hold(p.company.ID); err != nil || got != companyOf(p.company) || !slices.Equal(p.ran, []string{"GetTenantForUpdate"}) {
+		t.Errorf("held %+v, %v, by %v", got, err, p.ran)
+	}
+	if got, err := hold(uuid.New()); !errors.Is(err, tenancy.ErrNoCompany) || got != (tenancy.Company{}) {
+		t.Errorf("one that isn't there: %+v, %v", got, err)
+	}
+	p.fails = map[string]error{"GetTenantForUpdate": errDown}
+	if _, err := hold(p.company.ID); !errors.Is(err, errDown) || apperror.IsNotFound(err) {
+		t.Errorf("a query that fails: %v, want %v", err, errDown)
 	}
 }
 
