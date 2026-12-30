@@ -9,7 +9,6 @@ import (
 	customerapp "github.com/kiflet/backend/internal/modules/customer/app"
 	"github.com/kiflet/backend/internal/modules/identity"
 	"github.com/kiflet/backend/internal/modules/shipments"
-	shipmentsapp "github.com/kiflet/backend/internal/modules/shipments/app"
 	"github.com/kiflet/backend/internal/platform/database"
 	"github.com/kiflet/backend/internal/platform/versions"
 )
@@ -68,11 +67,6 @@ type Moves interface {
 	// shipments.ErrSameStatus for the one it has already.
 	Change(
 		ctx context.Context, by identity.Actor, id uuid.UUID, expected versions.Expected, asked shipments.StatusChange,
-	) (shipments.Shipment, error)
-	// Deliver completes a load that is held, in the transaction of its proof of
-	// delivery.
-	Deliver(
-		ctx context.Context, tx *database.Tx, by identity.Actor, was shipments.Shipment, d shipmentsapp.Delivery,
 	) (shipments.Shipment, error)
 }
 

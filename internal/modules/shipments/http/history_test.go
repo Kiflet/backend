@@ -139,7 +139,7 @@ func TestTimelineItem(t *testing.T) {
 		"recorded, no one says where": {event: shipments.Event{EventType: "pod_recorded"}, title: "Proof of delivery recorded"},
 		"held": {
 			event: shipments.Event{EventType: "pod_held", Details: []byte(`{"reason":"reassigned"}`)},
-			title: "Proof of delivery held for review", detail: proof.WhyHeld(text.Office, proof.HeldReassigned),
+			title: "Proof of delivery held for review", detail: proof.WhyHeld(text.Office, "reassigned"),
 		},
 		"held, no one says why": {event: shipments.Event{EventType: "pod_held"}, title: "Proof of delivery held for review"},
 		"accepted": {

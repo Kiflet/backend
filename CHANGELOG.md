@@ -846,6 +846,13 @@ What changed in each release, newest first.
   driver whose position or phone can't be read is an error, where the page left
   it out in silence; and a change of both the vehicle and the licence raises
   the driver's version by one less.
+- **The proof module is rewritten** (`docs/rewrite.md`, step 5), and has the
+  proofs themselves now, not only the files that the apps upload first:
+  recording a delivery, holding it for review when the office changed the load
+  meanwhile, accepting and dismissing one, and its pictures. Who may read them is
+  asked in one query that names the company and the load. A picture of a refused
+  delivery that can't be deleted is now said in the log, and one that fails
+  half-way through is cut off, as a document is. Clients see no difference.
 - **What the office does with a load is in the shipments module**
   (`docs/rewrite.md`, step 5), the first of its three parts: booking one, from
   a form or a file, changing what was booked, the estimate, giving loads to

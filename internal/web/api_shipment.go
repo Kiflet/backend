@@ -5,12 +5,10 @@ import (
 	"net/http"
 
 	"github.com/go-chi/chi/v5"
-	"github.com/google/uuid"
 
 	"github.com/kiflet/backend/internal/modules/shipments"
 	"github.com/kiflet/backend/internal/modules/shipments/domain"
 	"github.com/kiflet/backend/internal/platform/api"
-	"github.com/kiflet/backend/internal/service"
 )
 
 // The operations of a shipment's page, for Kiflet/web (docs/migration.md,
@@ -33,9 +31,9 @@ func (s *Server) mountShipmentAPI(r chi.Router) {
 		r.Post("/status", s.ops.ChangeShipmentStatus)
 		r.Post("/reopen", s.ops.ReopenShipment)
 		r.Post("/notes", s.replays.Once(s.ops.AddShipmentNote))
-		r.Post("/pods/{pod}/accept", s.ofShipment(s.apiAcceptPOD))
-		r.Post("/pods/{pod}/dismiss", s.ofShipment(s.apiDismissPOD))
-		r.Get("/pods/{pod}/media/{n}", s.ofShipment(s.apiPODMedia))
+		r.Post("/pods/{pod}/accept", s.ops.AcceptHeldDelivery)
+		r.Post("/pods/{pod}/dismiss", s.ops.DismissHeldDelivery)
+		r.Get("/pods/{pod}/media/{n}", s.ops.GetDeliveryPicture)
 		r.Get("/documents", s.ops.ListShipmentDocuments)
 		r.Post("/documents", documentBody(s.replays.Once(s.ops.AddShipmentDocument)))
 		r.Get("/documents/{document}", s.ops.GetShipmentDocument)
@@ -47,7 +45,7 @@ func (s *Server) mountShipmentAPI(r chi.Router) {
 }
 
 // ofShipment finds the company's shipment the path names, and answers what
-// do refuses. A version mismatch comes with the shipment as it is now.
+// do refuses.
 func (s *Server) ofShipment(do func(w http.ResponseWriter, r *http.Request, sh shipments.Shipment) error) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		sh, err := s.apiFind(r)
@@ -55,18 +53,9 @@ func (s *Server) ofShipment(do func(w http.ResponseWriter, r *http.Request, sh s
 			err = do(w, r, sh)
 		}
 		if err != nil {
-			s.apiChangeError(w, r, sh.ID, err)
+			s.apiError(w, r, err)
 		}
 	}
-}
-
-// partID is the ID of a part of a shipment in the path.
-func partID(r *http.Request, name, missing string) (uuid.UUID, error) {
-	id, err := pathID(r, name)
-	if err != nil {
-		return id, &service.Error{Kind: service.KindNotFound, Message: missing}
-	}
-	return id, nil
 }
 
 // ---------------------------------------------------------------------------
@@ -119,50 +108,6 @@ func (s *Server) apiShipmentPositionsCSV(w http.ResponseWriter, r *http.Request,
 		return err
 	}
 	s.writePositionsCSV(w, sh, pts)
-	return nil
-}
-
-// ---------------------------------------------------------------------------
-// Reviews of proofs of delivery
-// ---------------------------------------------------------------------------
-
-const noDelivery = "Delivery record not found."
-
-func (s *Server) apiAcceptPOD(w http.ResponseWriter, r *http.Request, sh shipments.Shipment) error {
-	pod, err := partID(r, "pod", noDelivery)
-	if err != nil {
-		return err
-	}
-	out, err := s.svc.Shipments.AcceptHeldPOD(r.Context(), apiActor(r), sh.ID, pod)
-	if err != nil {
-		return err
-	}
-	s.writeShipment(w, r, http.StatusOK, out)
-	return nil
-}
-
-func (s *Server) apiDismissPOD(w http.ResponseWriter, r *http.Request, sh shipments.Shipment) error {
-	pod, err := partID(r, "pod", noDelivery)
-	if err != nil {
-		return err
-	}
-	if err := s.svc.Shipments.DismissHeldPOD(r.Context(), apiActor(r), sh.ID, pod); err != nil {
-		return err
-	}
-	s.done(w, r, nil)
-	return nil
-}
-
-func (s *Server) apiPODMedia(w http.ResponseWriter, r *http.Request, sh shipments.Shipment) error {
-	pod, err := partID(r, "pod", noDelivery)
-	if err != nil {
-		return err
-	}
-	key, err := s.svc.Shipments.ShipmentPODMedia(r.Context(), sh.TenantID, sh.ID, pod, mediaNumber(r))
-	if err != nil {
-		return err
-	}
-	s.serveMedia(w, r, key)
 	return nil
 }
 

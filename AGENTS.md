@@ -106,10 +106,11 @@ the plan, not from those.
   (`Notes`), the list of them all with its file and saved views (`Board`,
   `Views`), a load's own page (`Page`), and its history, which
   `shipments/app.Service.Record` writes and publishes on the bus as
-  `shipment.<type>`; driversync's feed, proof's
-  uploads (the proofs themselves still in `internal/service`), notify's texts,
-  email and pushes to drivers' phones, and
-  customer: tracking and confirming a delivery, for the pages and the API.
+  `shipment.<type>`; proof: the deliveries that drivers record, their pictures,
+  uploaded first or not, and the office's review of those held
+  (`proof/app.Proofs`, `Uploads`); driversync's feed; notify's texts, email and
+  pushes to drivers' phones; and customer: tracking and confirming a delivery,
+  for the pages and the API.
 - `internal/service`: the business rules not yet in a module. Handlers
   stay thin.
 - `internal/model`: plans and prices, and aliases of what moved to the

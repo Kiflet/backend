@@ -308,13 +308,13 @@ func TestDeliver(t *testing.T) {
 	made := now.Add(-3 * time.Hour) // from before the load's status
 	for name, c := range map[string]struct {
 		from     string
-		delivery Delivery
+		delivery shipments.Delivery
 		by       domain.Actor
 		at       time.Time
 	}{
-		"by the driver":    {domain.StatusInTransit, Delivery{ReceivedBy: "Hana", At: made, Lat: new(8.5), Lng: new(39.2)}, domain.ActorPOD, made},
-		"once accepted":    {domain.StatusCancelled, Delivery{ReceivedBy: "Hana", At: made, Reviewed: true, Note: "Accepted"}, domain.ActorReview, now},
-		"with a link made": {domain.StatusArrived, Delivery{ReceivedBy: "Hana", At: made}, domain.ActorPOD, made},
+		"by the driver":    {domain.StatusInTransit, shipments.Delivery{ReceivedBy: "Hana", At: made, Lat: new(8.5), Lng: new(39.2)}, domain.ActorPOD, made},
+		"once accepted":    {domain.StatusCancelled, shipments.Delivery{ReceivedBy: "Hana", At: made, Reviewed: true, Note: "Accepted"}, domain.ActorReview, now},
+		"with a link made": {domain.StatusArrived, shipments.Delivery{ReceivedBy: "Hana", At: made}, domain.ActorPOD, made},
 	} {
 		p := since(c.from)
 		if name == "with a link made" {
@@ -347,7 +347,7 @@ func TestDeliver(t *testing.T) {
 	for from, want := range map[string]error{domain.StatusDelivered: shipments.ErrSameStatus, domain.StatusPending: nil} {
 		p := since(from)
 		err := p.InTx(t.Context(), func(ctx context.Context, tx *database.Tx) error {
-			_, err := p.moves().Deliver(ctx, tx, p.office(), p.load, Delivery{ReceivedBy: "Hana", At: made})
+			_, err := p.moves().Deliver(ctx, tx, p.office(), p.load, shipments.Delivery{ReceivedBy: "Hana", At: made})
 			return err
 		})
 		if want != nil && !errors.Is(err, want) || want == nil && refusal(t, err).Kind != apperror.KindConflict || len(p.happened) != 0 {

@@ -48,6 +48,8 @@ sql:
         emit_empty_slices: true
         emit_pointers_for_null_types: true
         omit_unused_structs: true
+        overrides:
+          - {column: "proof_of_deliveries.location_mismatch_meters", nullable: true, go_type: {type: "float64", pointer: true}}
   - schema: "../migrations"
     queries: "../internal/modules/driversync/store/queries"
     engine: "postgresql"

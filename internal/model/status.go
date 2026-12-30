@@ -34,7 +34,6 @@ var (
 	DelayReasons       = shipments.DelayReasons
 	IssueReasons       = shipments.IssueReasons
 	CancelReasons      = shipments.CancelReasons
-	LocationReasons    = shipments.LocationReasons
 	Priorities         = shipments.Priorities
 	IsValidStatus      = shipments.IsValidStatus
 	IsFinalStatus      = shipments.IsFinalStatus

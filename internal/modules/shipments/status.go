@@ -48,6 +48,18 @@ type StatusChange struct {
 	ClientID string
 }
 
+// Delivery is what a proof of delivery says of a load.
+type Delivery struct {
+	ReceivedBy string
+	// At is when the driver recorded it.
+	At       time.Time
+	Lat, Lng *float64
+	// Reviewed says that the office accepts the proof now, after it was held;
+	// Note is then what the history says of that.
+	Reviewed bool
+	Note     string
+}
+
 var (
 	// ErrSameStatus is a change to the status a load has already, which whoever
 	// asked may take as done.

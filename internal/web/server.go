@@ -242,13 +242,13 @@ func (s *Server) Handler() http.Handler {
 			r.Get("/driver/config", s.apiDriverConfig)
 			// A file PUT to the API's own upload URL, which is signed; the
 			// app sends no token with it, as with a presigned one.
-			r.Put("/driver/uploads/{id}", s.apiReceiveUpload)
+			r.Put("/driver/uploads/{id}", s.ops.DriverUploadFile)
 			r.Group(func(r chi.Router) {
 				r.Use(perDriver, s.decompressBody, s.requireDriver)
 				r.Post("/driver/logout", asActor(s.ops.DriverSignOut))
 				r.With(s.requireAppVersion).Post("/driver/pin", asActor(s.ops.ChangeDriverPIN))
 				r.With(s.requireAppVersion).Post("/driver/sync", s.apiSync)
-				r.With(s.requireAppVersion).Post("/driver/uploads", s.apiPrepareUploads)
+				r.With(s.requireAppVersion).Post("/driver/uploads", asActor(s.ops.DriverPrepareUploads))
 				r.Post("/driver/push-token", s.ops.RegisterPushToken)
 				r.Post("/driver/diagnostics", asActor(s.replays.Once(s.apiDriverDiagnostics)))
 			})

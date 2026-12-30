@@ -113,7 +113,7 @@ func (c *core) alertsFor(ctx context.Context, tx *database.Tx, ev events.Event) 
 	// Proof the office has reviewed clears the alerts about it, once none
 	// is left waiting.
 	clearHeld := func() {
-		if n, err := q.CountHeldPODs(ctx, db.CountHeldPODsParams{ShipmentID: sh.ID, TenantID: sh.TenantID}); err == nil && n == 0 {
+		if n, err := c.proofs.CountHeld(ctx, tx, sh.TenantID, sh.ID); err == nil && n == 0 {
 			clear(AlertDeliveryHeld, AlertDeliveryOnCanceled)
 		}
 	}

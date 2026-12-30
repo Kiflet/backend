@@ -10,6 +10,7 @@ import (
 	"github.com/kiflet/backend/internal/modules/customer"
 	customerapp "github.com/kiflet/backend/internal/modules/customer/app"
 	"github.com/kiflet/backend/internal/modules/identity"
+	"github.com/kiflet/backend/internal/modules/proof"
 	"github.com/kiflet/backend/internal/modules/shipments"
 	"github.com/kiflet/backend/pkg/logger"
 )
@@ -24,15 +25,15 @@ func newCustomers(s *ShipmentService) customer.Customers {
 		InTx:    s.pool.InTx,
 		LastFix: s.lastFix,
 		Proof:   s.customerProof,
-		ProofFile: func(ctx context.Context, sh shipments.Shipment, n int) (string, error) {
-			pod, err := s.q.GetPODByShipmentID(ctx, db.GetPODByShipmentIDParams{ShipmentID: sh.ID, TenantID: sh.TenantID})
-			if isNoRows(err) {
-				return "", notFound("File not found.")
-			}
+		ProofFile: func(ctx context.Context, sh shipments.Shipment, n int) (proof.Picture, error) {
+			delivery, err := s.proofs.Accepted(ctx, sh.TenantID, sh.ID)
 			if err != nil {
-				return "", err
+				return proof.Picture{}, err
 			}
-			return s.PODMedia(ctx, sh.TenantID, pod.ID, n)
+			if delivery == nil {
+				return proof.Picture{}, notFound("File not found.")
+			}
+			return s.proofs.Picture(ctx, sh.TenantID, sh.ID, delivery.ID, n)
 		},
 		SendCode: func(ctx context.Context, phone string, words func(string) string) error {
 			return s.codes.Send(ctx, identity.NewCode{Phone: phone, Purpose: identity.CodeTracking, Words: words})
@@ -62,18 +63,17 @@ func (s *ShipmentService) lastFix(ctx context.Context, sh shipments.Shipment) (c
 // customerProof is a load's proof of delivery as its receiver sees it, or
 // nil when there is none.
 func (s *ShipmentService) customerProof(ctx context.Context, sh shipments.Shipment) *customer.Proof {
-	pod, err := s.q.GetPODByShipmentID(ctx, db.GetPODByShipmentIDParams{ShipmentID: sh.ID, TenantID: sh.TenantID})
+	delivery, err := s.proofs.Accepted(ctx, sh.TenantID, sh.ID)
 	if err != nil {
-		if !isNoRows(err) {
-			s.log.ErrorContext(ctx, "proof for the confirmation page", logger.Err(err))
-		}
+		s.log.ErrorContext(ctx, "proof for the confirmation page", logger.Err(err))
+	}
+	if delivery == nil {
 		return nil
 	}
-	p := &customer.Proof{ReceivedBy: pod.RecipientName, RecordedAt: pod.RecordedAt, Signature: pod.HasSignature}
-	for _, n := range pod.Photos {
-		p.Photos = append(p.Photos, int(n))
+	return &customer.Proof{
+		ReceivedBy: delivery.ReceivedBy, RecordedAt: delivery.RecordedAt,
+		Signature: delivery.Signed, Photos: delivery.Photos,
 	}
-	return p
 }
 
 // sign is an HMAC of value under the deployment's secret, for the cookie that

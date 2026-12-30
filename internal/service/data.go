@@ -196,13 +196,11 @@ func (s *DataService) DeleteCompany(ctx context.Context, p *Principal, id uuid.U
 			return err
 		}
 		keys = append(keys, docs...)
-		if s.uploads != nil {
-			uploaded, err := s.uploads.TenantKeys(ctx, q.Conn(), id)
-			if err != nil {
-				return err
-			}
-			keys = append(keys, uploaded...)
+		uploaded, err := s.uploads.TenantKeys(ctx, q.Conn(), id)
+		if err != nil {
+			return err
 		}
+		keys = append(keys, uploaded...)
 		voided, err := q.VoidTenantInvoices(ctx, database.OrNull(id))
 		if err != nil {
 			return err

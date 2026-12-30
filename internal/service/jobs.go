@@ -10,7 +10,6 @@ import (
 	"github.com/kiflet/backend/internal/db"
 	"github.com/kiflet/backend/internal/model"
 	"github.com/kiflet/backend/internal/modules/driversync"
-	"github.com/kiflet/backend/internal/modules/proof"
 	"github.com/kiflet/backend/internal/platform/database"
 	"github.com/kiflet/backend/internal/platform/idempotency"
 	"github.com/kiflet/backend/pkg/logger"
@@ -304,10 +303,8 @@ func (j *Jobs) Retention(ctx context.Context) error {
 	drivers, err := j.feed.Prune(ctx, now.Add(-driversync.Retention))
 	some("drivers' change feeds", drivers, err)
 	part("phones and their reports", j.devices.PruneDevices(ctx, now))
-	if j.uploads != nil {
-		n, err := j.uploads.Expire(ctx, now.Add(-proof.Retention))
-		some("uploads no delivery used", int64(n), err)
-	}
+	files, err := j.uploads.Expire(ctx)
+	some("uploads no delivery used", int64(files), err)
 	part("broadcasts", j.q.DeleteOldBroadcasts(ctx, before(retainBroadcasts)))
 	part("sign-ups", j.access.DeleteOldSignUps(ctx, now))
 	part("sessions", j.sessions.DeleteExpired(ctx))

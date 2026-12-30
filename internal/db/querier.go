@@ -35,8 +35,6 @@ type Querier interface {
 	AcknowledgeStalePickupAlerts(ctx context.Context) error
 	AddBillingNotice(ctx context.Context, arg AddBillingNoticeParams) (int64, error)
 	AddBroadcastRecipient(ctx context.Context, arg AddBroadcastRecipientParams) error
-	// A stored file of a proof: position 0 is the signature, 1, 2… the photos.
-	AddPODMedia(ctx context.Context, arg AddPODMediaParams) error
 	AddSupportMessage(ctx context.Context, arg AddSupportMessageParams) (SupportMessage, error)
 	// tenant: none, a setting for this transaction, not a table.
 	// Lets this transaction change the append-only audit log and shipment
@@ -75,7 +73,6 @@ type Querier interface {
 	ClaimWebhooksByIDs(ctx context.Context, ids []uuid.UUID) ([]WebhookDelivery, error)
 	CountActiveAPIKeys(ctx context.Context, tenantID uuid.UUID) (int64, error)
 	CountAlerts(ctx context.Context, arg CountAlertsParams) (int64, error)
-	CountHeldPODs(ctx context.Context, arg CountHeldPODsParams) (int64, error)
 	CountOpenRenewals(ctx context.Context, tenantID *uuid.UUID) (int64, error)
 	// In SMS parts: a long text counts as several.
 	CountSMSSentBetween(ctx context.Context, arg CountSMSSentBetweenParams) (int64, error)
@@ -94,7 +91,6 @@ type Querier interface {
 	CreateAlert(ctx context.Context, arg CreateAlertParams) (Alert, error)
 	CreateBroadcast(ctx context.Context, arg CreateBroadcastParams) (Broadcast, error)
 	CreateInvoice(ctx context.Context, arg CreateInvoiceParams) (Invoice, error)
-	CreatePOD(ctx context.Context, arg CreatePODParams) (uuid.UUID, error)
 	CreatePayment(ctx context.Context, arg CreatePaymentParams) (Payment, error)
 	// The people running Kiflet: every company's audit log, support tickets
 	// and the background jobs (FR-042 AC-042.7, FR-049).
@@ -176,7 +172,6 @@ type Querier interface {
 	GetDriverDeliveryCounts(ctx context.Context, arg GetDriverDeliveryCountsParams) (GetDriverDeliveryCountsRow, error)
 	// One driver's record over a period, for the driver page.
 	GetDriverPerformance(ctx context.Context, arg GetDriverPerformanceParams) (GetDriverPerformanceRow, error)
-	GetHeldPOD(ctx context.Context, arg GetHeldPODParams) (GetHeldPODRow, error)
 	GetInvoice(ctx context.Context, arg GetInvoiceParams) (Invoice, error)
 	// ---------------------------------------------------------------------------
 	// The platform operator's view.
@@ -199,11 +194,6 @@ type Querier interface {
 	GetOpenPlanInvoice(ctx context.Context, tenantID *uuid.UUID) (Invoice, error)
 	// The renewal invoice waiting for payment, if any. There is at most one.
 	GetOpenRenewal(ctx context.Context, tenantID *uuid.UUID) (Invoice, error)
-	// The device's identifier for a proof: a replayed upload finds the first.
-	GetPODByClientID(ctx context.Context, arg GetPODByClientIDParams) (GetPODByClientIDRow, error)
-	GetPODByShipmentID(ctx context.Context, arg GetPODByShipmentIDParams) (GetPODByShipmentIDRow, error)
-	// The stored file n of a proof (0 the signature, then the photos).
-	GetPODMediaKey(ctx context.Context, arg GetPODMediaKeyParams) (GetPODMediaKeyRow, error)
 	GetPayment(ctx context.Context, arg GetPaymentParams) (GetPaymentRow, error)
 	// What the stand-in payment prompt shows: the reference is the secret.
 	GetPaymentByReference(ctx context.Context, reference string) (GetPaymentByReferenceRow, error)
@@ -293,10 +283,6 @@ type Querier interface {
 	// tenant: none, the platform's own page, for operators.
 	ListPlatformAdmins(ctx context.Context) ([]ListPlatformAdminsRow, error)
 	ListRecentPayments(ctx context.Context, limit int32) ([]ListRecentPaymentsRow, error)
-	// Who signed for each receiver's deliveries in the last year, newest first,
-	// so the driver app can suggest the name (AC-020.4). The receiver is the
-	// consignee, or the customer when the shipment names none.
-	ListRecentRecipients(ctx context.Context, arg ListRecentRecipientsParams) ([]ListRecentRecipientsRow, error)
 	ListRecentShipmentsByVehicle(ctx context.Context, arg ListRecentShipmentsByVehicleParams) ([]ListRecentShipmentsByVehicleRow, error)
 	// tenant: none, the alerts job, across every company; each phone is matched to its own driver's loads.
 	// Loads on the road whose driver's phone, the one that synced last, has said
@@ -306,8 +292,6 @@ type Querier interface {
 	// the episode.
 	ListRecordingStopped(ctx context.Context) ([]ListRecordingStoppedRow, error)
 	ListRefundsDue(ctx context.Context) ([]ListRefundsDueRow, error)
-	// Proofs of delivery held for the office to review, and those it dismissed.
-	ListReviewPODs(ctx context.Context, arg ListReviewPODsParams) ([]ListReviewPODsRow, error)
 	// Across tenants. Loads on the road whose truck is heading away from the
 	// destination: its latest fix, from the last half hour, is more than
 	// the company's route_km (alert_rules) further from the destination than a
@@ -441,7 +425,6 @@ type Querier interface {
 	RequeueStuckWebhooks(ctx context.Context) error
 	// Sends a message again, from the start of its retries.
 	ResendWebhook(ctx context.Context, arg ResendWebhookParams) (WebhookDelivery, error)
-	ReviewPOD(ctx context.Context, arg ReviewPODParams) error
 	RevokeAPIKey(ctx context.Context, arg RevokeAPIKeyParams) (ApiKey, error)
 	// tenant: none, the company itself, by its ID; the caller holds it from the principal or the payment.
 	// Writes a company's subscription as the billing service decided it. The

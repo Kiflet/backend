@@ -6,10 +6,8 @@ import (
 	"net/http"
 
 	chimw "github.com/go-chi/chi/v5/middleware"
-	"github.com/google/uuid"
 
 	apihttp "github.com/kiflet/backend/internal/http"
-	"github.com/kiflet/backend/internal/modules/shipments"
 	"github.com/kiflet/backend/internal/platform/versions"
 	"github.com/kiflet/backend/internal/service"
 )
@@ -23,22 +21,6 @@ import (
 // which the service checks once it has locked the record.
 func ifMatch(r *http.Request) context.Context {
 	return service.ExpectVersions(r.Context(), versions.Parse(r.Header.Get("If-Match")))
-}
-
-// writeShipment answers with a shipment and its ETag.
-func (s *Server) writeShipment(w http.ResponseWriter, r *http.Request, status int, sh shipments.Shipment) {
-	w.Header().Set("ETag", versions.Tag(sh.Version))
-	writeJSON(w, status, s.toAPIShipment(r, sh))
-}
-
-// apiChangeError answers a change the service refused. A version
-// mismatch is answered 412 with the shipment as it is now, so the client
-// can show it and try again from it.
-func (s *Server) apiChangeError(w http.ResponseWriter, r *http.Request, id uuid.UUID, err error) {
-	s.changeRefused(w, r, err, func() (int32, any, error) {
-		cur, err := s.svc.Shipments.Get(r.Context(), apiActor(r).TenantID, id)
-		return cur.Version, s.toAPIShipment(r, cur), err
-	})
 }
 
 // changeRefused answers a change that was refused: a version mismatch with
