@@ -19,6 +19,8 @@ import (
 	"github.com/kiflet/backend/internal/modules/identity"
 	identityapp "github.com/kiflet/backend/internal/modules/identity/app"
 	identityhttp "github.com/kiflet/backend/internal/modules/identity/http"
+	integrationsapp "github.com/kiflet/backend/internal/modules/integrations/app"
+	integrationshttp "github.com/kiflet/backend/internal/modules/integrations/http"
 	messagingapp "github.com/kiflet/backend/internal/modules/messaging/app"
 	messaginghttp "github.com/kiflet/backend/internal/modules/messaging/http"
 	notifyapp "github.com/kiflet/backend/internal/modules/notify/app"
@@ -60,6 +62,8 @@ type modules struct {
 	uploads    *proofapp.Uploads
 	proofs     *proofapp.Proofs
 	broadcasts *messagingapp.Broadcasts
+	keys       *integrationsapp.Keys
+	webhooks   *integrationsapp.Webhooks
 	pushes     *notifyapp.Pushes
 	texts      *notifyapp.Texts
 	emails     *notifyapp.Emails
@@ -108,6 +112,14 @@ func newModules(
 	m.broadcasts = messagingapp.NewBroadcasts(messagingapp.Deps{
 		DB: pool, Companies: m.companies, Texts: m.texts, Bus: bus, Audit: auditLog, Now: time.Now,
 	})
+	m.keys = integrationsapp.NewKeys(integrationsapp.KeysDeps{
+		DB: pool, Companies: m.companies, Audit: auditLog, Log: component(log, "api keys"), SupportEmail: cfg.Support.Email,
+	})
+	m.webhooks = integrationsapp.NewWebhooks(integrationsapp.WebhooksDeps{
+		DB: pool, Companies: m.companies, Audit: auditLog, Work: handoff, Log: component(log, "webhooks"),
+		Product: cfg.AppName, Site: cfg.PublicURL, Anywhere: cfg.PrivateWebhooks, Now: time.Now,
+	})
+	bus.Within("shipment.*", m.webhooks.Follow)
 	m.emails = notifyapp.NewEmails(notifyapp.EmailsDeps{
 		DB: pool, Sender: outside.mail, Work: handoff, AppName: cfg.AppName, Now: time.Now, Log: log,
 	})
@@ -129,7 +141,7 @@ func (m modules) forServices() service.Deps {
 		Audit: m.audit, Companies: m.companies, Sessions: m.sessions, Codes: m.codes, Access: m.access, Users: m.users,
 		Fleet: fleetapp.Fleet{}, Shipments: m.shipments, Feed: m.feed, Phones: m.phones,
 		Pushes: m.pushes, Texts: m.texts, Emails: m.emails, Proofs: m.proofs, Uploads: m.uploads,
-		Partitions: m.tracking.partitions, Broadcasts: m.broadcasts, Alerts: m.alerts.alerts, Checks: m.alerts.checks,
+		Partitions: m.tracking.partitions, Broadcasts: m.broadcasts, Webhooks: m.webhooks, Alerts: m.alerts.alerts, Checks: m.alerts.checks,
 	}
 }
 
@@ -167,7 +179,8 @@ func newFleet(cfg *config.Config, pool *database.Pool, mods modules, svc *servic
 		}),
 	}
 	f.operations = fleethttp.New(fleethttp.Deps{
-		Vehicles: f.vehicles, Drivers: f.drivers, Papers: f.papers, Site: cfg.PublicURL, Today: today,
+		Vehicles: f.vehicles, Drivers: f.drivers, Directory: f.drivers, Papers: f.papers, Site: cfg.PublicURL,
+		Today:    today,
 		ReadOnly: readOnly,
 	})
 	return f
@@ -403,6 +416,7 @@ type operations struct {
 	*driversyncOperations
 	*fleetOperations
 	*identityOperations
+	*integrationsOperations
 	*messagingOperations
 	*notifyOperations
 	*proofOperations
@@ -413,18 +427,19 @@ type operations struct {
 
 // These name the modules' Handlers, since each module's type has that name.
 type (
-	alertsOperations     = alertshttp.Handler
-	auditOperations      = audithttp.Handler
-	customerOperations   = customerhttp.Handler
-	driversyncOperations = driversynchttp.Handler
-	fleetOperations      = fleethttp.Handler
-	identityOperations   = identityhttp.Handler
-	messagingOperations  = messaginghttp.Handler
-	notifyOperations     = notifyhttp.Handler
-	proofOperations      = proofhttp.Handler
-	shipmentsOperations  = shipmentshttp.Handler
-	tenancyOperations    = tenancyhttp.Handler
-	trackingOperations   = trackinghttp.Handler
+	alertsOperations       = alertshttp.Handler
+	auditOperations        = audithttp.Handler
+	customerOperations     = customerhttp.Handler
+	driversyncOperations   = driversynchttp.Handler
+	fleetOperations        = fleethttp.Handler
+	identityOperations     = identityhttp.Handler
+	integrationsOperations = integrationshttp.Handler
+	messagingOperations    = messaginghttp.Handler
+	notifyOperations       = notifyhttp.Handler
+	proofOperations        = proofhttp.Handler
+	shipmentsOperations    = shipmentshttp.Handler
+	tenancyOperations      = tenancyhttp.Handler
+	trackingOperations     = trackinghttp.Handler
 )
 
 // settings are what the business services need of the deployment's.
@@ -437,6 +452,5 @@ func settings(cfg *config.Config) service.Settings {
 		SupportEmail:    cfg.Support.Email,
 		BankDetails:     cfg.Payments.BankDetails,
 		RetainShipments: time.Duration(cfg.RetainShipmentDays) * 24 * time.Hour,
-		PrivateWebhooks: cfg.PrivateWebhooks,
 	}
 }

@@ -8,7 +8,7 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
-	"github.com/kiflet/backend/internal/service"
+	integrationsdomain "github.com/kiflet/backend/internal/modules/integrations/domain"
 )
 
 // TestAsyncAPIMatchesTheCode: api/asyncapi/live.yaml has a message for each kind of
@@ -19,7 +19,7 @@ func TestAsyncAPIMatchesTheCode(t *testing.T) {
 	if got := asyncMessages(t, "../api/asyncapi/live.yaml"); !slices.Equal(got, sent) {
 		t.Errorf("api/asyncapi/live.yaml has %v; the code sends %v", got, sent)
 	}
-	webhooks := slices.Sorted(slices.Values(append(slices.Clone(service.WebhookEvents), service.WebhookTest)))
+	webhooks := slices.Sorted(slices.Values(append(slices.Clone(integrationsdomain.Events), integrationsdomain.Test)))
 	if got := asyncMessages(t, "../api/asyncapi/webhooks.yaml"); !slices.Equal(got, webhooks) {
 		t.Errorf("api/asyncapi/webhooks.yaml has %v; the code sends %v", got, webhooks)
 	}

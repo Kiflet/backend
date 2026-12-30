@@ -43,14 +43,6 @@ type Querier interface {
 	// asked since checked_before. No row means another check is under way or
 	// was recent.
 	ClaimPaymentCheck(ctx context.Context, arg ClaimPaymentCheckParams) (Payment, error)
-	// tenant: none, the webhook queue, which delivers every company's events.
-	// The five-minute lease of ClaimQueuedEmails. A paused endpoint's messages
-	// wait for it.
-	ClaimQueuedWebhooks(ctx context.Context, limit int32) ([]WebhookDelivery, error)
-	// tenant: none, the webhook queue, which delivers every company's events.
-	// As ClaimSMSByIDs (webhook.deliver); a paused endpoint's wait.
-	ClaimWebhooksByIDs(ctx context.Context, ids []uuid.UUID) ([]WebhookDelivery, error)
-	CountActiveAPIKeys(ctx context.Context, tenantID uuid.UUID) (int64, error)
 	CountOpenRenewals(ctx context.Context, tenantID *uuid.UUID) (int64, error)
 	// In SMS parts: a long text counts as several.
 	CountSMSSentBetween(ctx context.Context, arg CountSMSSentBetweenParams) (int64, error)
@@ -58,25 +50,17 @@ type Querier interface {
 	CountTicketsByStatus(ctx context.Context) ([]CountTicketsByStatusRow, error)
 	// tenant: none, the platform's own page, for operators.
 	CountWaitingTickets(ctx context.Context) (int64, error)
-	CountWebhookEndpoints(ctx context.Context, tenantID uuid.UUID) (int64, error)
-	// The public API's keys (FR-046).
-	CreateAPIKey(ctx context.Context, arg CreateAPIKeyParams) (ApiKey, error)
 	CreateInvoice(ctx context.Context, arg CreateInvoiceParams) (Invoice, error)
 	CreatePayment(ctx context.Context, arg CreatePaymentParams) (Payment, error)
 	// The people running Kiflet: every company's audit log, support tickets
 	// and the background jobs (FR-042 AC-042.7, FR-049).
 	CreateSupportTicket(ctx context.Context, arg CreateSupportTicketParams) (SupportTicket, error)
-	// Webhooks (FR-047): a company's endpoints, and the outbox of messages to
-	// them.
-	CreateWebhookEndpoint(ctx context.Context, arg CreateWebhookEndpointParams) (WebhookEndpoint, error)
 	// tenant: none, loads the caller has already chosen (one company's, or those past retention), by ID.
 	DeleteDocumentsForShipments(ctx context.Context, ids []uuid.UUID) error
 	// Texts and emails that went to the person, with their number or address.
 	DeleteMessagesToPerson(ctx context.Context, arg DeleteMessagesToPersonParams) error
 	// tenant: none, retention, across every company.
 	DeleteOldProcessedMessages(ctx context.Context, before time.Time) error
-	// tenant: none, retention, across every company.
-	DeleteOldWebhookDeliveries(ctx context.Context, createdAt time.Time) error
 	// tenant: none, loads the caller has already chosen (one company's, or those past retention), by ID.
 	DeletePODMediaForShipments(ctx context.Context, ids []uuid.UUID) error
 	// tenant: none, retention, across every company.
@@ -85,16 +69,6 @@ type Querier interface {
 	DeleteShipmentTexts(ctx context.Context, ids []uuid.UUID) error
 	// tenant: none, deleting the company itself, by its ID, inside purgeTx.
 	DeleteTenant(ctx context.Context, id uuid.UUID) error
-	DeleteWebhookEndpoint(ctx context.Context, arg DeleteWebhookEndpointParams) (WebhookEndpoint, error)
-	// tenant: none, the webhook queue, which delivers every company's events.
-	// Not a paused endpoint's: they would go round until it is resumed.
-	// order: any, among those due at one moment: each is sent on its own.
-	DueWebhookIDs(ctx context.Context, maxMessages int32) ([]uuid.UUID, error)
-	// A message to one endpoint, whatever it asked for: a test.
-	EnqueueWebhookTo(ctx context.Context, arg EnqueueWebhookToParams) (WebhookDelivery, error)
-	// One message to each of the company's endpoints that asked for this
-	// event. A paused endpoint's wait for it to be resumed.
-	EnqueueWebhooks(ctx context.Context, arg EnqueueWebhooksParams) ([]uuid.UUID, error)
 	// tenant: none, retention, across every company.
 	// A prompt nobody answered. A late approval is still honoured.
 	ExpirePendingPayments(ctx context.Context, createdAt time.Time) error
@@ -112,8 +86,6 @@ type Querier interface {
 	FinishPayment(ctx context.Context, arg FinishPaymentParams) error
 	// tenant: none, a payment the caller has already found, by its ID.
 	FlagRefundDue(ctx context.Context, arg FlagRefundDueParams) error
-	// The one query not scoped by company: the key is what says which company.
-	GetAPIKeyByHash(ctx context.Context, keyHash string) (GetAPIKeyByHashRow, error)
 	GetCompanyTicket(ctx context.Context, arg GetCompanyTicketParams) (GetCompanyTicketRow, error)
 	GetDriverDeliveryCounts(ctx context.Context, arg GetDriverDeliveryCountsParams) (GetDriverDeliveryCountsRow, error)
 	// One driver's record over a period, for the driver page.
@@ -149,19 +121,12 @@ type Querier interface {
 	GetTenantForUpdate(ctx context.Context, id uuid.UUID) (Tenant, error)
 	// Only for the platform admin, who answers every company.
 	GetTicketForPlatform(ctx context.Context, id uuid.UUID) (GetTicketForPlatformRow, error)
-	GetWebhookEndpoint(ctx context.Context, arg GetWebhookEndpointParams) (WebhookEndpoint, error)
-	GetWebhookEndpointForUpdate(ctx context.Context, arg GetWebhookEndpointForUpdateParams) (WebhookEndpoint, error)
-	// tenant: none, the webhook queue, which delivers every company's events.
-	// Where a claimed message goes, read as it is sent: a changed address or
-	// secret applies to messages still waiting.
-	GetWebhookTarget(ctx context.Context, id uuid.UUID) (GetWebhookTargetRow, error)
 	// tenant: none, the whole database's backups, which scripts/backup.sh records.
 	LastBackup(ctx context.Context) (*time.Time, error)
 	// tenant: none, the platform's background jobs, which serve every company.
 	// Takes a timed job's lease unless another worker holds it. true when
 	// taken.
 	LeaseJob(ctx context.Context, arg LeaseJobParams) (bool, error)
-	ListAPIKeys(ctx context.Context, tenantID uuid.UUID) ([]ApiKey, error)
 	ListAllInvoices(ctx context.Context, arg ListAllInvoicesParams) ([]ListAllInvoicesRow, error)
 	// The company's active admins with an email address: invoices and billing
 	// notices go to those who confirmed theirs.
@@ -220,9 +185,6 @@ type Querier interface {
 	// Trials ending before $1 whose end hasn't been announced yet. The episode
 	// is the end time, so an extended trial is announced again.
 	ListTrialsEnding(ctx context.Context, trialEndsAt *time.Time) ([]Tenant, error)
-	ListWebhookDeliveries(ctx context.Context, arg ListWebhookDeliveriesParams) ([]ListWebhookDeliveriesRow, error)
-	// One that has delivered nothing did so last at Go's zero time.
-	ListWebhookEndpoints(ctx context.Context, tenantID uuid.UUID) ([]ListWebhookEndpointsRow, error)
 	LockInvoice(ctx context.Context, arg LockInvoiceParams) (Invoice, error)
 	// tenant: none, a provider quotes the invoice by its number, which is unique across companies; the invoice carries its company.
 	LockInvoiceByNumber(ctx context.Context, number string) (Invoice, error)
@@ -247,12 +209,6 @@ type Querier interface {
 	MarkOutboxSent(ctx context.Context, ids []uuid.UUID) error
 	// tenant: none, an operator's action on any company's payment.
 	MarkPaymentRefunded(ctx context.Context, arg MarkPaymentRefundedParams) error
-	// tenant: none, the webhook queue, which delivers every company's events.
-	MarkWebhookDelivered(ctx context.Context, arg MarkWebhookDeliveredParams) error
-	// tenant: none, the webhook queue, which delivers every company's events.
-	MarkWebhookFailed(ctx context.Context, arg MarkWebhookFailedParams) error
-	// tenant: none, the webhook queue, which delivers every company's events.
-	MarkWebhookRetry(ctx context.Context, arg MarkWebhookRetryParams) error
 	// tenant: none, invoice numbers are the platform's, one sequence for every company.
 	// Moves the year's counter within the caller's transaction, so numbers have
 	// no gaps.
@@ -273,9 +229,6 @@ type Querier interface {
 	RecordJobRun(ctx context.Context, arg RecordJobRunParams) error
 	// tenant: none, the platform's background jobs, which serve every company.
 	ReleaseJob(ctx context.Context, name string) error
-	// tenant: none, the webhook queue, which delivers every company's events.
-	// As ReleaseEmails.
-	ReleaseWebhooks(ctx context.Context, ids []uuid.UUID) error
 	// Why shipments were cancelled, and how many of them after the cargo had
 	// left: a refused or returned load cost a trip.
 	// order: a row for each reason.
@@ -298,11 +251,6 @@ type Querier interface {
 	// order: a row for each two towns.
 	ReportRoutes(ctx context.Context, arg ReportRoutesParams) ([]ReportRoutesRow, error)
 	ReportSummary(ctx context.Context, arg ReportSummaryParams) (ReportSummaryRow, error)
-	// tenant: none, the webhook queue, which delivers every company's events.
-	RequeueStuckWebhooks(ctx context.Context) error
-	// Sends a message again, from the start of its retries.
-	ResendWebhook(ctx context.Context, arg ResendWebhookParams) (WebhookDelivery, error)
-	RevokeAPIKey(ctx context.Context, arg RevokeAPIKeyParams) (ApiKey, error)
 	// tenant: none, the company itself, by its ID; the caller holds it from the principal or the payment.
 	// Writes a company's subscription as the billing service decided it. The
 	// month's text allowance only ever rises until the month ends.
@@ -317,15 +265,9 @@ type Querier interface {
 	SetSupportTicketStatus(ctx context.Context, arg SetSupportTicketStatusParams) error
 	// tenant: none, the company itself, by its ID; the caller holds it from the principal or the payment.
 	SetTrialEnd(ctx context.Context, arg SetTrialEndParams) error
-	SetWebhookEndpointActive(ctx context.Context, arg SetWebhookEndpointActiveParams) (WebhookEndpoint, error)
-	SetWebhookSecret(ctx context.Context, arg SetWebhookSecretParams) (WebhookEndpoint, error)
 	// tenant: none, the platform's revenue, across every company, for operators.
 	SumPaidSince(ctx context.Context, completedAt *time.Time) (int64, error)
 	TenantForDeletion(ctx context.Context, id uuid.UUID) (TenantForDeletionRow, error)
-	// tenant: none, the key that was just authenticated, by its ID.
-	// At most one write a minute, however busy the key.
-	TouchAPIKey(ctx context.Context, id uuid.UUID) error
-	UpdateWebhookEndpoint(ctx context.Context, arg UpdateWebhookEndpointParams) (WebhookEndpoint, error)
 	VoidInvoice(ctx context.Context, arg VoidInvoiceParams) (int64, error)
 	// For the billing job, across companies: a plan invoice left unpaid past
 	// its due date lapses, since its price was worked out for that moment.

@@ -91,7 +91,7 @@ func (e *Emails) Deliver(ctx context.Context, ids []uuid.UUID) error {
 }
 
 func (e *Emails) sendDue(ctx context.Context) {
-	err := sendDue(ctx, func(ctx context.Context) ([]store.Email, error) {
+	err := work.SendDue(ctx, func(ctx context.Context) ([]store.Email, error) {
 		return e.q.ClaimEmails(ctx, claimBatch)
 	}, e.sendAll)
 	if err != nil {
@@ -116,7 +116,7 @@ func (e *Emails) handBack(ctx context.Context, emails []store.Email) {
 	for i, m := range emails {
 		ids[i] = m.ID
 	}
-	if err := handBack(ctx, e.q.ReleaseEmails, ids); err != nil {
+	if err := work.HandBack(ctx, e.q.ReleaseEmails, ids); err != nil {
 		e.log.WarnContext(ctx, "hand back claimed email", logger.Err(err), slog.Int("emails", len(ids)))
 	}
 }

@@ -20,6 +20,7 @@ import (
 	fleetapp "github.com/kiflet/backend/internal/modules/fleet/app"
 	identityapp "github.com/kiflet/backend/internal/modules/identity/app"
 	identityhttp "github.com/kiflet/backend/internal/modules/identity/http"
+	integrationshttp "github.com/kiflet/backend/internal/modules/integrations/http"
 	messaginghttp "github.com/kiflet/backend/internal/modules/messaging/http"
 	proofapp "github.com/kiflet/backend/internal/modules/proof/app"
 	shipmentsapp "github.com/kiflet/backend/internal/modules/shipments/app"
@@ -115,7 +116,7 @@ func New(cfg *config.Config, raw *pgxpool.Pool, log *slog.Logger, opts Options) 
 	mods.alerts = newAlerts(cfg, conns.pool, bus, mods, updates)
 	deps := mods.forServices()
 	deps.Bus, deps.Pool, deps.Direct, deps.Log, deps.Settings = bus, conns.pool, conns.direct, log, settings(cfg)
-	deps.Live, deps.Work = updates, handoff
+	deps.Live = updates
 	deps.Storage, deps.Payments = outside.storage, outside.payments
 	svc := service.New(deps)
 	fleet := newFleet(cfg, conns.pool, mods, svc)
@@ -137,6 +138,9 @@ func New(cfg *config.Config, raw *pgxpool.Pool, log *slog.Logger, opts Options) 
 		driversyncOperations: phones.operations,
 		customerOperations:   newCustomers(cfg, conns.pool, mods, log), fleetOperations: fleet.operations,
 		identityOperations: people.operations, notifyOperations: notify.operations,
+		integrationsOperations: integrationshttp.New(integrationshttp.Deps{
+			Keys: mods.keys, Webhooks: mods.webhooks, Messages: mods.webhooks, Site: cfg.PublicURL,
+		}),
 		messagingOperations: messaginghttp.New(mods.broadcasts, time.Now),
 		proofOperations:     newProofs(cfg, mods, loads),
 		shipmentsOperations: loads.operations, tenancyOperations: newSettings(cfg, mods, notify.wording),
@@ -145,7 +149,7 @@ func New(cfg *config.Config, raw *pgxpool.Pool, log *slog.Logger, opts Options) 
 	served := web.Modules{
 		Operations: ops, Noted: phones.operations.Noted,
 		Board: loads.board, Whereabouts: mods.tracking.fleet, Alerts: mods.alerts.inbox,
-		Texts:     notify.callbacks,
+		Texts: notify.callbacks, Keys: mods.keys,
 		Companies: mods.companies, Sessions: mods.sessions, Access: mods.access, Cookies: cookies,
 	}
 	srv, err := web.New(cfg, svc, conns.pool, hub, conns.redis, served, log)
@@ -154,7 +158,7 @@ func New(cfg *config.Config, raw *pgxpool.Pool, log *slog.Logger, opts Options) 
 	}
 	w := workers{
 		cfg: cfg, conns: conns, live: carrier, queues: queues, tracking: mods.tracking, work: handoff,
-		tell: tell, texts: mods.texts, emails: mods.emails, svc: svc, noJobs: opts.NoJobs, log: log,
+		tell: tell, texts: mods.texts, emails: mods.emails, webhooks: mods.webhooks, svc: svc, noJobs: opts.NoJobs, log: log,
 	}
 	log.Info("roles", slog.String("roles", cfg.Roles.String()))
 	return &App{

@@ -102,6 +102,7 @@ func request(t *testing.T, d Deps, role, method, path, body string, header http.
 	r.Post("/drivers/{id}/licence-reminder", ops.RemindLicence)
 	r.Get("/drivers/roster", ops.GetRoster)
 	r.Get("/drivers/options", ops.GetDriverOptions)
+	r.Get("/drivers", ops.ListDrivers)
 	r.Post("/drivers", ops.CreateDriver)
 	r.Get("/drivers/{id}", ops.GetDriver)
 	r.Patch("/drivers/{id}", ops.UpdateDriver)

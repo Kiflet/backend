@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"math"
 	"strconv"
-	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -46,10 +45,6 @@ func toText(s string) *string {
 		return nil
 	}
 	return &s
-}
-
-func (c *core) formatWhen(t time.Time) string {
-	return t.In(c.cfg.Location).Format("Mon 2 Jan 15:04")
 }
 
 // truncate is s, or its first n letters when it is longer.
@@ -115,13 +110,6 @@ func deref[T any](p *T) T {
 }
 
 func ptr[T any](v T) *T { return &v }
-
-func uuidString(u uuid.UUID) string {
-	if u == uuid.Nil {
-		return ""
-	}
-	return u.String()
-}
 
 // pageBounds converts a 1-based page into LIMIT/OFFSET, bounding the page size.
 func pageBounds(page, perPage int) (limit, offset int32) {

@@ -135,6 +135,20 @@ func ReadablePages(next http.Handler) http.Handler {
 	})
 }
 
+// ReadableFlag passes over a parameter that is neither true nor false, instead of refusing
+// the request for it, as the operation always has.
+func ReadableFlag(name string, next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		q := r.URL.Query()
+		if asked := q.Get(name); q.Has(name) && asked != "true" && asked != "false" {
+			q.Del(name)
+			r = r.Clone(r.Context())
+			r.URL.RawQuery = q.Encode()
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
 // Mismatch is the error of a change made from a copy that is no longer
 // current, which is answered with the record as it is now.
 func Mismatch(ctx context.Context) api.Error {

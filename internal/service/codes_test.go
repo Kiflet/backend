@@ -9,6 +9,7 @@ import (
 	driversyncdomain "github.com/kiflet/backend/internal/modules/driversync/domain"
 	fleet "github.com/kiflet/backend/internal/modules/fleet/domain"
 	identity "github.com/kiflet/backend/internal/modules/identity/domain"
+	integrationsdomain "github.com/kiflet/backend/internal/modules/integrations/domain"
 	notifydomain "github.com/kiflet/backend/internal/modules/notify/domain"
 	"github.com/kiflet/backend/internal/modules/proof"
 	shipdomain "github.com/kiflet/backend/internal/modules/shipments/domain"
@@ -80,8 +81,8 @@ func TestEveryCodeHasWords(t *testing.T) {
 		{text.Office, text.KindCycle, []string{model.CycleMonthly, model.CycleAnnual}},
 		{text.Office, text.KindAlertChannel, append([]string{alertsdomain.Own}, alertsdomain.Choices...)},
 		{text.Office, text.KindCustomerText, codesOf(notifydomain.CustomerTexts())},
-		{text.Office, text.KindWebhookEvent, append([]string{WebhookTest}, WebhookEvents...)},
-		{text.Office, text.KindWebhookState, WebhookStates},
+		{text.Office, text.KindWebhookEvent, append([]string{integrationsdomain.Test}, integrationsdomain.Events...)},
+		{text.Office, text.KindWebhookState, codesOf(integrationsdomain.States)},
 		{text.Office, text.KindSMSState, codesOf(notifydomain.States)},
 		{text.Office, text.KindSMSCode, codesOf(notifydomain.ReportCodes())},
 		{text.Driver, text.KindMove, moves},

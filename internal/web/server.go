@@ -71,6 +71,7 @@ type Server struct {
 	// alerts are what the office is told of, for the overview.
 	alerts    Alerts
 	texts     TextCallbacks
+	keys      Keys
 	companies Companies
 	sessions  Sessions
 	access    Access
@@ -114,6 +115,11 @@ type Companies interface {
 	SetActive(ctx context.Context, by identity.Actor, id uuid.UUID, active bool) error
 }
 
+// Keys say which company's own system is asking (integrations/app.Keys).
+type Keys interface {
+	Authenticate(ctx context.Context, key string, from identity.ClientInfo) (identity.Actor, error)
+}
+
 // TextCallbacks answer the SMS provider's calls (notify/http.Callbacks).
 type TextCallbacks interface {
 	Received(w http.ResponseWriter, r *http.Request)
@@ -129,6 +135,7 @@ type Modules struct {
 	Whereabouts Whereabouts
 	Alerts      Alerts
 	Texts       TextCallbacks
+	Keys        Keys
 	Companies   Companies
 	Sessions    Sessions
 	Access      Access
@@ -163,7 +170,7 @@ func New(cfg *config.Config, svc *service.Services, pool *database.Pool, hub *we
 	s := &Server{
 		cfg: cfg, svc: svc, log: log, hub: hub, pool: pool, assets: assets, started: time.Now(), redis: rdb,
 		replays: apihttp.NewReplays(svc.Idempotency, log),
-		ops:     modules.Operations, noted: modules.Noted, board: modules.Board, whereabouts: modules.Whereabouts, alerts: modules.Alerts, texts: modules.Texts, companies: modules.Companies,
+		ops:     modules.Operations, noted: modules.Noted, board: modules.Board, whereabouts: modules.Whereabouts, alerts: modules.Alerts, texts: modules.Texts, keys: modules.Keys, companies: modules.Companies,
 		sessions: modules.Sessions, access: modules.Access, cookies: modules.Cookies,
 		mockSMS: cfg.SMS.Provider == config.Mock, mockMail: cfg.Mail.Provider == config.Mock,
 	}

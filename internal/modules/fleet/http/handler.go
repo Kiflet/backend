@@ -39,6 +39,11 @@ type drivers interface {
 	RemoveDetails(ctx context.Context, by identity.Actor, id uuid.UUID) error
 }
 
+// directory is the list of drivers that the public API gives (app.Drivers).
+type directory interface {
+	Find(ctx context.Context, tenantID uuid.UUID, f app.DriverFilter) ([]domain.ListedDriver, error)
+}
+
 // papers are the use cases about papers (app.Papers).
 type papers interface {
 	RemindDriver(ctx context.Context, by identity.Actor, driverID uuid.UUID) error
@@ -46,19 +51,21 @@ type papers interface {
 
 // Handler answers the operations.
 type Handler struct {
-	vehicles vehicles
-	drivers  drivers
-	papers   papers
-	site     string
-	readOnly func(*identity.Principal) bool
-	today    func() time.Time
+	vehicles  vehicles
+	drivers   drivers
+	directory directory
+	papers    papers
+	site      string
+	readOnly  func(*identity.Principal) bool
+	today     func() time.Time
 }
 
 // Deps are what a Handler needs.
 type Deps struct {
-	Vehicles vehicles
-	Drivers  drivers
-	Papers   papers
+	Vehicles  vehicles
+	Drivers   drivers
+	Directory directory
+	Papers    papers
 	// Site is the address that the driver app is under.
 	Site string
 	// ReadOnly says whether the caller's company may add nothing to its
@@ -71,6 +78,7 @@ type Deps struct {
 // New makes a Handler.
 func New(d Deps) *Handler {
 	return &Handler{
-		vehicles: d.Vehicles, drivers: d.Drivers, papers: d.Papers, site: d.Site, readOnly: d.ReadOnly, today: d.Today,
+		vehicles: d.Vehicles, drivers: d.Drivers, directory: d.Directory, papers: d.Papers, site: d.Site,
+		readOnly: d.ReadOnly, today: d.Today,
 	}
 }
