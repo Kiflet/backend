@@ -63,5 +63,16 @@ func (h *Handler) DriverUploadFile(
 	if err != nil {
 		return nil, err
 	}
-	return api.DriverUploadFile204Response{}, nil
+	return received{}, nil
+}
+
+// received is the answer to a file that is in storage.
+type received struct{}
+
+// VisitDriverUploadFileResponse writes it. It has nothing in it to keep, and says
+// nothing of being kept, as storage's own answer doesn't.
+func (received) VisitDriverUploadFileResponse(w http.ResponseWriter) error {
+	w.Header().Del("Cache-Control")
+	w.WriteHeader(http.StatusNoContent)
+	return nil
 }
