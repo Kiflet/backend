@@ -157,7 +157,8 @@ func (m modules) forServices() service.Deps {
 func (m modules) forWeb() web.Modules {
 	return web.Modules{
 		Whereabouts: m.tracking.fleet, Alerts: m.alerts.inbox, Keys: m.keys,
-		Payments: m.billing.callbacks, Simulator: m.billing.simulator, Operator: m.billing.operator, Usage: m.billing.usage,
+		Payments: m.billing.callbacks, Simulator: m.billing.simulator,
+		Operator: m.billing.operator, Usage: m.billing.usage,
 		Companies: m.companies, Sessions: m.sessions, Access: m.access,
 	}
 }

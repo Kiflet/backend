@@ -227,8 +227,8 @@ func same(t *testing.T, what string, got, want any) {
 	if reflect.DeepEqual(got, want) {
 		return
 	}
-	g, _ := json.Marshal(got)  //nolint:errcheck // only for the words of the failure
-	w, _ := json.Marshal(want) //nolint:errcheck // as above
+	g, _ := json.Marshal(got)
+	w, _ := json.Marshal(want)
 	t.Errorf("%s:\n%s\nwant\n%s", what, g, w)
 }
 

@@ -69,6 +69,10 @@ func TestExportHoldsEverything(t *testing.T) {
 		t.Fatalf("POD: %+v", r)
 	}
 
+	office.call(http.StatusCreated, "POST", "/api/v1/vehicles", fields{
+		"plate": "3-B21456 AA", "type": "light_truck", "capacity_kg": 5000, "inspection_due_on": "2027-03-01",
+	}, nil)
+
 	files := office.export()
 	for _, name := range []string{"README.txt", "shipments.csv", "events.csv", "deliveries.csv", "people.csv", "vehicles.csv",
 		"deliveries/" + tracking + "/signature.png", "deliveries/" + tracking + "/photo-1.jpg"} {
@@ -97,6 +101,9 @@ func TestExportHoldsEverything(t *testing.T) {
 	}
 	if !bytes.Contains(files["people.csv"], []byte("Hirut Assefa")) {
 		t.Error("people.csv doesn't list the driver")
+	}
+	if v := readCSV(t, files["vehicles.csv"]); len(v) != 2 || !slices.Equal(v[1][:6], []string{"3-B21456 AA", "Light truck (up to 7 t)", "5000", "yes", "", "2027-03-01"}) {
+		t.Errorf("vehicles.csv: %v", v)
 	}
 }
 
@@ -222,6 +229,7 @@ func TestDeleteCompany(t *testing.T) {
 	if r := d.pod(api.SyncPOD{ShipmentId: id, RecipientName: "Almaz Kebede", Photos: []string{photoJPEG(t)}}); !r.Ok {
 		t.Fatalf("POD: %+v", r)
 	}
+	gone.uploadDocument(id, "Waybill.pdf", "waybill", pdf)
 	// A photo uploaded for a delivery not yet sent.
 	photo, _ := uploadFiles(t)
 	var prepared tickets
@@ -285,7 +293,7 @@ func TestDeleteCompany(t *testing.T) {
 		time.Sleep(20 * time.Millisecond)
 	}
 	if files := storedFiles(t, e.files); len(files) != 0 {
-		t.Errorf("photos left behind, uploads among them: %v", files)
+		t.Errorf("files left behind, uploads and documents among them: %v", files)
 	}
 	if !stays.lists("", kept) {
 		t.Error("the other company lost its shipment")

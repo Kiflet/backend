@@ -3,7 +3,7 @@ package http
 import (
 	"context"
 	"errors"
-	"io"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -197,7 +197,9 @@ func TestCBEBirrAppOtherwise(t *testing.T) {
 
 // answers is a handler that answers with some words.
 func answers(words string) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { io.WriteString(w, words) })
+	return http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		fmt.Fprint(w, words) //nolint:errcheck // to a recorder, which takes everything
+	})
 }
 
 // Every step that a payer can see.
