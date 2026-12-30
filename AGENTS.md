@@ -114,7 +114,10 @@ the plan, not from those.
   (`driversync/app.Sync`), which calls the modules that its items are for, the feed
   of what each phone must hear of (`Feed`, written from the bus), the phones and
   their reports (`Phones`), and the app's configuration (its `http`); notify's
-  texts, email and pushes to drivers' phones; and customer: tracking a load by its number, a
+  texts, email and pushes to drivers' phones; alerts: what a company's office is told
+  of (`alerts/app.Alerts`), from the bus, from the modules that raise their own and from
+  the scheduler's checks (`Checks`), its list (`Inbox`), and the rules and who gets a
+  copy (`Settings`); and customer: tracking a load by its number, a
   phone's loads, and confirming a delivery (`customer/app.Tracking`, `Lookups`,
   `Confirmations`).
 - `internal/service`: the business rules not yet in a module. Handlers

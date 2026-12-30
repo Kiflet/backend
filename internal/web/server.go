@@ -19,6 +19,7 @@ import (
 	"github.com/redis/go-redis/v9"
 
 	apihttp "github.com/kiflet/backend/internal/http"
+	"github.com/kiflet/backend/internal/modules/alerts"
 	"github.com/kiflet/backend/internal/modules/fleet"
 	"github.com/kiflet/backend/internal/modules/identity"
 	identityhttp "github.com/kiflet/backend/internal/modules/identity/http"
@@ -67,11 +68,13 @@ type Server struct {
 	board Board
 	// whereabouts says where the drivers are, for the overview.
 	whereabouts Whereabouts
-	texts       TextCallbacks
-	companies   Companies
-	sessions    Sessions
-	access      Access
-	cookies     identityhttp.Cookies
+	// alerts are what the office is told of, for the overview.
+	alerts    Alerts
+	texts     TextCallbacks
+	companies Companies
+	sessions  Sessions
+	access    Access
+	cookies   identityhttp.Cookies
 }
 
 // Sessions say who is signed in (identity/app.Sessions).
@@ -85,6 +88,12 @@ type Sessions interface {
 type Board interface {
 	List(ctx context.Context, tenantID uuid.UUID, f shipmentsapp.Filter, page, length int) ([]shipmentsapp.Listed, int, error)
 	Counts(ctx context.Context, tenantID uuid.UUID) (map[string]int, error)
+}
+
+// Alerts are what a company's office is told of (alerts/app.Inbox).
+type Alerts interface {
+	// Open are the newest of its open alerts, and how many there are in all.
+	Open(ctx context.Context, tenantID uuid.UUID, most int) ([]alerts.Listed, int, error)
 }
 
 // Whereabouts say where a company's drivers were last seen, by their IDs
@@ -118,6 +127,7 @@ type Modules struct {
 	Noted       func(http.HandlerFunc) http.HandlerFunc
 	Board       Board
 	Whereabouts Whereabouts
+	Alerts      Alerts
 	Texts       TextCallbacks
 	Companies   Companies
 	Sessions    Sessions
@@ -153,7 +163,7 @@ func New(cfg *config.Config, svc *service.Services, pool *database.Pool, hub *we
 	s := &Server{
 		cfg: cfg, svc: svc, log: log, hub: hub, pool: pool, assets: assets, started: time.Now(), redis: rdb,
 		replays: apihttp.NewReplays(svc.Idempotency, log),
-		ops:     modules.Operations, noted: modules.Noted, board: modules.Board, whereabouts: modules.Whereabouts, texts: modules.Texts, companies: modules.Companies,
+		ops:     modules.Operations, noted: modules.Noted, board: modules.Board, whereabouts: modules.Whereabouts, alerts: modules.Alerts, texts: modules.Texts, companies: modules.Companies,
 		sessions: modules.Sessions, access: modules.Access, cookies: modules.Cookies,
 		mockSMS: cfg.SMS.Provider == config.Mock, mockMail: cfg.Mail.Provider == config.Mock,
 	}

@@ -10,8 +10,8 @@ import (
 	"strings"
 	"testing"
 
+	alertsdomain "github.com/kiflet/backend/internal/modules/alerts/domain"
 	"github.com/kiflet/backend/internal/platform/api"
-	"github.com/kiflet/backend/internal/service"
 )
 
 // TestAlertsAPI (FR-033): the alerts page through the API: its tabs and
@@ -31,7 +31,7 @@ func TestAlertsAPI(t *testing.T) {
 	}
 
 	l := list(desk, "")
-	if len(l.Alerts) != 2 || l.Total != 2 || countOf(l.Tabs, "open") != 2 || countOf(l.Tabs, "resolved") != 0 || countOf(l.Tabs, "all") != 2 || len(l.Types) != len(service.AlertTypes) || l.Severities[0].Code != "critical" {
+	if len(l.Alerts) != 2 || l.Total != 2 || countOf(l.Tabs, "open") != 2 || countOf(l.Tabs, "resolved") != 0 || countOf(l.Tabs, "all") != 2 || len(l.Types) != len(alertsdomain.Types) || l.Severities[0].Code != "critical" {
 		t.Errorf("the open alerts: %+v", l)
 	}
 	if l := list(desk, "?type=driver_offline"); len(l.Alerts) != 1 || l.Alerts[0].Id.String() != quiet || countOf(l.Tabs, "all") != 1 {

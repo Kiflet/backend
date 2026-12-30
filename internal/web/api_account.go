@@ -2,7 +2,6 @@ package web
 
 import (
 	"net/http"
-	"slices"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
@@ -40,8 +39,8 @@ func (s *Server) mountAccountAPI(r chi.Router, signIn func(http.Handler) http.Ha
 
 			r.Group(func(r chi.Router) {
 				r.Use(s.requireCompany)
-				r.Get("/me/alert-emails", s.apiAlertEmails)
-				r.Put("/me/alert-emails", s.apiSetAlertEmails)
+				r.Get("/me/alert-emails", asStaff(s.ops.GetAlertEmails))
+				r.Put("/me/alert-emails", asStaff(s.ops.SetAlertEmails))
 				r.Get("/support", s.apiSupport)
 				r.Get("/tickets", s.apiTickets)
 				r.Post("/tickets", asStaff(s.replays.Once(s.apiOpenTicket)))
@@ -66,37 +65,6 @@ func (s *Server) done(w http.ResponseWriter, r *http.Request, err error) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
-}
-
-func (s *Server) apiAlertEmails(w http.ResponseWriter, r *http.Request) {
-	p := principal(r)
-	chosen, err := s.svc.Alerts.AlertEmails(r.Context(), p)
-	if err != nil {
-		s.apiError(w, r, err)
-		return
-	}
-	s.writeAlertEmails(w, chosen)
-}
-
-func (s *Server) writeAlertEmails(w http.ResponseWriter, chosen []string) {
-	out := api.AlertEmails{Alerts: make([]api.AlertEmail, len(service.AlertTypes))}
-	for i, t := range service.AlertTypes {
-		out.Alerts[i] = api.AlertEmail{Code: t, Label: service.AlertLabel(t), Emailed: slices.Contains(chosen, t)}
-	}
-	writeJSON(w, http.StatusOK, out)
-}
-
-func (s *Server) apiSetAlertEmails(w http.ResponseWriter, r *http.Request) {
-	var in api.AlertEmailChoice
-	if err := decodeJSON(r, &in); err != nil {
-		s.apiError(w, r, err)
-		return
-	}
-	if err := s.svc.Alerts.SetAlertEmails(r.Context(), principal(r), in.Codes); err != nil {
-		s.apiError(w, r, err)
-		return
-	}
-	s.writeAlertEmails(w, in.Codes)
 }
 
 // apiNotFound answers for a path whose ID isn't one.

@@ -6,7 +6,6 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/kiflet/backend/internal/db"
 	"github.com/kiflet/backend/internal/model"
 	"github.com/kiflet/backend/internal/modules/notify"
 	notifydomain "github.com/kiflet/backend/internal/modules/notify/domain"
@@ -17,7 +16,6 @@ import (
 // (notify/app.Texts).
 type Texts interface {
 	Queue(ctx context.Context, tx *database.Tx, m notify.Text)
-	WhenPaused(tell func(ctx context.Context, tx *database.Tx, tenantID uuid.UUID, why string))
 	PartsSentSince(ctx context.Context, conn database.Conn, tenantID uuid.UUID, since time.Time) (int64, error)
 	CodesSince(ctx context.Context, conn database.Conn, since time.Time) (int64, error)
 	RequeueStuck(ctx context.Context) error
@@ -56,13 +54,4 @@ func (a TextAllowances) TextAllowance(
 	return notifydomain.Allowance{
 		PerHour: model.TrialSMSPerHour, Trial: int64(trial.SMSIncluded), TrialSince: t.CreatedAt,
 	}, nil
-}
-
-// textsPaused tells a company's office, once a day, that it has sent all the
-// texts it may.
-func (c *core) textsPaused(ctx context.Context, tx *database.Tx, tenantID uuid.UUID, why string) {
-	c.raise(ctx, db.New(tx), tx, newAlert{
-		TenantID: tenantID, Type: AlertSMSPaused, Severity: SeverityWarning, Message: why,
-		Episode: c.now().In(c.cfg.Location).Format("2006-01-02"),
-	})
 }

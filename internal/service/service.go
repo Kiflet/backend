@@ -15,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/kiflet/backend/internal/db"
+	"github.com/kiflet/backend/internal/modules/alerts"
 	"github.com/kiflet/backend/internal/modules/identity"
 	"github.com/kiflet/backend/internal/modules/shipments"
 	"github.com/kiflet/backend/internal/modules/tenancy"
@@ -74,6 +75,22 @@ type Phones interface {
 	DeleteOld(ctx context.Context) error
 }
 
+// Alerts tells a company's office what it should know of (alerts/app.Alerts).
+type Alerts interface {
+	Raise(ctx context.Context, tx *database.Tx, a alerts.Alert) error
+	DeleteOld(ctx context.Context) error
+}
+
+// Checks look for what nobody reports, for the scheduler (alerts/app.Checks).
+type Checks interface {
+	Drivers(ctx context.Context) error
+	ETAs(ctx context.Context) error
+	Pickups(ctx context.Context) error
+	Routes(ctx context.Context) error
+	Stops(ctx context.Context) error
+	Recording(ctx context.Context) error
+}
+
 // Deps is everything the services share.
 type Deps struct {
 	Pool *database.Pool
@@ -106,7 +123,10 @@ type Deps struct {
 	Partitions Partitions
 	// Broadcasts are the messaging module's.
 	Broadcasts Broadcasts
-	Log        *slog.Logger
+	// Alerts and Checks are the alerts module's.
+	Alerts Alerts
+	Checks Checks
+	Log    *slog.Logger
 	// Live tells the companies' dashboards that something changed.
 	Live *live.Updates
 	// Work gets queued webhooks to their sender.
@@ -129,7 +149,6 @@ type Services struct {
 	// ForIdentity is what the identity module needs of them.
 	ForIdentity ForIdentity
 	Tenants     *TenantService
-	Alerts      *AlertService
 	Reports     *ReportService
 	Media       *MediaService
 	Jobs        *Jobs
@@ -155,18 +174,14 @@ func New(d Deps) *Services {
 		d.Settings.RetainShipments = 365 * 24 * time.Hour
 	}
 	c := &core{pool: d.Pool, direct: d.Direct, q: db.New(d.Pool), log: d.Log, live: d.Live, now: d.Now, cfg: d.Settings, auditLog: d.Audit, companies: d.Companies, sessions: d.Sessions, codes: d.Codes, access: d.Access, users: d.Users, fleet: d.Fleet, shipmentData: d.Shipments, feed: d.Feed, phones: d.Phones, pushes: d.Pushes, texts: d.Texts, emails: d.Emails, proofs: d.Proofs, uploads: d.Uploads,
-		partitions: d.Partitions, broadcasts: d.Broadcasts, bus: d.Bus, work: d.Work}
+		partitions: d.Partitions, broadcasts: d.Broadcasts, alerts: d.Alerts, bus: d.Bus, work: d.Work}
 
 	s := &Services{}
 	s.Idempotency = idempotency.New(d.Pool, d.Now)
-	c.texts.WhenPaused(c.textsPaused)
 	s.Webhooks = newWebhookService(c)
 	c.webhooks = s.Webhooks
 	c.bus.Within("shipment.*", c.webhooksFor)
-	c.bus.Within("shipment.*", c.alertsFor)
 	c.bus.After("shipment.*", c.liveShipment)
-	s.Alerts = &AlertService{core: c}
-	c.alerts = s.Alerts
 	s.Media = &MediaService{core: c, store: d.Storage}
 	s.Shipments = &ShipmentService{core: c}
 	s.Fleet, s.ForFleet = d.Fleet, ForFleet{core: c}
@@ -178,7 +193,7 @@ func New(d Deps) *Services {
 	s.Support = &SupportService{core: c}
 	s.Health = &HealthService{core: c}
 	s.API = &APIService{core: c}
-	s.Jobs = &Jobs{core: c, billing: s.Billing, data: s.Data, keys: s.Idempotency}
+	s.Jobs = &Jobs{core: c, billing: s.Billing, data: s.Data, keys: s.Idempotency, checks: d.Checks}
 	return s
 }
 
@@ -191,7 +206,7 @@ type core struct {
 	live     *live.Updates
 	now      func() time.Time
 	cfg      Settings
-	alerts   *AlertService
+	alerts   Alerts
 	webhooks *WebhookService
 	auditLog AuditLog
 	// companies is the tenancy module; tenant has what a company pays for

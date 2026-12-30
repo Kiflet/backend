@@ -56,14 +56,14 @@ func TestAlertRules(t *testing.T) {
 		t.Errorf("the rules saved: %+v", rules)
 	}
 	exec(t, `UPDATE shipments SET estimated_delivery = NOW() - INTERVAL '30 minutes' WHERE id = $1`, id)
-	if err := e.svc.Jobs.CheckETAs(ctx); err != nil {
+	if err := e.app.Checks.ETAs(ctx); err != nil {
 		t.Fatal(err)
 	}
 	if n := count("eta_exceeded"); n != 0 {
 		t.Errorf("alerted %d times 30 minutes past the ETA, with the rule at an hour", n)
 	}
 	exec(t, `UPDATE shipments SET estimated_delivery = NOW() - INTERVAL '61 minutes' WHERE id = $1`, id)
-	if err := e.svc.Jobs.CheckETAs(ctx); err != nil {
+	if err := e.app.Checks.ETAs(ctx); err != nil {
 		t.Fatal(err)
 	}
 	if n := count("eta_exceeded"); n != 1 {
@@ -86,7 +86,7 @@ func TestAlertRules(t *testing.T) {
 	office.call(http.StatusOK, "PUT", alertRulesPath, alertRules(fields{"offline_minutes": 30}), nil)
 	exec(t, `UPDATE sync_metadata SET last_sync_at = NOW() - INTERVAL '40 minutes' WHERE driver_id = $1`, driverID)
 	exec(t, `UPDATE shipments SET status_changed_at = NOW() - INTERVAL '40 minutes', created_at = NOW() - INTERVAL '1 hour' WHERE id = $1`, id)
-	if err := e.svc.Jobs.CheckDrivers(ctx); err != nil {
+	if err := e.app.Checks.Drivers(ctx); err != nil {
 		t.Fatal(err)
 	}
 	if n := scalar[int64](t, `SELECT count(*) FROM alerts WHERE driver_id = $1 AND alert_type = 'driver_offline'`, driverID); n != 1 {
@@ -117,7 +117,7 @@ func TestLongStop(t *testing.T) {
 		ping(10.30, 40.00, time.Duration(m)*time.Minute)
 	}
 	for range 2 {
-		if err := e.svc.Jobs.CheckStops(ctx); err != nil {
+		if err := e.app.Checks.Stops(ctx); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -130,7 +130,7 @@ func TestLongStop(t *testing.T) {
 
 	// It moves on.
 	ping(10.33, 40.00, 0)
-	if err := e.svc.Jobs.CheckStops(ctx); err != nil {
+	if err := e.app.Checks.Stops(ctx); err != nil {
 		t.Fatal(err)
 	}
 	if n := open(); n != 0 {
@@ -147,7 +147,7 @@ func TestLongStop(t *testing.T) {
 	for m := 60; m >= 0; m -= 5 {
 		ping(10.30, 40.00, time.Duration(m)*time.Minute)
 	}
-	if err := e.svc.Jobs.CheckStops(ctx); err != nil {
+	if err := e.app.Checks.Stops(ctx); err != nil {
 		t.Fatal(err)
 	}
 	if n := open(); n != 0 {
@@ -179,7 +179,7 @@ func TestResolveAndRecipients(t *testing.T) {
 		return scalar[int64](t, `SELECT count(*) FROM sms_messages WHERE phone = $1 AND purpose = 'alert'`, office.phone)
 	}
 	exec(t, `UPDATE shipments SET estimated_delivery = NOW() - INTERVAL '5 minutes' WHERE id = $1`, id)
-	if err := e.svc.Jobs.CheckETAs(ctx); err != nil {
+	if err := e.app.Checks.ETAs(ctx); err != nil {
 		t.Fatal(err)
 	}
 	if n := texts(); n != 0 {

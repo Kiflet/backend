@@ -300,7 +300,7 @@ flowchart TD
 | shipments | `shipments`, `shipment_events` (append-only), `shipment_documents`, `shipment_charges` | `shipment.booked`, `.assigned`, `.status_changed`, `.delivered`, `.cancelled` | `proof.recorded`, `sms.status_reported` |
 | proof | `proof_of_deliveries`, `pod_media` (each file, with when and where it was taken), `uploads` (presigned uploads not yet used) | `proof.recorded`, `proof.reviewed` | |
 | tracking | `tracking_events` (partitioned; `mocked` marks a position from a mock location), `driver_positions` | `tracking.position_stored`, `.stop_started`, `.off_route`, `.arrived_near`, `.driver_seen` | `tracking.positions` (commands) |
-| alerts | `alerts`, `alert_rules` | `alert.raised`, `alert.resolved` | shipment, tracking and fleet events; `jobs.alerts.*` |
+| alerts | `alerts`, `alert_rules`; of `users`, which alerts each person gets copies of and has seen | `alert.raised`, `alert.resolved` | shipment, tracking and fleet events; `jobs.alerts.*` |
 | notify | `sms_messages`, `sms_opt_outs`, `emails`, `push_tokens` | `sms.status_reported`, `sms.inbound` | `notify.code`, `notify.sms`, `notify.email`; shipment events and `broadcast.sent`, through `notify.push` |
 | messaging | `broadcasts`, `broadcast_recipients`; messages between a driver and the office are shipment events (`shipment_events`), written through shipments | `broadcast.sent` | |
 | driversync | `driver_feed`, `driver_feed_heads`, `driver_devices`, `driver_diagnostics`, `sync_metadata` | | shipment events and `broadcast.sent`, within their transactions (section 11, "The driver sync") |

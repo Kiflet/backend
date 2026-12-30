@@ -26,7 +26,7 @@ type people interface {
 	Get(ctx context.Context, conn database.Conn, tenantID, id uuid.UUID) (identity.User, error)
 }
 
-// phones are the drivers' phones (driversync/app.Service).
+// phones are the drivers' phones (driversync/app.Phones).
 type phones interface {
 	// LastSync is when a driver's app was last heard from; zero for never.
 	LastSync(ctx context.Context, conn database.Conn, driverID uuid.UUID) (time.Time, error)

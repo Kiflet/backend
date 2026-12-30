@@ -7,22 +7,20 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/kiflet/backend/internal/db"
-	"github.com/kiflet/backend/internal/model"
-	"github.com/kiflet/backend/internal/platform/database"
 	"github.com/kiflet/backend/internal/platform/idempotency"
 	"github.com/kiflet/backend/pkg/logger"
 	"github.com/kiflet/backend/pkg/metrics"
 )
 
-// Jobs are the periodic checks: drivers gone quiet, shipments past their ETA,
-// billing, and data retention. Each run takes a Postgres advisory lock, so
+// Jobs are what runs on time: the alerts module's checks, billing, and data
+// retention. Each run takes a Postgres advisory lock, so
 // running several replicas does not raise every alert several times.
 type Jobs struct {
 	*core
 	billing *BillingService
 	data    *DataService
 	keys    *idempotency.Keys
+	checks  Checks
 
 	// CheckPapers is the fleet module's daily check of the papers that run
 	// out. internal/app sets it, since that module is made with ForFleet.
@@ -31,10 +29,6 @@ type Jobs struct {
 
 const (
 	jobsLockKey = 7_311_042 // arbitrary, unique to this application; see schedulerLockKey
-
-	// pickupGrace is how long after its planned pickup a load may still be
-	// waiting before the office is told.
-	pickupGrace = 2 * time.Hour
 
 	retainTracking = 90 * 24 * time.Hour
 	// partitionsAhead is how many days of tracking_events partitions are
@@ -45,7 +39,6 @@ const (
 	// they handled, well past RabbitMQ's longest redelivery.
 	retainOutbox    = 3 * 24 * time.Hour
 	retainProcessed = 7 * 24 * time.Hour
-	retainAlerts    = 90 * 24 * time.Hour
 	retainSMS       = 180 * 24 * time.Hour //nolint:staticcheck // SMS, not milliseconds
 	// A delivery report no text has claimed in a day never will be.
 	retainEarlySMSReports = 24 * time.Hour
@@ -119,12 +112,12 @@ func (j *Jobs) once(ctx context.Context, retention, usage bool) (ran bool, err e
 // jobs are what each job in jobSchedule runs.
 func (j *Jobs) jobs() map[string]func(context.Context) error {
 	return map[string]func(context.Context) error{
-		"driver_check":    j.CheckDrivers,
-		"eta_check":       j.CheckETAs,
-		"pickup_check":    j.CheckPickups,
-		"route_check":     j.CheckRoutes,
-		"stop_check":      j.CheckStops,
-		"recording_check": j.CheckRecording,
+		"driver_check":    j.checks.Drivers,
+		"eta_check":       j.checks.ETAs,
+		"pickup_check":    j.checks.Pickups,
+		"route_check":     j.checks.Routes,
+		"stop_check":      j.checks.Stops,
+		"recording_check": j.checks.Recording,
 		"outbox_requeue": func(ctx context.Context) error {
 			if err := errors.Join(j.texts.RequeueStuck(ctx), j.emails.RequeueStuck(ctx), j.q.RequeueStuckWebhooks(ctx)); err != nil {
 				return err
@@ -188,85 +181,6 @@ func (j *Jobs) observeDatabase(ctx context.Context) error {
 	return nil
 }
 
-// CheckDrivers alerts on drivers carrying cargo who have not been heard from
-// in four hours (FR-033).
-func (j *Jobs) CheckDrivers(ctx context.Context) error {
-	now := j.now()
-	stale, err := j.q.ListStaleActiveDrivers(ctx)
-	if err != nil {
-		return err
-	}
-	if len(stale) == 0 {
-		return nil
-	}
-	return j.tx(ctx, func(q *db.Queries, tx *database.Tx) error {
-		for _, d := range stale {
-			j.raise(ctx, q, tx, newAlert{
-				TenantID: d.TenantID, DriverID: database.OrZero(d.DriverID), Type: AlertDriverOffline, Severity: SeverityWarning,
-				Message: fmt.Sprintf("%s has not been in touch for %s while carrying %s.",
-					d.DriverName, humanDuration(now.Sub(d.LastContact)), d.TrackingNumber),
-				Episode: d.Episode,
-			})
-		}
-		return nil
-	})
-}
-
-// CheckETAs alerts on shipments on the road past their estimated delivery,
-// once per ETA, and closes alerts whose ETA has since changed or passed out
-// of question.
-func (j *Jobs) CheckETAs(ctx context.Context) error {
-	if err := j.q.AcknowledgeStaleETAAlerts(ctx); err != nil {
-		return err
-	}
-	late, err := j.q.ListOverdueShipments(ctx)
-	if err != nil {
-		return err
-	}
-	if len(late) == 0 {
-		return nil
-	}
-	return j.tx(ctx, func(q *db.Queries, tx *database.Tx) error {
-		for _, s := range late {
-			j.raise(ctx, q, tx, newAlert{
-				TenantID: s.TenantID, ShipmentID: s.ID, DriverID: database.OrZero(s.DriverID), Type: AlertETAExceeded, Severity: SeverityWarning,
-				Message: fmt.Sprintf("%s is past its estimated delivery of %s.", s.TrackingNumber, j.formatWhen(database.OrZero(s.EstimatedDelivery))),
-				Episode: s.Episode,
-			})
-		}
-		return nil
-	})
-}
-
-// CheckPickups alerts on loads still waiting to be collected two hours after
-// their planned pickup.
-func (j *Jobs) CheckPickups(ctx context.Context) error {
-	if err := j.q.AcknowledgeStalePickupAlerts(ctx); err != nil {
-		return err
-	}
-	waiting, err := j.q.ListPickupOverdue(ctx, database.OrNull(j.now().Add(-pickupGrace)))
-	if err != nil {
-		return err
-	}
-	if len(waiting) == 0 {
-		return nil
-	}
-	return j.tx(ctx, func(q *db.Queries, tx *database.Tx) error {
-		for _, s := range waiting {
-			why := "no driver is assigned"
-			if s.Status == model.StatusAssigned {
-				why = "the driver has not set off"
-			}
-			j.raise(ctx, q, tx, newAlert{
-				TenantID: s.TenantID, ShipmentID: s.ID, DriverID: database.OrZero(s.DriverID), Type: AlertPickupOverdue, Severity: SeverityWarning,
-				Message: fmt.Sprintf("%s was due for pickup at %s and %s.", s.TrackingNumber, j.formatWhen(database.OrZero(s.PlannedPickupAt)), why),
-				Episode: s.Episode,
-			})
-		}
-		return nil
-	})
-}
-
 // Retention deletes data past its keeping period and removes customers'
 // details from shipments finished more than a year ago (FR-041). A part
 // that fails doesn't keep the others from their work.
@@ -293,7 +207,7 @@ func (j *Jobs) Retention(ctx context.Context) error {
 	some("days of positions", int64(days), err)
 	part("sent events", j.q.DeleteSentOutboxEvents(ctx, new(before(retainOutbox))))
 	part("messages handled", j.q.DeleteOldProcessedMessages(ctx, before(retainProcessed)))
-	part("alerts", j.q.DeleteOldAlerts(ctx, before(retainAlerts)))
+	part("alerts", j.alerts.DeleteOld(ctx))
 	part("idempotency keys", j.keys.Prune(ctx))
 	part("texts", j.texts.DeleteOld(ctx, before(retainSMS), before(retainEarlySMSReports)))
 	part("email", j.emails.DeleteOld(ctx, before(retainEmail)))
@@ -324,20 +238,4 @@ func (j *Jobs) TrackingPartitions(ctx context.Context) error {
 		j.log.InfoContext(ctx, "made tracking partitions", slog.Int("partitions", made))
 	}
 	return nil
-}
-
-// humanDuration renders a duration the way a dispatcher would say it.
-func humanDuration(d time.Duration) string {
-	switch {
-	case d < time.Hour:
-		return fmt.Sprintf("%d minutes", int(d.Minutes()))
-	case d < 48*time.Hour:
-		h := int(d.Hours())
-		if h == 1 {
-			return "an hour"
-		}
-		return fmt.Sprintf("%d hours", h)
-	default:
-		return fmt.Sprintf("%d days", int(d.Hours()/24))
-	}
 }

@@ -8,8 +8,8 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
 
-	"github.com/kiflet/backend/internal/db"
 	"github.com/kiflet/backend/internal/model"
+	alertshttp "github.com/kiflet/backend/internal/modules/alerts/http"
 	fleetroot "github.com/kiflet/backend/internal/modules/fleet"
 	fleetapp "github.com/kiflet/backend/internal/modules/fleet/app"
 	fleet "github.com/kiflet/backend/internal/modules/fleet/domain"
@@ -69,11 +69,11 @@ func (s *Server) overview(r *http.Request) (*api.Overview, error) {
 	if err != nil {
 		return nil, err
 	}
-	delivered, err := s.svc.Shipments.DeliveredSince(ctx, tenant.ID, s.svc.Alerts.TodayStart())
+	delivered, err := s.svc.Shipments.DeliveredToday(ctx, tenant.ID)
 	if err != nil {
 		return nil, err
 	}
-	alerts, open, err := s.svc.Alerts.List(ctx, tenant.ID, service.AlertFilter{OpenOnly: true, PerPage: overviewAlerts})
+	alerts, open, err := s.alerts.Open(ctx, tenant.ID, overviewAlerts)
 	if err != nil {
 		return nil, err
 	}
@@ -105,7 +105,7 @@ func (s *Server) overview(r *http.Request) (*api.Overview, error) {
 			Active: in(domain.TabStatuses("active")), OnTheRoad: in(model.OnRoadStatuses), Attention: in(domain.TabStatuses("attention")),
 			Waiting: in(domain.TabStatuses("pending")), DeliveredToday: int(delivered),
 		},
-		Alerts: make([]api.Alert, len(alerts)), OpenAlerts: int(open), Activity: make([]api.ActivityItem, len(activity)), FreeDrivers: []api.FreeDriver{},
+		Alerts: alertshttp.List(alerts), OpenAlerts: open, Activity: make([]api.ActivityItem, len(activity)), FreeDrivers: []api.FreeDriver{},
 	}
 	names := make(map[uuid.UUID]string, len(drivers))
 	free, today := []fleet.ListedDriver{}, s.svc.Shipments.Today()
@@ -128,9 +128,6 @@ func (s *Server) overview(r *http.Request) (*api.Overview, error) {
 	out.FreeDriverCount = len(free)
 	for _, d := range free[:min(len(free), overviewFree)] {
 		out.FreeDrivers = append(out.FreeDrivers, freeDriver(d, seen))
-	}
-	for i, a := range alerts {
-		out.Alerts[i] = alertJSON(a)
 	}
 	for i, a := range activity {
 		out.Activity[i] = api.ActivityItem{Event: shipmentshttp.TimelineItem(eventOf(a), names), Shipment: api.ShipmentRef{Id: a.ShipmentID, TrackingNumber: a.TrackingNumber}}
@@ -174,28 +171,6 @@ func freeDriver(d fleet.ListedDriver, seen map[uuid.UUID]fleetroot.Position) api
 		town, m := geo.Nearest(at.Lat, at.Lng)
 		km := m / 1000
 		out.Near, out.NearKm, out.SeenAt = &town.Name, &km, utcSet(at.At)
-	}
-	return out
-}
-
-func alertJSON(a db.ListAlertsRow) api.Alert {
-	out := api.Alert{
-		Id: a.ID, Type: officeCode(text.KindAlert, a.AlertType), Severity: officeCode(text.KindSeverity, a.Severity), Message: a.Message, At: a.CreatedAt.UTC(),
-		Vehicle: vehicleRef(database.OrZero(a.VehicleID), deref(a.VehiclePlate)), Actions: []string{},
-	}
-	if a.ShipmentID != nil {
-		out.Shipment = &api.AlertShipment{Id: *a.ShipmentID, TrackingNumber: deref(a.TrackingNumber), Destination: a.DestinationCity}
-	}
-	if a.DriverID != nil {
-		out.Driver = &api.AlertDriver{Id: *a.DriverID, Name: deref(a.DriverName), Phone: a.DriverPhone}
-	}
-	if a.CustomerPhone != nil && service.AboutCustomer(a.AlertType) {
-		out.Customer = &api.Party{Name: deref(a.CustomerName), Phone: *a.CustomerPhone}
-	}
-	if a.AcknowledgedAt != nil {
-		out.Resolved = &api.AlertResolution{At: a.AcknowledgedAt.UTC(), By: a.ResolvedByName, Note: deref(a.ResolutionNote)}
-	} else {
-		out.Actions = append(out.Actions, "resolve")
 	}
 	return out
 }

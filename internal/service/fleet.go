@@ -30,55 +30,9 @@ type Fleet interface {
 }
 
 // ForFleet is what the fleet module needs of the parts of the app that are still
-// in this package: alerts, billing, texts and shipments. The shipments module
-// needs billing's. Each goes to its module with the code it calls.
+// in this package: billing and shipments. The shipments module needs billing's.
+// Each goes to its module with the code it calls.
 type ForFleet struct{ core *core }
-
-// paperAlerts are the types of the alerts about papers.
-var paperAlerts = map[fleetdomain.Paper]string{
-	fleetdomain.Licence:    AlertLicenceDue,
-	fleetdomain.Insurance:  AlertInsuranceDue,
-	fleetdomain.Inspection: AlertInspectionDue,
-}
-
-// PaperDue raises the alert about a paper that runs out. The one that it was
-// coming gives way to the one that it has come.
-func (f ForFleet) PaperDue(ctx context.Context, tx *database.Tx, r fleet.PaperReminder) error {
-	a := newAlert{
-		TenantID: r.TenantID, Type: paperAlerts[r.Paper], Severity: SeverityWarning, Message: r.Message, Episode: r.Episode,
-	}
-	if r.Lapsed {
-		a.Severity = SeverityCritical
-	}
-	if r.Paper == fleetdomain.Licence {
-		a.DriverID = r.SubjectID
-	} else {
-		a.VehicleID = r.SubjectID
-	}
-	q := db.New(tx)
-	err := q.AcknowledgePapersAlerts(ctx, db.AcknowledgePapersAlertsParams{
-		TenantID: a.TenantID, AlertType: a.Type, DriverID: database.OrNull(a.DriverID), VehicleID: database.OrNull(a.VehicleID),
-		KeepEpisode: &a.Episode,
-	})
-	if err != nil {
-		return err
-	}
-	f.core.raise(ctx, q, tx, a)
-	return nil
-}
-
-// PaperRenewed resolves the alerts about a paper, of a driver or a vehicle.
-func (f ForFleet) PaperRenewed(
-	ctx context.Context, conn database.Conn, tenantID uuid.UUID, p fleetdomain.Paper, subject uuid.UUID,
-) error {
-	arg := db.AcknowledgePapersAlertsParams{TenantID: tenantID, AlertType: paperAlerts[p]}
-	if p == fleetdomain.Licence {
-		arg.DriverID = &subject
-	} else {
-		arg.VehicleID = &subject
-	}
-	return db.New(conn).AcknowledgePapersAlerts(ctx, arg)
-}
 
 // RequireWritable refuses a company whose account is read-only.
 func (f ForFleet) RequireWritable(ctx context.Context, conn database.Conn, tenantID uuid.UUID) error {

@@ -68,7 +68,7 @@ func TestPhoneHealth(t *testing.T) {
 	}
 	check := func(what string, want int64) {
 		t.Helper()
-		if err := e.svc.Jobs.CheckRecording(ctx); err != nil {
+		if err := e.app.Checks.Recording(ctx); err != nil {
 			t.Fatal(err)
 		}
 		if n := open(); n != want {

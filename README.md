@@ -159,8 +159,10 @@ cmd/server/          main: serve, migrate, seed
 cmd/sandbox/         the provider sandbox: serve, keys
 internal/app/        builds the app from its settings: providers, services, web, workers
 internal/web/        HTTP: routes, middleware, the API's handlers, the driver app (static/driver)
-internal/service/    shipments, status rules, sync, auth, SMS, email, billing, alerts, reports, jobs
-internal/model/      statuses, transitions, reasons, roles, plans and prices
+internal/modules/    the modules (docs/architecture.md, section 4), each with its rules (domain),
+                     use cases (app), queries (store) and operations of the API (http)
+internal/service/    what isn't in a module yet: billing, webhooks, API keys, support, reports, jobs
+internal/model/      plans and prices, and the old names of what moved to the modules
 internal/db/         sqlc-generated queries (from sqlc/queries)
 internal/platform/   no business rules: config (the settings), geo (Ethiopian towns, distances,
                      transit-time estimates), phone (number normalisation), text (the words

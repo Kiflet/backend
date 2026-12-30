@@ -4,14 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
-	"slices"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
 
 	"github.com/kiflet/backend/internal/db"
 	apihttp "github.com/kiflet/backend/internal/http"
-	"github.com/kiflet/backend/internal/model"
 	"github.com/kiflet/backend/internal/platform/api"
 	"github.com/kiflet/backend/internal/platform/text"
 	"github.com/kiflet/backend/internal/service"
@@ -24,16 +22,16 @@ import (
 func (s *Server) mountSettingsAPI(r chi.Router) {
 	r.Group(func(r chi.Router) {
 		r.Use(appOnly, s.requireSession, s.requireOwnPassword, s.requireCompany)
-		r.Get("/alerts", s.apiAlerts)
-		r.Post("/alerts/read", s.apiAlertsRead)
-		r.Post("/alerts/{id}/resolve", s.apiAlertResolve)
-		r.Get("/alert-rules", s.apiAlertRules)
+		r.With(apihttp.ReadablePages).Get("/alerts", s.ops.ListAlerts)
+		r.Post("/alerts/read", asStaff(s.ops.MarkAlertsRead))
+		r.Post("/alerts/{id}/resolve", asStaff(s.ops.ResolveAlert))
+		r.Get("/alert-rules", s.ops.GetAlertRules)
 
 		r.Group(func(r chi.Router) {
 			r.Use(s.requireAPIRole((*service.Principal).CanManageCompany))
-			r.Put("/alert-rules", s.apiSetAlertRules)
-			r.Get("/alert-recipients", s.apiAlertRecipients)
-			r.Put("/alert-recipients", s.apiSetAlertRecipients)
+			r.Put("/alert-rules", asStaff(s.ops.SetAlertRules))
+			r.Get("/alert-recipients", s.ops.GetAlertRecipients)
+			r.Put("/alert-recipients", asStaff(s.ops.SetAlertRecipients))
 
 			r.Get("/settings", asStaff(s.ops.GetSettings))
 			r.Patch("/settings", asStaff(s.ops.UpdateSettings))
@@ -60,174 +58,6 @@ func (s *Server) mountSettingsAPI(r chi.Router) {
 			r.Post("/sms/simulate", s.ops.SimulateSms)
 		})
 	})
-}
-
-// ---------------------------------------------------------------------------
-// Alerts
-// ---------------------------------------------------------------------------
-
-func (s *Server) apiAlerts(w http.ResponseWriter, r *http.Request) {
-	out, err := s.alertsPage(r)
-	if err != nil {
-		s.apiError(w, r, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, out)
-}
-
-// alertTabs are the tabs of the alerts page.
-var alertTabs = []string{"open", "resolved", "all"}
-
-func (s *Server) alertsPage(r *http.Request) (*api.AlertList, error) {
-	tab, err := askedTab(r, alertTabs)
-	if err != nil {
-		return nil, err
-	}
-	q, filter := r.URL.Query(), service.AlertFilter{}
-	for name, codes := range map[string][]string{"type": service.AlertTypes, "severity": service.AlertSeverities} {
-		if v := q.Get(name); v != "" && !slices.Contains(codes, v) {
-			return nil, &service.Error{Kind: service.KindInvalid, Field: name, Message: "There are no alerts of that " + name + "."}
-		}
-	}
-	filter.Type = q.Get("type")
-	if v := q.Get("severity"); v != "" {
-		filter.Severities = []string{v}
-	}
-	of := func(tab string) service.AlertFilter {
-		f := filter
-		switch tab {
-		case "open":
-			f.OpenOnly = true
-		case "resolved":
-			f.ResolvedSince = s.svc.Alerts.TodayStart()
-		}
-		return f
-	}
-	company, counts := principal(r).TenantID, map[string]int{}
-	for _, t := range alertTabs {
-		n, err := s.svc.Alerts.Count(r.Context(), company, of(t))
-		if err != nil {
-			return nil, err
-		}
-		counts[t] = int(n)
-	}
-	f := of(tab)
-	f.Page, f.PerPage = askedPage(r)
-	alerts, total, err := s.svc.Alerts.List(r.Context(), company, f)
-	if err != nil {
-		return nil, err
-	}
-	out := &api.AlertList{
-		Tabs: apihttp.Tabs(text.KindAlertTab, alertTabs, counts), Alerts: make([]api.Alert, len(alerts)), Page: f.Page, PerPage: f.PerPage, Total: int(total),
-		Types: apihttp.Codes(text.KindAlert, service.AlertTypes), Severities: apihttp.Codes(text.KindSeverity, service.AlertSeverities),
-	}
-	for i, a := range alerts {
-		out.Alerts[i] = alertJSON(a)
-	}
-	return out, nil
-}
-
-func (s *Server) apiAlertsRead(w http.ResponseWriter, r *http.Request) {
-	s.done(w, r, s.svc.Alerts.MarkSeen(r.Context(), principal(r)))
-}
-
-func (s *Server) apiAlertResolve(w http.ResponseWriter, r *http.Request) {
-	id, err := pathID(r, "id")
-	if err != nil {
-		s.apiNotFound(w, r)
-		return
-	}
-	var in api.AlertResolve
-	if err := decodeJSON(r, &in); err != nil {
-		s.apiError(w, r, err)
-		return
-	}
-	s.done(w, r, s.svc.Alerts.Acknowledge(r.Context(), principal(r), id, deref(in.Note)))
-}
-
-func (s *Server) alertRules(r *http.Request) (int32, any, error) {
-	p := principal(r)
-	rules, version, err := s.svc.Alerts.Rules(r.Context(), p.TenantID)
-	out := api.AlertRules{
-		ProblemsOn: rules.ProblemsOn, LateOn: rules.LateOn, LateMinutes: rules.LateMinutes, OfflineOn: rules.OfflineOn, OfflineMinutes: rules.OfflineMinutes,
-		StopOn: rules.StopOn, StopMinutes: rules.StopMinutes, RouteOn: rules.RouteOn, RouteKm: rules.RouteKm,
-		Limits: make([]api.AlertRuleLimit, len(service.AlertRuleLimits)), Actions: []string{},
-	}
-	for i, l := range service.AlertRuleLimits {
-		out.Limits[i] = api.AlertRuleLimit{Field: l.Field, Min: l.Min, Max: l.Max}
-	}
-	if p.CanManageCompany() {
-		out.Actions = append(out.Actions, "edit")
-	}
-	return version, out, err
-}
-
-// writeCurrent answers with a record of the company's as it is now.
-func (s *Server) writeCurrent(w http.ResponseWriter, r *http.Request, current func(*http.Request) (int32, any, error)) {
-	version, now, err := current(r)
-	if err != nil {
-		s.apiError(w, r, err)
-		return
-	}
-	writeVersioned(w, http.StatusOK, version, now)
-}
-
-func (s *Server) apiAlertRules(w http.ResponseWriter, r *http.Request) {
-	s.writeCurrent(w, r, s.alertRules)
-}
-
-func (s *Server) apiSetAlertRules(w http.ResponseWriter, r *http.Request) {
-	var in api.AlertRulesChange
-	if err := decodeJSON(r, &in); err != nil {
-		s.apiError(w, r, err)
-		return
-	}
-	err := s.svc.Alerts.SetRules(ifMatch(r), principal(r), service.AlertRules{
-		ProblemsOn: in.ProblemsOn, LateOn: in.LateOn, LateMinutes: in.LateMinutes, OfflineOn: in.OfflineOn, OfflineMinutes: in.OfflineMinutes,
-		StopOn: in.StopOn, StopMinutes: in.StopMinutes, RouteOn: in.RouteOn, RouteKm: in.RouteKm,
-	}, clientInfo(r))
-	if err != nil {
-		s.changeRefused(w, r, err, func() (int32, any, error) { return s.alertRules(r) })
-		return
-	}
-	s.writeCurrent(w, r, s.alertRules)
-}
-
-func (s *Server) apiAlertRecipients(w http.ResponseWriter, r *http.Request) {
-	people, err := s.alertRecipientList(r)
-	if err != nil {
-		s.apiError(w, r, err)
-		return
-	}
-	out := api.AlertRecipients{
-		People:  make([]api.AlertRecipient, len(people)),
-		Choices: apihttp.Codes(text.KindAlertChannel, []string{service.ChannelAll, service.ChannelProblems, service.ChannelNone}),
-	}
-	for i, p := range people {
-		out.People[i] = api.AlertRecipient{
-			Id: p.User.ID, Name: p.User.FullName, Role: officeCode(text.KindRole, p.User.Role),
-			Emails: officeCode(text.KindAlertChannel, p.Email), Texts: officeCode(text.KindAlertChannel, p.SMS),
-			EmailConfirmed: p.User.EmailVerifiedAt != nil, HasPhone: p.User.Phone != nil,
-		}
-	}
-	writeJSON(w, http.StatusOK, out)
-}
-
-func (s *Server) apiSetAlertRecipients(w http.ResponseWriter, r *http.Request) {
-	var in api.AlertRecipientsChange
-	if err := decodeJSON(r, &in); err != nil {
-		s.apiError(w, r, err)
-		return
-	}
-	people := make([]service.Recipient, len(in.People))
-	for i, p := range in.People {
-		people[i] = service.Recipient{UserID: p.Id, Email: deref(p.Emails), SMS: deref(p.Texts)}
-	}
-	if err := s.svc.Alerts.SetRecipients(r.Context(), principal(r), people, clientInfo(r)); err != nil {
-		s.apiError(w, r, renameFields(err, map[string]string{"sms": "texts"}))
-		return
-	}
-	s.apiAlertRecipients(w, r)
 }
 
 // ---------------------------------------------------------------------------
@@ -484,26 +314,4 @@ func (s *Server) apiResendWebhook(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.done(w, r, s.svc.Webhooks.Resend(r.Context(), principal(r), id, delivery))
-}
-
-// alertRecipient is one member of staff as "who gets them" shows them.
-type alertRecipient struct {
-	User  db.User
-	Email string // a service.Channel*
-	SMS   string
-}
-
-func (s *Server) alertRecipientList(r *http.Request) ([]alertRecipient, error) {
-	staff, err := s.svc.Alerts.Staff(r.Context(), principal(r).TenantID)
-	if err != nil {
-		return nil, err
-	}
-	var out []alertRecipient
-	for _, u := range staff {
-		if u.Role == model.RoleDriver || !u.IsActive || u.AnonymisedAt != nil {
-			continue
-		}
-		out = append(out, alertRecipient{User: u, Email: service.ChannelOf(u.AlertEmails), SMS: service.ChannelOf(u.AlertSms)})
-	}
-	return out, nil
 }

@@ -14,7 +14,7 @@ const (
 )
 
 // MaxSize is the largest file taken: a photo is about 150 KB at the app's
-// settings (driversync.DefaultSettings), a signature less.
+// settings (driversync/domain.ToWorkBy), a signature less.
 const MaxSize = 5 << 20
 
 // MaxFiles is the most files that one request prepares: a signature and the

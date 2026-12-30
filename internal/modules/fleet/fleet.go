@@ -153,11 +153,21 @@ type Places struct {
 	Plan string
 }
 
+// Paper is one that a driver or a vehicle can't be on the road without.
+type Paper = domain.Paper
+
+// The papers: a driver's licence, and a vehicle's insurance and inspection.
+const (
+	Licence    = domain.Licence
+	Insurance  = domain.Insurance
+	Inspection = domain.Inspection
+)
+
 // PaperReminder is a paper that runs out, for the office to be told of.
 type PaperReminder struct {
 	domain.Reminder
 	TenantID uuid.UUID
-	Paper    domain.Paper
+	Paper    Paper
 	// SubjectID is the driver whose licence it is, or the vehicle.
 	SubjectID uuid.UUID
 }

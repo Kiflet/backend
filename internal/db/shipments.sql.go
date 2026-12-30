@@ -12,126 +12,8 @@ import (
 	"github.com/google/uuid"
 )
 
-const listOverdueShipments = `-- name: ListOverdueShipments :many
-
-SELECT s.id, s.tenant_id, s.tracking_number, s.driver_id, s.estimated_delivery,
-       floor(extract(epoch FROM s.estimated_delivery))::bigint::text AS episode
-FROM shipments s
-LEFT JOIN alert_rules r ON r.tenant_id = s.tenant_id
-WHERE s.status IN ('in_transit', 'delayed', 'arrived', 'issue')
-  AND COALESCE(r.late_on, true)
-  AND s.estimated_delivery IS NOT NULL
-  AND s.estimated_delivery < NOW() - make_interval(mins => COALESCE(r.late_minutes, 0))
-  AND NOT EXISTS (
-      SELECT 1 FROM alerts a
-      WHERE a.tenant_id = s.tenant_id AND a.alert_type = 'eta_exceeded' AND a.shipment_id = s.id
-        AND a.episode = floor(extract(epoch FROM s.estimated_delivery))::bigint::text)
-ORDER BY s.estimated_delivery, s.id
-LIMIT 1000
-`
-
-type ListOverdueShipmentsRow struct {
-	ID                uuid.UUID  `db:"id" json:"id"`
-	TenantID          uuid.UUID  `db:"tenant_id" json:"tenant_id"`
-	TrackingNumber    string     `db:"tracking_number" json:"tracking_number"`
-	DriverID          *uuid.UUID `db:"driver_id" json:"driver_id"`
-	EstimatedDelivery *time.Time `db:"estimated_delivery" json:"estimated_delivery"`
-	Episode           string     `db:"episode" json:"episode"`
-}
-
-// Shipments with what other modules know of them (who drives, which
-// vehicle, positions, alert rules, proofs): read models for
-// the map and the timed checks, which move to reports. The shipments
-// table is the shipments module's (internal/modules/shipments).
-// Across tenants: the job that raises ETA alerts runs once for the platform.
-// Only loads on the road can be late; one not yet collected is caught by
-// ListPickupOverdue. The episode identifies the ETA the alert is about.
-// Loads already alerted for that ETA are left out, so a backlog of more
-// than a run's worth is worked through, oldest first, over the next runs.
-// How late counts is the company's rule (alert_rules.late_minutes).
-func (q *Queries) ListOverdueShipments(ctx context.Context) ([]ListOverdueShipmentsRow, error) {
-	rows, err := q.db.Query(ctx, listOverdueShipments)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []ListOverdueShipmentsRow{}
-	for rows.Next() {
-		var i ListOverdueShipmentsRow
-		if err := rows.Scan(
-			&i.ID,
-			&i.TenantID,
-			&i.TrackingNumber,
-			&i.DriverID,
-			&i.EstimatedDelivery,
-			&i.Episode,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const listPickupOverdue = `-- name: ListPickupOverdue :many
-SELECT s.id, s.tenant_id, s.tracking_number, s.driver_id, s.status, s.planned_pickup_at,
-       floor(extract(epoch FROM s.planned_pickup_at))::bigint::text AS episode
-FROM shipments s
-WHERE s.status IN ('pending', 'assigned')
-  AND s.planned_pickup_at IS NOT NULL
-  AND s.planned_pickup_at < $1
-  AND NOT EXISTS (
-      SELECT 1 FROM alerts a
-      WHERE a.tenant_id = s.tenant_id AND a.alert_type = 'pickup_overdue' AND a.shipment_id = s.id
-        AND a.episode = floor(extract(epoch FROM s.planned_pickup_at))::bigint::text)
-ORDER BY s.planned_pickup_at, s.id
-LIMIT 1000
-`
-
-type ListPickupOverdueRow struct {
-	ID              uuid.UUID  `db:"id" json:"id"`
-	TenantID        uuid.UUID  `db:"tenant_id" json:"tenant_id"`
-	TrackingNumber  string     `db:"tracking_number" json:"tracking_number"`
-	DriverID        *uuid.UUID `db:"driver_id" json:"driver_id"`
-	Status          string     `db:"status" json:"status"`
-	PlannedPickupAt *time.Time `db:"planned_pickup_at" json:"planned_pickup_at"`
-	Episode         string     `db:"episode" json:"episode"`
-}
-
-// Loads still waiting to be collected well after their planned pickup, not
-// yet alerted for that pickup time, oldest first.
-func (q *Queries) ListPickupOverdue(ctx context.Context, dueBefore *time.Time) ([]ListPickupOverdueRow, error) {
-	rows, err := q.db.Query(ctx, listPickupOverdue, dueBefore)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []ListPickupOverdueRow{}
-	for rows.Next() {
-		var i ListPickupOverdueRow
-		if err := rows.Scan(
-			&i.ID,
-			&i.TenantID,
-			&i.TrackingNumber,
-			&i.DriverID,
-			&i.Status,
-			&i.PlannedPickupAt,
-			&i.Episode,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const listRecentShipmentsByVehicle = `-- name: ListRecentShipmentsByVehicle :many
+
 SELECT s.id, s.tenant_id, s.tracking_number, s.origin_address, s.destination_address, s.customer_name, s.customer_phone, s.cargo_description, s.cargo_weight, s.cargo_value, s.special_instructions, s.driver_id, s.vehicle_id, s.status, s.status_note, s.status_reason, s.estimated_delivery, s.actual_delivery, s.created_at, s.updated_at, s.created_by, s.status_changed_at, s.priority, s.origin_city, s.destination_city, s.origin_lat, s.origin_lng, s.destination_lat, s.destination_lng, s.destination_precise, s.picked_up_at, s.confirm_token, s.customer_confirmed_at, s.customer_feedback, s.eta_manual, s.planned_pickup_at, s.anonymised_at, s.consignee_name, s.consignee_phone, s.cargo_pieces, s.cargo_unit, s.cargo_value_santim, s.version, d.full_name AS driver_name
 FROM shipments s
 LEFT JOIN users d ON d.id = s.driver_id
@@ -193,6 +75,10 @@ type ListRecentShipmentsByVehicleRow struct {
 	DriverName          *string    `db:"driver_name" json:"driver_name"`
 }
 
+// Shipments with what other modules know of them (who drives, which
+// vehicle, positions, alert rules, proofs): read models for
+// the map and the timed checks, which move to reports. The shipments
+// table is the shipments module's (internal/modules/shipments).
 func (q *Queries) ListRecentShipmentsByVehicle(ctx context.Context, arg ListRecentShipmentsByVehicleParams) ([]ListRecentShipmentsByVehicleRow, error) {
 	rows, err := q.db.Query(ctx, listRecentShipmentsByVehicle, arg.VehicleID, arg.TenantID, arg.Limit)
 	if err != nil {
