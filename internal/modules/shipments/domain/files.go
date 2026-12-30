@@ -63,10 +63,7 @@ func CheckDocument(kind, name string, body []byte) (File, error) {
 	if len(body) > MaxDocumentBytes {
 		return f, apperror.Invalid("file", "The file is larger than 10 MB. Scan it at a lower resolution, or split it.")
 	}
-	ct := http.DetectContentType(body)
-	if i := strings.IndexByte(ct, ';'); i >= 0 {
-		ct = ct[:i]
-	}
+	ct, _, _ := strings.Cut(http.DetectContentType(body), ";")
 	ext, ok := documentTypes[ct]
 	if !ok {
 		return f, apperror.Invalid("file", "Upload a PDF, or a photo as JPEG or PNG.")
@@ -80,7 +77,8 @@ func CheckDocument(kind, name string, body []byte) (File, error) {
 }
 
 // ErrTooManyDocuments is a shipment that holds all the documents it may.
-var ErrTooManyDocuments = apperror.Invalid("file", fmt.Sprintf("A shipment holds at most %d documents. Remove one to add another.", MaxDocumentsPerLoad))
+var ErrTooManyDocuments = apperror.Invalid("file", fmt.Sprintf(
+	"A shipment holds at most %d documents. Remove one to add another.", MaxDocumentsPerLoad))
 
 // DocumentName keeps a file's own name, tidied: no folders, no control
 // characters, at most 120 letters, ending in the extension its content
@@ -126,4 +124,5 @@ func CheckCharge(description string, santim int64) (string, error) {
 }
 
 // ErrTooManyCharges is a shipment that holds all the charges it may.
-var ErrTooManyCharges = apperror.Invalid("description", fmt.Sprintf("A shipment holds at most %d charges.", MaxChargesPerShipment))
+var ErrTooManyCharges = apperror.Invalid("description", fmt.Sprintf(
+	"A shipment holds at most %d charges.", MaxChargesPerShipment))
