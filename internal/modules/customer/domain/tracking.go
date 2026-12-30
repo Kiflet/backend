@@ -59,13 +59,14 @@ func Track(load shipments.Shipment, company tenancy.Company, lang string, now ti
 	if !text.Valid(lang) {
 		lang = company.CustomerLanguage
 	}
+	due := load.EstimatedDelivery
 	return &Tracking{
 		TrackingNumber: load.TrackingNumber, Language: lang, Status: load.Status,
 		CompanyName: company.Name, CompanyPhone: company.ContactPhone,
 		Origin:      townOf(load.OriginCity, load.OriginAddress),
 		Destination: townOf(load.DestinationCity, load.DestinationAddress),
-		ETA:         load.EstimatedDelivery, DeliveredAt: load.ActualDelivery,
-		Late:      load.EstimatedDelivery != nil && !shipments.IsFinal(load.Status) && now.After(*load.EstimatedDelivery),
+		ETA:         due, DeliveredAt: load.ActualDelivery,
+		Late:      due != nil && !shipments.IsFinal(load.Status) && now.After(*due),
 		Steps:     stepsTo(load.Status, lang),
 		Confirmed: load.CustomerConfirmedAt != nil, ConfirmByText: company.SMSOnDelivered,
 	}
