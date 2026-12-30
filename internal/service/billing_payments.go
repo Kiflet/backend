@@ -15,6 +15,7 @@ import (
 	"github.com/kiflet/backend/internal/model"
 	"github.com/kiflet/backend/internal/modules/notify"
 	"github.com/kiflet/backend/internal/platform/database"
+	"github.com/kiflet/backend/internal/platform/live"
 	"github.com/kiflet/backend/internal/platform/phone"
 	"github.com/kiflet/backend/pkg/logger"
 	"github.com/kiflet/backend/pkg/payments"
@@ -136,6 +137,13 @@ func (s *BillingService) PaymentPrompt(ctx context.Context, reference string) (d
 	return pay, prov, nil
 }
 
+// livePayment tells the dashboards of those who pay how a payment stands.
+func (s *BillingService) livePayment(ctx context.Context, pay db.Payment) {
+	s.live.Send(ctx, database.OrZero(pay.TenantID), live.Update{
+		Kind: live.Payment, Roles: model.CompanyRoles, Data: map[string]any{"id": pay.ID.String(), "status": pay.Status},
+	})
+}
+
 // Settle applies a provider's report on a payment Kiflet started. Reports
 // repeat and arrive late, so this is idempotent: a payment that ended stays
 // as it is, except that money arriving after the checkout expired still
@@ -158,7 +166,7 @@ func (s *BillingService) Settle(ctx context.Context, providerCode string, n paym
 			return nil
 		}
 		published := func() {
-			s.publishTo(database.OrZero(pay.TenantID), model.CompanyRoles, "payment", map[string]any{"id": pay.ID.String(), "status": pay.Status})
+			s.livePayment(ctx, pay)
 		}
 		raw := mustJSON(n)
 		if n.Status != payments.StatusPaid {
@@ -267,7 +275,7 @@ func (s *BillingService) BillPaid(ctx context.Context, providerCode string, bp p
 			return err
 		}
 		tx.AfterCommit(func() {
-			s.publishTo(database.OrZero(pay.TenantID), model.CompanyRoles, "payment", map[string]any{"id": pay.ID.String(), "status": pay.Status})
+			s.livePayment(ctx, pay)
 		})
 		actor := SystemActor(database.OrZero(pay.TenantID))
 		if bp.Amount != inv.TotalSantim {
@@ -452,7 +460,7 @@ func (s *BillingService) settle(ctx context.Context, q *db.Queries, tx *database
 		"invoice": inv.Number, "amount": payments.FormatETB(inv.TotalSantim), "provider": pay.Provider, "reference": pay.Reference,
 	})
 	tx.AfterCommit(func() {
-		s.publishTo(t.ID, model.CompanyRoles, "invoice", map[string]any{"id": inv.ID.String(), "status": "paid"})
+		s.live.Send(ctx, t.ID, live.Update{Kind: live.Invoice, Roles: model.CompanyRoles, Data: map[string]any{"id": inv.ID.String(), "status": "paid"}})
 	})
 	if inv.TotalSantim == 0 {
 		return nil

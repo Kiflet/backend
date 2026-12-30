@@ -20,6 +20,7 @@ import (
 	"github.com/redis/go-redis/v9"
 
 	apihttp "github.com/kiflet/backend/internal/http"
+	"github.com/kiflet/backend/internal/modules/fleet"
 	"github.com/kiflet/backend/internal/modules/identity"
 	identityhttp "github.com/kiflet/backend/internal/modules/identity/http"
 	shipmentsapp "github.com/kiflet/backend/internal/modules/shipments/app"
@@ -65,13 +66,15 @@ type Server struct {
 	// replays has a create run once for each Idempotency-Key.
 	replays apihttp.Replays
 	// ops are the operations of the modules rewritten so far.
-	ops       *api.ServerInterfaceWrapper
-	board     Board
-	texts     TextCallbacks
-	companies Companies
-	sessions  Sessions
-	access    Access
-	cookies   identityhttp.Cookies
+	ops   *api.ServerInterfaceWrapper
+	board Board
+	// whereabouts says where the drivers are, for the overview.
+	whereabouts Whereabouts
+	texts       TextCallbacks
+	companies   Companies
+	sessions    Sessions
+	access      Access
+	cookies     identityhttp.Cookies
 }
 
 // Sessions say who is signed in (identity/app.Sessions).
@@ -85,6 +88,12 @@ type Sessions interface {
 type Board interface {
 	List(ctx context.Context, tenantID uuid.UUID, f shipmentsapp.Filter, page, length int) ([]shipmentsapp.Listed, int, error)
 	Counts(ctx context.Context, tenantID uuid.UUID) (map[string]int, error)
+}
+
+// Whereabouts say where a company's drivers were last seen, by their IDs
+// (tracking/app.Map).
+type Whereabouts interface {
+	LastPositions(ctx context.Context, tenantID uuid.UUID) (map[uuid.UUID]fleet.Position, error)
 }
 
 // Access gives someone a PIN or a password to sign in with once
@@ -107,13 +116,14 @@ type TextCallbacks interface {
 
 // Modules is what the server serves of the modules rewritten so far.
 type Modules struct {
-	Operations *api.ServerInterfaceWrapper
-	Board      Board
-	Texts      TextCallbacks
-	Companies  Companies
-	Sessions   Sessions
-	Access     Access
-	Cookies    identityhttp.Cookies
+	Operations  *api.ServerInterfaceWrapper
+	Board       Board
+	Whereabouts Whereabouts
+	Texts       TextCallbacks
+	Companies   Companies
+	Sessions    Sessions
+	Access      Access
+	Cookies     identityhttp.Cookies
 }
 
 // New builds the server.
@@ -130,7 +140,7 @@ func New(cfg *config.Config, svc *service.Services, pool *database.Pool, hub *we
 	s := &Server{
 		cfg: cfg, svc: svc, log: log, hub: hub, pool: pool, assets: assets, started: time.Now(), redis: rdb,
 		replays: apihttp.NewReplays(svc.Idempotency, log),
-		ops:     modules.Operations, board: modules.Board, texts: modules.Texts, companies: modules.Companies,
+		ops:     modules.Operations, board: modules.Board, whereabouts: modules.Whereabouts, texts: modules.Texts, companies: modules.Companies,
 		sessions: modules.Sessions, access: modules.Access, cookies: modules.Cookies,
 		mockSMS: cfg.SMS.Provider == config.Mock, mockMail: cfg.Mail.Provider == config.Mock,
 	}

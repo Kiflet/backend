@@ -38,6 +38,7 @@ import (
 	"github.com/testcontainers/testcontainers-go/wait"
 
 	"github.com/kiflet/backend/internal/app"
+	"github.com/kiflet/backend/internal/modules/tracking"
 	"github.com/kiflet/backend/internal/platform/config"
 	"github.com/kiflet/backend/internal/platform/database"
 	"github.com/kiflet/backend/internal/service"
@@ -485,15 +486,15 @@ func clientID() string { return fmt.Sprintf("c-%d", rand.Int64()) }
 // worker does.
 func (e *env) position(shipmentID string, lat, lng float64, ago time.Duration) {
 	e.t.Helper()
-	b := service.PositionBatch{
+	b := tracking.Batch{
 		TenantID: scalar[uuid.UUID](e.t, `SELECT tenant_id FROM shipments WHERE id = $1`, shipmentID),
 		DriverID: scalar[uuid.UUID](e.t, `SELECT driver_id FROM shipments WHERE id = $1`, shipmentID),
-		Pings: []service.Ping{{
+		Fixes: []tracking.Fix{{
 			ClientID: clientID(), ShipmentID: scalar[uuid.UUID](e.t, `SELECT $1::uuid`, shipmentID),
 			Lat: lat, Lng: lng, RecordedAt: time.Now().Add(-ago),
 		}},
 	}
-	for _, err := range e.svc.Tracking.StorePositions(everyone, []service.PositionBatch{b}) {
+	for _, err := range e.app.Positions.Store(everyone, []tracking.Batch{b}) {
 		if err != nil {
 			e.t.Fatal(err)
 		}

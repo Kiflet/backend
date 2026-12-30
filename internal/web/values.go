@@ -2,12 +2,10 @@ package web
 
 import (
 	"errors"
-	"math"
 	"net/http"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5/pgtype"
 )
 
 var errBadID = errors.New("malformed id")
@@ -23,45 +21,6 @@ func parseID(s string) (uuid.UUID, error) {
 		return uuid.Nil, errBadID
 	}
 	return id, nil
-}
-
-func toFloat(v any) float64 {
-	switch n := v.(type) {
-	case float64:
-		return n
-	case float32:
-		return float64(n)
-	case int:
-		return float64(n)
-	case int32:
-		return float64(n)
-	case int64:
-		return float64(n)
-	case uint64:
-		return float64(n)
-	case *int32:
-		if n == nil {
-			return 0
-		}
-		return float64(*n)
-	case *float64:
-		if n == nil {
-			return 0
-		}
-		return *n
-	case *float32: // a position's, kept to two places
-		if n == nil {
-			return 0
-		}
-		return math.Round(float64(*n)*100) / 100
-	case pgtype.Numeric:
-		f, err := n.Float64Value()
-		if err != nil || !f.Valid {
-			return 0
-		}
-		return f.Float64
-	}
-	return 0
 }
 
 func deref[T any](p *T) T {

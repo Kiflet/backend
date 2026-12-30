@@ -54,8 +54,7 @@ func (s *Server) mountPlatformAPI(r chi.Router) {
 func companyRef(id uuid.UUID, name string) api.CompanyRef {
 	ref := api.CompanyRef{Name: name}
 	if id != uuid.Nil {
-		u := uuidOf(id.String())
-		ref.Id = &u
+		ref.Id = &id
 	}
 	return ref
 }

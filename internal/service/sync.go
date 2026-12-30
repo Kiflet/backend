@@ -16,6 +16,8 @@ import (
 	"github.com/kiflet/backend/internal/modules/fleet"
 	"github.com/kiflet/backend/internal/modules/proof"
 	"github.com/kiflet/backend/internal/modules/shipments"
+	"github.com/kiflet/backend/internal/modules/tracking"
+	trackingapp "github.com/kiflet/backend/internal/modules/tracking/app"
 	"github.com/kiflet/backend/internal/platform/database"
 	"github.com/kiflet/backend/internal/platform/geo"
 	"github.com/kiflet/backend/pkg/logger"
@@ -25,10 +27,7 @@ import (
 // SyncService is the driver app's offline sync (FR-009–013): the device
 // pushes what it recorded while offline and pulls its current work in one
 // round trip.
-type SyncService struct {
-	*core
-	tracking *TrackingService
-}
+type SyncService struct{ *core }
 
 // SyncRequest is one sync round trip from the driver app.
 type SyncRequest struct {
@@ -371,15 +370,15 @@ func (s *SyncService) Sync(ctx context.Context, p *Principal, req SyncRequest, c
 		for _, id := range held {
 			allowed[id] = true
 		}
-		pings := make([]Ping, 0, len(locs))
-		for _, l := range locs {
-			pings = append(pings, Ping{
+		sent := trackingapp.Sent{DeviceID: req.DeviceID, Fixes: make([]tracking.Fix, len(locs)), Carried: allowed}
+		for i, l := range locs {
+			sent.Fixes[i] = tracking.Fix{
 				ClientID: l.ClientID, ShipmentID: toUUID(l.ShipmentID), Lat: l.Lat, Lng: l.Lng,
 				Accuracy: l.Accuracy, Speed: l.Speed, Heading: l.Heading, Battery: l.Battery,
 				RecordedAt: correct(l.RecordedAt),
-			})
+			}
 		}
-		resp.LocationsStored, _ = s.tracking.record(ctx, actor, req.DeviceID, pings, allowed)
+		resp.LocationsStored = s.positions.Take(ctx, actor, sent)
 	}
 
 	for _, r := range resp.Results {

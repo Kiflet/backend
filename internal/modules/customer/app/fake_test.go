@@ -172,7 +172,7 @@ func (c companiesOf) Get(_ context.Context, conn database.Conn, id uuid.UUID) (t
 	return tenancy.Company{ID: id, Settings: tenancy.Settings{Name: "Abay Freight", CustomerLanguage: text.Amharic}}, c.fails[name]
 }
 
-// Tracking, in internal/service.
+// The tracking module.
 
 func (p *played) LastFix(_ context.Context, load shipments.Shipment) (*shipments.Seen, error) {
 	return p.seen, errors.Join(p.its(load.TenantID, load.ID), p.fails["LastFix"])

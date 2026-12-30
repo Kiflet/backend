@@ -3,18 +3,6 @@
 -- the map and the timed checks, which move to reports. The shipments
 -- table is the shipments module's (internal/modules/shipments).
 
--- name: ListActiveShipmentsForMap :many
-SELECT s.id, s.tracking_number, s.status, s.priority,
-       s.destination_city, s.destination_lat, s.destination_lng,
-       s.origin_city, s.origin_lat, s.origin_lng, s.driver_id,
-       d.full_name AS driver_name, s.customer_name, s.estimated_delivery
-FROM shipments s
-LEFT JOIN users d ON d.id = s.driver_id
-WHERE s.tenant_id = $1
-  AND s.status IN ('assigned', 'in_transit', 'delayed', 'arrived', 'issue')
-ORDER BY s.created_at DESC
-LIMIT 500;
-
 -- name: ListOverdueShipments :many
 -- Across tenants: the job that raises ETA alerts runs once for the platform.
 -- Only loads on the road can be late; one not yet collected is caught by

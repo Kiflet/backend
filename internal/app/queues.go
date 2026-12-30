@@ -11,6 +11,8 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/kiflet/backend/internal/modules/tracking"
+	trackingapp "github.com/kiflet/backend/internal/modules/tracking/app"
 	"github.com/kiflet/backend/internal/platform/config"
 	"github.com/kiflet/backend/internal/platform/work"
 	"github.com/kiflet/backend/internal/service"
@@ -22,7 +24,7 @@ import (
 // keep in process goes through Postgres: its queue is nil, or its sender
 // false.
 type queues struct {
-	positions service.PositionQueue
+	positions trackingapp.Queue
 	work      work.Queue
 	senders   map[work.Kind]bool
 }
@@ -65,7 +67,7 @@ const trackingPrefetch = 500
 // confirmed it holds them.
 type brokerPositions struct{ b *broker.Broker }
 
-func (p brokerPositions) Enqueue(ctx context.Context, b service.PositionBatch) error {
+func (p brokerPositions) Enqueue(ctx context.Context, b tracking.Batch) error {
 	env, err := broker.NewEnvelope("tracking.positions", b.TenantID.String(), b)
 	if err != nil {
 		return err
@@ -77,18 +79,18 @@ func (p brokerPositions) Enqueue(ctx context.Context, b service.PositionBatch) e
 
 // storePositions is the tracking worker: it writes the syncs it is given
 // together, and those that fail are tried again.
-func storePositions(t *service.TrackingService) broker.Handler {
+func storePositions(p *trackingapp.Positions) broker.Handler {
 	return func(ctx context.Context, batch []broker.Delivery) error {
 		errs := make(broker.Errors, len(batch))
-		syncs := make([]service.PositionBatch, 0, len(batch))
+		syncs := make([]tracking.Batch, 0, len(batch))
 		at := make([]int, 0, len(batch)) // where each sync is in the batch
 		for i, d := range batch {
-			var b service.PositionBatch
+			var b tracking.Batch
 			if errs[i] = json.Unmarshal(d.Envelope.Payload, &b); errs[i] == nil {
 				syncs, at = append(syncs, b), append(at, i)
 			}
 		}
-		for i, err := range t.StorePositions(ctx, syncs) {
+		for i, err := range p.Store(ctx, syncs) {
 			errs[at[i]] = err
 		}
 		return errs.Err()

@@ -92,7 +92,7 @@ At `main` on 2026-11-19 (`dcd7225`; the figures are the audit's):
   scheduler,relay`), so the web server, the queue workers, the scheduler
   and the outbox relay run in one container or several.
 - **Modules moved:** audit, tenancy, identity and fleet; shipments in part
-  (all but the GPS trail and the overview's figures). 13,100 lines of rules are still in
+  (all but the overview's figures). 13,100 lines of rules are still in
   `internal/service`, with `internal/db` (sqlc) and `internal/model`.
   `internal/modules/boundaries_test.go` keeps the moved modules from
   reaching back.
@@ -180,12 +180,12 @@ This repository stops serving HTML. Its only HTTP surfaces are `/api/v1/*`
 |---|---|---|
 | `sync.go` (the protocol, the feed, the devices) | driversync: the driver app's sync, calling shipments, proof, messaging and tracking | phase 1 (the feed), phase 3 |
 | `pod.go`, `media.go` | proof | phase 3 (uploads), the rewrite (done) |
-| `tracking.go`, `sync.go` (positions) | tracking | phase 3 |
+| `tracking.go`, `sync.go` (positions) | tracking | the rewrite (done); the rest with phase 3 |
 | broadcasts and driver messages (`dispatch.go`, `sync.go`; the messages are rows in `shipment_events`) | messaging, writing through shipments | phase 3 |
 | `sms.go`, `mail.go`, `notify.go`; push, which is new | notify | phase 3 (push), the rewrite (done) |
 | `shipment.go`, `shipment_status.go`, `shipment_files.go`, `shipment_import.go`, `dispatch.go`, `convert.go` | shipments | phase 3 (moves from the driver), phase 4 (wave 5) |
 | `auth.go`, `accounts.go`, `users.go`, `verification.go` | identity (the rest), fleet (driver profile fields) | phase 3 (the driver's sign-in, devices), phase 4 (waves 2 to 4) |
-| `shipment_public.go`, `customer.go` (but for where the truck was last seen, which goes with tracking) | customer | phase 4, wave 1, and the rewrite (done) |
+| `shipment_public.go`, `customer.go` | customer | phase 4, wave 1, and the rewrite (done) |
 | `reports.go`, and the read models in `sqlc/queries` | reports | phase 4, waves 3 and 6 |
 | `support.go` | support | phase 4, wave 3 |
 | `alerts.go`, `alert_rules.go`, the checks in `jobs.go` | alerts | phase 4, wave 7 |

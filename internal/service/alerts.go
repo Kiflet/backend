@@ -18,6 +18,7 @@ import (
 	"github.com/kiflet/backend/internal/modules/shipments"
 	"github.com/kiflet/backend/internal/platform/database"
 	"github.com/kiflet/backend/internal/platform/events"
+	"github.com/kiflet/backend/internal/platform/live"
 	"github.com/kiflet/backend/internal/platform/text"
 	"github.com/kiflet/backend/pkg/logger"
 )
@@ -278,14 +279,14 @@ func (c *core) raise(ctx context.Context, q *db.Queries, tx *database.Tx, a newA
 	c.emailAlert(ctx, q, tx, row)
 	c.smsAlert(ctx, q, tx, row)
 	tx.AfterCommit(func() {
-		c.publish(row.TenantID, "alert", map[string]any{
+		c.live.Send(ctx, row.TenantID, live.Update{Kind: live.Alert, Data: map[string]any{
 			"id":          row.ID.String(),
 			"type":        row.AlertType,
 			"label":       AlertLabel(row.AlertType),
 			"severity":    row.Severity,
 			"message":     row.Message,
 			"shipment_id": uuidString(database.OrZero(row.ShipmentID)),
-		})
+		}})
 	})
 }
 

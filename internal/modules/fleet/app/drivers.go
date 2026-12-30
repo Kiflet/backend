@@ -51,14 +51,17 @@ type places interface {
 	RequirePlace(ctx context.Context, tx *database.Tx, tenantID uuid.UUID) error
 }
 
-// work is what drivers have carried (shipments'), and where they were
-// (tracking's).
+// work is what drivers have carried (shipments').
 type work interface {
 	DriverLoads(ctx context.Context, tenantID, driverID uuid.UUID, limit int32) ([]fleet.Load, error)
 	// DriverRecord is their record, with Lately since a time.
 	DriverRecord(ctx context.Context, tenantID, driverID uuid.UUID, since time.Time) (fleet.DriverRecord, error)
 	// CountDriverLoads is how many loads they have now.
 	CountDriverLoads(ctx context.Context, conn database.Conn, tenantID, driverID uuid.UUID) (int64, error)
+}
+
+// trail is where drivers have been (tracking/app.Map).
+type trail interface {
 	// LastPosition is nil for a driver who was never seen.
 	LastPosition(ctx context.Context, tenantID, driverID uuid.UUID) (*fleet.Position, error)
 }
@@ -84,6 +87,7 @@ type Drivers struct {
 	companies companies
 	places    places
 	work      work
+	trail     trail
 	phones    phones
 	alerts    alerts
 	texts     texts
@@ -102,6 +106,7 @@ type DriversDeps struct {
 	Companies companies
 	Places    places
 	Work      work
+	Trail     trail
 	Phones    phones
 	Alerts    alerts
 	Texts     texts
@@ -116,8 +121,8 @@ type DriversDeps struct {
 func NewDrivers(d DriversDeps) *Drivers {
 	return &Drivers{
 		db: d.DB, accounts: d.Accounts, access: d.Access, details: d.Details, people: d.People, companies: d.Companies,
-		places: d.Places, work: d.Work, phones: d.Phones, alerts: d.Alerts, texts: d.Texts, audit: d.Audit,
-		site: d.Site, today: d.Today,
+		places: d.Places, work: d.Work, trail: d.Trail, phones: d.Phones, alerts: d.Alerts, texts: d.Texts,
+		audit: d.Audit, site: d.Site, today: d.Today,
 	}
 }
 

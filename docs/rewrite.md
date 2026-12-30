@@ -402,7 +402,7 @@ A module comes after the ones it calls.
 | 3 | **tenancy, audit, identity, the drivers in fleet** (done) | 2,126 | 4 | the settings, suspending a company, the log; then sign-in and resets; then sign-up, the team and one's own details; then the drivers' pages and accounts |
 | 4 | **shipments** (done) | 2,388 | 5 | booking, editing, importing, assigning and reopening; then status changes, cancelling and notes; then the list of loads, its file and its saved views; then a load's documents and charges; then its page |
 | 5 | **proof, customer** (done) | 670 | 2 | recording and reviewing a delivery, its pictures and the apps' uploads; then the data of the tracking and confirmation pages |
-| 6 | tracking | 624 | 1 | positions, trails, the map |
+| 6 | **tracking** (done) | 624 | 1 | positions, trails, the map |
 | 7 | messaging, driversync | 1,124 | 2 | broadcasts, the driver app's sync |
 | 8 | alerts | 719 | 1 | rules, evaluation, recipients |
 | 9 | integrations | 990 | 1 | API keys, webhooks |

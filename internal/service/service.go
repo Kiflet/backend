@@ -19,11 +19,12 @@ import (
 	"github.com/kiflet/backend/internal/modules/identity"
 	"github.com/kiflet/backend/internal/modules/shipments"
 	"github.com/kiflet/backend/internal/modules/tenancy"
+	trackingapp "github.com/kiflet/backend/internal/modules/tracking/app"
 	"github.com/kiflet/backend/internal/platform/database"
 	"github.com/kiflet/backend/internal/platform/events"
 	"github.com/kiflet/backend/internal/platform/idempotency"
+	"github.com/kiflet/backend/internal/platform/live"
 	"github.com/kiflet/backend/internal/platform/work"
-	"github.com/kiflet/backend/pkg/logger"
 	"github.com/kiflet/backend/pkg/payments"
 	"github.com/kiflet/backend/pkg/storage"
 )
@@ -55,17 +56,15 @@ type Settings struct {
 	PrivateWebhooks bool
 }
 
-// Publisher delivers live updates to dashboards. The WebSocket hub
-// implements it.
-type Publisher interface {
-	BroadcastToTenant(tenantID string, message []byte)
+// Positions takes in the drivers' positions (tracking/app.Positions).
+type Positions interface {
+	Take(ctx context.Context, by identity.Actor, sent trackingapp.Sent) int
 }
 
-// PositionQueue hands drivers' GPS fixes to the tracking workers through
-// RabbitMQ (docs/architecture.md, section 6), so a burst of phones coming
-// back into coverage waits in a queue instead of on the database.
-type PositionQueue interface {
-	Enqueue(ctx context.Context, b PositionBatch) error
+// Partitions keep the positions one table a day (tracking/app.Partitions).
+type Partitions interface {
+	Make(ctx context.Context, daysAhead int, keep time.Duration) (int, error)
+	Drop(ctx context.Context, before time.Time) (int, error)
 }
 
 // Deps is everything the services share.
@@ -99,13 +98,14 @@ type Deps struct {
 	Texts  Texts
 	Emails Emails
 	// Proofs and Uploads are the proof module's.
-	Proofs    Proofs
-	Uploads   Uploads
-	Log       *slog.Logger
-	Publisher Publisher
-	// Positions, when set, takes GPS fixes for the tracking workers; nil
-	// stores them at once.
-	Positions PositionQueue
+	Proofs  Proofs
+	Uploads Uploads
+	// Positions and Partitions are the tracking module's.
+	Positions  Positions
+	Partitions Partitions
+	Log        *slog.Logger
+	// Live tells the companies' dashboards that something changed.
+	Live *live.Updates
 	// Work gets queued webhooks to their sender.
 	Work    *work.Handoff
 	Storage storage.Storage
@@ -128,7 +128,6 @@ type Services struct {
 	Tenants     *TenantService
 	Alerts      *AlertService
 	Reports     *ReportService
-	Tracking    *TrackingService
 	Sync        *SyncService
 	Media       *MediaService
 	Jobs        *Jobs
@@ -153,11 +152,8 @@ func New(d Deps) *Services {
 	if d.Settings.RetainShipments <= 0 {
 		d.Settings.RetainShipments = 365 * 24 * time.Hour
 	}
-	if d.Publisher == nil {
-		d.Publisher = nopPublisher{}
-	}
-	c := &core{pool: d.Pool, direct: d.Direct, q: db.New(d.Pool), log: d.Log, pub: d.Publisher, now: d.Now, cfg: d.Settings, auditLog: d.Audit, companies: d.Companies, sessions: d.Sessions, codes: d.Codes, access: d.Access, users: d.Users, fleet: d.Fleet, shipmentData: d.Shipments, moves: d.Moves, notes: d.Notes, feed: d.Feed, devices: d.Devices, pushes: d.Pushes, texts: d.Texts, emails: d.Emails, proofs: d.Proofs, uploads: d.Uploads,
-		positions: d.Positions, bus: d.Bus, work: d.Work}
+	c := &core{pool: d.Pool, direct: d.Direct, q: db.New(d.Pool), log: d.Log, live: d.Live, now: d.Now, cfg: d.Settings, auditLog: d.Audit, companies: d.Companies, sessions: d.Sessions, codes: d.Codes, access: d.Access, users: d.Users, fleet: d.Fleet, shipmentData: d.Shipments, moves: d.Moves, notes: d.Notes, feed: d.Feed, devices: d.Devices, pushes: d.Pushes, texts: d.Texts, emails: d.Emails, proofs: d.Proofs, uploads: d.Uploads,
+		positions: d.Positions, partitions: d.Partitions, bus: d.Bus, work: d.Work}
 
 	s := &Services{}
 	s.Idempotency = idempotency.New(d.Pool, d.Now)
@@ -176,8 +172,7 @@ func New(d Deps) *Services {
 	s.ForIdentity = ForIdentity{billing: s.Billing}
 	s.Tenants = &TenantService{core: c}
 	s.Reports = &ReportService{core: c}
-	s.Tracking = &TrackingService{core: c}
-	s.Sync = &SyncService{core: c, tracking: s.Tracking}
+	s.Sync = &SyncService{core: c}
 	s.Data = &DataService{core: c, media: s.Media}
 	s.Support = &SupportService{core: c}
 	s.Health = &HealthService{core: c}
@@ -192,7 +187,7 @@ type core struct {
 	direct   *database.Direct
 	q        *db.Queries
 	log      *slog.Logger
-	pub      Publisher
+	live     *live.Updates
 	now      func() time.Time
 	cfg      Settings
 	alerts   *AlertService
@@ -218,10 +213,10 @@ type core struct {
 	emails       Emails
 	proofs       Proofs
 	uploads      Uploads
-	// positions and outbox: see Deps.
-	positions PositionQueue
-	bus       events.Bus
-	work      *work.Handoff
+	positions    Positions
+	partitions   Partitions
+	bus          events.Bus
+	work         *work.Handoff
 }
 
 // tx runs fn in a transaction, committing if it returns nil. q runs its
@@ -235,30 +230,6 @@ func (c *core) tx(ctx context.Context, fn func(q *db.Queries, tx *database.Tx) e
 func (c *core) snapshot(ctx context.Context, fn func(q *db.Queries) error) error {
 	return c.pool.Snapshot(ctx, func(_ context.Context, conn database.Conn) error { return fn(db.New(conn)) })
 }
-
-// publish sends a live update to every dashboard of a tenant.
-func (c *core) publish(tenantID uuid.UUID, kind string, data any) {
-	c.publishTo(tenantID, nil, kind, data)
-}
-
-// publishTo sends a live update to the company's dashboards of the given
-// roles only (audit P1); nil is every role.
-func (c *core) publishTo(tenantID uuid.UUID, roles []string, kind string, data any) {
-	envelope := map[string]any{"type": kind, "data": data}
-	if roles != nil {
-		envelope["roles"] = roles
-	}
-	msg, err := json.Marshal(envelope)
-	if err != nil {
-		c.log.Error("marshal live update", logger.Err(err), slog.String("type", kind))
-		return
-	}
-	c.pub.BroadcastToTenant(tenantID.String(), msg)
-}
-
-type nopPublisher struct{}
-
-func (nopPublisher) BroadcastToTenant(string, []byte) {}
 
 // Principal, Actor and where an action came from are the identity
 // module's (internal/modules/identity).

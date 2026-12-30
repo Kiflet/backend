@@ -12,77 +12,8 @@ import (
 	"github.com/google/uuid"
 )
 
-const listActiveShipmentsForMap = `-- name: ListActiveShipmentsForMap :many
-
-SELECT s.id, s.tracking_number, s.status, s.priority,
-       s.destination_city, s.destination_lat, s.destination_lng,
-       s.origin_city, s.origin_lat, s.origin_lng, s.driver_id,
-       d.full_name AS driver_name, s.customer_name, s.estimated_delivery
-FROM shipments s
-LEFT JOIN users d ON d.id = s.driver_id
-WHERE s.tenant_id = $1
-  AND s.status IN ('assigned', 'in_transit', 'delayed', 'arrived', 'issue')
-ORDER BY s.created_at DESC
-LIMIT 500
-`
-
-type ListActiveShipmentsForMapRow struct {
-	ID                uuid.UUID  `db:"id" json:"id"`
-	TrackingNumber    string     `db:"tracking_number" json:"tracking_number"`
-	Status            string     `db:"status" json:"status"`
-	Priority          string     `db:"priority" json:"priority"`
-	DestinationCity   *string    `db:"destination_city" json:"destination_city"`
-	DestinationLat    *float64   `db:"destination_lat" json:"destination_lat"`
-	DestinationLng    *float64   `db:"destination_lng" json:"destination_lng"`
-	OriginCity        *string    `db:"origin_city" json:"origin_city"`
-	OriginLat         *float64   `db:"origin_lat" json:"origin_lat"`
-	OriginLng         *float64   `db:"origin_lng" json:"origin_lng"`
-	DriverID          *uuid.UUID `db:"driver_id" json:"driver_id"`
-	DriverName        *string    `db:"driver_name" json:"driver_name"`
-	CustomerName      string     `db:"customer_name" json:"customer_name"`
-	EstimatedDelivery *time.Time `db:"estimated_delivery" json:"estimated_delivery"`
-}
-
-// Shipments with what other modules know of them (who drives, which
-// vehicle, positions, alert rules, proofs): read models for
-// the map and the timed checks, which move to reports. The shipments
-// table is the shipments module's (internal/modules/shipments).
-func (q *Queries) ListActiveShipmentsForMap(ctx context.Context, tenantID uuid.UUID) ([]ListActiveShipmentsForMapRow, error) {
-	rows, err := q.db.Query(ctx, listActiveShipmentsForMap, tenantID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []ListActiveShipmentsForMapRow{}
-	for rows.Next() {
-		var i ListActiveShipmentsForMapRow
-		if err := rows.Scan(
-			&i.ID,
-			&i.TrackingNumber,
-			&i.Status,
-			&i.Priority,
-			&i.DestinationCity,
-			&i.DestinationLat,
-			&i.DestinationLng,
-			&i.OriginCity,
-			&i.OriginLat,
-			&i.OriginLng,
-			&i.DriverID,
-			&i.DriverName,
-			&i.CustomerName,
-			&i.EstimatedDelivery,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const listOverdueShipments = `-- name: ListOverdueShipments :many
+
 SELECT s.id, s.tenant_id, s.tracking_number, s.driver_id, s.estimated_delivery,
        floor(extract(epoch FROM s.estimated_delivery))::bigint::text AS episode
 FROM shipments s
@@ -108,6 +39,10 @@ type ListOverdueShipmentsRow struct {
 	Episode           string     `db:"episode" json:"episode"`
 }
 
+// Shipments with what other modules know of them (who drives, which
+// vehicle, positions, alert rules, proofs): read models for
+// the map and the timed checks, which move to reports. The shipments
+// table is the shipments module's (internal/modules/shipments).
 // Across tenants: the job that raises ETA alerts runs once for the platform.
 // Only loads on the road can be late; one not yet collected is caught by
 // ListPickupOverdue. The episode identifies the ETA the alert is about.
