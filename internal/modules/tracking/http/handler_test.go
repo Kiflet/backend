@@ -142,12 +142,13 @@ func TestPositions(t *testing.T) {
 
 func TestPositionsFile(t *testing.T) {
 	first, last := position(2, 8.5), position(1, 9)
-	last.Accuracy, last.Speed, last.Battery = new(12.5), new(42.25), new(0)
+	// As they are kept, in fewer digits than 12.45 and 42.3 need.
+	last.Accuracy, last.Speed, last.Battery = new(12.449999809265137), new(42.29999923706055), new(0)
 	p := &played{trail: []domain.Position{first, last}}
 	res := p.get(t, of("positions.csv"), nil)
 	want := "\ufeffRecorded,Latitude,Longitude,Accuracy (m),Speed (km/h),Battery (%),Kind\n" +
 		"2026-12-30 11:58:00,8.500000,39.270000,,,,gps_ping\n" +
-		"2026-12-30 11:59:00,9.000000,39.270000,12.5,42.25,0,gps_ping\n"
+		"2026-12-30 11:59:00,9.000000,39.270000,12.45,42.3,0,gps_ping\n"
 	if res.Body.String() != want {
 		t.Errorf("the file is\n%s\nwant\n%s", res.Body, want)
 	}
