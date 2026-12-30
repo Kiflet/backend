@@ -4,6 +4,9 @@ import (
 	"log/slog"
 	"time"
 
+	messagingapp "github.com/kiflet/backend/internal/modules/messaging/app"
+	messaginghttp "github.com/kiflet/backend/internal/modules/messaging/http"
+
 	apihttp "github.com/kiflet/backend/internal/http"
 	"github.com/kiflet/backend/internal/model"
 	auditapp "github.com/kiflet/backend/internal/modules/audit/app"
@@ -53,6 +56,7 @@ type modules struct {
 	driversync *driversyncapp.Service
 	uploads    *proofapp.Uploads
 	proofs     *proofapp.Proofs
+	broadcasts *messagingapp.Broadcasts
 	pushes     *notifyapp.Pushes
 	texts      *notifyapp.Texts
 	emails     *notifyapp.Emails
@@ -96,6 +100,9 @@ func newModules(
 		DB: pool, Loads: m.shipments, Companies: m.companies, People: m.users, Phones: m.driversync, Texts: m.texts,
 		Now: time.Now,
 	})
+	m.broadcasts = messagingapp.NewBroadcasts(messagingapp.Deps{
+		DB: pool, Companies: m.companies, Texts: m.texts, Bus: bus, Audit: auditLog, Now: time.Now,
+	})
 	m.emails = notifyapp.NewEmails(notifyapp.EmailsDeps{
 		DB: pool, Sender: outside.mail, Work: handoff, AppName: cfg.AppName, Now: time.Now, Log: log,
 	})
@@ -118,6 +125,7 @@ func (m modules) forServices() service.Deps {
 		Fleet: fleetapp.Fleet{}, Shipments: m.shipments, Moves: m.moves, Notes: m.notes,
 		Feed: m.driversync, Devices: m.driversync, Pushes: m.pushes, Texts: m.texts, Emails: m.emails,
 		Proofs: m.proofs, Uploads: m.uploads, Positions: m.tracking.positions, Partitions: m.tracking.partitions,
+		Broadcasts: m.broadcasts,
 	}
 }
 
@@ -329,6 +337,7 @@ type operations struct {
 	*customerOperations
 	*fleetOperations
 	*identityOperations
+	*messagingOperations
 	*notifyOperations
 	*proofOperations
 	*shipmentsOperations
@@ -342,6 +351,7 @@ type (
 	customerOperations  = customerhttp.Handler
 	fleetOperations     = fleethttp.Handler
 	identityOperations  = identityhttp.Handler
+	messagingOperations = messaginghttp.Handler
 	notifyOperations    = notifyhttp.Handler
 	proofOperations     = proofhttp.Handler
 	shipmentsOperations = shipmentshttp.Handler

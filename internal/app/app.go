@@ -10,6 +10,9 @@ import (
 	"net/http"
 	"os"
 	"sync"
+	"time"
+
+	messaginghttp "github.com/kiflet/backend/internal/modules/messaging/http"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -118,6 +121,7 @@ func New(cfg *config.Config, raw *pgxpool.Pool, log *slog.Logger, opts Options) 
 		auditOperations:    newAuditLog(cfg, conns.pool, mods),
 		customerOperations: newCustomers(cfg, conns.pool, mods, log), fleetOperations: fleet.operations,
 		identityOperations: people.operations, notifyOperations: notify.operations,
+		messagingOperations: messaginghttp.New(mods.broadcasts, time.Now),
 		proofOperations:     newProofs(cfg, mods, loads),
 		shipmentsOperations: loads.operations, tenancyOperations: newSettings(cfg, mods, notify.wording),
 		trackingOperations: mods.tracking.operations(cfg, loads),

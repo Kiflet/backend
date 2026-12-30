@@ -12,6 +12,8 @@ package shipments
 import (
 	"time"
 
+	"github.com/kiflet/backend/internal/modules/shipments/domain"
+
 	"github.com/kiflet/backend/internal/modules/shipments/store"
 	"github.com/kiflet/backend/internal/platform/apperror"
 )
@@ -81,3 +83,7 @@ var (
 	ErrAnonymised = apperror.Conflict("This shipment's customer and delivery details were removed after the " +
 		"keeping period, so it can't be changed. Book a new shipment instead.")
 )
+
+// QuickMessages are what the office writes to drivers most, to choose from (FR-035
+// AC-035.5).
+var QuickMessages = domain.QuickMessages

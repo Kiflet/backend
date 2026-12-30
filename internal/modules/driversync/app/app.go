@@ -9,6 +9,8 @@ import (
 	"slices"
 	"time"
 
+	"github.com/kiflet/backend/internal/modules/messaging"
+
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
@@ -27,11 +29,13 @@ type Service struct {
 var _ driversync.Feed = (*Service)(nil)
 
 // New is the driversync module, reading through conn (the pool). With a
-// bus, it writes the entries for shipment events itself.
+// bus, it writes the entries for what happens to loads and for the messages to
+// every driver itself.
 func New(conn database.Conn, bus events.Bus) *Service {
 	s := &Service{q: store.New(conn)}
 	if bus != nil {
 		bus.Within("shipment.*", s.shipmentChanged)
+		bus.Within(messaging.BroadcastSent, s.broadcastSent)
 	}
 	return s
 }
@@ -45,6 +49,21 @@ func (s *Service) shipmentChanged(ctx context.Context, tx *database.Tx, e events
 		return nil
 	}
 	return s.Add(ctx, tx, ForChange(m)...)
+}
+
+// broadcastSent tells the phones of the drivers whom a message to every driver is to.
+func (s *Service) broadcastSent(ctx context.Context, tx *database.Tx, e events.Event) error {
+	m, ok := e.Payload.(messaging.Broadcast)
+	if !ok {
+		return nil
+	}
+	entries := make([]driversync.Entry, len(m.DriverIDs))
+	for i, driver := range m.DriverIDs {
+		entries[i] = driversync.Entry{
+			TenantID: e.TenantID, DriverID: driver, Kind: driversync.KindBroadcast, RefID: m.ID, Op: driversync.OpUpsert,
+		}
+	}
+	return s.Add(ctx, tx, entries...)
 }
 
 // ForChange are the entries a shipment event writes.

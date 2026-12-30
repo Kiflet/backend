@@ -335,3 +335,31 @@ func (c *core) startOfDay() time.Time {
 	t := c.Today()
 	return time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, t.Location())
 }
+
+// CheckRoutes alerts on loads whose truck is heading away from the
+// destination (FR-033 "route deviation"), at most once per load every six
+// hours.
+func (j *Jobs) CheckRoutes(ctx context.Context) error {
+	off, err := j.q.ListRouteDeviations(ctx)
+	if err != nil {
+		return err
+	}
+	if len(off) == 0 {
+		return nil
+	}
+	return j.tx(ctx, func(q *db.Queries, tx *database.Tx) error {
+		for _, d := range off {
+			dest := "its destination"
+			if d.DestinationCity != nil {
+				dest = *d.DestinationCity
+			}
+			j.raise(ctx, q, tx, newAlert{
+				TenantID: d.TenantID, ShipmentID: d.ID, DriverID: database.OrZero(d.DriverID), Type: AlertRouteDeviation, Severity: SeverityWarning,
+				Message: fmt.Sprintf("%s is moving away from %s: %s from it now, %s an hour earlier.",
+					d.TrackingNumber, dest, formatDistance(d.DistanceNow), formatDistance(d.DistanceBefore)),
+				Episode: d.Episode,
+			})
+		}
+		return nil
+	})
+}

@@ -8,6 +8,8 @@ import (
 	"sort"
 	"time"
 
+	"github.com/kiflet/backend/internal/modules/messaging"
+
 	"github.com/google/uuid"
 
 	"github.com/kiflet/backend/internal/db"
@@ -722,14 +724,14 @@ func (s *SyncService) addMessages(ctx context.Context, q *db.Queries, p *Princip
 	}
 	if full || len(broadcasts) > 0 {
 		// Messages to every driver on the road belong to no shipment.
-		all, err := q.ListDriverBroadcasts(ctx, db.ListDriverBroadcastsParams{
-			TenantID: p.TenantID, DriverID: p.UserID, Ids: broadcasts, Since: since, MaxMessages: int32(limit),
+		all, err := s.broadcasts.ForDriver(ctx, q.Conn(), messaging.DriverQuery{
+			TenantID: p.TenantID, DriverID: p.UserID, IDs: broadcasts, Since: since, Max: int32(limit),
 		})
 		if err != nil {
 			return err
 		}
 		for _, m := range all {
-			resp.Messages = append(resp.Messages, DriverMessage{ID: m.ID.String(), Text: m.Body, From: m.SenderName, At: m.CreatedAt})
+			resp.Messages = append(resp.Messages, DriverMessage{ID: m.ID.String(), Text: m.Body, From: m.Sender, At: m.At})
 		}
 	}
 	return nil

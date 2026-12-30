@@ -305,7 +305,7 @@ func (j *Jobs) Retention(ctx context.Context) error {
 	part("phones and their reports", j.devices.PruneDevices(ctx, now))
 	files, err := j.uploads.Expire(ctx)
 	some("uploads no delivery used", int64(files), err)
-	part("broadcasts", j.q.DeleteOldBroadcasts(ctx, before(retainBroadcasts)))
+	part("broadcasts", j.broadcasts.DeleteOld(ctx))
 	part("sign-ups", j.access.DeleteOldSignUps(ctx, now))
 	part("sessions", j.sessions.DeleteExpired(ctx))
 	part("codes", j.codes.DeleteExpired(ctx))

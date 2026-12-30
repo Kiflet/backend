@@ -7,6 +7,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/kiflet/backend/internal/modules/messaging"
+
 	"github.com/google/uuid"
 
 	"github.com/kiflet/backend/internal/modules/driversync"
@@ -38,7 +40,7 @@ type Notice struct {
 // work. What drivers did themselves is no news to them.
 func NoticesOf(e notify.Event) ([]Notice, error) {
 	switch {
-	case e.Type == notify.BroadcastSent:
+	case e.Type == messaging.BroadcastSent:
 		return noticesOfBroadcast(e.Payload)
 	case strings.HasPrefix(e.Type, "shipment."):
 		return noticesOfLoad(e.Payload)
@@ -48,17 +50,13 @@ func NoticesOf(e notify.Event) ([]Notice, error) {
 }
 
 func noticesOfBroadcast(payload json.RawMessage) ([]Notice, error) {
-	var b notify.Broadcast
+	var b messaging.Broadcast
 	if err := json.Unmarshal(payload, &b); err != nil {
 		return nil, err
 	}
 	out := make([]Notice, len(b.DriverIDs))
-	for i, id := range b.DriverIDs {
-		driver, err := uuid.Parse(id)
-		if err != nil {
-			return nil, fmt.Errorf("a driver's ID: %w", err)
-		}
-		out[i] = Notice{Driver: driver, Kind: notify.PushMessage, About: b.BroadcastID}
+	for i, driver := range b.DriverIDs {
+		out[i] = Notice{Driver: driver, Kind: notify.PushMessage, About: b.ID.String()}
 	}
 	return out, nil
 }
