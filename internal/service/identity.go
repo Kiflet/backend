@@ -22,8 +22,6 @@ type Sessions interface {
 
 // Codes is what it needs of the codes sent by SMS (identity/app.Codes).
 type Codes interface {
-	Send(ctx context.Context, n identity.NewCode) error
-	Check(ctx context.Context, phone string, purpose identity.CodePurpose, code string) error
 	DeleteExpired(ctx context.Context) error
 }
 

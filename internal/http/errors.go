@@ -76,6 +76,18 @@ func (u unfinished) Unwrap() error { return u.error }
 // download failed, rather than save a part of a file as if it were all of it.
 func Unfinished(err error) error { return unfinished{err} }
 
+// said is an error with the language to say it in.
+type said struct {
+	error
+	lang string
+}
+
+func (s said) Unwrap() error { return s.error }
+
+// In is err, to be said in lang: the language of the page that a customer reads,
+// which only the operation knows. An error is said in English otherwise.
+func In(lang string, err error) error { return said{error: err, lang: lang} }
+
 // NewErrors makes it; faults of our own go to log.
 func NewErrors(log *slog.Logger) Errors { return Errors{log: log} }
 
@@ -83,6 +95,9 @@ func NewErrors(log *slog.Logger) Errors { return Errors{log: log} }
 // has words in it. Anything else is a fault of ours, whose details go to the
 // log and not to the caller.
 func (e Errors) Write(w http.ResponseWriter, r *http.Request, lang string, err error) {
+	if in, ok := errors.AsType[said](err); ok {
+		lang, err = in.lang, in.error
+	}
 	if cut, ok := errors.AsType[unfinished](err); ok {
 		if r.Context().Err() == nil { // or whoever asked has gone, which is no fault
 			e.log.ErrorContext(r.Context(), "answer cut off", logger.Err(cut.error), slog.String("path", LogPath(r)))

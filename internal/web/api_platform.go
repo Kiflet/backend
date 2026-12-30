@@ -67,7 +67,7 @@ func companyRef(id uuid.UUID, name string) api.CompanyRef {
 func companyRow(t db.ListTenantsWithStatsRow, now time.Time) api.CompanyRow {
 	out := api.CompanyRow{
 		Id: t.ID, Name: t.Name, City: t.RegionCity, Phone: t.ContactPhone, Since: t.CreatedAt.UTC(), Active: t.IsActive,
-		Plan: planCode(t.Plan), Standing: *Standing(service.CompanyStanding(t, now), false), PeriodEnd: utc(t.PeriodEnd),
+		Plan: planCode(t.Plan), Standing: *Standing(service.CompanyStanding(t, now), false), PeriodEnd: apihttp.UTC(t.PeriodEnd),
 		Drivers: api.Allowance{Used: int(t.Drivers), Allowed: int(t.MaxDrivers)}, Staff: int(t.Staff),
 		Shipments30Days: int(t.Shipments30d), LastShipmentAt: utcSet(t.LastShipmentAt),
 	}
@@ -408,7 +408,7 @@ func (s *Server) apiPlatformHealth(w http.ResponseWriter, r *http.Request) {
 		Jobs:   make([]api.HealthJob, len(h.Jobs)), Messages: make([]api.HealthMessages, len(h.Outbox)), Services: s.healthServices(), Storage: s.healthStorage(),
 	}
 	if h.LastBackup != nil {
-		out.LastBackupAt = utc(h.LastBackup)
+		out.LastBackupAt = apihttp.UTC(h.LastBackup)
 	}
 	if s.hub != nil {
 		out.LiveConnections = s.hub.ClientCount()
@@ -426,7 +426,7 @@ func healthJob(j service.JobHealth) api.HealthJob {
 	out := api.HealthJob{Job: api.CodeLabel{Code: j.Name, Label: j.Label}, State: officeCode(text.KindJobState, j.State()), EverySeconds: int(j.Every.Seconds())}
 	if j.Run != nil {
 		took := int(j.Run.DurationMs)
-		out.LastRunAt, out.TookMs, out.LastOkAt = utcSet(j.Run.StartedAt), &took, utc(j.Run.LastOkAt)
+		out.LastRunAt, out.TookMs, out.LastOkAt = utcSet(j.Run.StartedAt), &took, apihttp.UTC(j.Run.LastOkAt)
 		out.Runs, out.Failures, out.Error = int(j.Run.Runs), int(j.Run.Failures), j.Run.Error
 	}
 	return out

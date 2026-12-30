@@ -185,7 +185,7 @@ func (s *Server) apiBroadcasts(w http.ResponseWriter, r *http.Request) {
 	out := api.Broadcasts{Recipients: make([]api.BroadcastRecipient, len(drivers)), QuickMessages: domain.QuickMessages, Sent: make([]api.Broadcast, len(sent))}
 	for i, d := range drivers {
 		out.Recipients[i] = api.BroadcastRecipient{
-			Id: d.ID, Name: d.FullName, Connection: connection(d.LastSyncAt), LastSyncAt: utc(d.LastSyncAt),
+			Id: d.ID, Name: d.FullName, Connection: connection(d.LastSyncAt), LastSyncAt: apihttp.UTC(d.LastSyncAt),
 			Loads: int(d.Shipments), BySms: service.TextedToo(d, now),
 		}
 	}
