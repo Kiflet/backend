@@ -23,7 +23,7 @@ end-to-end test names one; unit tests may.
 | FR-007 Shipment Assignment | TestAssignManyAPI, TestDeliveryLifecycle, TestLoadLimitUnderALock, TestPushes, TestVehicleOnOneTripWithinCapacity | TestDelivery |  |
 | FR-008 Shipment Status Updates | TestDeliveryLifecycle, TestShipmentMovesAPI |  |  |
 | FR-009 Shipment Search & Filtering | TestPhoneHealth, TestSavedViewsAPI, TestSearchByPhoneInAnyForm, TestShipmentBoardAPI, TestShipmentSearch, TestSyncNamesTheTruck |  |  |
-| FR-010 Shipment Details View | TestDocumentsExportedAndRemoved, TestPapersOfAnotherCompany, TestShipmentFilesAPI, TestShipmentPageAPI |  |  |
+| FR-010 Shipment Details View | TestDocumentsExportedAndRemoved, TestPageOfAnotherCompany, TestPapersOfAnotherCompany, TestShipmentFilesAPI, TestShipmentPageAPI |  |  |
 | FR-011 Shipment Editing | TestBookingAPI, TestNewDestinationTextsTheDriver, TestPushes |  |  |
 | FR-012 Shipment Cancellation | TestCancelReasonsFollowTheRoad, TestPushes, TestReopenFollowsTheRules |  |  |
 | FR-013 Bulk Shipment Operations (in part not built: Appendix D) | TestImportAPI, TestImportShipments |  |  |

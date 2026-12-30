@@ -37,6 +37,12 @@ func (a answer) write(w http.ResponseWriter) error {
 // their operations.
 func (a answer) VisitCreateShipmentResponse(w http.ResponseWriter) error { return a.write(w) }
 
+// VisitGetShipmentResponse writes the answer.
+func (a answer) VisitGetShipmentResponse(w http.ResponseWriter) error { return a.write(w) }
+
+// VisitGetShipmentOverviewResponse writes the answer.
+func (a answer) VisitGetShipmentOverviewResponse(w http.ResponseWriter) error { return a.write(w) }
+
 // VisitUpdateShipmentResponse writes the answer.
 func (a answer) VisitUpdateShipmentResponse(w http.ResponseWriter) error { return a.write(w) }
 

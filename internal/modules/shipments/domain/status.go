@@ -36,10 +36,17 @@ var ActiveStatuses = []string{StatusAssigned, StatusInTransit, StatusDelayed, St
 // OnRoadStatuses are the statuses in which the cargo has left the origin.
 var OnRoadStatuses = []string{StatusInTransit, StatusDelayed, StatusArrived, StatusIssue}
 
-func IsValidStatus(s string) bool  { return slices.Contains(AllStatuses, s) }
+// IsValidStatus says whether a shipment can have this status.
+func IsValidStatus(s string) bool { return slices.Contains(AllStatuses, s) }
+
+// IsActiveStatus says whether a shipment is someone's current work.
 func IsActiveStatus(s string) bool { return slices.Contains(ActiveStatuses, s) }
-func IsOnRoad(s string) bool       { return slices.Contains(OnRoadStatuses, s) }
-func IsFinalStatus(s string) bool  { return s == StatusDelivered || s == StatusCancelled }
+
+// IsOnRoad says whether the cargo has left the origin, and isn't delivered.
+func IsOnRoad(s string) bool { return slices.Contains(OnRoadStatuses, s) }
+
+// IsFinalStatus says whether a shipment has ended, one way or the other.
+func IsFinalStatus(s string) bool { return s == StatusDelivered || s == StatusCancelled }
 
 // StatusLabel is a status as the office reads it, in English; the words
 // are in internal/platform/text.
@@ -101,46 +108,40 @@ var dispatcherMoves = map[string][]string{
 	StatusArrived:   {StatusInTransit, StatusIssue, StatusDelivered},
 }
 
-// CheckTransition reports whether actor may move a shipment from one status to
+// CheckTransition reports whether by may move a shipment from one status to
 // another. It returns ErrSameStatus when there is nothing to do.
-func CheckTransition(from, to string, actor Actor) error {
-	if !IsValidStatus(to) {
+func CheckTransition(from, to string, by Actor) error {
+	switch {
+	case !IsValidStatus(to):
 		return apperror.Invalid("status", "Choose a valid status.")
-	}
-	if from == to {
+	case from == to:
 		return ErrSameStatus
+	case by == ActorDriver && to == StatusDelivered && CanRecordDelivery(from):
+		return ErrPODRequired
+	case by.mayMove(from, to):
+		return nil
+	default:
+		return apperror.Conflict(fmt.Sprintf(
+			"Cannot change a shipment from %s to %s.", StatusLabel(from), StatusLabel(to)))
 	}
+}
 
-	switch actor {
-	case ActorPOD:
-		if CanRecordDelivery(from) {
-			return nil
-		}
-	case ActorReview:
-		if to == StatusDelivered {
-			return nil
-		}
+// mayMove says whether a move is one that by makes.
+func (by Actor) mayMove(from, to string) bool {
+	switch by {
 	case ActorDriver:
-		if to == StatusDelivered && CanRecordDelivery(from) {
-			return ErrPODRequired
-		}
-		if slices.Contains(driverMoves[from], to) {
-			return nil
-		}
+		return slices.Contains(driverMoves[from], to)
 	case ActorDriverSMS:
-		if to == StatusDelivered && IsOnRoad(from) {
-			return nil
-		}
-		if slices.Contains(driverMoves[from], to) {
-			return nil
-		}
+		return to == StatusDelivered && IsOnRoad(from) || slices.Contains(driverMoves[from], to)
 	case ActorDispatcher:
-		if slices.Contains(dispatcherMoves[from], to) {
-			return nil
-		}
+		return slices.Contains(dispatcherMoves[from], to)
+	case ActorPOD:
+		return CanRecordDelivery(from)
+	case ActorReview:
+		return to == StatusDelivered
+	default:
+		return false
 	}
-
-	return apperror.Conflict(fmt.Sprintf("Cannot change a shipment from %s to %s.", StatusLabel(from), StatusLabel(to)))
 }
 
 // AllowedTransitions lists the statuses actor may move a shipment to next, for
@@ -324,4 +325,5 @@ const (
 	PriorityUrgent = "urgent"
 )
 
+// Priorities are the priorities, the lowest first.
 var Priorities = []string{PriorityNormal, PriorityHigh, PriorityUrgent}

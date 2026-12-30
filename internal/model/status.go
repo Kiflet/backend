@@ -42,8 +42,6 @@ var (
 	AllowedTransitions = shipments.AllowedTransitions
 	DriverMoves        = shipments.DriverMoves
 	CanRecordDelivery  = shipments.CanRecordDelivery
-	CanCancel          = shipments.CanCancel
-	CancelReasonsFor   = shipments.CancelReasonsFor
 	ReasonLabel        = shipments.ReasonLabel
 )
 

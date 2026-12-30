@@ -11,7 +11,7 @@ import (
 
 	apihttp "github.com/kiflet/backend/internal/http"
 	"github.com/kiflet/backend/internal/modules/driversync"
-	fleet "github.com/kiflet/backend/internal/modules/fleet/domain"
+	"github.com/kiflet/backend/internal/modules/shipments/domain"
 	"github.com/kiflet/backend/internal/platform/api"
 	"github.com/kiflet/backend/internal/platform/text"
 	"github.com/kiflet/backend/internal/service"
@@ -102,14 +102,6 @@ func askedPage(r *http.Request) (page, perPage int) {
 	return max(page, 1), perPage
 }
 
-// vehicleType is a kind of vehicle with its words; nil when not recorded.
-func vehicleType(t fleet.VehicleType) *api.CodeLabel {
-	if t == "" {
-		return nil
-	}
-	return new(apihttp.Code(text.KindVehicleType, t))
-}
-
 func vehicleRef(id uuid.UUID, plate string) *api.VehicleRef {
 	if id == uuid.Nil {
 		return nil
@@ -190,7 +182,7 @@ func (s *Server) apiBroadcasts(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	now := time.Now()
-	out := api.Broadcasts{Recipients: make([]api.BroadcastRecipient, len(drivers)), QuickMessages: service.QuickMessages, Sent: make([]api.Broadcast, len(sent))}
+	out := api.Broadcasts{Recipients: make([]api.BroadcastRecipient, len(drivers)), QuickMessages: domain.QuickMessages, Sent: make([]api.Broadcast, len(sent))}
 	for i, d := range drivers {
 		out.Recipients[i] = api.BroadcastRecipient{
 			Id: d.ID, Name: d.FullName, Connection: connection(d.LastSyncAt), LastSyncAt: utc(d.LastSyncAt),

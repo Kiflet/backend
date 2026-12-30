@@ -137,7 +137,7 @@ func driverOf(r store.ListDriversRow) domain.ListedDriver {
 
 // Names are a company's drivers and vehicles by name: those at work first.
 func (f Fleet) Names(ctx context.Context, conn database.Conn, tenantID uuid.UUID) (fleet.Names, error) {
-	drivers, err := f.Drivers(ctx, conn, tenantID, DriverFilter{})
+	drivers, err := f.DriverNames(ctx, conn, tenantID)
 	if err != nil {
 		return fleet.Names{}, err
 	}
@@ -145,12 +145,7 @@ func (f Fleet) Names(ctx context.Context, conn database.Conn, tenantID uuid.UUID
 	if err != nil {
 		return fleet.Names{}, err
 	}
-	names := fleet.Names{
-		Drivers: make([]fleet.DriverName, len(drivers)), Vehicles: make([]fleet.VehicleName, len(vehicles)),
-	}
-	for i, d := range drivers {
-		names.Drivers[i] = fleet.DriverName{ID: d.ID, Name: d.Name, Active: d.Active}
-	}
+	names := fleet.Names{Drivers: drivers, Vehicles: make([]fleet.VehicleName, len(vehicles))}
 	for i, v := range vehicles {
 		names.Vehicles[i] = fleet.VehicleName{ID: v.ID, Plate: v.Plate}
 	}
@@ -170,4 +165,18 @@ func (Fleet) Plates(
 		plates[r.ID] = r.PlateNumber
 	}
 	return plates, nil
+}
+
+// DriverNames are a company's drivers by name, those who have left as well: the
+// active ones first.
+func (f Fleet) DriverNames(ctx context.Context, conn database.Conn, tenantID uuid.UUID) ([]fleet.DriverName, error) {
+	drivers, err := f.Drivers(ctx, conn, tenantID, DriverFilter{})
+	if err != nil {
+		return nil, err
+	}
+	names := make([]fleet.DriverName, len(drivers))
+	for i, d := range drivers {
+		names[i] = fleet.DriverName{ID: d.ID, Name: d.Name, Active: d.Active}
+	}
+	return names, nil
 }

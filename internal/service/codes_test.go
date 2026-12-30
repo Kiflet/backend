@@ -9,6 +9,7 @@ import (
 	fleet "github.com/kiflet/backend/internal/modules/fleet/domain"
 	identity "github.com/kiflet/backend/internal/modules/identity/domain"
 	notifydomain "github.com/kiflet/backend/internal/modules/notify/domain"
+	"github.com/kiflet/backend/internal/modules/proof"
 	shipdomain "github.com/kiflet/backend/internal/modules/shipments/domain"
 	"github.com/kiflet/backend/internal/platform/text"
 )
@@ -50,8 +51,8 @@ func TestEveryCodeHasWords(t *testing.T) {
 		{text.Driver, text.KindReason, slices.Concat(model.DelayReasons, model.IssueReasons, model.LocationReasons)},
 		{text.Office, text.KindRole, roles},
 		{text.Office, text.KindAlert, AlertTypes},
-		{text.Office, text.KindHeld, HeldCodes},
-		{text.Driver, text.KindHeld, HeldCodes},
+		{text.Office, text.KindHeld, proof.HeldCodes},
+		{text.Driver, text.KindHeld, proof.HeldCodes},
 		{text.Office, text.KindInvoice, InvoiceStates},
 		{text.Office, text.KindPayment, PaymentStates},
 		{text.Office, text.KindTicket, TicketStates},
