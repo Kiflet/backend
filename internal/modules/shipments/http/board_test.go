@@ -226,13 +226,16 @@ func TestListShipments(t *testing.T) {
 		a.Search != "cement" || a.Sort != "eta_asc" || !a.From.Equal(from) || !a.Until.Equal(until) {
 		t.Errorf("%d, asked for %+v", w.Code, l.asked)
 	}
-	// A company's own system has always been answered these.
-	w = l.call(t, http.MethodGet, "/shipments?status=&driver_id=me&created_from=&page=x&per_page=1000", "")
+	// What is sent empty narrows nothing, and a page that isn't one is the first.
+	w = l.call(t, http.MethodGet, "/shipments?status=&driver_id=&priority=&sort=&created_from=&page=x&per_page=1000", "")
 	if !reflect.DeepEqual(l.asked, app.Filter{}) || w.Code != http.StatusOK || l.page != 1 || l.length != 50 {
 		t.Errorf("%d, asked for %+v", w.Code, l.asked)
 	}
 	for query, message := range map[string]string{
 		"status=pending,flying": `Unknown status \"flying\".`,
+		"driver_id=me":          "Write driver_id as the ID of one of your drivers.",
+		"priority=low":          "Choose a priority.",
+		"sort=weight":           `The list can't be sorted by \"weight\".`,
 		"created_from=today":    "Write created_from as 2026-11-20T08:00:00+03:00.",
 		"created_to=2026-12-01": "Write created_to as 2026-11-20T08:00:00+03:00.",
 	} {

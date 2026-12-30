@@ -52,15 +52,22 @@ func (h *Handler) ListShipments(
 	return out, nil
 }
 
-// plainFilterOf is what a request narrows the plain list by. A driver, a priority
-// or an order that it can't read is passed over, as it always was.
+// plainFilterOf is what a request narrows the plain list by. As for the office's
+// list, one it can't read is refused.
 func plainFilterOf(p api.ListShipmentsParams) (app.Filter, error) {
 	f := app.Filter{
 		Priority: string(database.OrZero(p.Priority)),
 		Search:   database.OrZero(p.Q),
 		Sort:     string(database.OrZero(p.Sort)),
 	}
-	if id, err := uuid.Parse(database.OrZero(p.DriverId)); err == nil {
+	if err := checkPriorityAndSort(f); err != nil {
+		return f, err
+	}
+	if asked := database.OrZero(p.DriverId); asked != "" {
+		id, err := uuid.Parse(asked)
+		if err != nil {
+			return f, apperror.Invalid("driver_id", "Write driver_id as the ID of one of your drivers.")
+		}
 		f.DriverID = id
 	}
 	if asked := database.OrZero(p.Status); asked != "" {
