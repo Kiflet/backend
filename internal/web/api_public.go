@@ -38,11 +38,11 @@ var publicAPI = []apiRoute{
 		return apihttp.ReadablePages(http.HandlerFunc(s.ops.ListShipments)).ServeHTTP
 	}},
 	{http.MethodPost, "/shipments", func(s *Server) http.HandlerFunc { return s.replays.Once(s.ops.CreateShipment) }},
-	{http.MethodGet, "/shipments/{ref}", func(s *Server) http.HandlerFunc { return s.apiShipmentGet }},
+	{http.MethodGet, "/shipments/{ref}", func(s *Server) http.HandlerFunc { return s.ops.GetShipment }},
 	{http.MethodPatch, "/shipments/{ref}", func(s *Server) http.HandlerFunc { return s.ops.UpdateShipment }},
 	{http.MethodPost, "/shipments/{ref}/assign", func(s *Server) http.HandlerFunc { return s.ops.AssignShipment }},
 	{http.MethodPost, "/shipments/{ref}/cancel", func(s *Server) http.HandlerFunc { return s.ops.CancelShipment }},
-	{http.MethodGet, "/shipments/{ref}/events", func(s *Server) http.HandlerFunc { return s.apiShipmentEvents }},
+	{http.MethodGet, "/shipments/{ref}/events", func(s *Server) http.HandlerFunc { return s.ops.ShipmentEvents }},
 	{http.MethodGet, "/drivers", func(s *Server) http.HandlerFunc { return s.apiDriverList }},
 }
 
@@ -123,54 +123,6 @@ func (s *Server) apiFind(r *http.Request) (shipments.Shipment, error) {
 		return s.svc.Shipments.Get(r.Context(), apiActor(r).TenantID, id)
 	}
 	return s.svc.Shipments.ByNumber(r.Context(), apiActor(r).TenantID, ref)
-}
-
-func (s *Server) apiShipmentGet(w http.ResponseWriter, r *http.Request) {
-	sh, err := s.apiFind(r)
-	if err != nil {
-		s.apiError(w, r, err)
-		return
-	}
-	s.writeShipment(w, r, http.StatusOK, sh)
-}
-
-type apiPosition struct {
-	Lat        float64   `json:"lat"`
-	Lng        float64   `json:"lng"`
-	RecordedAt time.Time `json:"recorded_at"`
-}
-
-// apiShipmentEvents is a shipment's history, oldest first, and where its
-// truck was last seen.
-func (s *Server) apiShipmentEvents(w http.ResponseWriter, r *http.Request) {
-	sh, err := s.apiFind(r)
-	if err != nil {
-		s.apiError(w, r, err)
-		return
-	}
-	d, err := s.svc.Shipments.Overview(r.Context(), sh.TenantID, sh.ID)
-	if err != nil {
-		s.apiError(w, r, err)
-		return
-	}
-	events := make([]apiEvent, 0, len(d.Events))
-	for _, e := range d.Events {
-		ev := shipments.NewEventJSON(apiLang(r), e.EventType, deref(e.FromStatus), deref(e.ToStatus), deref(e.Reason))
-		ev.Note, ev.Source, ev.Actor, ev.Lat, ev.Lng, ev.At = deref(e.Note), e.Source, e.ActorName, e.Latitude, e.Longitude, e.OccurredAt.UTC()
-		events = append(events, ev)
-	}
-	// Detail lists the newest first; an integration reads a history forwards.
-	if len(events) > 1 && events[0].At.After(events[len(events)-1].At) {
-		for i, j := 0, len(events)-1; i < j; i, j = i+1, j-1 {
-			events[i], events[j] = events[j], events[i]
-		}
-	}
-	var last *apiPosition
-	if n := len(d.Route); n > 0 {
-		p := d.Route[n-1]
-		last = &apiPosition{Lat: p.Latitude, Lng: p.Longitude, RecordedAt: p.RecordedAt.UTC()}
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"data": events, "last_position": last})
 }
 
 // ---------------------------------------------------------------------------

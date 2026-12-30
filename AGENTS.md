@@ -98,14 +98,15 @@ the plan, not from those.
   and `internal/platform/api` only from an `http` package. Errors a person
   can act on are `internal/platform/apperror`'s (`service.Error` is the
   same type). Moved so far: audit, tenancy, identity, fleet, and of
-  shipments its tables, rules, documents and charges, what the office does
-  with a load (`shipments/app.Dispatch`: booking, importing, editing,
-  assigning, reopening), how it gets on (`Moves`: status changes from the
-  office, the driver's app and texts, delivery, cancelling), what is written
-  about it (`Notes`), the list of them all with its file and saved views
-  (`Board`, `Views`), and its history, which `shipments/app.Service.Record`
-  writes and publishes on the bus as `shipment.<type>` (a load's own page
-  still in `internal/service`), driversync's feed, proof's
+  shipments all but the GPS trail and the overview's figures: its tables, rules,
+  documents and charges, what the office does with a load
+  (`shipments/app.Dispatch`: booking, importing, editing, assigning,
+  reopening), how it gets on (`Moves`: status changes from the office, the
+  driver's app and texts, delivery, cancelling), what is written about it
+  (`Notes`), the list of them all with its file and saved views (`Board`,
+  `Views`), a load's own page (`Page`), and its history, which
+  `shipments/app.Service.Record` writes and publishes on the bus as
+  `shipment.<type>`; driversync's feed, proof's
   uploads (the proofs themselves still in `internal/service`), notify's texts,
   email and pushes to drivers' phones, and
   customer: tracking and confirming a delivery, for the pages and the API.

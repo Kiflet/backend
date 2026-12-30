@@ -10,14 +10,14 @@ import (
 
 	"github.com/kiflet/backend/internal/db"
 	"github.com/kiflet/backend/internal/model"
-	"github.com/kiflet/backend/internal/modules/fleet"
 	"github.com/kiflet/backend/internal/modules/shipments"
 	"github.com/kiflet/backend/internal/platform/database"
 	"github.com/kiflet/backend/internal/platform/events"
 )
 
-// ShipmentService is what the shipments module doesn't do yet: the pages about
-// loads; and proof of delivery, which is the proof module's to take.
+// ShipmentService is what is still to move from here: a load's GPS trail, which is
+// tracking's; proof of delivery, the proof module's; messages to every driver,
+// messaging's; and the overview's figures.
 type ShipmentService struct {
 	*core
 	media *MediaService
@@ -58,86 +58,12 @@ func (s *ShipmentService) ByNumber(ctx context.Context, tenantID uuid.UUID, numb
 	return sh, err
 }
 
-// ShipmentDetail is everything the shipment page shows.
-type ShipmentDetail struct {
-	Shipment shipments.Shipment
-	Driver   *db.User
-	// LastSync is when the driver's phone last synced.
-	LastSync *time.Time
-	Vehicle  *fleet.Vehicle
-	Events   []shipments.Event
-	POD      *db.GetPODByShipmentIDRow
-	// Route is the trip's newest routePoints positions, oldest first.
-	Route []db.ListShipmentRouteRow
-	// RouteCapped says older positions were left out of Route.
-	RouteCapped bool
-	// Next lists the status changes a dispatcher can make from here.
-	Next []string
-}
-
 // The shipment page draws a trip's newest 2,000 positions (about a day and a
 // half of driving at one a minute). The CSV export has every one.
 const (
 	routePoints  = 2000
 	exportPoints = 200000
 )
-
-// Detail assembles the shipment page.
-func (s *ShipmentService) Detail(ctx context.Context, tenantID, id uuid.UUID) (*ShipmentDetail, error) {
-	return s.detail(ctx, tenantID, id, routePoints)
-}
-
-// Overview is Detail with only the last position of the trail, for a
-// client that draws the trail from Trail, once, and asks for the rest at
-// every change.
-func (s *ShipmentService) Overview(ctx context.Context, tenantID, id uuid.UUID) (*ShipmentDetail, error) {
-	return s.detail(ctx, tenantID, id, 1)
-}
-
-func (s *ShipmentService) detail(ctx context.Context, tenantID, id uuid.UUID, points int32) (*ShipmentDetail, error) {
-	sh, err := s.Get(ctx, tenantID, id)
-	if err != nil {
-		return nil, err
-	}
-	d := &ShipmentDetail{Shipment: sh, Next: model.AllowedTransitions(sh.Status, model.ActorDispatcher)}
-	if sh.DriverID != nil {
-		if u, err := s.user(ctx, s.q, tenantID, *sh.DriverID); err == nil {
-			d.Driver = &u
-		} else if !IsNotFound(err) {
-			return nil, err
-		}
-		if m, err := s.q.GetSyncMetadata(ctx, *sh.DriverID); err == nil {
-			d.LastSync = m.LastSyncAt
-		} else if !isNoRows(err) {
-			return nil, err
-		}
-	}
-	if sh.VehicleID != nil {
-		if v, err := s.fleet.Vehicle(ctx, s.q.Conn(), tenantID, *sh.VehicleID); err == nil {
-			d.Vehicle = &v
-		} else if !IsNotFound(err) {
-			return nil, err
-		}
-	}
-	if d.Events, err = s.Events(ctx, tenantID, id); err != nil {
-		return nil, err
-	}
-	if pod, err := s.q.GetPODByShipmentID(ctx, db.GetPODByShipmentIDParams{ShipmentID: id, TenantID: tenantID}); err == nil {
-		d.POD = &pod
-	} else if !isNoRows(err) {
-		return nil, err
-	}
-	if d.Route, err = s.route(ctx, sh, points); err != nil {
-		return nil, err
-	}
-	d.RouteCapped = len(d.Route) == int(points)
-	return d, nil
-}
-
-// Events is a shipment's history, oldest first.
-func (s *ShipmentService) Events(ctx context.Context, tenantID, id uuid.UUID) ([]shipments.Event, error) {
-	return s.shipmentData.Events(ctx, s.q.Conn(), shipments.EventsQuery{ShipmentID: id, TenantID: tenantID})
-}
 
 // Positions is every recorded position of a shipment's trip, oldest first, for
 // the location export (AC-030.7), from the copy of the database when there is

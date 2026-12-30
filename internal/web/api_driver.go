@@ -146,7 +146,7 @@ func driverLabels() map[string]map[string]map[string]string {
 		text.KindMove:     moveCodes,
 		text.KindRefusal:  driversync.Refusals,
 		text.KindRemoval:  {driversync.Reassigned, driversync.Unassigned, driversync.Cancelled},
-		text.KindHeld:     service.HeldCodes,
+		text.KindHeld:     proof.HeldCodes,
 	}
 	out := map[string]map[string]map[string]string{}
 	for _, l := range text.Languages {

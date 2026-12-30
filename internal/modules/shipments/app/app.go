@@ -106,10 +106,6 @@ func (Service) CountCreatedSince(ctx context.Context, conn database.Conn, arg sh
 	return store.New(conn).CountShipmentsCreatedSince(ctx, arg)
 }
 
-func (Service) Events(ctx context.Context, conn database.Conn, arg shipments.EventsQuery) ([]shipments.Event, error) {
-	return store.New(conn).ListShipmentEvents(ctx, arg)
-}
-
 func (Service) PublicEvents(ctx context.Context, conn database.Conn, shipmentID uuid.UUID) ([]shipments.PublicEvent, error) {
 	return store.New(conn).ListPublicShipmentEvents(ctx, shipmentID)
 }

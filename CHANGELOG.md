@@ -853,6 +853,12 @@ What changed in each release, newest first.
   JSON is refused before anyone looks for the load it is about (400, where a
   load that isn't there was 404); and a vehicle whose ID is all zeroes is
   refused, where the load went without one.
+- **A load's page is in the shipments module** (`docs/rewrite.md`, step 5), the
+  last of its five parts: what the page sums up, its history in the office's words,
+  the waybill, and for a company's own systems a load and its history. The proofs
+  shown on it are the proof module's type (`proof.Delivery`), and why one was held
+  is said there. Clients see no difference, but that a history whose drivers' names
+  can't be read is an error, where it called each of them "a driver".
 - **A load's documents and charges are in the shipments module**
   (`docs/rewrite.md`, step 5), the fourth of its five parts: keeping a file with a
   load, showing it, removing it, and what the customer is charged. A document's

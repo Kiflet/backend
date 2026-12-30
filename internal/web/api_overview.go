@@ -1,7 +1,6 @@
 package web
 
 import (
-	"context"
 	"net/http"
 	"slices"
 	"time"
@@ -15,6 +14,7 @@ import (
 	fleetroot "github.com/kiflet/backend/internal/modules/fleet"
 	fleetapp "github.com/kiflet/backend/internal/modules/fleet/app"
 	fleet "github.com/kiflet/backend/internal/modules/fleet/domain"
+	"github.com/kiflet/backend/internal/modules/shipments"
 	shipmentsapp "github.com/kiflet/backend/internal/modules/shipments/app"
 	"github.com/kiflet/backend/internal/modules/shipments/domain"
 	shipmentshttp "github.com/kiflet/backend/internal/modules/shipments/http"
@@ -135,7 +135,7 @@ func (s *Server) overview(r *http.Request) (*api.Overview, error) {
 		out.Alerts[i] = alertJSON(a)
 	}
 	for i, a := range activity {
-		out.Activity[i] = api.ActivityItem{Event: timelineJSON(activityEvent(a), names), Shipment: api.ShipmentRef{Id: a.ShipmentID, TrackingNumber: a.TrackingNumber}}
+		out.Activity[i] = api.ActivityItem{Event: shipmentshttp.TimelineItem(eventOf(a), names), Shipment: api.ShipmentRef{Id: a.ShipmentID, TrackingNumber: a.TrackingNumber}}
 	}
 	if out.Figures.Drivers == 0 || vehicles == 0 || len(counts) == 0 {
 		out.Setup = &api.OverviewSetup{Vehicle: vehicles > 0, Driver: out.Figures.Drivers > 0, Shipment: len(counts) > 0, DriverAppUrl: s.cfg.PublicURL + "/driver"}
@@ -302,15 +302,11 @@ func fleetMapMeta(homeTown string) mapMeta {
 	return m
 }
 
-// driverNames maps driver IDs to names, for rendering history.
-func (s *Server) driverNames(ctx context.Context, tenantID uuid.UUID) map[uuid.UUID]string {
-	out := map[uuid.UUID]string{}
-	drivers, err := s.svc.Fleet.Drivers(ctx, s.pool, tenantID, fleetapp.DriverFilter{})
-	if err != nil {
-		return out
+// eventOf is an entry of the company's activity as its load's history has it.
+func eventOf(a shipments.ActivityEntry) shipments.Event {
+	return shipments.Event{
+		ID: a.ID, ShipmentID: a.ShipmentID, EventType: a.EventType, FromStatus: a.FromStatus, ToStatus: a.ToStatus,
+		DriverID: a.DriverID, PreviousDriverID: a.PreviousDriverID, ActorName: a.ActorName, Source: a.Source,
+		Note: a.Note, Reason: a.Reason, Details: a.Details, OccurredAt: a.OccurredAt, CreatedAt: a.CreatedAt,
 	}
-	for _, d := range drivers {
-		out[d.ID] = d.Name
-	}
-	return out
 }

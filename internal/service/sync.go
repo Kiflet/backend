@@ -472,7 +472,7 @@ func (s *SyncService) applyPOD(ctx context.Context, a Actor, in SyncPOD, at time
 	if in.ClientID != "" {
 		prior, err := s.q.GetPODByClientID(ctx, db.GetPODByClientIDParams{TenantID: a.TenantID, DriverID: a.UserID, ClientID: &in.ClientID})
 		if err == nil {
-			if prior.Status != PODAccepted {
+			if prior.Status != proof.Accepted {
 				return resultFor(r, heldForReview(deref(prior.HeldReason)))
 			}
 			return r

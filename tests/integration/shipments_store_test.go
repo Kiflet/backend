@@ -15,8 +15,10 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	auditapp "github.com/kiflet/backend/internal/modules/audit/app"
+	driversyncapp "github.com/kiflet/backend/internal/modules/driversync/app"
 	fleetapp "github.com/kiflet/backend/internal/modules/fleet/app"
 	"github.com/kiflet/backend/internal/modules/identity"
+	identityapp "github.com/kiflet/backend/internal/modules/identity/app"
 	"github.com/kiflet/backend/internal/modules/shipments"
 	shipmentsapp "github.com/kiflet/backend/internal/modules/shipments/app"
 	"github.com/kiflet/backend/internal/modules/shipments/domain"
@@ -25,6 +27,7 @@ import (
 	"github.com/kiflet/backend/internal/platform/apperror"
 	"github.com/kiflet/backend/internal/platform/database"
 	"github.com/kiflet/backend/internal/platform/events"
+	"github.com/kiflet/backend/internal/service"
 	"github.com/kiflet/backend/pkg/storage"
 )
 
@@ -280,6 +283,53 @@ func TestBoardOfAnotherCompany(t *testing.T) {
 type paid struct{}
 
 func (paid) RequireWritable(context.Context, database.Conn, uuid.UUID) error { return nil }
+
+// TestPageOfAnotherCompany (FR-010): what a load's page is gathered from, asked for
+// as if the load were another company's, holds nothing of it: its history, who and
+// what carries it, where it was seen and the proofs of its delivery.
+func TestPageOfAnotherCompany(t *testing.T) {
+	e := newEnv(t)
+	ours, theirs := e.company("Asking Page"), e.company("Asked Page")
+	var truck api.VehicleDetail
+	theirs.call(http.StatusCreated, "POST", "/api/v1/vehicles", map[string]any{"plate": "3-A 77001", "type": "trailer"}, &truck)
+	driverID, phone, pin := theirs.addDriver("Derartu Tulu")
+	id, _ := theirs.book("Addis Ababa", "Adama", "")
+	theirs.call(http.StatusOK, "POST", shipmentsPath+"/"+id+"/assign", map[string]any{"driver_id": driverID, "vehicle_id": truck.Id}, nil)
+	app := e.signIn(phone, pin)
+	app.status(clientID(), id, "in_transit")
+	exec(t, `UPDATE shipments SET created_at = now() - INTERVAL '3 hours', picked_up_at = now() - INTERVAL '1 hour' WHERE id = $1`, id)
+	e.position(id, 8.75, 38.98, time.Minute)
+	for _, recipient := range []string{"Almaz Desta", "Hana Girma"} { // the second is held
+		app.pod(service.SyncPOD{ClientID: clientID(), ShipmentID: id, RecipientName: recipient, Photos: []string{signaturePNG}})
+	}
+
+	users, loads := identityapp.NewUsers(pool), shipmentsapp.New(events.New(false, nil, slog.New(slog.DiscardHandler)))
+	page := shipmentsapp.NewPage(shipmentsapp.PageDeps{
+		DB: everyRow{pool}, People: users, Phones: driversyncapp.New(everyRow{pool}, nil), Fleet: fleetapp.Fleet{},
+		Papers:     shipmentsapp.NewPapers(shipmentsapp.PapersDeps{DB: everyRow{pool}, Loads: loads}),
+		Deliveries: e.svc.Shipments, Trail: e.svc.Shipments,
+	})
+	load, err := loads.Get(everyone, pool, uuid.MustParse(theirs.tenant()), uuid.MustParse(id))
+	if err != nil {
+		t.Fatal(err)
+	}
+	whole, err := page.Whole(everyone, load)
+	if err != nil || whole.Driver == nil || whole.Vehicle == nil || len(whole.History) < 4 || whole.Seen == nil || whole.Proof == nil || len(whole.ToReview) != 1 {
+		t.Errorf("their own: %+v, %v", whole, err)
+	}
+	if names, err := page.DriverNames(everyone, load.TenantID); err != nil || len(names) != 1 {
+		t.Errorf("their drivers: %v, %v", names, err)
+	}
+
+	load.TenantID = uuid.MustParse(ours.tenant())
+	whole, err = page.Whole(everyone, load)
+	if err != nil || whole.Driver != nil || whole.Vehicle != nil || len(whole.History) != 0 || whole.Seen != nil || whole.Proof != nil || len(whole.ToReview) != 0 {
+		t.Errorf("as ours: %+v, %v", whole, err)
+	}
+	if names, err := page.DriverNames(everyone, load.TenantID); err != nil || len(names) != 0 {
+		t.Errorf("our drivers: %v, %v", names, err)
+	}
+}
 
 // TestPapersOfAnotherCompany (FR-010): the documents and charges of a load, asked
 // for by another company or as another load's, can't be found, read or removed, and

@@ -14,6 +14,7 @@ import (
 	"github.com/kiflet/backend/internal/model"
 	"github.com/kiflet/backend/internal/modules/identity"
 	"github.com/kiflet/backend/internal/modules/notify"
+	"github.com/kiflet/backend/internal/modules/proof"
 	"github.com/kiflet/backend/internal/modules/shipments"
 	"github.com/kiflet/backend/internal/platform/database"
 	"github.com/kiflet/backend/internal/platform/events"
@@ -186,7 +187,7 @@ func (c *core) alertsFor(ctx context.Context, tx *database.Tx, ev events.Event) 
 		held, _ := e.Details["reason"].(string)
 		raise(e.DriverID, AlertDeliveryHeld, SeverityCritical, fmt.Sprintf(
 			"%s recorded delivery of %s to %s at %s. %s Accept or dismiss it on the shipment page.",
-			who("A driver"), sh.TrackingNumber, recipient, e.OccurredAt.In(c.cfg.Location).Format("2 Jan 15:04"), HeldReasonLabel(held)))
+			who("A driver"), sh.TrackingNumber, recipient, e.OccurredAt.In(c.cfg.Location).Format("2 Jan 15:04"), proof.WhyHeld(text.Office, held)))
 
 	case "pod_recorded":
 		if p := e.POD; p != nil {

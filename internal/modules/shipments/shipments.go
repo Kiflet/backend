@@ -10,6 +10,8 @@
 package shipments
 
 import (
+	"time"
+
 	"github.com/kiflet/backend/internal/modules/shipments/store"
 	"github.com/kiflet/backend/internal/platform/apperror"
 )
@@ -25,6 +27,15 @@ type (
 	PhoneShipment = store.ListShipmentsByPhoneRow
 )
 
+// Seen is where a load's truck was last seen, as its driver's phone said.
+type Seen struct {
+	Lat, Lng float64
+	// SpeedKPH and Battery, in percent, are nil when it didn't say.
+	SpeedKPH *float64
+	Battery  *int
+	At       time.Time
+}
+
 // The arguments of what app.Service does.
 type (
 	DriverChange         = store.SetShipmentDriverParams
@@ -36,7 +47,6 @@ type (
 	DriverRecent         = store.ListRecentShipmentsByDriverParams
 	DeliveredSince       = store.CountDeliveredSinceParams
 	CreatedSince         = store.CountShipmentsCreatedSinceParams
-	EventsQuery          = store.ListShipmentEventsParams
 	ActivityQuery        = store.ListTenantActivityParams
 	DriverMessagesQuery  = store.ListDriverMessagesParams
 	UnassignedQuery      = store.ListShipmentsUnassignedFromDriverSinceParams

@@ -1,9 +1,9 @@
 // Package http is the shipments module's operations of the API: the list of
-// loads, booking one, changing it, giving it to a driver, moving it on, writing
-// about it and keeping its papers, for the dashboard and for a company's own systems. Each reads
-// its request, calls one use case and writes the answer; who may call it is
-// internal/web's router's to check. The operations of a load's own page are still
-// internal/web's.
+// loads, a load's own page, booking one, changing it, giving it to a driver, moving
+// it on, writing about it and keeping its papers, for the dashboard and for a
+// company's own systems. Each reads its request, calls one use case and writes the
+// answer; who may call it is internal/web's router's to check. The operations of a
+// load's GPS trail and of reviewing its proofs are still internal/web's.
 package http
 
 import (
@@ -96,6 +96,15 @@ type papers interface {
 	RemoveCharge(ctx context.Context, by identity.Actor, load, id uuid.UUID) error
 }
 
+// whole is all of a load that its own page shows (app.Page).
+type whole interface {
+	Whole(ctx context.Context, sh shipments.Shipment) (app.Whole, error)
+	Waybill(ctx context.Context, sh shipments.Shipment) (app.Waybill, error)
+	History(ctx context.Context, sh shipments.Shipment) ([]shipments.Event, error)
+	LastSeen(ctx context.Context, sh shipments.Shipment) (*shipments.Seen, error)
+	DriverNames(ctx context.Context, tenantID uuid.UUID) (map[uuid.UUID]string, error)
+}
+
 // positions are where a company's drivers were last seen, by their IDs
 // (tracking's).
 type positions interface {
@@ -113,6 +122,7 @@ type Handler struct {
 	moves       moves
 	notes       notes
 	papers      papers
+	page        whole
 	readOnly    func(*identity.Principal) bool
 	site        string
 	now         func() time.Time
@@ -130,6 +140,7 @@ type Deps struct {
 	Moves       moves
 	Notes       notes
 	Papers      papers
+	Page        whole
 	// ReadOnly says whether a person's company hasn't paid, so that it can't take
 	// on new work (billing's).
 	ReadOnly func(*identity.Principal) bool
@@ -145,7 +156,7 @@ func New(d Deps) *Handler {
 	return &Handler{
 		board: d.Board, views: d.Views, positions: d.Positions,
 		bookings: d.Bookings, imports: d.Imports, assignments: d.Assignments, moves: d.Moves, notes: d.Notes,
-		papers:   d.Papers,
+		papers: d.Papers, page: d.Page,
 		readOnly: d.ReadOnly, site: d.Site, now: d.Now, zone: d.Zone,
 	}
 }
