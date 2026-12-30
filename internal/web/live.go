@@ -31,7 +31,16 @@ func (s *Server) live(w http.ResponseWriter, r *http.Request) {
 		return // the upgrader has already answered
 	}
 	c.Open(conn)
-	go s.watchSession(c, p.SessionID)
+	go s.watchSession(c, p.SessionID) //nolint:gosec // it outlives the request, by hours
+}
+
+// awaitUpdates waits for a company's updates to come here, for a while.
+func (s *Server) awaitUpdates(ctx context.Context, company string) {
+	waiting, cancel := context.WithTimeout(ctx, liveWait)
+	defer cancel()
+	if err := s.hub.Await(waiting, company); err != nil && ctx.Err() == nil {
+		s.log.WarnContext(ctx, "live feed opened before its updates come", logger.Err(err))
+	}
 }
 
 // awaitUpdates waits for a company's updates to come here, for a while.
