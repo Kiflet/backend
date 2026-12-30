@@ -368,6 +368,7 @@ type watched struct {
 	mu      sync.Mutex
 	tenants []string
 	changed chan struct{}
+	heard   chan string
 }
 
 func (w *watched) Tenants() []string {
@@ -377,6 +378,12 @@ func (w *watched) Tenants() []string {
 }
 
 func (w *watched) Changed() <-chan struct{} { return w.changed }
+
+func (w *watched) Heard(tenantID string) { w.heard <- tenantID }
+
+func (w *watched) Drop(tenantID string) bool { return !slices.Contains(w.Tenants(), tenantID) }
+
+func (w *watched) Lost() {}
 
 func (w *watched) set(tenants ...string) {
 	w.mu.Lock()
@@ -397,7 +404,7 @@ func TestLiveSubscriptions(t *testing.T) {
 	}
 	defer b.Close()
 	here, later, never := clientID(), clientID(), clientID()
-	w := &watched{tenants: []string{here}, changed: make(chan struct{}, 1)}
+	w := &watched{tenants: []string{here}, changed: make(chan struct{}, 1), heard: make(chan string, 2)}
 	var mu sync.Mutex
 	got := map[string]int{}
 	go b.SubscribeLive(ctx, w, func(tenantID string, _ []byte) {
@@ -424,11 +431,22 @@ func TestLiveSubscriptions(t *testing.T) {
 	if count(later) != 0 {
 		t.Error("sent the updates of a company with no dashboard open")
 	}
+	if got := <-w.heard; got != here {
+		t.Errorf("told of %s's updates, want %s's", got, here)
+	}
+
+	// Once it is told so, each of them comes: the first is not lost.
 	w.set(here, later)
-	eventually(t, "the updates of a company that opened a dashboard", func() bool {
-		publish(never, later)
-		return count(later) > 0
-	})
+	select {
+	case got := <-w.heard:
+		if got != later {
+			t.Errorf("told of %s's updates, want %s's", got, later)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("not told that the updates come")
+	}
+	publish(never, later)
+	eventually(t, "the first update of a company that opened a dashboard", func() bool { return count(later) > 0 })
 	if count(never) != 0 {
 		t.Error("sent the updates of a company with no dashboard open")
 	}

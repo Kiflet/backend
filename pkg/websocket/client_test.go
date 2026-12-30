@@ -18,7 +18,7 @@ func TestNewClient(t *testing.T) {
 	t.Run("creates client with correct fields", func(t *testing.T) {
 		hub := NewHub(newClientTestLogger())
 
-		client := NewClient(hub, nil, "tenant-123", "user-456", "driver")
+		client := NewClient(hub, "tenant-123", "user-456", "driver")
 
 		require.NotNil(t, client)
 		assert.Equal(t, hub, client.Hub)
@@ -32,9 +32,9 @@ func TestNewClient(t *testing.T) {
 	t.Run("creates client with different roles", func(t *testing.T) {
 		hub := NewHub(newClientTestLogger())
 
-		driverClient := NewClient(hub, nil, "tenant-123", "user-1", "driver")
-		adminClient := NewClient(hub, nil, "tenant-123", "user-2", "admin")
-		dispatcherClient := NewClient(hub, nil, "tenant-123", "user-3", "dispatcher")
+		driverClient := NewClient(hub, "tenant-123", "user-1", "driver")
+		adminClient := NewClient(hub, "tenant-123", "user-2", "admin")
+		dispatcherClient := NewClient(hub, "tenant-123", "user-3", "dispatcher")
 
 		assert.Equal(t, "driver", driverClient.Role)
 		assert.Equal(t, "admin", adminClient.Role)
@@ -43,7 +43,7 @@ func TestNewClient(t *testing.T) {
 
 	t.Run("initializes send channel with buffer", func(t *testing.T) {
 		hub := NewHub(newClientTestLogger())
-		client := NewClient(hub, nil, "tenant-123", "user-456", "driver")
+		client := NewClient(hub, "tenant-123", "user-456", "driver")
 
 		for i := 0; i < 256; i++ {
 			select {
@@ -58,7 +58,7 @@ func TestNewClient(t *testing.T) {
 func TestClient_Disconnect(t *testing.T) {
 	t.Run("closes Done", func(t *testing.T) {
 		hub := NewHub(newClientTestLogger())
-		client := NewClient(hub, nil, "tenant-123", "user-456", "driver")
+		client := NewClient(hub, "tenant-123", "user-456", "driver")
 
 		select {
 		case <-client.Done():
@@ -77,7 +77,7 @@ func TestClient_Disconnect(t *testing.T) {
 
 	t.Run("is idempotent", func(t *testing.T) {
 		hub := NewHub(newClientTestLogger())
-		client := NewClient(hub, nil, "tenant-123", "user-456", "driver")
+		client := NewClient(hub, "tenant-123", "user-456", "driver")
 
 		assert.NotPanics(t, func() {
 			client.Disconnect()
@@ -90,7 +90,7 @@ func TestClient_Disconnect(t *testing.T) {
 func TestClient_Send(t *testing.T) {
 	t.Run("channel works correctly", func(t *testing.T) {
 		hub := NewHub(newClientTestLogger())
-		client := NewClient(hub, nil, "tenant-123", "user-456", "driver")
+		client := NewClient(hub, "tenant-123", "user-456", "driver")
 
 		message := []byte(`{"type":"test"}`)
 
@@ -106,7 +106,7 @@ func TestClient_Send(t *testing.T) {
 
 	t.Run("channel handles multiple messages", func(t *testing.T) {
 		hub := NewHub(newClientTestLogger())
-		client := NewClient(hub, nil, "tenant-123", "user-456", "driver")
+		client := NewClient(hub, "tenant-123", "user-456", "driver")
 
 		messages := [][]byte{
 			[]byte(`{"type":"msg1"}`),

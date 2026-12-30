@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"slices"
 	"strings"
 	"time"
 
@@ -44,11 +43,19 @@ func (b *Broker) PublishLive(ctx context.Context, tenantID string, body []byte) 
 // one page to the next closes a dashboard for a moment.
 const liveUnbindEvery = time.Minute
 
-// Watched says which companies an instance's dashboards belong to.
+// Watched says which companies an instance's dashboards belong to, and is told whose
+// updates it is sent.
 type Watched interface {
 	Tenants() []string
 	// Changed receives when Tenants has changed.
 	Changed() <-chan struct{}
+	// Heard says that a company's updates are sent from now on.
+	Heard(tenantID string)
+	// Drop asks whether to stop sending a company's: false when it has a dashboard after
+	// all. After a yes they aren't sent, until Heard says so again.
+	Drop(tenantID string) bool
+	// Lost says that nobody's are.
+	Lost()
 }
 
 // SubscribeLive hands the live updates of the watched companies to fn until
@@ -67,6 +74,7 @@ func (b *Broker) subscribeLive(ctx context.Context, watched Watched, fn func(ten
 		return err
 	}
 	defer conn.Close() //nolint:errcheck // closing
+	defer watched.Lost()
 	q, err := ch.QueueDeclare("", false, true, true, false, amqp.Table{
 		"x-message-ttl": liveTTL.Milliseconds(),
 		// A slow instance drops the oldest rather than piling them up.
@@ -85,13 +93,13 @@ func (b *Broker) subscribeLive(ctx context.Context, watched Watched, fn func(ten
 				return err
 			}
 			bound[t] = true
+			watched.Heard(t)
 		}
 		return nil
 	}
 	unbind := func() error {
-		still := watched.Tenants()
 		for t := range bound {
-			if slices.Contains(still, t) {
+			if !watched.Drop(t) {
 				continue
 			}
 			if err := ch.QueueUnbind(q.Name, liveKey(t), Live, nil); err != nil {

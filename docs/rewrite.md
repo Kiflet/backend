@@ -475,7 +475,7 @@ would carry over. Each is fixed in a pull request of its own, with a test:
 4. **A NUL character in a text is an internal error** (fixed). `"\u0000"` is
    valid JSON, and Postgres keeps no such text: sent in almost any field, it is
    answered 500. It should be refused like any other bad value.
-5. **A dashboard can miss an update in its first instant.** An instance asks
+5. **A dashboard can miss an update in its first instant** (fixed). An instance asks
    RabbitMQ for a company's live updates once its first dashboard has
    connected (`pkg/broker/live.go`), so one sent in between goes nowhere.
    The connection should open once updates reach it.

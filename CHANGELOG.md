@@ -94,6 +94,11 @@ What changed in each release, newest first.
 
 ### Fixed
 
+- **A dashboard misses nothing in its first instant** (`docs/rewrite.md`, section
+  10). With RabbitMQ, an instance asked for a company's live updates only after the
+  company's first dashboard had connected, so one sent in between went nowhere, and
+  the page showed what was no longer so until the next change. The connection now
+  opens once the updates come, or after three seconds if RabbitMQ is away.
 - **The audit log has words for five more actions** (`docs/rewrite.md`, section
   10): adding and removing a shipment's document or charge, and reminding a driver
   of their licence. They were read as their codes, and the operator couldn't
