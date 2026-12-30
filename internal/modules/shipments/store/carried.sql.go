@@ -15,17 +15,19 @@ import (
 const countCarriedByDriver = `-- name: CountCarriedByDriver :one
 
 SELECT
-    COUNT(*) FILTER (WHERE status = 'delivered' AND actual_delivery >= date_trunc('day', NOW()))::bigint AS today,
-    COUNT(*) FILTER (WHERE status = 'delivered' AND actual_delivery >= date_trunc('month', NOW()))::bigint AS month,
+    COUNT(*) FILTER (WHERE status = 'delivered' AND actual_delivery >= $1::timestamptz)::bigint AS today,
+    COUNT(*) FILTER (WHERE status = 'delivered' AND actual_delivery >= $2::timestamptz)::bigint AS month,
     COUNT(*) FILTER (WHERE status = 'delivered')::bigint AS total,
     COUNT(*) FILTER (WHERE status IN ('assigned', 'in_transit', 'delayed', 'arrived', 'issue'))::bigint AS active
 FROM shipments
-WHERE driver_id = $1 AND tenant_id = $2
+WHERE driver_id = $3 AND tenant_id = $4
 `
 
 type CountCarriedByDriverParams struct {
-	DriverID *uuid.UUID `db:"driver_id" json:"driver_id"`
-	TenantID uuid.UUID  `db:"tenant_id" json:"tenant_id"`
+	DayBegan   time.Time  `db:"day_began" json:"day_began"`
+	MonthBegan time.Time  `db:"month_began" json:"month_began"`
+	DriverID   *uuid.UUID `db:"driver_id" json:"driver_id"`
+	TenantID   uuid.UUID  `db:"tenant_id" json:"tenant_id"`
 }
 
 type CountCarriedByDriverRow struct {
@@ -36,9 +38,16 @@ type CountCarriedByDriverRow struct {
 }
 
 // What a company's drivers and vehicles have carried, for the fleet's pages.
-// What a driver has now, and what they have delivered.
+// What a driver has now, and what they have delivered. Today and this month began when the
+// caller says: the database's own day is UTC's, which begins at three in the morning in
+// Addis Ababa.
 func (q *Queries) CountCarriedByDriver(ctx context.Context, arg CountCarriedByDriverParams) (CountCarriedByDriverRow, error) {
-	row := q.db.QueryRow(ctx, countCarriedByDriver, arg.DriverID, arg.TenantID)
+	row := q.db.QueryRow(ctx, countCarriedByDriver,
+		arg.DayBegan,
+		arg.MonthBegan,
+		arg.DriverID,
+		arg.TenantID,
+	)
 	var i CountCarriedByDriverRow
 	err := row.Scan(
 		&i.Today,

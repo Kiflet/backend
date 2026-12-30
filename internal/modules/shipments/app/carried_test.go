@@ -13,6 +13,9 @@ import (
 	"github.com/kiflet/backend/internal/platform/database/databasetest"
 )
 
+// today is now where the companies are: already 30 December.
+func today() time.Time { return now.In(zone) }
+
 func TestCarriedLoads(t *testing.T) {
 	company, driver, truck := uuid.New(), uuid.New(), uuid.New()
 	sh := store.Shipment{
@@ -26,7 +29,7 @@ func TestCarriedLoads(t *testing.T) {
 	p := databasetest.New()
 	p.Finds["ListRecentShipmentsByDriver"] = []any{sh}
 	p.Finds["ListRecentShipmentsByVehicle"] = []any{store.ListRecentShipmentsByVehicleRow{Shipment: sh, DriverName: new("Abebe")}}
-	c := NewCarried(p)
+	c := NewCarried(p, today)
 
 	got, err := c.DriverLoads(t.Context(), company, driver, 10)
 	if err != nil || len(got) != 1 || !reflect.DeepEqual(got[0], want) {
@@ -53,7 +56,7 @@ func TestDriverRecord(t *testing.T) {
 	p := databasetest.New()
 	p.Finds["CountCarriedByDriver"] = []any{store.CountCarriedByDriverRow{Today: 1, Month: 2, Total: 3, Active: 4}}
 	p.Finds["SummariseDriver"] = []any{store.SummariseDriverRow{Delivered: 5, OnTime: 6, WithEta: 7, AvgHours: 8.5, WithIssues: 9}}
-	got, err := NewCarried(p).DriverRecord(t.Context(), company, driver, since)
+	got, err := NewCarried(p, today).DriverRecord(t.Context(), company, driver, since)
 	want := fleet.DriverRecord{
 		Active: 4, DeliveredToday: 1, DeliveredThisMonth: 2, DeliveredInAll: 3,
 		Lately: fleet.Work{Delivered: 5, WithDueTime: 7, OnTime: 6, Issues: 9, AverageHours: 8.5},
@@ -65,8 +68,14 @@ func TestDriverRecord(t *testing.T) {
 	if of.TenantID != company || *of.DriverID != driver || !of.Since.Equal(since) {
 		t.Errorf("asked how the loads of %+v went", of)
 	}
-	if of := databasetest.Last[store.CountCarriedByDriverParams](t, p, "CountCarriedByDriver"); of.TenantID != company || *of.DriverID != driver {
-		t.Errorf("counted the loads of %+v", of)
+	counted := databasetest.Last[store.CountCarriedByDriverParams](t, p, "CountCarriedByDriver")
+	if counted.TenantID != company || *counted.DriverID != driver {
+		t.Errorf("counted the loads of %+v", counted)
+	}
+	// Midnight in Addis Ababa is nine in the evening in UTC, of the day before.
+	if day, month := time.Date(2026, 12, 29, 21, 0, 0, 0, time.UTC), time.Date(2026, 11, 30, 21, 0, 0, 0, time.UTC); !counted.DayBegan.Equal(day) ||
+		!counted.MonthBegan.Equal(month) {
+		t.Errorf("the day began at %v and the month at %v", counted.DayBegan, counted.MonthBegan)
 	}
 }
 
@@ -74,7 +83,7 @@ func TestCountDriverLoads(t *testing.T) {
 	company, driver := uuid.New(), uuid.New()
 	p := databasetest.New()
 	p.Finds["CountActiveShipmentsByDriver"] = []any{int64(2)}
-	if n, err := NewCarried(nil).CountDriverLoads(t.Context(), p, company, driver); err != nil || n != 2 {
+	if n, err := NewCarried(nil, today).CountDriverLoads(t.Context(), p, company, driver); err != nil || n != 2 {
 		t.Errorf("%d loads, %v", n, err)
 	}
 	of := databasetest.Last[store.CountActiveShipmentsByDriverParams](t, p, "CountActiveShipmentsByDriver")
@@ -95,7 +104,7 @@ func TestCarriedFails(t *testing.T) {
 		p := databasetest.New()
 		p.Finds["CountCarriedByDriver"] = []any{store.CountCarriedByDriverRow{}}
 		p.Fails[query] = errLost
-		if err := read(NewCarried(p)); !errors.Is(err, errLost) {
+		if err := read(NewCarried(p, today)); !errors.Is(err, errLost) {
 			t.Errorf("when %s fails: %v", query, err)
 		}
 	}

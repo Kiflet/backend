@@ -14,10 +14,17 @@ import (
 )
 
 // Carried is what a company's drivers and vehicles have carried, for the fleet module's pages.
-type Carried struct{ db database.Conn }
+type Carried struct {
+	db database.Conn
+	// today is the time where the companies are.
+	today func() time.Time
+}
 
-// NewCarried makes Carried.
-func NewCarried(db database.Conn) *Carried { return &Carried{db: db} }
+// NewCarried makes Carried. today is the time where the companies are, whose midnight begins
+// a driver's day.
+func NewCarried(db database.Conn, today func() time.Time) *Carried {
+	return &Carried{db: db, today: today}
+}
 
 // DriverLoads are the latest loads that a driver was given, newest first.
 func (c *Carried) DriverLoads(
@@ -80,8 +87,12 @@ func (*Carried) CountDriverLoads(
 func (c *Carried) DriverRecord(
 	ctx context.Context, tenantID, driverID uuid.UUID, since time.Time,
 ) (fleet.DriverRecord, error) {
-	q := store.New(c.db)
-	n, err := q.CountCarriedByDriver(ctx, store.CountCarriedByDriverParams{DriverID: &driverID, TenantID: tenantID})
+	q, now := store.New(c.db), c.today()
+	n, err := q.CountCarriedByDriver(ctx, store.CountCarriedByDriverParams{
+		DriverID: &driverID, TenantID: tenantID,
+		DayBegan:   time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location()),
+		MonthBegan: time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, now.Location()),
+	})
 	if err != nil {
 		return fleet.DriverRecord{}, fmt.Errorf("count what a driver carried: %w", err)
 	}

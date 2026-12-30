@@ -211,8 +211,11 @@ func TestReportsOfAnotherCompany(t *testing.T) {
 		names, err := fleetapp.Fleet{}.DriverNames(everyone, db, company)
 		counted("drivers to choose from", int64(len(names)), err)
 
-		has, err := carried.CountCarriedByDriver(everyone, shipments.CountCarriedByDriverParams{DriverID: &them.driver, TenantID: company})
+		has, err := carried.CountCarriedByDriver(everyone, shipments.CountCarriedByDriverParams{
+			DriverID: &them.driver, TenantID: company, DayBegan: from, MonthBegan: from,
+		})
 		counted("what the driver delivered", has.Total, err)
+		counted("what they delivered today", has.Today, err)
 		went, err := carried.SummariseDriver(everyone, shipments.SummariseDriverParams{DriverID: &them.driver, TenantID: company, Since: from})
 		counted("how the driver did", went.Delivered, err)
 		trips, err := carried.ListRecentShipmentsByVehicle(everyone, shipments.ListRecentShipmentsByVehicleParams{
@@ -226,6 +229,32 @@ func TestReportsOfAnotherCompany(t *testing.T) {
 		why, err := q.ListCancellations(everyone, reports.ListCancellationsParams{TenantID: company, DateFrom: from, DateTo: to})
 		if err != nil || len(why) != want {
 			t.Errorf("cancelled, by %v: %+v, %v; want %d", company, why, err, want)
+		}
+	}
+}
+
+// TestDriversDayBeginsAtTheirMidnight (FR-034): what a driver delivered today and this month
+// is counted from midnight in Addis Ababa, which comes three hours before UTC's.
+func TestDriversDayBeginsAtTheirMidnight(t *testing.T) {
+	e := newEnv(t)
+	h := e.holding("Night Freight")
+	addis, err := time.LoadLocation("Africa/Addis_Ababa")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// It is two in the morning on New Year's Day, and still the old year in UTC.
+	carried := shipmentsapp.NewCarried(everyRow{pool}, func() time.Time { return time.Date(2027, 1, 1, 2, 0, 0, 0, addis) })
+	for _, tt := range []struct {
+		delivered    time.Time
+		today, month int64
+	}{
+		{time.Date(2027, 1, 1, 0, 30, 0, 0, addis), 1, 1},
+		{time.Date(2026, 12, 31, 23, 30, 0, 0, addis), 0, 0},
+	} {
+		exec(t, `UPDATE shipments SET actual_delivery = $2 WHERE id = $1`, h.load, tt.delivered)
+		got, err := carried.DriverRecord(everyone, h.id, h.driver, time.Now().AddDate(0, 0, -90))
+		if err != nil || got.DeliveredToday != tt.today || got.DeliveredThisMonth != tt.month || got.DeliveredInAll != 1 {
+			t.Errorf("delivered at %v: %+v, %v; want %d today, %d this month", tt.delivered, got, err, tt.today, tt.month)
 		}
 	}
 }

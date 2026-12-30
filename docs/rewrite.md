@@ -532,6 +532,11 @@ would carry over. Each is fixed in a pull request of its own, with a test:
     (`internal/service/webhooks.go`, `post`, since rewritten;
     `internal/modules/notify`, `Reason`).
 
+14. **A driver's day begins at three in the morning** (fixed). Their page counted
+    what they delivered today and this month from midnight in UTC, which is the
+    database's, so a load delivered at one in the morning in Addis Ababa was
+    yesterday's (`internal/modules/shipments/store/queries/carried.sql`).
+
 The other errors dropped today are each looked at as their module moves.
 
 ---

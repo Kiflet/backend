@@ -94,6 +94,10 @@ What changed in each release, newest first.
 
 ### Fixed
 
+- **A driver's day begins at midnight in Addis Ababa** (`docs/rewrite.md`, section
+  10). Their page counted what they delivered today and this month from midnight in
+  UTC, so one delivered between midnight and three in the morning was counted as the
+  day before's.
 - **A message isn't sent for ever because of the answer to it** (`docs/rewrite.md`,
   section 10). When a webhook's receiver answered with a character that the database
   can't keep, or the SMS gateway with an error that was cut in the middle of a letter,

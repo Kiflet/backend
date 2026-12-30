@@ -181,7 +181,7 @@ type fleetModule struct {
 // newFleet makes the fleet module.
 func newFleet(cfg *config.Config, pool *database.Pool, mods modules, data dataModule) fleetModule {
 	today := func() time.Time { return time.Now().In(cfg.Timezone) }
-	carried := shipmentsapp.NewCarried(pool)
+	carried := shipmentsapp.NewCarried(pool, today)
 	f := fleetModule{
 		vehicles: fleetapp.NewVehicles(fleetapp.VehiclesDeps{
 			DB: pool, Audit: mods.audit, Alerts: mods.alerts.alerts, Standing: mods.plans, Loads: carried,
