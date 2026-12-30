@@ -112,34 +112,6 @@ func connection(last *time.Time) api.CodeLabel {
 	return apihttp.Code(text.KindConnection, driversync.ConnectionAt(last, time.Now()))
 }
 
-func intOf[T int16 | int32](v *T) *int {
-	if v == nil {
-		return nil
-	}
-	n := int(*v)
-	return &n
-}
-
-// writeRecord answers with a record as page reads it, and its version.
-func (s *Server) writeRecord(w http.ResponseWriter, r *http.Request, status int, id uuid.UUID, page func(*http.Request, uuid.UUID) (int32, any, error)) {
-	version, out, err := page(r, id)
-	if err != nil {
-		s.apiError(w, r, err)
-		return
-	}
-	writeVersioned(w, status, version, out)
-}
-
-// record answers a GET of the record the path names.
-func (s *Server) record(w http.ResponseWriter, r *http.Request, page func(*http.Request, uuid.UUID) (int32, any, error)) {
-	id, err := pathID(r, "id")
-	if err != nil {
-		s.apiNotFound(w, r)
-		return
-	}
-	s.writeRecord(w, r, http.StatusOK, id, page)
-}
-
 // renameFields is err with the fields it names as the API calls them, where
 // a form calls them otherwise.
 func renameFields(err error, names map[string]string) error {

@@ -64,18 +64,19 @@ type client struct {
 	http *http.Client
 	// name is what it calls itself.
 	name string
+	now  func() time.Time
 }
 
 // newClient makes a client for a product. It follows no redirects and goes through no
 // proxy, and unless anywhere is true it connects only to the public internet. That is
 // checked as it connects, so that a name can't come to lead to the server's own network
 // after it was checked.
-func newClient(product string, anywhere bool) *client {
+func newClient(product string, anywhere bool, now func() time.Time) *client {
 	dialer := &net.Dialer{Timeout: connectTimeout}
 	if !anywhere {
 		dialer.Control = onlyPublic
 	}
-	return &client{name: product + "-Webhooks/1", http: &http.Client{
+	return &client{name: product + "-Webhooks/1", now: now, http: &http.Client{
 		Timeout: answerTimeout,
 		Transport: tracing.Transport("webhook", &http.Transport{
 			DialContext:           dialer.DialContext,
@@ -107,15 +108,17 @@ func (c *client) post(ctx context.Context, url string, m message) (answer, error
 	req.Header.Set("Webhook-Id", m.ID)
 	req.Header.Set("Webhook-Timestamp", strconv.FormatInt(m.At.Unix(), 10))
 	req.Header.Set("Webhook-Signature", m.Signature)
-	start := time.Now()
+	start := c.now()
 	res, err := c.http.Do(req)
 	if err != nil {
-		return answer{Took: time.Since(start)}, err
+		return answer{Took: c.now().Sub(start)}, err
 	}
 	defer res.Body.Close()
 	// What came of an answer that broke off says enough: its status has arrived.
 	begins, _ := io.ReadAll(io.LimitReader(res.Body, answerRead)) //nolint:errcheck // as above
-	return answer{Status: int32(res.StatusCode), Says: domain.AnswerBegins(begins), Took: time.Since(start)}, nil
+	return answer{
+		Status: int32(res.StatusCode), Says: domain.AnswerBegins(begins), Took: c.now().Sub(start),
+	}, nil
 }
 
 // whyNot says in a sentence why a message wasn't taken.

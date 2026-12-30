@@ -113,7 +113,8 @@ func newModules(
 		DB: pool, Companies: m.companies, Texts: m.texts, Bus: bus, Audit: auditLog, Now: time.Now,
 	})
 	m.keys = integrationsapp.NewKeys(integrationsapp.KeysDeps{
-		DB: pool, Companies: m.companies, Audit: auditLog, Log: component(log, "api keys"), SupportEmail: cfg.Support.Email,
+		DB: pool, Companies: m.companies, Audit: auditLog, SupportEmail: cfg.Support.Email,
+		Log: component(log, "api keys"),
 	})
 	m.webhooks = integrationsapp.NewWebhooks(integrationsapp.WebhooksDeps{
 		DB: pool, Companies: m.companies, Audit: auditLog, Work: handoff, Log: component(log, "webhooks"),
@@ -141,8 +142,16 @@ func (m modules) forServices() service.Deps {
 		Audit: m.audit, Companies: m.companies, Sessions: m.sessions, Codes: m.codes, Access: m.access, Users: m.users,
 		Fleet: fleetapp.Fleet{}, Shipments: m.shipments, Feed: m.feed, Phones: m.phones,
 		Pushes: m.pushes, Texts: m.texts, Emails: m.emails, Proofs: m.proofs, Uploads: m.uploads,
-		Partitions: m.tracking.partitions, Broadcasts: m.broadcasts, Webhooks: m.webhooks, Alerts: m.alerts.alerts, Checks: m.alerts.checks,
+		Partitions: m.tracking.partitions, Broadcasts: m.broadcasts, Webhooks: m.webhooks,
+		Alerts: m.alerts.alerts, Checks: m.alerts.checks,
 	}
+}
+
+// integrations are the operations of the API about a company's keys and webhooks.
+func (m modules) integrations(site string) *integrationsOperations {
+	return integrationshttp.New(integrationshttp.Deps{
+		Keys: m.keys, Webhooks: m.webhooks, Messages: m.webhooks, Site: site,
+	})
 }
 
 // names are what the identity module's texts and email call the product.

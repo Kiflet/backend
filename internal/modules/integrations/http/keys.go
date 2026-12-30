@@ -11,7 +11,7 @@ import (
 )
 
 // ListApiKeys is the company's keys, and where the API that they open is.
-func (h *Handler) ListApiKeys(
+func (h *Handler) ListApiKeys( //nolint:revive // as the generated interface has it
 	ctx context.Context, _ api.ListApiKeysRequestObject,
 ) (api.ListApiKeysResponseObject, error) {
 	list, err := h.keys.List(ctx, identity.PrincipalFrom(ctx).TenantID)
@@ -30,7 +30,7 @@ func (h *Handler) ListApiKeys(
 }
 
 // CreateApiKey makes a key.
-func (h *Handler) CreateApiKey(
+func (h *Handler) CreateApiKey( //nolint:revive // as the generated interface has it
 	ctx context.Context, r api.CreateApiKeyRequestObject,
 ) (api.CreateApiKeyResponseObject, error) {
 	secret, made, err := h.keys.Create(ctx, identity.ActorFrom(ctx), r.Body.Name)
@@ -45,6 +45,8 @@ func (h *Handler) CreateApiKey(
 type keyMade struct{ api.ApiKeyMade }
 
 // VisitCreateApiKeyResponse writes it.
+//
+//nolint:revive // as the generated interface has it
 func (k keyMade) VisitCreateApiKeyResponse(w http.ResponseWriter) error {
 	kept := k.ApiKeyMade
 	kept.Secret = nil
@@ -54,7 +56,7 @@ func (k keyMade) VisitCreateApiKeyResponse(w http.ResponseWriter) error {
 }
 
 // RevokeApiKey stops a key working.
-func (h *Handler) RevokeApiKey(
+func (h *Handler) RevokeApiKey( //nolint:revive // as the generated interface has it
 	ctx context.Context, r api.RevokeApiKeyRequestObject,
 ) (api.RevokeApiKeyResponseObject, error) {
 	if err := h.keys.Revoke(ctx, identity.ActorFrom(ctx), r.Id); err != nil {

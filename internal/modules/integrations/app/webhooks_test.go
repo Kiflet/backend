@@ -21,9 +21,10 @@ import (
 const erpURL = "https://erp.example.com/hooks"
 
 // erp is a webhook as it is stored.
-var erp = store.WebhookEndpoint{
+var erp = store.WebhookEndpoint{ //nolint:gosec // the secret is the example of Standard Webhooks
 	ID: uuid.New(), TenantID: company, Url: erpURL, Events: []string{domain.ShipmentCreated},
-	Secret: "whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw", Active: true, CreatedAt: now, Version: 3,
+	Secret: "whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw",
+	Active: true, CreatedAt: now, Version: 3,
 }
 
 func ofERP(action audit.Action, was, is any) audit.Entry {

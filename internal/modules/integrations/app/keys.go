@@ -129,7 +129,8 @@ func (k *Keys) Authenticate(ctx context.Context, key string, from identity.Clien
 
 func keyOf(r store.ApiKey) domain.Key {
 	return domain.Key{
-		ID: r.ID, Name: r.Name, Prefix: r.Prefix, CreatedAt: r.CreatedAt, LastUsedAt: r.LastUsedAt, RevokedAt: r.RevokedAt,
+		ID: r.ID, Name: r.Name, Prefix: r.Prefix,
+		CreatedAt: r.CreatedAt, LastUsedAt: r.LastUsedAt, RevokedAt: r.RevokedAt,
 	}
 }
 

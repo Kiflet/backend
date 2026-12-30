@@ -94,6 +94,11 @@ What changed in each release, newest first.
 
 ### Fixed
 
+- **A message isn't sent for ever because of the answer to it** (`docs/rewrite.md`,
+  section 10). When a webhook's receiver answered with a character that the database
+  can't keep, or the SMS gateway with an error that was cut in the middle of a letter,
+  how the message went wasn't stored, and it was sent again every five minutes. The
+  answer is kept without them now.
 - **A dashboard misses nothing in its first instant** (`docs/rewrite.md`, section
   10). With RabbitMQ, an instance asked for a company's live updates only after the
   company's first dashboard had connected, so one sent in between went nowhere, and
@@ -899,6 +904,15 @@ What changed in each release, newest first.
   that phones hold stay good. An error in closing the alert of a driver not heard
   from, or in reading the driver's company or usual vehicle, is no longer passed
   over in silence. Clients see no difference.
+- **The integrations module has API keys and webhooks** (`docs/rewrite.md`, step
+  5): making, revoking and recognising a key; a company's webhooks; what each was
+  sent, sending it again, and the sending itself. Which changes to a load are sent,
+  how a message is signed, when it goes again and which addresses are the server's
+  own are rules of their own, apart from the database and the network. The leases
+  that texts, email and webhooks are sent under are one piece of code now
+  (`internal/platform/work`). When a webhook can't be written, the change it is
+  about fails with that reason: it failed before too, with another. Clients see no
+  difference.
 - **The alerts module has what the office is told of** (`docs/rewrite.md`, step
   5): what happens to a load that the office should know of, and what of it that
   settles; the checks, every minute, for what nobody reports; the papers that run

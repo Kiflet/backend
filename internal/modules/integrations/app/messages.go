@@ -35,7 +35,8 @@ func (w *Webhooks) Follow(ctx context.Context, tx *database.Tx, e events.Event) 
 			return fmt.Errorf("write the webhook %s: %w", kind, err)
 		}
 		ids, err := store.New(tx).QueueMessages(ctx, store.QueueMessagesParams{
-			TenantID: m.Shipment.TenantID, EventID: uuid.New(), EventType: kind, ShipmentID: m.Shipment.ID, Payload: body,
+			TenantID: m.Shipment.TenantID, ShipmentID: m.Shipment.ID,
+			EventID: uuid.New(), EventType: kind, Payload: body,
 		})
 		if err != nil {
 			return fmt.Errorf("queue the webhook %s: %w", kind, err)

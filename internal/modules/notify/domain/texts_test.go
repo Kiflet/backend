@@ -111,6 +111,17 @@ func TestLetter(t *testing.T) {
 	}
 }
 
+func TestReason(t *testing.T) {
+	page := "ስህተት"
+	for in, want := range map[string]string{
+		"down": "down", page[:4]: page[:3], "n\x00o\x00": "no", strings.Repeat("ሀ", 301): strings.Repeat("ሀ", 300),
+	} {
+		if got := Reason(in); got != want {
+			t.Errorf("Reason(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
 func TestCut(t *testing.T) {
 	for in, want := range map[string]string{"": "", "abc": "abc", "abcd": "abc", "ሀሁ": "ሀሁ", "ሀሁሂሃ": "ሀሁሂ"} {
 		if got := Cut(in, 3); got != want {

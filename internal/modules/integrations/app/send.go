@@ -40,7 +40,9 @@ const (
 
 // Run sends the messages that wait until ctx ends.
 func (w *Webhooks) Run(ctx context.Context) {
-	w.Work.Run(ctx, work.Sender{Kind: work.Webhooks, Every: lookEvery, Send: w.sendDue, Due: store.New(w.DB).DueMessages})
+	w.Work.Run(ctx, work.Sender{
+		Kind: work.Webhooks, Every: lookEvery, Send: w.sendDue, Due: store.New(w.DB).DueMessages,
+	})
 }
 
 // Deliver sends the messages that one on webhook.deliver names, those that are still
@@ -110,9 +112,9 @@ func (w *Webhooks) send(ctx context.Context, m store.WebhookDelivery) {
 		w.handBack(ctx, m)
 		return
 	}
-	at := w.Now()
+	id, at := m.EventID.String(), w.Now()
 	got, err := w.poster.post(ctx, to.Url, message{
-		ID: m.EventID.String(), At: at, Signature: domain.Sign(to.Secret, m.EventID.String(), at, m.Payload), Body: m.Payload,
+		ID: id, At: at, Signature: domain.Sign(to.Secret, id, at, m.Payload), Body: m.Payload,
 	})
 	if err := w.keep(ctx, m, got, err); err != nil {
 		// It goes again when its lease ends.
@@ -137,7 +139,8 @@ func (w *Webhooks) keep(ctx context.Context, m store.WebhookDelivery, got answer
 	if !again {
 		count(outcomeFailed)
 		return q.MarkMessageFailed(ctx, store.MarkMessageFailedParams{
-			ID: m.ID, TenantID: m.TenantID, ResponseStatus: status, ResponseBody: says, DurationMs: took, LastError: why,
+			ID: m.ID, TenantID: m.TenantID,
+			ResponseStatus: status, ResponseBody: says, DurationMs: took, LastError: why,
 		})
 	}
 	count(outcomeRetry)

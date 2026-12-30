@@ -41,7 +41,7 @@ type WebhooksDeps struct {
 
 // NewWebhooks makes Webhooks.
 func NewWebhooks(d WebhooksDeps) *Webhooks {
-	return &Webhooks{WebhooksDeps: d, poster: newClient(d.Product, d.Anywhere)}
+	return &Webhooks{WebhooksDeps: d, poster: newClient(d.Product, d.Anywhere, d.Now)}
 }
 
 // List is a company's webhooks with how each does, the oldest first.
@@ -103,7 +103,7 @@ func (w *Webhooks) Create(ctx context.Context, by identity.Actor, url string, ev
 			return fmt.Errorf("add a webhook: %w", err)
 		}
 		made = webhookOf(row)
-		w.record(ctx, tx, by, "webhook_created", made.ID, nil, told(made))
+		w.record(ctx, tx, by, audit.Entry{Action: "webhook_created", EntityID: made.ID, NewValue: told(made)})
 		return nil
 	})
 	return made.ID, err
@@ -159,7 +159,9 @@ func (w *Webhooks) Update(
 		if err != nil {
 			return fmt.Errorf("change a webhook: %w", err)
 		}
-		w.record(ctx, tx, by, "webhook_updated", id, told(was), told(now))
+		w.record(ctx, tx, by, audit.Entry{
+			Action: "webhook_updated", EntityID: id, OldValue: told(was), NewValue: told(now),
+		})
 		return nil
 	})
 }
@@ -188,7 +190,7 @@ func (w *Webhooks) setActive(
 		if err := found(err, domain.ErrNoWebhook, "pause or resume a webhook"); err != nil {
 			return err
 		}
-		w.record(ctx, tx, by, action, id, nil, map[string]any{"url": row.Url})
+		w.record(ctx, tx, by, audit.Entry{Action: action, EntityID: id, NewValue: map[string]any{"url": row.Url}})
 		return nil
 	})
 }
@@ -204,7 +206,9 @@ func (w *Webhooks) RollSecret(ctx context.Context, by identity.Actor, id uuid.UU
 		if err := found(err, domain.ErrNoWebhook, "change a webhook's secret"); err != nil {
 			return err
 		}
-		w.record(ctx, tx, by, "webhook_secret_rolled", id, nil, map[string]any{"url": row.Url})
+		w.record(ctx, tx, by, audit.Entry{
+			Action: "webhook_secret_rolled", EntityID: id, NewValue: map[string]any{"url": row.Url},
+		})
 		return nil
 	})
 	if err != nil {
@@ -220,7 +224,9 @@ func (w *Webhooks) Delete(ctx context.Context, by identity.Actor, id uuid.UUID) 
 		if err := found(err, domain.ErrNoWebhook, "remove a webhook"); err != nil {
 			return err
 		}
-		w.record(ctx, tx, by, "webhook_deleted", id, told(webhookOf(row)), nil)
+		w.record(ctx, tx, by, audit.Entry{
+			Action: "webhook_deleted", EntityID: id, OldValue: told(webhookOf(row)),
+		})
 		return nil
 	})
 }
@@ -235,18 +241,10 @@ func (w *Webhooks) alter(
 	return w.DB.InTx(ctx, change)
 }
 
-// record writes what was done to a webhook in the audit log.
-func (w *Webhooks) record(
-	ctx context.Context, tx *database.Tx, by identity.Actor, action audit.Action, id uuid.UUID, was, now map[string]any,
-) {
-	e := audit.Entry{Action: action, EntityType: onWebhook, EntityID: id}
-	if was != nil {
-		e.OldValue = was
-	}
-	if now != nil {
-		e.NewValue = now
-	}
-	w.Audit.Write(ctx, tx, e.By(by))
+// record writes what someone did to a webhook in the audit log.
+func (w *Webhooks) record(ctx context.Context, tx *database.Tx, by identity.Actor, did audit.Entry) {
+	did.EntityType = onWebhook
+	w.Audit.Write(ctx, tx, did.By(by))
 }
 
 // told is what the audit log keeps of a webhook: where it is, and what it is told of.

@@ -264,3 +264,13 @@ func Cut(s string, n int) string {
 	letters := []rune(s)
 	return string(letters[:min(n, len(letters))])
 }
+
+// reasonLength is how much of what a provider says is kept, in letters.
+const reasonLength = 300
+
+// Reason is why a message didn't go, in a provider's words, as it is kept: without what
+// Postgres refuses to keep as text. One it refused would leave the message as if it were
+// still being sent, and it would go again every few minutes for ever.
+func Reason(said string) string {
+	return Cut(strings.ReplaceAll(strings.ToValidUTF8(said, ""), "\x00", ""), reasonLength)
+}

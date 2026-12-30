@@ -27,7 +27,7 @@ func TestPost(t *testing.T) {
 	}))
 	defer srv.Close()
 	at := time.Unix(1614265330, 0)
-	res, err := newClient("Kiflet", true).post(t.Context(), srv.URL+"/hooks", message{
+	res, err := newClient("Kiflet", true, time.Now).post(t.Context(), srv.URL+"/hooks", message{
 		ID: "msg_1", At: at, Signature: "v1,abc", Body: []byte(`{"a":1}`),
 	})
 	if err != nil || res.Status != http.StatusFound || res.taken() || res.Took <= 0 {
@@ -47,7 +47,7 @@ func TestPost(t *testing.T) {
 			t.Errorf("%s: %q, want %q", name, got.Header.Get(name), want)
 		}
 	}
-	if _, err := newClient("Kiflet", true).post(t.Context(), "https://a b", message{}); err == nil {
+	if _, err := newClient("Kiflet", true, time.Now).post(t.Context(), "https://a b", message{}); err == nil {
 		t.Error("sent to what is no address")
 	}
 }
@@ -59,11 +59,11 @@ func TestPostStaysOnTheInternet(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { reached.Add(1) }))
 	defer srv.Close()
 	byName := strings.Replace(srv.URL, "127.0.0.1", "localhost", 1)
-	res, err := newClient("Kiflet", false).post(t.Context(), byName, message{})
+	res, err := newClient("Kiflet", false, time.Now).post(t.Context(), byName, message{})
 	if !errors.Is(err, errPrivate) || res.Status != 0 || reached.Load() > 0 {
 		t.Errorf("sent to this machine: %+v, %v", res, err)
 	}
-	if res, err := newClient("Kiflet", true).post(t.Context(), byName, message{}); err != nil || !res.taken() {
+	if res, err := newClient("Kiflet", true, time.Now).post(t.Context(), byName, message{}); err != nil || !res.taken() {
 		t.Errorf("in development: %+v, %v", res, err)
 	}
 	if err := onlyPublic("tcp", "nowhere", nil); !errors.Is(err, errPrivate) {

@@ -135,13 +135,13 @@ func (e *Emails) send(ctx context.Context, m store.Email) {
 	case again:
 		outcome = outcomeRetry
 		err = e.q.RetryEmail(ctx, store.RetryEmailParams{
-			ID: m.ID, LastError: new(domain.Cut(failure.Error(), errorLength)), NextAttemptAt: e.now().Add(wait),
+			ID: m.ID, LastError: new(domain.Reason(failure.Error())), NextAttemptAt: e.now().Add(wait),
 		})
 	default:
 		outcome = outcomeFailed
 		e.log.WarnContext(ctx, "an email failed for good", logger.Err(failure), purpose)
 		err = e.q.MarkEmailFailed(ctx, store.MarkEmailFailedParams{
-			ID: m.ID, LastError: new(domain.Cut(failure.Error(), errorLength)),
+			ID: m.ID, LastError: new(domain.Reason(failure.Error())),
 		})
 	}
 	metrics.Messages.WithLabelValues("email", provider, outcome).Inc()

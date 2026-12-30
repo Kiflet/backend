@@ -16,8 +16,6 @@ import (
 const (
 	// claimBatch is how many messages a worker claims at once.
 	claimBatch = 20
-	// errorLength is how much of a provider's error is kept.
-	errorLength = 300
 
 	uniqueViolation = "23505"
 )
