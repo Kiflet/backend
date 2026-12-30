@@ -90,6 +90,8 @@ linters:
         - (*database/sql.DB).Close
         - (*github.com/jackc/pgx/v5.Conn).Close
         - (*github.com/gorilla/websocket.Conn).Close
+        - (*github.com/rabbitmq/amqp091-go.Connection).Close
+        - (*github.com/rabbitmq/amqp091-go.Channel).Close
     staticcheck:
       checks:
         - all

@@ -4,8 +4,9 @@ package hash
 
 import "golang.org/x/crypto/bcrypt"
 
-// Each more doubles the time. A driver's PIN is checked on every phone's sign-in and has a
-// limit on tries, and four digits are found whatever the cost, so it takes less.
+// Each more doubles the time. A driver's PIN takes less: whatever the cost, whoever has the
+// hash finds four digits, and what stops those who don't is that a few wrong ones lock the
+// account.
 const (
 	passwordCost = 12
 	pinCost      = 10

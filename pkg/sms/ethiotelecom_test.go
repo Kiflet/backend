@@ -167,7 +167,9 @@ func TestEthioTelecomSignInFails(t *testing.T) {
 		t.Errorf("a wrong key: %v, after %d messages", err, g.sends)
 	}
 	for name, body := range map[string]string{"no token": `{}`, "not JSON": `<html>`} {
-		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { fmt.Fprint(w, body) }))
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			fmt.Fprint(w, body) //nolint:errcheck // the test sees that it is missing
+		}))
 		p := NewEthioTelecom(EthioTelecomConfig{URL: srv.URL, APIKey: "api-key"}, time.Now, logger.Discard())
 		if _, err := p.Send(t.Context(), number, "Hello."); err == nil || errors.Is(err, ErrRejected) {
 			t.Errorf("%s: %v", name, err)
@@ -219,7 +221,7 @@ func TestEthioTelecomCutOff(t *testing.T) {
 			}
 			w.Header().Set("Content-Length", "1000")
 			w.WriteHeader(status)
-			fmt.Fprint(w, `{"message_id"`)
+			fmt.Fprint(w, `{"message_id"`) //nolint:errcheck // cut off in any case
 		}))
 		defer srv.Close()
 		p := NewEthioTelecom(EthioTelecomConfig{URL: srv.URL, APIKey: "api-key"}, g.clock, logger.Discard())

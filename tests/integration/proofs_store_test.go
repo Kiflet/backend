@@ -44,7 +44,7 @@ func TestProofsOfAnotherCompany(t *testing.T) {
 	}
 	accepted, held := byClient(first), byClient(second)
 
-	files, err := storage.NewLocalStorage(e.files)
+	files, err := storage.NewLocal(e.files)
 	if err != nil {
 		t.Fatal(err)
 	}

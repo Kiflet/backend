@@ -34,7 +34,7 @@ func TestFilesBackup(t *testing.T) {
 	if err := s.admin.Apply(ctx, plan, time.Minute); err != nil {
 		t.Fatal(err)
 	}
-	store, err := storage.NewS3Storage(storage.S3Config{
+	store, err := storage.NewS3(storage.S3Config{
 		Bucket: "files-backup", Region: "garage", Endpoint: s.endpoint, AccessKey: s.access, Secret: s.secret, ForcePathStyle: true,
 	})
 	if err != nil {

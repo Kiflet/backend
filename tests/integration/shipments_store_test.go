@@ -344,7 +344,7 @@ func TestPapersOfAnotherCompany(t *testing.T) {
 	load, other := uuid.MustParse(id), uuid.MustParse(second)
 
 	ctx, files := t.Context(), t.TempDir()
-	disk, err := storage.NewLocalStorage(files)
+	disk, err := storage.NewLocal(files)
 	if err != nil {
 		t.Fatal(err)
 	}

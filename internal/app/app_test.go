@@ -3,6 +3,7 @@ package app
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/kiflet/backend/internal/platform/config"
 	"github.com/kiflet/backend/pkg/broker"
@@ -96,7 +97,7 @@ func TestLoops(t *testing.T) {
 			}
 			w := workers{
 				cfg: &config.Config{Roles: roles, Queues: tc.queues}, conns: conns,
-				live:   newLive(tc.queues, conns, websocket.NewHub(logger.Discard()), logger.Discard()),
+				live:   newLive(tc.queues, conns, websocket.NewHub(time.Now, logger.Discard()), logger.Discard()),
 				queues: newQueues(tc.queues, conns.broker),
 				noJobs: tc.noJobs, log: logger.Discard(),
 			}

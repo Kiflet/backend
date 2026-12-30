@@ -14,7 +14,7 @@ import (
 )
 
 // bucketAt is a bucket whose storage answers every call with one status and body.
-func bucketAt(t *testing.T, status int, body string) *S3Storage {
+func bucketAt(t *testing.T, status int, body string) *S3 {
 	t.Helper()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/xml")
@@ -22,7 +22,7 @@ func bucketAt(t *testing.T, status int, body string) *S3Storage {
 		_, _ = io.WriteString(w, body) // a client that went away is the test's to notice
 	}))
 	t.Cleanup(srv.Close)
-	s, err := NewS3Storage(S3Config{Bucket: "files", Endpoint: srv.URL, AccessKey: "key", Secret: "secret"})
+	s, err := NewS3(S3Config{Bucket: "files", Endpoint: srv.URL, AccessKey: "key", Secret: "secret"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -77,14 +77,14 @@ func TestS3WithoutAPath(t *testing.T) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
-	if _, err := NewS3Storage(S3Config{}); err == nil {
+	if _, err := NewS3(S3Config{}); err == nil {
 		t.Error("storage without a bucket's name")
 	}
 }
 
 // An upload that breaks half-way leaves no part of the file behind.
 func TestLocalUploadCutOff(t *testing.T) {
-	s, err := NewLocalStorage(t.TempDir())
+	s, err := NewLocal(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -101,7 +101,7 @@ func TestLocalUploadCutOff(t *testing.T) {
 // A folder where a file should be, and a file where a folder should.
 func TestLocalInTheWay(t *testing.T) {
 	dir, ctx := t.TempDir(), t.Context()
-	s, err := NewLocalStorage(dir)
+	s, err := NewLocal(dir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -120,7 +120,7 @@ func TestLocalInTheWay(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(dir, "folder", "a.jpg")); err != nil {
 		t.Errorf("the file that was there: %v", err)
 	}
-	if _, err := NewLocalStorage(filepath.Join(dir, "folder", "a.jpg")); err == nil {
+	if _, err := NewLocal(filepath.Join(dir, "folder", "a.jpg")); err == nil {
 		t.Error("storage in a file")
 	}
 }

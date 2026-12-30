@@ -217,7 +217,8 @@ func (p *Pool) BeginTx(ctx context.Context, opts pgx.TxOptions) (pgx.Tx, error) 
 	if !s.every {
 		// With the BEGIN, for no round trip more. A UUID in its own format
 		// needs no quoting.
-		opts.BeginQuery = fmt.Sprintf("%s; SET LOCAL ROLE %s; SET LOCAL kiflet.company = '%s'", begin(opts), companyRole, s.company)
+		opts.BeginQuery = fmt.Sprintf("%s; SET LOCAL ROLE %s; SET LOCAL kiflet.company = '%s'",
+			begin(opts), companyRole, s.company)
 	}
 	t, err := p.beginning(ctx, opts).BeginTx(ctx, opts)
 	if err != nil {

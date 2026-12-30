@@ -56,7 +56,7 @@ func TestFromCopy(t *testing.T) {
 	}
 	check("behind", t.Context(), 0, []string{"main"}, nil)
 	check("behind, and failing", t.Context(), 1, []string{"main"}, gone)
-	copied.set(true)
+	copied.set(t.Context(), true)
 	check("current", t.Context(), 0, []string{"copy"}, nil)
 	check("failing", t.Context(), 1, []string{"copy", "main"}, nil)
 	check("failing on both", t.Context(), 2, []string{"copy", "main"}, gone)
@@ -72,14 +72,14 @@ func TestFromCopy(t *testing.T) {
 			return nil
 		}
 		from = append(from, "copy")
-		copied.set(false)
+		copied.set(ctx, false)
 		<-ctx.Done()
 		return ctx.Err()
 	})
 	if want := []string{"copy", "main"}; !slices.Equal(from, want) || err != nil {
 		t.Errorf("gone while reading: asked %v: %v; want %v", from, err, want)
 	}
-	copied.set(true)
+	copied.set(t.Context(), true)
 	p.copy = nil
 	check("no copy", t.Context(), 0, []string{"main"}, nil)
 	if p.reading(t.Context()) != p.pool {

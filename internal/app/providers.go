@@ -78,18 +78,11 @@ func newProviders(cfg *config.Config, out *console.Console, log *slog.Logger) (p
 }
 
 func newStorage(cfg config.Storage) (storage.Storage, error) {
-	return storage.New(&storage.Config{
-		Type:             cfg.Type,
-		LocalPath:        cfg.Path,
-		S3Bucket:         cfg.S3.Bucket,
-		S3Region:         cfg.S3.Region,
-		S3Endpoint:       cfg.S3.Endpoint,
-		S3AccessKey:      cfg.S3.AccessKey,
-		S3SecretKey:      cfg.S3.SecretKey,
-		S3UseSSL:         cfg.S3.UseSSL,
-		S3ForcePathStyle: cfg.S3.ForcePathStyle,
-		S3PublicEndpoint: cfg.S3.PublicEndpoint,
-	})
+	return storage.New(storage.Config{Type: cfg.Type, Folder: cfg.Path, S3: storage.S3Config{
+		Bucket: cfg.S3.Bucket, Region: cfg.S3.Region, Endpoint: cfg.S3.Endpoint,
+		AccessKey: cfg.S3.AccessKey, Secret: cfg.S3.SecretKey, UseSSL: cfg.S3.UseSSL,
+		ForcePathStyle: cfg.S3.ForcePathStyle, PublicEndpoint: cfg.S3.PublicEndpoint,
+	}})
 }
 
 // pushSender is who carries notifications to drivers' phones; nil when no
@@ -153,6 +146,6 @@ func telebirr(t config.Telebirr) (*payments.Telebirr, error) {
 	}
 	return payments.NewTelebirr(payments.TelebirrConfig{
 		APIURL: t.APIURL, CheckoutURL: t.CheckoutURL, FabricAppID: t.FabricAppID, AppSecret: t.AppSecret,
-		MerchantAppID: t.MerchantAppID, MerchantCode: t.MerchantCode, PrivateKey: key, PublicKey: pub,
+		MerchantAppID: t.MerchantAppID, MerchantCode: t.MerchantCode, PrivateKey: key, PublicKey: pub, Now: time.Now,
 	})
 }

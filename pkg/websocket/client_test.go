@@ -1,126 +1,98 @@
 package websocket
 
 import (
-	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
+	"time"
 
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
-
-	"github.com/kiflet/backend/pkg/logger"
+	"github.com/gorilla/websocket"
 )
 
-func newClientTestLogger() *slog.Logger {
-	return logger.Discard()
+// connected is a client with its connection, and the browser's end of it.
+func connected(t *testing.T, h *Hub, before ...string) (*Client, *websocket.Conn) {
+	t.Helper()
+	clients := make(chan *Client, 1)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		c := joined(h, "a", "1")
+		for _, m := range before {
+			h.send(tenantMessage{"a", []byte(m)})
+		}
+		conn, err := new(websocket.Upgrader).Upgrade(w, r, nil)
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		c.Open(conn)
+		clients <- c
+	}))
+	t.Cleanup(srv.Close)
+	browser, res, err := websocket.DefaultDialer.DialContext(t.Context(), "ws"+strings.TrimPrefix(srv.URL, "http"), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	t.Cleanup(func() { browser.Close() })
+	if err := browser.SetReadDeadline(time.Now().Add(5 * time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	return <-clients, browser
 }
 
-func TestNewClient(t *testing.T) {
-	t.Run("creates client with correct fields", func(t *testing.T) {
-		hub := NewHub(newClientTestLogger())
-
-		client := NewClient(hub, "tenant-123", "user-456", "driver")
-
-		require.NotNil(t, client)
-		assert.Equal(t, hub, client.Hub)
-		assert.Nil(t, client.Conn)
-		assert.Equal(t, "tenant-123", client.TenantID)
-		assert.Equal(t, "user-456", client.UserID)
-		assert.Equal(t, "driver", client.Role)
-		assert.NotNil(t, client.Send)
-	})
-
-	t.Run("creates client with different roles", func(t *testing.T) {
-		hub := NewHub(newClientTestLogger())
-
-		driverClient := NewClient(hub, "tenant-123", "user-1", "driver")
-		adminClient := NewClient(hub, "tenant-123", "user-2", "admin")
-		dispatcherClient := NewClient(hub, "tenant-123", "user-3", "dispatcher")
-
-		assert.Equal(t, "driver", driverClient.Role)
-		assert.Equal(t, "admin", adminClient.Role)
-		assert.Equal(t, "dispatcher", dispatcherClient.Role)
-	})
-
-	t.Run("initializes send channel with buffer", func(t *testing.T) {
-		hub := NewHub(newClientTestLogger())
-		client := NewClient(hub, "tenant-123", "user-456", "driver")
-
-		for i := 0; i < 256; i++ {
-			select {
-			case client.Send <- []byte("test"):
-			default:
-				t.Fatalf("send channel should have buffer capacity of 256, failed at %d", i)
-			}
+func gone(t *testing.T, h *Hub, c *Client) {
+	t.Helper()
+	select {
+	case <-c.Done():
+	case <-time.After(5 * time.Second):
+		t.Error("the client isn't done")
+	}
+	for end := time.Now().Add(5 * time.Second); h.ClientCount() != 0; time.Sleep(time.Millisecond) {
+		if time.Now().After(end) {
+			t.Fatal("the client hasn't left")
 		}
-	})
+	}
 }
 
-func TestClient_Disconnect(t *testing.T) {
-	t.Run("closes Done", func(t *testing.T) {
-		hub := NewHub(newClientTestLogger())
-		client := NewClient(hub, "tenant-123", "user-456", "driver")
-
-		select {
-		case <-client.Done():
-			t.Fatal("a new client should not be done")
-		default:
+// TestClient: what comes while a client's connection opens is sent once it has, each
+// message in a frame of its own.
+func TestClient(t *testing.T) {
+	h := newHub()
+	c, browser := connected(t, h, "first", "second")
+	h.send(tenantMessage{"a", []byte("third")})
+	for _, want := range []string{"first", "second", "third"} {
+		if _, got, err := browser.ReadMessage(); err != nil || string(got) != want {
+			t.Fatalf("the browser read %q, %v; want %q", got, err, want)
 		}
-
-		client.Disconnect()
-
-		select {
-		case <-client.Done():
-		default:
-			t.Fatal("Done should be closed after Disconnect")
-		}
-	})
-
-	t.Run("is idempotent", func(t *testing.T) {
-		hub := NewHub(newClientTestLogger())
-		client := NewClient(hub, "tenant-123", "user-456", "driver")
-
-		assert.NotPanics(t, func() {
-			client.Disconnect()
-			client.Disconnect()
-			client.Disconnect()
-		})
-	})
+	}
+	select {
+	case <-c.Done():
+		t.Error("done while it is open")
+	default:
+	}
+	c.Disconnect()
+	c.Disconnect() // again
+	if _, _, err := browser.ReadMessage(); !websocket.IsCloseError(err, websocket.CloseNoStatusReceived) {
+		t.Errorf("the browser was told %v, want a goodbye", err)
+	}
+	gone(t, h, c)
 }
 
-func TestClient_Send(t *testing.T) {
-	t.Run("channel works correctly", func(t *testing.T) {
-		hub := NewHub(newClientTestLogger())
-		client := NewClient(hub, "tenant-123", "user-456", "driver")
+// TestBrowserGone: its client leaves, and is done.
+func TestBrowserGone(t *testing.T) {
+	h := newHub()
+	c, browser := connected(t, h)
+	browser.Close()
+	gone(t, h, c)
+}
 
-		message := []byte(`{"type":"test"}`)
-
-		select {
-		case client.Send <- message:
-		default:
-			t.Fatal("should be able to send to buffer")
-		}
-
-		received := <-client.Send
-		assert.Equal(t, message, received)
-	})
-
-	t.Run("channel handles multiple messages", func(t *testing.T) {
-		hub := NewHub(newClientTestLogger())
-		client := NewClient(hub, "tenant-123", "user-456", "driver")
-
-		messages := [][]byte{
-			[]byte(`{"type":"msg1"}`),
-			[]byte(`{"type":"msg2"}`),
-			[]byte(`{"type":"msg3"}`),
-		}
-
-		for _, msg := range messages {
-			client.Send <- msg
-		}
-
-		for _, expected := range messages {
-			received := <-client.Send
-			assert.Equal(t, expected, received)
-		}
-	})
+// TestBrowserTalks: a browser has nothing to say, least of all at length.
+func TestBrowserTalks(t *testing.T) {
+	h := newHub()
+	c, browser := connected(t, h)
+	long := []byte(strings.Repeat("x", maxMessageSize+1))
+	if err := browser.WriteMessage(websocket.TextMessage, long); err != nil {
+		t.Fatal(err)
+	}
+	gone(t, h, c)
 }

@@ -152,7 +152,7 @@ func (c *Copy) hangUp(ctx context.Context) {
 	}
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Second)
 	defer cancel()
-	_ = c.asked.Close(ctx) //nolint:errcheck // it is lost, or no longer needed
+	c.asked.Close(ctx) // it is lost, or no longer needed
 	c.asked = nil
 }
 

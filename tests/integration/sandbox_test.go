@@ -11,6 +11,7 @@ package integration
 
 import (
 	"bytes"
+	"context"
 	"crypto/rsa"
 	"encoding/json"
 	"fmt"
@@ -115,11 +116,12 @@ func sandboxed(t *testing.T, change ...func(*sandbox.Config)) (*env, *providers)
 			},
 			CBEBirr: sandbox.CBEBirrConfig{MerchantID: cbeMerchant, Username: cbeUser, Password: cbePassword},
 			Timing:  sandbox.Timing{Report: 20 * time.Millisecond, Retry: 50 * time.Millisecond, Delay: 300 * time.Millisecond},
+			Now:     time.Now,
 		}
 		for _, c := range change {
 			c(&cfg)
 		}
-		sb, err := sandbox.New(cfg)
+		sb, err := sandbox.New(context.Background(), cfg)
 		if err != nil {
 			t.Fatal(err)
 		}

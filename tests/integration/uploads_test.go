@@ -190,7 +190,7 @@ func TestPresignedUploads(t *testing.T) {
 	if st, body := put(t, tk, photo, nil); st != http.StatusOK {
 		t.Fatalf("PUT: %d %s", st, body)
 	}
-	store, err := storage.NewS3Storage(storage.S3Config{Bucket: s.bucket, Region: "garage", Endpoint: s.endpoint, AccessKey: s.access, Secret: s.secret, ForcePathStyle: true})
+	store, err := storage.NewS3(storage.S3Config{Bucket: s.bucket, Region: "garage", Endpoint: s.endpoint, AccessKey: s.access, Secret: s.secret, ForcePathStyle: true})
 	if err != nil {
 		t.Fatal(err)
 	}

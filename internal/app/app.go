@@ -115,7 +115,7 @@ func New(cfg *config.Config, raw *pgxpool.Pool, log *slog.Logger, opts Options) 
 	if err != nil {
 		return nil, err
 	}
-	hub := websocket.NewHub(component(log, "live"))
+	hub := websocket.NewHub(time.Now, component(log, "live"))
 	go hub.Run()
 
 	// The bus writes every event to the outbox when RabbitMQ is there to

@@ -68,7 +68,7 @@ const trackingPrefetch = 500
 type brokerPositions struct{ b *broker.Broker }
 
 func (p brokerPositions) Enqueue(ctx context.Context, b tracking.Batch) error {
-	env, err := broker.NewEnvelope("tracking.positions", b.TenantID.String(), b)
+	env, err := broker.NewEnvelope("tracking.positions", b.TenantID.String(), time.Now(), b)
 	if err != nil {
 		return err
 	}
@@ -163,7 +163,7 @@ func (w brokerWork) Publish(ctx context.Context, kind work.Kind, ids []uuid.UUID
 	queue := senderQueues[kind]
 	var msgs []broker.Message
 	for chunk := range slices.Chunk(ids, workChunk) {
-		env, err := broker.NewEnvelope(queue, "", workMessage{IDs: chunk})
+		env, err := broker.NewEnvelope(queue, "", time.Now(), workMessage{IDs: chunk})
 		if err != nil {
 			return err
 		}
@@ -208,7 +208,7 @@ type jobMessage struct {
 }
 
 func (j brokerJobs) Publish(ctx context.Context, job jobs.Job) error {
-	env, err := broker.NewEnvelope("jobs.scheduled", "", jobMessage{Job: job.Name})
+	env, err := broker.NewEnvelope("jobs.scheduled", "", time.Now(), jobMessage{Job: job.Name})
 	if err != nil {
 		return err
 	}

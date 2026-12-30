@@ -22,12 +22,13 @@ const liveWait = 3 * time.Second
 // joins the others first, and opens when its company's updates come here.
 func (s *Server) live(w http.ResponseWriter, r *http.Request) {
 	p := principal(r)
-	c := websocket.NewClient(s.hub, p.TenantID.String(), p.UserID.String(), p.Role)
+	company := p.TenantID.String()
+	c := websocket.NewClient(s.hub, company, p.UserID.String(), p.Role)
 	s.hub.Join(c)
-	s.awaitUpdates(r.Context(), c.TenantID)
+	s.awaitUpdates(r.Context(), company)
 	conn, err := s.upgrader.Upgrade(w, r, nil)
 	if err != nil {
-		s.hub.Unregister <- c
+		s.hub.Leave(c)
 		return // the upgrader has already answered
 	}
 	c.Open(conn)

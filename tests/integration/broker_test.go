@@ -124,7 +124,7 @@ func TestRabbitMQ(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer conn.Close() //nolint:errcheck // closing
+	defer conn.Close()
 	ch, err := conn.Channel()
 	if err != nil {
 		t.Fatal(err)
@@ -319,8 +319,8 @@ func TestBrokerRetries(t *testing.T) {
 		return nil
 	})
 
-	good, _ := broker.NewEnvelope("test.flaky", "", map[string]bool{"Fail": false})
-	bad, _ := broker.NewEnvelope("test.flaky", "", map[string]bool{"Fail": true})
+	good, _ := broker.NewEnvelope("test.flaky", "", time.Now(), map[string]bool{"Fail": false})
+	bad, _ := broker.NewEnvelope("test.flaky", "", time.Now(), map[string]bool{"Fail": true})
 	if err := b.Publish(ctx, broker.Message{Exchange: broker.Commands, RoutingKey: "test.flaky", Envelope: good}); err != nil {
 		t.Fatal(err)
 	}
@@ -333,7 +333,7 @@ func TestBrokerRetries(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer conn.Close() //nolint:errcheck // closing
+	defer conn.Close()
 	ch, err := conn.Channel()
 	if err != nil {
 		t.Fatal(err)
@@ -472,7 +472,7 @@ func TestBrokerErrors(t *testing.T) {
 	defer b.Close()
 	envs := make([]broker.Envelope, 6)
 	for i := range envs {
-		envs[i], _ = broker.NewEnvelope("test.each", "", i)
+		envs[i], _ = broker.NewEnvelope("test.each", "", time.Now(), i)
 		if err := b.Publish(ctx, broker.Message{Exchange: broker.Commands, RoutingKey: "test.each", Envelope: envs[i]}); err != nil {
 			t.Fatal(err)
 		}
@@ -540,7 +540,7 @@ func TestParkedMessages(t *testing.T) {
 	})
 	var ids []string
 	for _, hopeless := range []bool{false, false, true} {
-		env, _ := broker.NewEnvelope("test.parked", "", map[string]bool{"Hopeless": hopeless})
+		env, _ := broker.NewEnvelope("test.parked", "", time.Now(), map[string]bool{"Hopeless": hopeless})
 		if err := b.Publish(ctx, broker.Message{Exchange: broker.Commands, RoutingKey: "test.parked", Envelope: env}); err != nil {
 			t.Fatal(err)
 		}
