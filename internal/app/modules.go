@@ -4,9 +4,6 @@ import (
 	"log/slog"
 	"time"
 
-	messagingapp "github.com/kiflet/backend/internal/modules/messaging/app"
-	messaginghttp "github.com/kiflet/backend/internal/modules/messaging/http"
-
 	apihttp "github.com/kiflet/backend/internal/http"
 	"github.com/kiflet/backend/internal/model"
 	auditapp "github.com/kiflet/backend/internal/modules/audit/app"
@@ -19,6 +16,8 @@ import (
 	"github.com/kiflet/backend/internal/modules/identity"
 	identityapp "github.com/kiflet/backend/internal/modules/identity/app"
 	identityhttp "github.com/kiflet/backend/internal/modules/identity/http"
+	messagingapp "github.com/kiflet/backend/internal/modules/messaging/app"
+	messaginghttp "github.com/kiflet/backend/internal/modules/messaging/http"
 	notifyapp "github.com/kiflet/backend/internal/modules/notify/app"
 	notifydomain "github.com/kiflet/backend/internal/modules/notify/domain"
 	notifyhttp "github.com/kiflet/backend/internal/modules/notify/http"

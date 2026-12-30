@@ -10,11 +10,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kiflet/backend/internal/modules/messaging"
-
 	"github.com/google/uuid"
 
 	"github.com/kiflet/backend/internal/modules/identity"
+	"github.com/kiflet/backend/internal/modules/messaging"
 	"github.com/kiflet/backend/internal/modules/notify"
 	"github.com/kiflet/backend/internal/modules/notify/domain"
 	"github.com/kiflet/backend/internal/modules/notify/store"

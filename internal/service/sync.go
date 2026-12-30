@@ -8,14 +8,13 @@ import (
 	"sort"
 	"time"
 
-	"github.com/kiflet/backend/internal/modules/messaging"
-
 	"github.com/google/uuid"
 
 	"github.com/kiflet/backend/internal/db"
 	"github.com/kiflet/backend/internal/model"
 	"github.com/kiflet/backend/internal/modules/driversync"
 	"github.com/kiflet/backend/internal/modules/fleet"
+	"github.com/kiflet/backend/internal/modules/messaging"
 	"github.com/kiflet/backend/internal/modules/proof"
 	"github.com/kiflet/backend/internal/modules/shipments"
 	"github.com/kiflet/backend/internal/modules/tracking"

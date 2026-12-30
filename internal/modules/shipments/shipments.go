@@ -13,7 +13,6 @@ import (
 	"time"
 
 	"github.com/kiflet/backend/internal/modules/shipments/domain"
-
 	"github.com/kiflet/backend/internal/modules/shipments/store"
 	"github.com/kiflet/backend/internal/platform/apperror"
 )

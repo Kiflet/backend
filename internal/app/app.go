@@ -12,14 +12,13 @@ import (
 	"sync"
 	"time"
 
-	messaginghttp "github.com/kiflet/backend/internal/modules/messaging/http"
-
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	apihttp "github.com/kiflet/backend/internal/http"
 	fleetapp "github.com/kiflet/backend/internal/modules/fleet/app"
 	identityapp "github.com/kiflet/backend/internal/modules/identity/app"
 	identityhttp "github.com/kiflet/backend/internal/modules/identity/http"
+	messaginghttp "github.com/kiflet/backend/internal/modules/messaging/http"
 	proofapp "github.com/kiflet/backend/internal/modules/proof/app"
 	shipmentsapp "github.com/kiflet/backend/internal/modules/shipments/app"
 	trackingapp "github.com/kiflet/backend/internal/modules/tracking/app"

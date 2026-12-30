@@ -301,8 +301,8 @@ flowchart TD
 | tracking | `tracking_events` (partitioned; `mocked` marks a position from a mock location), `driver_positions` | `tracking.position_stored`, `.stop_started`, `.off_route`, `.arrived_near`, `.driver_seen` | `tracking.positions` (commands) |
 | alerts | `alerts`, `alert_rules` | `alert.raised`, `alert.resolved` | shipment, tracking and fleet events; `jobs.alerts.*` |
 | notify | `sms_messages`, `sms_opt_outs`, `emails`, `push_tokens` | `sms.status_reported`, `sms.inbound` | `notify.code`, `notify.sms`, `notify.email`; shipment events and `broadcast.sent`, through `notify.push` |
-| messaging | `broadcasts`, `broadcast_recipients`; messages between a driver and the office are shipment events (`shipment_events`), written through shipments | `message.sent` | |
-| driversync | `driver_feed`, `driver_feed_heads`, `driver_devices`, `driver_diagnostics`, `sync_metadata` | | shipment events and `message.sent`, within their transactions (section 11, "The driver sync") |
+| messaging | `broadcasts`, `broadcast_recipients`; messages between a driver and the office are shipment events (`shipment_events`), written through shipments | `broadcast.sent` | |
+| driversync | `driver_feed`, `driver_feed_heads`, `driver_devices`, `driver_diagnostics`, `sync_metadata` | | shipment events and `broadcast.sent`, within their transactions (section 11, "The driver sync") |
 | customer | none: the link and the answer are part of the shipment | shipment events (`shipment.customer_confirmed`, `.customer_issue`) | |
 | billing | `invoices`, `invoice_counters`, `payments`, `billing_notices` | `billing.invoice_issued`, `.paid`, `.standing_changed` | `jobs.billing.*` |
 | integrations | `api_keys`, `webhook_endpoints`, `webhook_deliveries` | | shipment events (delivered as webhooks) |

@@ -6,7 +6,6 @@ import (
 	"testing"
 
 	"github.com/kiflet/backend/internal/modules/messaging"
-
 	"github.com/kiflet/backend/internal/modules/shipments"
 	"github.com/kiflet/backend/internal/modules/tracking"
 	"github.com/kiflet/backend/pkg/broker"

@@ -882,6 +882,10 @@ What changed in each release, newest first.
   delivery, with what went wrong in the language of the page. Clients see no
   difference, except that a body that isn't JSON is refused before the link it
   was sent to is looked for.
+- **The messaging module has the messages to every driver** (`docs/rewrite.md`,
+  step 5): who is on the road, what was sent, and sending one. It publishes
+  `broadcast.sent`, and the drivers' feed listens for it like it does for what
+  happens to loads, where sending a message used to write the feed itself.
 - **What the office does with a load is in the shipments module**
   (`docs/rewrite.md`, step 5), the first of its three parts: booking one, from
   a form or a file, changing what was booked, the estimate, giving loads to

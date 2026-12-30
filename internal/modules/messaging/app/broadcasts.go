@@ -104,7 +104,8 @@ func (b *Broadcasts) Latest(ctx context.Context, tenantID uuid.UUID) ([]domain.S
 	out := make([]domain.Sent, len(rows))
 	for i, r := range rows {
 		out[i] = domain.Sent{
-			ID: r.ID, Body: r.Body, Sender: r.SenderName, At: r.CreatedAt, Drivers: int(r.Recipients), Texted: int(r.BySms),
+			ID: r.ID, Body: r.Body, Sender: r.SenderName, At: r.CreatedAt,
+			Drivers: int(r.Recipients), Texted: int(r.BySms),
 		}
 	}
 	return out, nil

@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/kiflet/backend/internal/modules/messaging"
-
 	"github.com/kiflet/backend/internal/modules/notify"
 	"github.com/kiflet/backend/internal/platform/config"
 	"github.com/kiflet/backend/internal/platform/events"
