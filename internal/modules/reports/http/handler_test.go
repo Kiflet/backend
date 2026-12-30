@@ -106,8 +106,8 @@ func (p *played) get(path string) *httptest.ResponseRecorder {
 	}{Handler: h}, apihttp.NewErrors(slog.New(slog.DiscardHandler)))
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /overview", ops.GetOverview)
-	mux.HandleFunc("GET /reports", ops.GetReport)
-	mux.HandleFunc("GET /reports.csv", ops.DownloadReport)
+	mux.HandleFunc("GET /reports", Asked(ops.GetReport))
+	mux.HandleFunc("GET /reports.csv", Asked(ops.DownloadReport))
 	r, w := httptest.NewRequest(http.MethodGet, path, http.NoBody), httptest.NewRecorder()
 	mux.ServeHTTP(w, r.WithContext(identity.WithPrincipal(r.Context(), &identity.Principal{TenantID: company})))
 	return w
@@ -175,11 +175,15 @@ func TestReportWithNothing(t *testing.T) {
 
 func TestReportRefused(t *testing.T) {
 	p := newPlayed()
-	if w := p.get("/reports?driver=nobody"); w.Code != http.StatusBadRequest {
+	if w := p.get("/reports?driver=nobody"); w.Code != http.StatusBadRequest ||
+		!strings.Contains(w.Body.String(), `"driver":"Choose one of your drivers."`) {
 		t.Errorf("what isn't a driver: %d %s", w.Code, w.Body)
 	}
+	if w := p.get("/reports?driver="); w.Code != http.StatusOK {
+		t.Errorf("no driver chosen: %d %s", w.Code, w.Body)
+	}
 	for _, path := range []string{"/reports.csv", "/reports.csv?section=", "/reports.csv?section=secrets"} {
-		if w := p.get(path); w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), `"section"`) {
+		if w := p.get(path); w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), `"section":"Choose one of the report's tables."`) {
 			t.Errorf("%s: %d %s", path, w.Code, w.Body)
 		}
 	}

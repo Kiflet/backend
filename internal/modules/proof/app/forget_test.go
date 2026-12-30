@@ -33,15 +33,15 @@ func TestForget(t *testing.T) {
 
 func TestPicturesOfACompany(t *testing.T) {
 	p, company := databasetest.New(), uuid.New()
-	p.Finds["ListTenantPictureKeys"] = []any{"a/one.jpg"}
+	p.Finds["ListTenantFiles"] = []any{"a/one.jpg"}
 	got, err := (&Proofs{}).Pictures(t.Context(), p, company)
 	if err != nil || !slices.Equal(got, []string{"a/one.jpg"}) {
 		t.Errorf("%v, %v", got, err)
 	}
-	if asked := databasetest.Last[uuid.UUID](t, p, "ListTenantPictureKeys"); asked != company {
+	if asked := databasetest.Last[uuid.UUID](t, p, "ListTenantFiles"); asked != company {
 		t.Errorf("asked for %v's", asked)
 	}
-	p.Fails["ListTenantPictureKeys"] = errDown
+	p.Fails["ListTenantFiles"] = errDown
 	if _, err := (&Proofs{}).Pictures(t.Context(), p, company); !errors.Is(err, errDown) {
 		t.Errorf("without a database: %v", err)
 	}

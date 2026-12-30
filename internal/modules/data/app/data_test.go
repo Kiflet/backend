@@ -92,10 +92,6 @@ func (p *played) CancelOpen(context.Context, database.Conn, uuid.UUID) ([]string
 	return []string{"KF-0007", "KF-0009"}, p.do("cancel the invoices")
 }
 
-func (p *played) TenantKeys(context.Context, database.Conn, uuid.UUID) ([]string, error) {
-	return []string{"upload.jpg"}, p.do("list the uploads")
-}
-
 func (p *played) EndAll(context.Context, database.Conn, uuid.UUID) error { return p.do("sign out") }
 
 // These are apart, since their methods have the same names.
@@ -192,7 +188,7 @@ func (p *played) keeping() *Keeping {
 
 func (p *played) companies() *Companies {
 	return NewCompanies(CompaniesDeps{
-		DB: p, Companies: playedCompanies{p}, Loads: playedLoads{p}, Deliveries: playedDeliveries{p}, Uploads: p,
+		DB: p, Companies: playedCompanies{p}, Loads: playedLoads{p}, Deliveries: playedDeliveries{p},
 		Invoices: p, Audit: p, Files: p, Log: slog.New(slog.DiscardHandler),
 	})
 }
@@ -369,8 +365,8 @@ func TestDeleteCompany(t *testing.T) {
 		}
 		synctest.Wait()
 		same(t, "what it did", p.did, []string{
-			"list the pictures", "list the documents", "list the uploads", "cancel the invoices", "delete the audit log",
-			"delete the company", "remove signature.png", "remove waybill.pdf", "remove upload.jpg",
+			"list the pictures", "list the documents", "cancel the invoices", "delete the audit log",
+			"delete the company", "remove signature.png", "remove waybill.pdf",
 		})
 		same(t, "the audit log", p.wrote, []audit.Entry{audit.Entry{
 			Action: "tenant_deleted", EntityType: "tenant", EntityID: company, NewValue: map[string]any{

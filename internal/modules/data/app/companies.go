@@ -24,12 +24,6 @@ type companies interface {
 	Delete(ctx context.Context, conn database.Conn, id uuid.UUID) error
 }
 
-// uploads are the files that drivers' apps sent for deliveries still to come
-// (proof/app.Uploads).
-type uploads interface {
-	TenantKeys(ctx context.Context, conn database.Conn, tenantID uuid.UUID) ([]string, error)
-}
-
 // invoices are what the companies owe (billing/app.Operator).
 type invoices interface {
 	CancelOpen(ctx context.Context, conn database.Conn, tenantID uuid.UUID) ([]string, error)
@@ -44,7 +38,6 @@ type CompaniesDeps struct {
 	Companies  companies
 	Loads      loads
 	Deliveries deliveries
-	Uploads    uploads
 	Invoices   invoices
 	Audit      auditLog
 	Files      files
@@ -106,7 +99,7 @@ func (c *Companies) Delete(ctx context.Context, by identity.Actor, id uuid.UUID,
 func (c *Companies) files(ctx context.Context, tx *database.Tx, id uuid.UUID) ([]string, error) {
 	var out []string
 	for _, of := range []func(context.Context, database.Conn, uuid.UUID) ([]string, error){
-		c.Deliveries.Pictures, c.Loads.Documents, c.Uploads.TenantKeys,
+		c.Deliveries.Pictures, c.Loads.Documents,
 	} {
 		keys, err := of(ctx, tx, id)
 		if err != nil {

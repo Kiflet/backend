@@ -2,6 +2,7 @@ package http
 
 import (
 	"context"
+	"net/http"
 	"time"
 
 	"github.com/oapi-codegen/runtime/types"
@@ -16,6 +17,15 @@ import (
 	"github.com/kiflet/backend/internal/platform/geo"
 	"github.com/kiflet/backend/internal/platform/text"
 )
+
+// Asked reads what a report is asked for: the driver whom no one chose, which the page's form
+// sends as an empty one, is every driver, and what can't be read is refused in the report's
+// own words.
+func Asked(report http.HandlerFunc) http.HandlerFunc {
+	return apihttp.WithoutEmpty("driver", apihttp.Refusing(map[string]error{
+		"driver": app.ErrNotYourDriver, "section": errNoTable,
+	}, report)).ServeHTTP
+}
 
 // GetReport is how the company's deliveries went in a period. The web draws the chart.
 func (h *Handler) GetReport(ctx context.Context, r api.GetReportRequestObject) (api.GetReportResponseObject, error) {

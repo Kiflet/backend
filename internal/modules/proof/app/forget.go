@@ -24,9 +24,10 @@ func (*Proofs) Forget(ctx context.Context, conn database.Conn, loads []uuid.UUID
 	return files, nil
 }
 
-// Pictures are the files of a company's signatures and photos.
+// Pictures are the files of a company's signatures and photos, those that drivers sent for
+// deliveries still to come among them, for whoever deletes the company to remove.
 func (*Proofs) Pictures(ctx context.Context, conn database.Conn, tenantID uuid.UUID) ([]string, error) {
-	files, err := store.New(conn).ListTenantPictureKeys(ctx, tenantID)
+	files, err := store.New(conn).ListTenantFiles(ctx, tenantID)
 	if err != nil {
 		return nil, fmt.Errorf("list a company's pictures: %w", err)
 	}

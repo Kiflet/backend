@@ -128,7 +128,7 @@ func TestUploadsOfAnotherCompany(t *testing.T) {
 		if !errors.Is(err, want) {
 			t.Errorf("by its key, by %v: %v, want %v", company, err, want)
 		}
-		if keys, err := uploads.TenantKeys(ctx, pool, company); err != nil || slices.Contains(keys, ticket.Key) != (want == nil) {
+		if keys, err := new(proofapp.Proofs).Pictures(ctx, pool, company); err != nil || slices.Contains(keys, ticket.Key) != (want == nil) {
 			t.Errorf("among all of %v's: %v, %v", company, keys, err)
 		}
 	}

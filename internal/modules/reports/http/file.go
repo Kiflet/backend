@@ -15,13 +15,16 @@ import (
 	"github.com/kiflet/backend/internal/platform/text"
 )
 
+// errNoTable is a file asked for without saying of which table.
+var errNoTable = apperror.Invalid("section", "Choose one of the report's tables.")
+
 // DownloadReport is one table of the report, as a spreadsheet.
 func (h *Handler) DownloadReport(
 	ctx context.Context, r api.DownloadReportRequestObject,
 ) (api.DownloadReportResponseObject, error) {
 	p := r.Params
 	if !p.Section.Valid() {
-		return nil, apperror.Invalid("section", "Choose one of the report's tables.")
+		return nil, errNoTable
 	}
 	page, by, err := h.report(ctx, api.GetReportParams{
 		From: p.From, To: p.To, Driver: p.Driver, Origin: p.Origin, Destination: p.Destination,

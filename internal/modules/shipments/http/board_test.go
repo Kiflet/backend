@@ -74,7 +74,10 @@ func (l *list) Latest(_ context.Context, tenantID uuid.UUID, most int) ([]app.La
 		return nil, errors.New("another company's, or not the last 20")
 	}
 	return []app.Latest{{
-		Event:          shipments.Event{EventType: "assigned", ActorName: "Almaz", Source: "web", DriverID: &driver, OccurredAt: morning, ShipmentID: truck},
+		Event: shipments.Event{
+			EventType: "assigned", ActorName: "Almaz", Source: "web", DriverID: &driver, OccurredAt: morning, ShipmentID: truck,
+			Latitude: new(8.59), Longitude: new(39.12),
+		},
 		TrackingNumber: "ET-20261229-AAAAAAAAAA",
 	}}, l.fails["Latest"]
 }
