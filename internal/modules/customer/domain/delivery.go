@@ -33,7 +33,8 @@ func DeliveryOf(load shipments.Shipment, company tenancy.Company, shown *proof.D
 	return &Delivery{
 		TrackingNumber: load.TrackingNumber, Language: company.CustomerLanguage, Status: load.Status,
 		CompanyName: company.Name, CompanyPhone: company.ContactPhone,
-		Origin: valueOf(load.OriginCity), Destination: valueOf(load.DestinationCity), Cargo: valueOf(load.CargoDescription),
+		Origin: valueOf(load.OriginCity), Destination: valueOf(load.DestinationCity),
+		Cargo:       valueOf(load.CargoDescription),
 		DeliveredAt: load.ActualDelivery, Proof: shown,
 		ConfirmedAt: load.CustomerConfirmedAt, Problem: valueOf(load.CustomerFeedback),
 	}

@@ -200,7 +200,9 @@ func newProofs(cfg *config.Config, mods modules, loads shipmentsModule) *proofht
 
 // newCustomers makes the customer module's operations. It needs tracking, which is
 // still in internal/service, so it is made after it.
-func newCustomers(cfg *config.Config, pool *database.Pool, mods modules, svc *service.Services, log *slog.Logger) *customerhttp.Handler {
+func newCustomers(
+	cfg *config.Config, pool *database.Pool, mods modules, svc *service.Services, log *slog.Logger,
+) *customerhttp.Handler {
 	return customerhttp.New(customerhttp.Deps{
 		Tracking: customerapp.NewTracking(customerapp.TrackingDeps{
 			DB: pool, Loads: mods.shipments, Companies: mods.companies, Trail: svc.Shipments, Now: time.Now, Log: log,

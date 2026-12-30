@@ -156,7 +156,9 @@ func (c *Confirmations) Answer(ctx context.Context, token string, answer domain.
 }
 
 // keep puts an answer in the load and in its history, as its receiver's.
-func (c *Confirmations) keep(ctx context.Context, tx *database.Tx, load shipments.Shipment, answer domain.Answer) error {
+func (c *Confirmations) keep(
+	ctx context.Context, tx *database.Tx, load shipments.Shipment, answer domain.Answer,
+) error {
 	happened := shipments.Change{Type: "customer_issue", Note: answer.Note, OccurredAt: c.now()}
 	var err error
 	if answer.Received {

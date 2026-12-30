@@ -65,8 +65,9 @@ func Track(load shipments.Shipment, company tenancy.Company, lang string, now ti
 		Origin:      townOf(load.OriginCity, load.OriginAddress),
 		Destination: townOf(load.DestinationCity, load.DestinationAddress),
 		ETA:         load.EstimatedDelivery, DeliveredAt: load.ActualDelivery,
-		Late:  load.EstimatedDelivery != nil && !shipments.IsFinal(load.Status) && now.After(*load.EstimatedDelivery),
-		Steps: stepsTo(load.Status, lang), Confirmed: load.CustomerConfirmedAt != nil, ConfirmByText: company.SMSOnDelivered,
+		Late:      load.EstimatedDelivery != nil && !shipments.IsFinal(load.Status) && now.After(*load.EstimatedDelivery),
+		Steps:     stepsTo(load.Status, lang),
+		Confirmed: load.CustomerConfirmedAt != nil, ConfirmByText: company.SMSOnDelivered,
 	}
 }
 
