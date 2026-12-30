@@ -899,6 +899,16 @@ What changed in each release, newest first.
   that phones hold stay good. An error in closing the alert of a driver not heard
   from, or in reading the driver's company or usual vehicle, is no longer passed
   over in silence. Clients see no difference.
+- **The alerts module has what the office is told of** (`docs/rewrite.md`, step
+  5): what happens to a load that the office should know of, and what of it that
+  settles; the checks, every minute, for what nobody reports; the papers that run
+  out and the texts that do; the list, the company's rules, and who gets a copy by
+  email or text. What each change means for the alerts, and what every alert says,
+  are rules of their own, apart from the database. When an alert can't be raised, or
+  those who get a copy can't be read, the change that raised it now fails with that
+  reason: it failed before too, with another. A database that doesn't answer while
+  someone's alerts are being chosen is an error, where it was "Person not found."
+  Clients see no other difference.
 - **What the office does with a load is in the shipments module**
   (`docs/rewrite.md`, step 5), the first of its three parts: booking one, from
   a form or a file, changing what was booked, the estimate, giving loads to
