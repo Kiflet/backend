@@ -15,7 +15,6 @@ import (
 
 	identityapp "github.com/kiflet/backend/internal/modules/identity/app"
 	"github.com/kiflet/backend/internal/platform/api"
-	"github.com/kiflet/backend/internal/service"
 )
 
 // TestDriverPINReset (FR-002): a driver who forgot their PIN gets a code by
@@ -326,14 +325,14 @@ func TestDriversBehindOneAddress(t *testing.T) {
 		// (signing in made a request or two).
 		for i := range 290 {
 			for n, d := range phones {
-				if _, code := d.sync(service.SyncRequest{}); code != http.StatusOK {
+				if _, code := d.sync(api.SyncRequest{}); code != http.StatusOK {
 					return fmt.Sprintf("sync %d from phone %d: status %d", i+1, n+1, code)
 				}
 			}
 		}
 		// One phone going on runs into its own allowance.
 		for i := range 11 {
-			if _, code := phones[0].sync(service.SyncRequest{}); code == http.StatusTooManyRequests {
+			if _, code := phones[0].sync(api.SyncRequest{}); code == http.StatusTooManyRequests {
 				return ""
 			} else if code != http.StatusOK {
 				return fmt.Sprintf("sync %d more: status %d", i+1, code)

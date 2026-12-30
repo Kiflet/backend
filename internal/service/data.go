@@ -142,7 +142,7 @@ func (s *DataService) AnonymisePerson(ctx context.Context, by Actor, id uuid.UUI
 		if err := q.AnonymiseSupportAuthor(ctx, db.AnonymiseSupportAuthorParams{AuthorName: name, AuthorID: database.OrNull(id), TenantID: by.TenantID}); err != nil {
 			return err
 		}
-		if err := s.devices.Forget(ctx, q.Conn(), by.TenantID, id); err != nil {
+		if err := s.phones.Forget(ctx, q.Conn(), by.TenantID, id); err != nil {
 			return err
 		}
 		if err := s.pushes.Forget(ctx, q.Conn(), by.TenantID, id); err != nil {

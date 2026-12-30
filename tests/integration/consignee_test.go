@@ -9,7 +9,6 @@ import (
 	"testing"
 
 	"github.com/kiflet/backend/internal/platform/api"
-	"github.com/kiflet/backend/internal/service"
 )
 
 // TestConsignee (FR-006, FR-037): a shipment can name who takes delivery
@@ -68,18 +67,18 @@ func TestConsignee(t *testing.T) {
 
 	// The driver app is given both.
 	d := e.signIn(driverPhone, pin)
-	resp, _ := d.sync(service.SyncRequest{})
+	resp, _ := d.sync(api.SyncRequest{})
 	if len(resp.Shipments) != 1 || resp.Shipments[0].ConsigneeName != "Lakeside Hardware" || resp.Shipments[0].ConsigneePhone != receiver || resp.Shipments[0].CustomerPhone != customer {
 		t.Fatalf("the driver app's shipment: %+v", resp.Shipments)
 	}
 
 	// On the way: both. Arrived: only the one being handed to.
-	if r := d.status(clientID(), id, "in_transit"); !r.OK {
+	if r := d.status(clientID(), id, "in_transit"); !r.Ok {
 		t.Fatalf("depart: %+v", r)
 	}
 	e.received("sms", customer, "on its way")
 	e.received("sms", receiver, "on its way")
-	if r := d.status(clientID(), id, "arrived"); !r.OK {
+	if r := d.status(clientID(), id, "arrived"); !r.Ok {
 		t.Fatalf("arrive: %+v", r)
 	}
 	e.received("sms", receiver, "has arrived in Hawassa")
@@ -88,7 +87,7 @@ func TestConsignee(t *testing.T) {
 	}
 
 	// Delivered: the receiver confirms, the customer is told.
-	if r := d.pod(service.SyncPOD{ShipmentID: id, RecipientName: "Meron at Lakeside"}); !r.OK {
+	if r := d.pod(api.SyncPOD{ShipmentId: id, RecipientName: "Meron at Lakeside"}); !r.Ok {
 		t.Fatalf("proof: %+v", r)
 	}
 	told := e.received("sms", customer, "was delivered to Meron at Lakeside").Body
@@ -118,10 +117,10 @@ func TestConsignee(t *testing.T) {
 
 	// The next delivery to the same receiver suggests who signed last time.
 	nextID, _ := office.bookLoad(load("Lakeside Hardware", receiver))
-	resp, _ = d.sync(service.SyncRequest{})
+	resp, _ = d.sync(api.SyncRequest{})
 	var suggested []string
 	for _, sh := range resp.Shipments {
-		if sh.ID == nextID {
+		if sh.Id == nextID {
 			suggested = sh.RecentRecipients
 		}
 	}

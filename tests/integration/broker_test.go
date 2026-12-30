@@ -28,6 +28,7 @@ import (
 	"go.opentelemetry.io/otel/trace/noop"
 
 	"github.com/kiflet/backend/internal/modules/shipments"
+	"github.com/kiflet/backend/internal/platform/api"
 	"github.com/kiflet/backend/internal/platform/config"
 	"github.com/kiflet/backend/internal/service"
 	"github.com/kiflet/backend/pkg/broker"
@@ -243,20 +244,20 @@ func TestRabbitMQ(t *testing.T) {
 
 	t.Run("positions through tracking.ingest", func(t *testing.T) {
 		d := first.signIn(phone, pin)
-		if r := d.status(clientID(), shipmentID, "in_transit"); !r.OK {
+		if r := d.status(clientID(), shipmentID, "in_transit"); !r.Ok {
 			t.Fatalf("depart: %+v", r)
 		}
 		now := time.Now()
-		var locs []service.SyncLocation
+		var locs []api.SyncLocation
 		for i := range 30 {
-			locs = append(locs, service.SyncLocation{
-				ClientID: clientID(), ShipmentID: shipmentID, Lat: 9.0 + float64(i)*0.001, Lng: 38.75,
+			locs = append(locs, api.SyncLocation{
+				ClientId: clientID(), ShipmentId: shipmentID, Lat: 9.0 + float64(i)*0.001, Lng: 38.75,
 				RecordedAt: now.Add(time.Duration(i-30) * time.Minute),
 			})
 		}
 		// One that can't be real, refused before the queue.
-		locs = append(locs, service.SyncLocation{ClientID: clientID(), ShipmentID: shipmentID, Lat: 51.5, Lng: -0.1, RecordedAt: now})
-		resp, code := d.sync(service.SyncRequest{Locations: locs})
+		locs = append(locs, api.SyncLocation{ClientId: clientID(), ShipmentId: shipmentID, Lat: 51.5, Lng: -0.1, RecordedAt: now})
+		resp, code := d.sync(api.SyncRequest{Locations: locs})
 		if code != 200 || resp.LocationsStored != 30 {
 			t.Fatalf("sync: %d, %d stored, want 30", code, resp.LocationsStored)
 		}
@@ -267,7 +268,7 @@ func TestRabbitMQ(t *testing.T) {
 			return scalar[bool](t, `SELECT EXISTS (SELECT 1 FROM driver_positions WHERE driver_id = $1 AND round(ST_Y(coordinates::geometry)::numeric, 3) = 9.029)`, driverID)
 		})
 		// The phone sends them again, not having heard back: nothing doubles.
-		if _, code := d.sync(service.SyncRequest{Locations: locs[:30]}); code != 200 {
+		if _, code := d.sync(api.SyncRequest{Locations: locs[:30]}); code != 200 {
 			t.Fatalf("sync again: %d", code)
 		}
 		time.Sleep(time.Second)

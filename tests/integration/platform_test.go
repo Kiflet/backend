@@ -18,7 +18,6 @@ import (
 	"time"
 
 	"github.com/kiflet/backend/internal/platform/api"
-	"github.com/kiflet/backend/internal/service"
 )
 
 // TestHistoryIsAppendOnly: the audit log and the shipment timeline can't be
@@ -63,10 +62,10 @@ func TestExportHoldsEverything(t *testing.T) {
 	driverID, phone, pin := office.addDriver("Hirut Assefa")
 	id, tracking := office.book("Addis Ababa", "Adama", driverID)
 	d := e.signIn(phone, pin)
-	if r := d.status(clientID(), id, "in_transit"); !r.OK {
+	if r := d.status(clientID(), id, "in_transit"); !r.Ok {
 		t.Fatalf("depart: %+v", r)
 	}
-	if r := d.pod(service.SyncPOD{ShipmentID: id, RecipientName: "Almaz Kebede", Photos: []string{photoJPEG(t)}}); !r.OK {
+	if r := d.pod(api.SyncPOD{ShipmentId: id, RecipientName: "Almaz Kebede", Photos: []string{photoJPEG(t)}}); !r.Ok {
 		t.Fatalf("POD: %+v", r)
 	}
 
@@ -112,11 +111,11 @@ func TestRetentionRemovesOldCustomerDetails(t *testing.T) {
 	recentID, _ := office.book("Addis Ababa", "Adama", driverID)
 	d := e.signIn(phone, pin)
 	for _, id := range []string{oldID, recentID} {
-		if r := d.status(clientID(), id, "in_transit"); !r.OK {
+		if r := d.status(clientID(), id, "in_transit"); !r.Ok {
 			t.Fatalf("depart: %+v", r)
 		}
-		if r := d.pod(service.SyncPOD{ShipmentID: id, RecipientName: "Almaz Kebede", RecipientPhone: "0911223344",
-			Notes: "Left with the guard", Photos: []string{photoJPEG(t)}}); !r.OK {
+		if r := d.pod(api.SyncPOD{ShipmentId: id, RecipientName: "Almaz Kebede", RecipientPhone: "0911223344",
+			Notes: "Left with the guard", Photos: []string{photoJPEG(t)}}); !r.Ok {
 			t.Fatalf("POD: %+v", r)
 		}
 	}
@@ -166,10 +165,10 @@ func TestRemovePersonDetails(t *testing.T) {
 	driverID, phone, pin := office.addDriver("Getachew Lemma")
 	id, _ := office.book("Addis Ababa", "Adama", driverID)
 	d := e.signIn(phone, pin)
-	if r := d.status(clientID(), id, "in_transit"); !r.OK {
+	if r := d.status(clientID(), id, "in_transit"); !r.Ok {
 		t.Fatalf("depart: %+v", r)
 	}
-	if r := d.pod(service.SyncPOD{ShipmentID: id, RecipientName: "Almaz Kebede"}); !r.OK {
+	if r := d.pod(api.SyncPOD{ShipmentId: id, RecipientName: "Almaz Kebede"}); !r.Ok {
 		t.Fatalf("POD: %+v", r)
 	}
 	driver := "/api/v1/drivers/" + driverID
@@ -217,10 +216,10 @@ func TestDeleteCompany(t *testing.T) {
 	driverID, phone, pin := gone.addDriver("Abebe Kebede")
 	id, _ := gone.book("Addis Ababa", "Adama", driverID)
 	d := e.signIn(phone, pin)
-	if r := d.status(clientID(), id, "in_transit"); !r.OK {
+	if r := d.status(clientID(), id, "in_transit"); !r.Ok {
 		t.Fatalf("depart: %+v", r)
 	}
-	if r := d.pod(service.SyncPOD{ShipmentID: id, RecipientName: "Almaz Kebede", Photos: []string{photoJPEG(t)}}); !r.OK {
+	if r := d.pod(api.SyncPOD{ShipmentId: id, RecipientName: "Almaz Kebede", Photos: []string{photoJPEG(t)}}); !r.Ok {
 		t.Fatalf("POD: %+v", r)
 	}
 	// A photo uploaded for a delivery not yet sent.

@@ -11,7 +11,6 @@ import (
 
 	"github.com/kiflet/backend/internal/modules/shipments"
 	"github.com/kiflet/backend/internal/platform/api"
-	"github.com/kiflet/backend/internal/service"
 )
 
 const (
@@ -38,7 +37,7 @@ func TestAlertRules(t *testing.T) {
 	driverID, phone, pin := office.addDriver("Kebede Alemu")
 	id, _ := office.book("Addis Ababa", "Hawassa", driverID)
 	d := e.signIn(phone, pin)
-	if r := d.status(clientID(), id, "in_transit"); !r.OK {
+	if r := d.status(clientID(), id, "in_transit"); !r.Ok {
 		t.Fatalf("depart: %+v", r)
 	}
 	count := func(kind string) int64 {
@@ -70,10 +69,10 @@ func TestAlertRules(t *testing.T) {
 	if n := count("eta_exceeded"); n != 1 {
 		t.Errorf("%d late alerts an hour past the ETA, want 1", n)
 	}
-	resp, code := d.sync(service.SyncRequest{Statuses: []service.SyncStatus{{
-		ClientID: clientID(), ShipmentID: id, Status: "delayed", Reason: "traffic", RecordedAt: time.Now(),
+	resp, code := d.sync(api.SyncRequest{Statuses: []api.SyncStatus{{
+		ClientId: clientID(), ShipmentId: id, Status: "delayed", Reason: "traffic", RecordedAt: time.Now(),
 	}}})
-	if code != http.StatusOK || !resp.Results[0].OK {
+	if code != http.StatusOK || !resp.Results[0].Ok {
 		t.Fatalf("delay: %d %+v", code, resp.Results)
 	}
 	if n := count("delay_reported"); n != 0 {
@@ -104,7 +103,7 @@ func TestLongStop(t *testing.T) {
 	driverID, phone, pin := office.addDriver("Hana Girma")
 	id, _ := office.book("Addis Ababa", "Mekelle", driverID)
 	d := e.signIn(phone, pin)
-	if r := d.status(clientID(), id, "in_transit"); !r.OK {
+	if r := d.status(clientID(), id, "in_transit"); !r.Ok {
 		t.Fatalf("depart: %+v", r)
 	}
 	exec(t, `UPDATE shipments SET picked_up_at = NOW() - INTERVAL '3 hours' WHERE id = $1`, id)
@@ -166,7 +165,7 @@ func TestResolveAndRecipients(t *testing.T) {
 	driverID, phone, pin := office.addDriver("Abebe Kebede")
 	id, _ := office.book("Addis Ababa", "Adama", driverID)
 	d := e.signIn(phone, pin)
-	if r := d.status(clientID(), id, "in_transit"); !r.OK {
+	if r := d.status(clientID(), id, "in_transit"); !r.Ok {
 		t.Fatalf("depart: %+v", r)
 	}
 
@@ -186,10 +185,10 @@ func TestResolveAndRecipients(t *testing.T) {
 	if n := texts(); n != 0 {
 		t.Errorf("a late load was texted to someone who wants problems only (%d)", n)
 	}
-	resp, code := d.sync(service.SyncRequest{Statuses: []service.SyncStatus{{
-		ClientID: clientID(), ShipmentID: id, Status: "issue", Reason: "breakdown", Note: "Flat tyre", RecordedAt: time.Now(),
+	resp, code := d.sync(api.SyncRequest{Statuses: []api.SyncStatus{{
+		ClientId: clientID(), ShipmentId: id, Status: "issue", Reason: "breakdown", Note: "Flat tyre", RecordedAt: time.Now(),
 	}}})
-	if code != http.StatusOK || !resp.Results[0].OK {
+	if code != http.StatusOK || !resp.Results[0].Ok {
 		t.Fatalf("problem: %d %+v", code, resp.Results)
 	}
 	if n := texts(); n != 1 {
@@ -224,15 +223,15 @@ func TestAlertsFromTheRoad(t *testing.T) {
 		return scalar[string](t, `SELECT coalesce(max(message), '') FROM alerts WHERE shipment_id = $1 AND alert_type = $2 AND acknowledged_at IS NULL`, id, typ)
 	}
 
-	resp, _ := d.sync(service.SyncRequest{Messages: []service.SyncMessage{{ClientID: clientID(), ShipmentID: first, Text: "Loading bay closed until noon"}}})
-	if len(resp.Results) != 1 || !resp.Results[0].OK {
+	resp, _ := d.sync(api.SyncRequest{Messages: []api.SyncMessage{{ClientId: clientID(), ShipmentId: first, Text: "Loading bay closed until noon"}}})
+	if len(resp.Results) != 1 || !resp.Results[0].Ok {
 		t.Fatalf("message: %+v", resp.Results)
 	}
 	if got := alert(first, "driver_message"); !strings.Contains(got, "Tsegaye Mamo") || !strings.Contains(got, "Loading bay closed") {
 		t.Errorf("driver message alert %q", got)
 	}
 
-	if r := d.status(clientID(), first, "in_transit"); !r.OK {
+	if r := d.status(clientID(), first, "in_transit"); !r.Ok {
 		t.Fatalf("depart: %+v", r)
 	}
 	d.statusAt(clientID(), first, "delayed", time.Now().Add(-time.Hour))
@@ -240,14 +239,14 @@ func TestAlertsFromTheRoad(t *testing.T) {
 		t.Errorf("an offline report the office had overtaken: alert %q", got)
 	}
 
-	if r := d.status(clientID(), second, "in_transit"); !r.OK {
+	if r := d.status(clientID(), second, "in_transit"); !r.Ok {
 		t.Fatalf("depart: %+v", r)
 	}
 	office.call(http.StatusOK, "POST", "/api/v1/sms/simulate", fields{"from": phone, "body": "ET " + shipments.ShortRef(tracking) + " 4"}, nil)
 	if got := alert(second, "delivered_without_pod"); !strings.Contains(got, "without a signature") {
 		t.Fatalf("delivered by SMS: alert %q", got)
 	}
-	if r := d.pod(service.SyncPOD{ShipmentID: second, RecipientName: "Store keeper"}); !r.OK {
+	if r := d.pod(api.SyncPOD{ShipmentId: second, RecipientName: "Store keeper"}); !r.Ok {
 		t.Fatalf("proof after the text: %+v", r)
 	}
 	if got := alert(second, "delivered_without_pod"); got != "" {

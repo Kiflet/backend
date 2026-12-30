@@ -13,7 +13,6 @@ import (
 
 	"github.com/kiflet/backend/internal/platform/api"
 	"github.com/kiflet/backend/internal/platform/phone"
-	"github.com/kiflet/backend/internal/service"
 )
 
 // The operations of the pages customers see (Kiflet/web's wave 1). Every
@@ -56,7 +55,7 @@ func TestTrackingAPI(t *testing.T) {
 
 	// On the road: roughly where it is, and how far it has to go.
 	d := e.signIn(driverPhone, pin)
-	if r := d.status(clientID(), id, "in_transit"); !r.OK {
+	if r := d.status(clientID(), id, "in_transit"); !r.Ok {
 		t.Fatalf("depart: %+v", r)
 	}
 	e.position(id, 8.7512, 38.9831, 0)
@@ -207,10 +206,10 @@ func TestConfirmDeliveryAPI(t *testing.T) {
 	deliver := func() (id, path string) {
 		t.Helper()
 		id, _ = office.book("Addis Ababa", "Adama", driverID)
-		if r := d.status(clientID(), id, "in_transit"); !r.OK {
+		if r := d.status(clientID(), id, "in_transit"); !r.Ok {
 			t.Fatalf("depart: %+v", r)
 		}
-		if r := d.pod(service.SyncPOD{ShipmentID: id, RecipientName: "Meseret Tadesse"}); !r.OK {
+		if r := d.pod(api.SyncPOD{ShipmentId: id, RecipientName: "Meseret Tadesse"}); !r.Ok {
 			t.Fatalf("proof: %+v", r)
 		}
 		customer := scalar[string](t, `SELECT customer_phone FROM shipments WHERE id = $1`, id)

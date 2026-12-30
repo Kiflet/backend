@@ -29,6 +29,15 @@ type Fix struct {
 	RecordedAt time.Time `json:"recorded_at"`
 }
 
+// Sent is what a phone sends of where it has been.
+type Sent struct {
+	DeviceID string
+	Fixes    []Fix
+	// Carried are the loads that the driver has or had, whose positions are theirs to
+	// send.
+	Carried map[uuid.UUID]bool
+}
+
 // Batch is a driver's fixes from one sync, checked, as the tracking workers take them
 // from RabbitMQ (tracking.positions).
 type Batch struct {

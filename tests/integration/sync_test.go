@@ -16,7 +16,6 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/kiflet/backend/internal/platform/api"
-	"github.com/kiflet/backend/internal/service"
 )
 
 // TestSyncReplayIsIdempotent (FR-039): a phone that loses the response
@@ -30,7 +29,7 @@ func TestSyncReplayIsIdempotent(t *testing.T) {
 
 	id := clientID()
 	for i := range 2 {
-		if r := d.status(id, shipmentID, "in_transit"); !r.OK {
+		if r := d.status(id, shipmentID, "in_transit"); !r.Ok {
 			t.Fatalf("attempt %d: %+v", i+1, r)
 		}
 	}
@@ -55,7 +54,7 @@ func TestOfficeDecisionWinsOverStaleDriverUpdate(t *testing.T) {
 
 	// Made before the cancellation, sent after it.
 	r := d.statusAt(clientID(), shipmentID, "in_transit", tappedOffline)
-	if r.OK || r.Retry || r.Code != "stale" {
+	if r.Ok || r.Retry || r.Code != "stale" {
 		t.Errorf("queued update: %+v, want a final STALE rejection", r)
 	}
 	if n := scalar[int64](t, `SELECT count(*) FROM shipment_events WHERE shipment_id = $1 AND event_type = 'conflict'`, shipmentID); n != 1 {
@@ -63,7 +62,7 @@ func TestOfficeDecisionWinsOverStaleDriverUpdate(t *testing.T) {
 	}
 
 	// Made after it: not a move a driver can make on a cancelled shipment.
-	if r := d.status(clientID(), shipmentID, "in_transit"); r.OK || r.Retry {
+	if r := d.status(clientID(), shipmentID, "in_transit"); r.Ok || r.Retry {
 		t.Errorf("update after cancellation: %+v, want a final rejection", r)
 	}
 	if got := scalar[string](t, `SELECT status FROM shipments WHERE id = $1`, shipmentID); got != "cancelled" {
@@ -82,10 +81,10 @@ func TestSlowPhoneClock(t *testing.T) {
 	d := e.signIn(phone, pin)
 
 	slow := time.Now().Add(-90 * time.Second)
-	resp, code := d.sync(service.SyncRequest{DeviceTime: &slow, Statuses: []service.SyncStatus{{
-		ClientID: clientID(), ShipmentID: shipmentID, Status: "in_transit", RecordedAt: slow,
+	resp, code := d.sync(api.SyncRequest{DeviceTime: &slow, Statuses: []api.SyncStatus{{
+		ClientId: clientID(), ShipmentId: shipmentID, Status: "in_transit", RecordedAt: slow,
 	}}})
-	if code != http.StatusOK || len(resp.Results) != 1 || !resp.Results[0].OK {
+	if code != http.StatusOK || len(resp.Results) != 1 || !resp.Results[0].Ok {
 		t.Fatalf("start trip from a slow phone: status %d, results %+v", code, resp.Results)
 	}
 	if got := scalar[string](t, `SELECT status FROM shipments WHERE id = $1`, shipmentID); got != "in_transit" {
@@ -105,9 +104,9 @@ func TestResentSyncIsNotAConflict(t *testing.T) {
 
 	// Recorded after the booking: anything before it is out of date.
 	now := time.Now()
-	req := service.SyncRequest{Statuses: []service.SyncStatus{
-		{ClientID: clientID(), ShipmentID: shipmentID, Status: "in_transit", RecordedAt: now},
-		{ClientID: clientID(), ShipmentID: shipmentID, Status: "arrived", RecordedAt: now.Add(time.Millisecond)},
+	req := api.SyncRequest{Statuses: []api.SyncStatus{
+		{ClientId: clientID(), ShipmentId: shipmentID, Status: "in_transit", RecordedAt: now},
+		{ClientId: clientID(), ShipmentId: shipmentID, Status: "arrived", RecordedAt: now.Add(time.Millisecond)},
 	}}
 	time.Sleep(5 * time.Millisecond)
 	for i := range 2 {
@@ -116,7 +115,7 @@ func TestResentSyncIsNotAConflict(t *testing.T) {
 			t.Fatalf("attempt %d: status %d, results %+v", i+1, code, resp.Results)
 		}
 		for _, r := range resp.Results {
-			if !r.OK {
+			if !r.Ok {
 				t.Errorf("attempt %d: %+v, want ok", i+1, r)
 			}
 		}
@@ -129,7 +128,7 @@ func TestResentSyncIsNotAConflict(t *testing.T) {
 	stale := clientID()
 	office.move(shipmentID, "in_transit")
 	for i := range 2 {
-		if r := d.statusAt(stale, shipmentID, "issue", now.Add(-time.Minute)); r.OK || r.Code != "stale" {
+		if r := d.statusAt(stale, shipmentID, "issue", now.Add(-time.Minute)); r.Ok || r.Code != "stale" {
 			t.Errorf("attempt %d: %+v, want STALE", i+1, r)
 		}
 	}
@@ -148,16 +147,16 @@ func TestDriverMessagesAreTheOffice(t *testing.T) {
 	shipmentID, _ := office.book("Addis Ababa", "Adama", driverID)
 	d := e.signIn(phone, pin)
 
-	resp, code := d.sync(service.SyncRequest{Messages: []service.SyncMessage{{
-		ClientID: clientID(), ShipmentID: shipmentID, Text: "Loading now", RecordedAt: time.Now(),
+	resp, code := d.sync(api.SyncRequest{Messages: []api.SyncMessage{{
+		ClientId: clientID(), ShipmentId: shipmentID, Text: "Loading now", RecordedAt: time.Now(),
 	}}})
-	if code != http.StatusOK || len(resp.Results) != 1 || !resp.Results[0].OK {
+	if code != http.StatusOK || len(resp.Results) != 1 || !resp.Results[0].Ok {
 		t.Fatalf("send note: status %d, results %+v", code, resp.Results)
 	}
 	office.cancel(shipmentID, "customer_request")
 
-	resp, _ = d.sync(service.SyncRequest{})
-	var cancelled *service.DriverMessage
+	resp, _ = d.sync(api.SyncRequest{})
+	var cancelled *api.DriverMessage
 	for i, m := range resp.Messages {
 		if strings.Contains(m.Text, "Loading now") {
 			t.Errorf("the driver's own note came back from %q", m.From)
@@ -169,7 +168,7 @@ func TestDriverMessagesAreTheOffice(t *testing.T) {
 	if cancelled == nil {
 		t.Fatalf("no cancellation among %+v", resp.Messages)
 	}
-	if cancelled.Text != "The office cancelled this shipment." || cancelled.Note != "" || cancelled.ShipmentID != shipmentID {
+	if cancelled.Text != "The office cancelled this shipment." || cancelled.Note != "" || cancelled.ShipmentId != shipmentID {
 		t.Errorf("cancellation %+v", *cancelled)
 	}
 }
@@ -182,7 +181,7 @@ func TestManyMessagesArriveInPages(t *testing.T) {
 	driverID, phone, pin := office.addDriver("Meron Tadesse")
 	shipmentID, _ := office.book("Addis Ababa", "Adama", driverID)
 	d := e.signIn(phone, pin)
-	first, _ := d.sync(service.SyncRequest{})
+	first, _ := d.sync(api.SyncRequest{})
 	notesToDriver(t, shipmentID, 650)
 
 	got := map[string]bool{}
@@ -191,7 +190,7 @@ func TestManyMessagesArriveInPages(t *testing.T) {
 		if round > 5 {
 			t.Fatal("still more messages after five syncs")
 		}
-		resp, code := d.sync(service.SyncRequest{Since: since})
+		resp, code := d.sync(api.SyncRequest{Since: since})
 		if code != http.StatusOK {
 			t.Fatalf("sync %d: status %d", round, code)
 		}
@@ -220,13 +219,13 @@ func TestPositionsKeptAfterReassignment(t *testing.T) {
 	secondID, _, _ := office.addDriver("Sara Mekonnen")
 	shipmentID, _ := office.book("Addis Ababa", "Adama", firstID)
 	d := e.signIn(phone, pin)
-	if r := d.status(clientID(), shipmentID, "in_transit"); !r.OK {
+	if r := d.status(clientID(), shipmentID, "in_transit"); !r.Ok {
 		t.Fatalf("depart: %+v", r)
 	}
 	office.assign(shipmentID, secondID)
 
-	resp, code := d.sync(service.SyncRequest{Locations: []service.SyncLocation{{
-		ClientID: clientID(), ShipmentID: shipmentID, Lat: 8.75, Lng: 38.98, RecordedAt: time.Now().Add(-10 * time.Minute),
+	resp, code := d.sync(api.SyncRequest{Locations: []api.SyncLocation{{
+		ClientId: clientID(), ShipmentId: shipmentID, Lat: 8.75, Lng: 38.98, RecordedAt: time.Now().Add(-10 * time.Minute),
 	}}})
 	if code != http.StatusOK || resp.LocationsStored != 1 {
 		t.Fatalf("sync: status %d, %d positions stored, want 1", code, resp.LocationsStored)
@@ -239,11 +238,11 @@ func TestPositionsKeptAfterReassignment(t *testing.T) {
 	// another company's or one that isn't there; the rest of the sync does.
 	other, _ := office.book("Addis Ababa", "Hawassa", secondID)
 	theirs, _ := e.company("Next Door Positions").book("Addis Ababa", "Hawassa", "")
-	var locs []service.SyncLocation
+	var locs []api.SyncLocation
 	for _, id := range []string{other, theirs, uuid.NewString(), "not-an-id", shipmentID} {
-		locs = append(locs, service.SyncLocation{ClientID: clientID(), ShipmentID: id, Lat: 8.76, Lng: 38.98, RecordedAt: time.Now()})
+		locs = append(locs, api.SyncLocation{ClientId: clientID(), ShipmentId: id, Lat: 8.76, Lng: 38.98, RecordedAt: time.Now()})
 	}
-	resp, _ = d.sync(service.SyncRequest{Locations: locs})
+	resp, _ = d.sync(api.SyncRequest{Locations: locs})
 	if resp.LocationsStored != 1 {
 		t.Errorf("%d positions stored, want only the one of the driver's own load", resp.LocationsStored)
 	}
@@ -262,23 +261,23 @@ func TestPositionsSentAgain(t *testing.T) {
 	driverID, phone, pin := office.addDriver("Rahel Tesfaye")
 	id, _ := office.book("Addis Ababa", "Adama", driverID)
 	d := e.signIn(phone, pin)
-	if r := d.status(clientID(), id, "in_transit"); !r.OK {
+	if r := d.status(clientID(), id, "in_transit"); !r.Ok {
 		t.Fatalf("depart: %+v", r)
 	}
 	// A phone an hour fast, with positions 30 seconds apart. One it took
 	// before it made UUIDs has no ID.
 	clock := time.Now().Add(time.Hour)
-	var locs []service.SyncLocation
+	var locs []api.SyncLocation
 	for i := range 20 {
-		locs = append(locs, service.SyncLocation{
-			ClientID: uuid.NewString(), ShipmentID: id, Lat: 8.75 + float64(i)*0.001, Lng: 38.98,
+		locs = append(locs, api.SyncLocation{
+			ClientId: uuid.NewString(), ShipmentId: id, Lat: 8.75 + float64(i)*0.001, Lng: 38.98,
 			RecordedAt: clock.Add(time.Duration(i-20) * 30 * time.Second),
 		})
 	}
-	locs[3].ClientID, locs[4].ClientID = "", "loc-4"
+	locs[3].ClientId, locs[4].ClientId = "", "loc-4"
 	for _, late := range []time.Duration{0, 1700 * time.Millisecond, 9 * time.Second} {
 		sent := clock.Add(-late) // on its way for longer
-		if resp, code := d.sync(service.SyncRequest{DeviceTime: &sent, Locations: locs}); code != http.StatusOK || resp.LocationsStored != 20 {
+		if resp, code := d.sync(api.SyncRequest{DeviceTime: &sent, Locations: locs}); code != http.StatusOK || resp.LocationsStored != 20 {
 			t.Fatalf("sync: status %d, %d positions stored, want 20", code, resp.LocationsStored)
 		}
 	}
@@ -299,12 +298,12 @@ func TestSyncNamesTheTruck(t *testing.T) {
 		INSERT INTO vehicles (tenant_id, plate_number, vehicle_type, is_active)
 		SELECT tenant_id, 'AA-3-99887', 'truck', false FROM shipments WHERE id = $1 RETURNING id
 	) UPDATE shipments SET vehicle_id = v.id FROM v WHERE shipments.id = $1`, id)
-	resp, code := e.signIn(phone, pin).sync(service.SyncRequest{})
+	resp, code := e.signIn(phone, pin).sync(api.SyncRequest{})
 	if code != http.StatusOK || len(resp.Shipments) != 2 {
 		t.Fatalf("sync: status %d, %d loads, want 2", code, len(resp.Shipments))
 	}
 	for _, sh := range resp.Shipments {
-		if want := map[string]string{id: "AA-3-99887", plain: ""}[sh.ID]; sh.Vehicle != want {
+		if want := map[string]string{id: "AA-3-99887", plain: ""}[sh.Id]; sh.Vehicle != want {
 			t.Errorf("a load's truck is %q, want %q", sh.Vehicle, want)
 		}
 	}
@@ -319,7 +318,7 @@ func TestFleetMapKeepsTheNewestPosition(t *testing.T) {
 	driverID, phone, pin := office.addDriver("Mulugeta Bekele")
 	shipmentID, _ := office.book("Addis Ababa", "Adama", driverID)
 	d := e.signIn(phone, pin)
-	if r := d.status(clientID(), shipmentID, "in_transit"); !r.OK {
+	if r := d.status(clientID(), shipmentID, "in_transit"); !r.Ok {
 		t.Fatalf("depart: %+v", r)
 	}
 	pin1 := func() (lat float64, at time.Time, n int) {
@@ -339,16 +338,16 @@ func TestFleetMapKeepsTheNewestPosition(t *testing.T) {
 	// A phone back from a day without signal: 2,500 fixes a minute apart,
 	// heading south-east.
 	start := time.Now().Add(-2500 * time.Minute)
-	fixes := make([]service.SyncLocation, 2500)
+	fixes := make([]api.SyncLocation, 2500)
 	battery := 61
 	for i := range fixes {
-		fixes[i] = service.SyncLocation{
-			ClientID: fmt.Sprintf("fix-%d", i), ShipmentID: shipmentID,
+		fixes[i] = api.SyncLocation{
+			ClientId: fmt.Sprintf("fix-%d", i), ShipmentId: shipmentID,
 			Lat: 9.0 - float64(i)*0.0001, Lng: 38.74 + float64(i)*0.0001, RecordedAt: start.Add(time.Duration(i) * time.Minute),
 		}
 	}
 	fixes[2499].Battery = &battery
-	resp, code := d.sync(service.SyncRequest{Locations: fixes})
+	resp, code := d.sync(api.SyncRequest{Locations: fixes})
 	if code != http.StatusOK || resp.LocationsStored != 2500 {
 		t.Fatalf("sync: status %d, %d positions stored, want 2500", code, resp.LocationsStored)
 	}
@@ -365,9 +364,9 @@ func TestFleetMapKeepsTheNewestPosition(t *testing.T) {
 
 	// The same batch again, as after a lost response, adds nothing; nor do
 	// older fixes that arrive late move the pin back.
-	d.sync(service.SyncRequest{Locations: fixes[:1200]})
-	d.sync(service.SyncRequest{Locations: []service.SyncLocation{{
-		ClientID: clientID(), ShipmentID: shipmentID, Lat: 9.5, Lng: 38.74, RecordedAt: start.Add(-time.Hour),
+	d.sync(api.SyncRequest{Locations: fixes[:1200]})
+	d.sync(api.SyncRequest{Locations: []api.SyncLocation{{
+		ClientId: clientID(), ShipmentId: shipmentID, Lat: 9.5, Lng: 38.74, RecordedAt: start.Add(-time.Hour),
 	}}})
 	if n := scalar[int64](t, `SELECT count(*) FROM tracking_events WHERE shipment_id = $1`, shipmentID); n != 2501 {
 		t.Errorf("%d positions kept, want 2501", n)
@@ -376,8 +375,8 @@ func TestFleetMapKeepsTheNewestPosition(t *testing.T) {
 		t.Errorf("an older fix moved the pin to %.4f", lat)
 	}
 	// A newer one does.
-	d.sync(service.SyncRequest{Locations: []service.SyncLocation{{
-		ClientID: clientID(), ShipmentID: shipmentID, Lat: 8.6, Lng: 39.2, RecordedAt: time.Now(),
+	d.sync(api.SyncRequest{Locations: []api.SyncLocation{{
+		ClientId: clientID(), ShipmentId: shipmentID, Lat: 8.6, Lng: 39.2, RecordedAt: time.Now(),
 	}}})
 	if lat, _, _ := pin1(); math.Abs(lat-8.6) > 1e-6 {
 		t.Errorf("the pin is at %.4f, want 8.6", lat)
@@ -418,7 +417,7 @@ func TestSyncRefusals(t *testing.T) {
 		{"no such load", "00000000-0000-0000-0000-000000000000", "in_transit", "not_found"},
 		{"a status that doesn't exist", mine, "teleported", "invalid"},
 	} {
-		if r := d.status(clientID(), c.shipment, c.status); r.OK || r.Retry || r.Code != c.code || r.Message == "" {
+		if r := d.status(clientID(), c.shipment, c.status); r.Ok || r.Retry || r.Code != c.code || r.Message == "" {
 			t.Errorf("%s: %+v, want %s", c.why, r, c.code)
 		}
 	}
@@ -448,7 +447,7 @@ func TestSyncRefusals(t *testing.T) {
 	// A paused company.
 	exec(t, `UPDATE tenants SET is_active = false WHERE id = (SELECT tenant_id FROM users WHERE id = $1)`, driverID)
 	fail = apiFault{}
-	if st := e.api(http.MethodPost, "/api/v1/driver/sync", d.token, service.SyncRequest{DeviceID: "d"}, &fail); st != http.StatusForbidden || fail.Error.Code != "tenant_suspended" {
+	if st := e.api(http.MethodPost, "/api/v1/driver/sync", d.token, api.SyncRequest{DeviceId: "d"}, &fail); st != http.StatusForbidden || fail.Error.Code != "tenant_suspended" {
 		t.Errorf("a suspended company's driver: status %d %q", st, fail.Error.Code)
 	}
 }

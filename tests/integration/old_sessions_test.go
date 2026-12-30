@@ -6,7 +6,7 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/kiflet/backend/internal/service"
+	"github.com/kiflet/backend/internal/platform/api"
 )
 
 // TestOldSessionsEndOrNothingChanges (FR-001, FR-002): a new password or PIN
@@ -26,7 +26,7 @@ func TestOldSessionsEndOrNothingChanges(t *testing.T) {
 		return code
 	}
 	works := func(d *driverApp) bool {
-		_, code := d.sync(service.SyncRequest{})
+		_, code := d.sync(api.SyncRequest{})
 		return code == http.StatusOK
 	}
 

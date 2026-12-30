@@ -14,7 +14,6 @@ import (
 
 	"github.com/kiflet/backend/internal/platform/api"
 	"github.com/kiflet/backend/internal/platform/geo"
-	"github.com/kiflet/backend/internal/service"
 )
 
 // TestDeliveryLifecycle (FR-006, FR-007, FR-008, FR-018, FR-020, FR-036,
@@ -31,24 +30,24 @@ func TestDeliveryLifecycle(t *testing.T) {
 	}
 
 	d := e.signIn(phone, pin)
-	resp, code := d.sync(service.SyncRequest{})
-	if code != http.StatusOK || len(resp.Shipments) != 1 || resp.Shipments[0].ID != shipmentID {
+	resp, code := d.sync(api.SyncRequest{})
+	if code != http.StatusOK || len(resp.Shipments) != 1 || resp.Shipments[0].Id != shipmentID {
 		t.Fatalf("first sync: status %d, shipments %+v", code, resp.Shipments)
 	}
 
 	for _, st := range []string{"in_transit", "arrived"} {
-		if r := d.status(clientID(), shipmentID, st); !r.OK {
+		if r := d.status(clientID(), shipmentID, st); !r.Ok {
 			t.Fatalf("%s rejected: %+v", st, r)
 		}
 	}
 
 	dest, _ := geo.Lookup("Adama")
 	lat, lng := dest.Lat+0.001, dest.Lng
-	resp, code = d.sync(service.SyncRequest{PODs: []service.SyncPOD{{
-		ClientID: clientID(), ShipmentID: shipmentID, RecipientName: "Meseret Tadesse",
+	resp, code = d.sync(api.SyncRequest{Pods: []api.SyncPOD{{
+		ClientId: clientID(), ShipmentId: shipmentID, RecipientName: "Meseret Tadesse",
 		Signature: signaturePNG, Lat: &lat, Lng: &lng, RecordedAt: time.Now(),
 	}}})
-	if code != http.StatusOK || len(resp.Results) != 1 || !resp.Results[0].OK {
+	if code != http.StatusOK || len(resp.Results) != 1 || !resp.Results[0].Ok {
 		t.Fatalf("proof of delivery: status %d, results %+v", code, resp.Results)
 	}
 	if got := scalar[string](t, `SELECT status FROM shipments WHERE id = $1`, shipmentID); got != "delivered" {
@@ -101,10 +100,10 @@ func TestCompaniesAreIsolated(t *testing.T) {
 	b.refused("another company editing", http.StatusNotFound, "not_found", "PATCH", load, nil, fields{"instructions": "Ours now"})
 
 	dB := e.signIn(phoneB, pinB)
-	if r := dB.status(clientID(), shipmentA, "in_transit"); r.OK {
+	if r := dB.status(clientID(), shipmentA, "in_transit"); r.Ok {
 		t.Errorf("another company's driver moved the shipment: %+v", r)
 	}
-	resp, _ := dB.sync(service.SyncRequest{})
+	resp, _ := dB.sync(api.SyncRequest{})
 	if len(resp.Shipments) != 0 {
 		t.Errorf("driver of another company sees %d shipments", len(resp.Shipments))
 	}
@@ -120,11 +119,11 @@ func TestDeactivatedDriverIsSignedOut(t *testing.T) {
 	office := e.company("Offboarding Cargo")
 	driverID, phone, pin := office.addDriver("Samuel Getachew")
 	d := e.signIn(phone, pin)
-	if _, code := d.sync(service.SyncRequest{}); code != http.StatusOK {
+	if _, code := d.sync(api.SyncRequest{}); code != http.StatusOK {
 		t.Fatalf("sync before: %d", code)
 	}
 	office.call(http.StatusOK, "POST", "/api/v1/drivers/"+driverID+"/active", fields{"active": false}, nil)
-	if _, code := d.sync(service.SyncRequest{}); code != http.StatusUnauthorized {
+	if _, code := d.sync(api.SyncRequest{}); code != http.StatusUnauthorized {
 		t.Errorf("sync after deactivation: status %d, want 401", code)
 	}
 	if code := e.api("POST", "/api/v1/driver/login", "", map[string]string{"phone": phone, "pin": "4826", "device_id": "x"}, nil); code == http.StatusOK {

@@ -15,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	apihttp "github.com/kiflet/backend/internal/http"
+	driversyncapp "github.com/kiflet/backend/internal/modules/driversync/app"
 	fleetapp "github.com/kiflet/backend/internal/modules/fleet/app"
 	identityapp "github.com/kiflet/backend/internal/modules/identity/app"
 	identityhttp "github.com/kiflet/backend/internal/modules/identity/http"
@@ -60,6 +61,8 @@ type App struct {
 	// Positions and Live are the tracking module's, for the tests.
 	Positions *trackingapp.Positions
 	Live      *trackingapp.Live
+	// DriverSync is the driversync module's, for the demo data and the tests.
+	DriverSync *driversyncapp.Sync
 	// Access, SignUp and Team are the identity module's: for the load test's
 	// phones, and for the demo data's companies and people.
 	Access *identityapp.Access
@@ -116,8 +119,16 @@ func New(cfg *config.Config, raw *pgxpool.Pool, log *slog.Logger, opts Options) 
 	notify := newNotify(cfg, conns.pool, bus, mods, log)
 	cookies := identityhttp.Cookies{Secure: cfg.SecureCookies()}
 	people := newIdentity(cfg, conns.pool, mods, svc, cookies, log)
+	version, err := web.Version(cfg.HTTP.DevReload)
+	if err != nil {
+		return nil, err
+	}
+	phones, err := newDriverSync(cfg, conns.pool, mods, svc.Alerts, version, log)
+	if err != nil {
+		return nil, err
+	}
 	ops := apihttp.Operations(operations{
-		auditOperations:    newAuditLog(cfg, conns.pool, mods),
+		auditOperations: newAuditLog(cfg, conns.pool, mods), driversyncOperations: phones.operations,
 		customerOperations: newCustomers(cfg, conns.pool, mods, log), fleetOperations: fleet.operations,
 		identityOperations: people.operations, notifyOperations: notify.operations,
 		messagingOperations: messaginghttp.New(mods.broadcasts, time.Now),
@@ -126,7 +137,7 @@ func New(cfg *config.Config, raw *pgxpool.Pool, log *slog.Logger, opts Options) 
 		trackingOperations: mods.tracking.operations(cfg, loads),
 	}, apihttp.NewErrors(log))
 	served := web.Modules{
-		Operations: ops, Board: loads.board, Whereabouts: mods.tracking.fleet, Texts: notify.callbacks,
+		Operations: ops, Noted: phones.operations.Noted, Board: loads.board, Whereabouts: mods.tracking.fleet, Texts: notify.callbacks,
 		Companies: mods.companies, Sessions: mods.sessions, Access: mods.access, Cookies: cookies,
 	}
 	srv, err := web.New(cfg, svc, conns.pool, hub, conns.redis, served, log)
@@ -141,7 +152,7 @@ func New(cfg *config.Config, raw *pgxpool.Pool, log *slog.Logger, opts Options) 
 	return &App{
 		Services: svc, Dispatch: loads.dispatch, Moves: mods.moves, Proofs: mods.proofs,
 		Vehicles: fleet.vehicles, Drivers: fleet.drivers, Positions: mods.tracking.positions, Live: mods.tracking.live,
-		Access: mods.access, SignUp: people.signUp, Team: people.team, Work: handoff,
+		DriverSync: phones.sync, Access: mods.access, SignUp: people.signUp, Team: people.team, Work: handoff,
 		web: srv, roles: cfg.Roles, loops: w.loops(), conns: conns,
 	}, nil
 }

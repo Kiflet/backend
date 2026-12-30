@@ -27,7 +27,6 @@ type Fleet interface {
 	Drivers(
 		ctx context.Context, conn database.Conn, tenantID uuid.UUID, f fleetapp.DriverFilter,
 	) ([]fleetdomain.ListedDriver, error)
-	SetDriverAppSettings(ctx context.Context, conn database.Conn, tenantID, driverID uuid.UUID, s fleet.AppSettings) error
 }
 
 // ForFleet is what the fleet module needs of the parts of the app that are still

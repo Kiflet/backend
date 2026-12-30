@@ -153,7 +153,7 @@ func TestWebhooks(t *testing.T) {
 
 	// On the road: a status change. The driver's app is the source.
 	d := e.signIn(driverPhone, pin)
-	if r := d.status(clientID(), id, "in_transit"); !r.OK {
+	if r := d.status(clientID(), id, "in_transit"); !r.Ok {
 		t.Fatalf("depart: %+v", r)
 	}
 	h = rc.next(service.WebhookStatusChanged)
@@ -164,7 +164,7 @@ func TestWebhooks(t *testing.T) {
 	// The receiver is down: the message waits to be tried again, and what
 	// happened shows on the page.
 	rc.answer.Store(http.StatusServiceUnavailable)
-	if r := d.status(clientID(), id, "arrived"); !r.OK {
+	if r := d.status(clientID(), id, "arrived"); !r.Ok {
 		t.Fatalf("arrive: %+v", r)
 	}
 	first := rc.next(service.WebhookStatusChanged)
@@ -180,7 +180,7 @@ func TestWebhooks(t *testing.T) {
 
 	// Delivered: a status change and a delivery. The retry goes out with
 	// them, under the same webhook-id and a fresh signature.
-	if r := d.pod(service.SyncPOD{ShipmentID: id, RecipientName: "Meron"}); !r.OK {
+	if r := d.pod(api.SyncPOD{ShipmentId: id, RecipientName: "Meron"}); !r.Ok {
 		t.Fatalf("proof: %+v", r)
 	}
 	seen := map[string]hook{}

@@ -13,7 +13,6 @@ import (
 
 	"github.com/kiflet/backend/internal/modules/shipments"
 	"github.com/kiflet/backend/internal/platform/api"
-	"github.com/kiflet/backend/internal/service"
 )
 
 // A shipment's page through the API (Kiflet/web's wave 5).
@@ -98,7 +97,7 @@ func TestShipmentPageAPI(t *testing.T) {
 		t.Error("two hours past its due time and not late")
 	}
 	lat, lng := 7.0504, 38.4955
-	if r := app.pod(service.SyncPOD{ShipmentID: id, RecipientName: "Almaz Desta", RecipientPhone: "0911223344", Photos: []string{signaturePNG}, Notes: "Gate 4", Lat: &lat, Lng: &lng}); !r.OK {
+	if r := app.pod(api.SyncPOD{ShipmentId: id, RecipientName: "Almaz Desta", RecipientPhone: "0911223344", Photos: []string{signaturePNG}, Notes: "Gate 4", Lat: &lat, Lng: &lng}); !r.Ok {
 		t.Fatalf("the delivery: %+v", r)
 	}
 	exec(t, `UPDATE shipments SET customer_confirmed_at = now(), customer_feedback = 'Two bags torn' WHERE id = $1`, id)
@@ -199,7 +198,7 @@ func TestShipmentMovesAPI(t *testing.T) {
 		}
 	}
 	e.received("sms", phone, "Call the office first")
-	e.signIn(phone, pin).sync(service.SyncRequest{})
+	e.signIn(phone, pin).sync(api.SyncRequest{})
 	if note(nil, map[string]any{"text": "Gate 2, not 1", "to": "driver"}).Texted {
 		t.Error("texted a driver whose app has just synced")
 	}
@@ -254,7 +253,7 @@ func TestHeldDeliveryAPI(t *testing.T) {
 		id, _ = office.book("Addis Ababa", "Adama", first)
 		app.status(clientID(), id, "in_transit")
 		office.call(http.StatusOK, "POST", shipmentsPath+"/"+id+"/assign", map[string]any{"driver_id": second}, nil)
-		if r := app.pod(service.SyncPOD{ShipmentID: id, RecipientName: "Almaz Desta"}); r.Code != "held_for_review" {
+		if r := app.pod(api.SyncPOD{ShipmentId: id, RecipientName: "Almaz Desta"}); r.Code != "held_for_review" {
 			t.Fatalf("the delivery wasn't held: %+v", r)
 		}
 		o = office.overview(id)

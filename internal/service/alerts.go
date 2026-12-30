@@ -50,6 +50,14 @@ const (
 	AlertInspectionDue    = "inspection_due"
 )
 
+// DriverBack closes the alert that a driver's phone hasn't been heard from, now that it
+// has.
+func (s *AlertService) DriverBack(ctx context.Context, driverID uuid.UUID) error {
+	return s.q.AcknowledgeDriverAlerts(ctx, db.AcknowledgeDriverAlertsParams{
+		DriverID: &driverID, AlertType: AlertDriverOffline,
+	})
+}
+
 // Severities.
 const (
 	SeverityInfo     = "info"

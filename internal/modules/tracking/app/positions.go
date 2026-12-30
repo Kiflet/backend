@@ -58,20 +58,11 @@ func NewPositions(d PositionsDeps) *Positions {
 	return &Positions{db: d.DB, queue: d.Queue, live: d.Live, now: d.Now, log: d.Log}
 }
 
-// Sent is what a phone sends of where it has been.
-type Sent struct {
-	DeviceID string
-	Fixes    []tracking.Fix
-	// Carried are the loads that the driver has or had, whose positions are theirs to
-	// send.
-	Carried map[uuid.UUID]bool
-}
-
 // Take takes in a driver's fixes and says how many it did, passing over those that
 // can't be real. With RabbitMQ they go to the tracking workers, and are counted once
 // it holds them; without it, or when it can't take them, they are stored at once. The
 // phone keeps what it wasn't told was taken, and sends it again.
-func (p *Positions) Take(ctx context.Context, by identity.Actor, sent Sent) int {
+func (p *Positions) Take(ctx context.Context, by identity.Actor, sent tracking.Sent) int {
 	b := tracking.Batch{TenantID: by.TenantID, DriverID: by.UserID, DriverName: by.Name, DeviceID: sent.DeviceID}
 	now := p.now()
 	for _, f := range sent.Fixes {

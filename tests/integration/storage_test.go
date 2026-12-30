@@ -23,8 +23,8 @@ import (
 	"github.com/testcontainers/testcontainers-go"
 	"github.com/testcontainers/testcontainers-go/wait"
 
+	"github.com/kiflet/backend/internal/platform/api"
 	"github.com/kiflet/backend/internal/platform/geo"
-	"github.com/kiflet/backend/internal/service"
 	"github.com/kiflet/backend/pkg/storage"
 	"github.com/kiflet/backend/pkg/storage/garage"
 )
@@ -264,14 +264,14 @@ func TestDeliveriesStoredInS3(t *testing.T) {
 	shipmentID, _ := office.book("Addis Ababa", "Adama", driverID)
 	d := e.signIn(phone, pin)
 	for _, st := range []string{"in_transit", "arrived"} {
-		if r := d.status(clientID(), shipmentID, st); !r.OK {
+		if r := d.status(clientID(), shipmentID, st); !r.Ok {
 			t.Fatalf("%s rejected: %+v", st, r)
 		}
 	}
 	dest, _ := geo.Lookup("Adama")
 	photo := photoJPEG(t)
-	if r := d.pod(service.SyncPOD{ShipmentID: shipmentID, RecipientName: "Tigist Haile", Lat: &dest.Lat, Lng: &dest.Lng,
-		Photos: []string{photo}}); !r.OK {
+	if r := d.pod(api.SyncPOD{ShipmentId: shipmentID, RecipientName: "Tigist Haile", Lat: &dest.Lat, Lng: &dest.Lng,
+		Photos: []string{photo}}); !r.Ok {
 		t.Fatalf("proof of delivery: %+v", r)
 	}
 	if files := storedFiles(t, e.files); len(files) != 0 {

@@ -7,8 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kiflet/backend/internal/modules/driversync"
-	"github.com/kiflet/backend/internal/service"
+	"github.com/kiflet/backend/internal/platform/api"
 )
 
 // TestUnstorableText (operations): a text the database can't keep, one with a
@@ -56,17 +55,17 @@ func TestUnstorableNote(t *testing.T) {
 	office := e.company("Unstorable Notes")
 	driverID, phone, pin := office.addDriver("Tigist Bekele")
 	load, _ := office.book("Addis Ababa", "Adama", driverID)
-	resp, code := e.signIn(phone, pin).sync(service.SyncRequest{Messages: []service.SyncMessage{
-		{ClientID: clientID(), ShipmentID: load, Text: "Load\x00ing", RecordedAt: time.Now()},
-		{ClientID: clientID(), ShipmentID: load, Text: "On the road", RecordedAt: time.Now()},
+	resp, code := e.signIn(phone, pin).sync(api.SyncRequest{Messages: []api.SyncMessage{
+		{ClientId: clientID(), ShipmentId: load, Text: "Load\x00ing", RecordedAt: time.Now()},
+		{ClientId: clientID(), ShipmentId: load, Text: "On the road", RecordedAt: time.Now()},
 	}})
 	if code != http.StatusOK || len(resp.Results) != 2 {
 		t.Fatalf("answered %d with %+v", code, resp.Results)
 	}
-	if bad := resp.Results[0]; bad.OK || bad.Retry || bad.Code != driversync.RefusedInvalid {
+	if bad := resp.Results[0]; bad.Ok || bad.Retry || bad.Code != "invalid" {
 		t.Errorf("the note it can't keep: %+v", bad)
 	}
-	if !resp.Results[1].OK {
+	if !resp.Results[1].Ok {
 		t.Errorf("the note after it: %+v", resp.Results[1])
 	}
 }

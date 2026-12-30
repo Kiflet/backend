@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"github.com/kiflet/backend/internal/platform/api"
-	"github.com/kiflet/backend/internal/service"
 )
 
 // textedTrip is a load booked three hours ago, whose driver has been
@@ -67,8 +66,8 @@ func (r *textedTrip) text(code, outcome string) {
 }
 
 // move is a tap in the app, minutes after the booking.
-func (r *textedTrip) move(status string, minutes int) service.SyncStatus {
-	return service.SyncStatus{ClientID: clientID(), ShipmentID: r.shipmentID, Status: status, RecordedAt: r.at(minutes)}
+func (r *textedTrip) move(status string, minutes int) api.SyncStatus {
+	return api.SyncStatus{ClientId: clientID(), ShipmentId: r.shipmentID, Status: status, RecordedAt: r.at(minutes)}
 }
 
 func (r *textedTrip) at(minutes int) time.Time {
@@ -77,15 +76,15 @@ func (r *textedTrip) at(minutes int) time.Time {
 
 // send syncs the moves, twice, since a phone sends them again when the
 // answer is lost: each is accepted both times.
-func (r *textedTrip) send(moves ...service.SyncStatus) {
+func (r *textedTrip) send(moves ...api.SyncStatus) {
 	r.t.Helper()
 	for attempt := range 2 {
-		resp, code := r.d.sync(service.SyncRequest{Statuses: moves})
+		resp, code := r.d.sync(api.SyncRequest{Statuses: moves})
 		if code != http.StatusOK || len(resp.Results) != len(moves) {
 			r.t.Fatalf("attempt %d: status %d, results %+v", attempt+1, code, resp.Results)
 		}
 		for _, res := range resp.Results {
-			if !res.OK {
+			if !res.Ok {
 				r.t.Errorf("attempt %d: %+v, want ok, of %+v", attempt+1, res, moves)
 			}
 		}
@@ -248,8 +247,8 @@ func TestOfficeStillWinsOverATextedMove(t *testing.T) {
 	r.text("3", "recorded")
 	delay := r.move("delayed", 60)
 	delay.Reason = "traffic"
-	resp, _ := r.d.sync(service.SyncRequest{Statuses: []service.SyncStatus{delay}})
-	if len(resp.Results) != 1 || resp.Results[0].OK || resp.Results[0].Code != "stale" {
+	resp, _ := r.d.sync(api.SyncRequest{Statuses: []api.SyncStatus{delay}})
+	if len(resp.Results) != 1 || resp.Results[0].Ok || resp.Results[0].Code != "stale" {
 		t.Errorf("a delay from before the office's change: %+v, want stale", resp.Results)
 	}
 	r.wantStatus("arrived")
