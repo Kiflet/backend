@@ -468,9 +468,9 @@ would carry over. Each is fixed in a pull request of its own, with a test:
 2. **The shipments CSV stops at 10,000 rows without saying so** (fixed)
    (`internal/web/app_shipments.go`, `shipmentCSV`). It should export every
    row.
-3. **A failure to close a load's alerts hides its cause**
-   (`internal/service/alerts.go:101`). The error is dropped, and the change
-   then fails at its commit with an error about something else. It should
+3. **A failure to close a load's alerts hides its cause** (fixed)
+   (`internal/service/alerts.go`, `alertsFor`). The error is dropped, and the
+   change then fails at its commit with an error about something else. It should
    be returned.
 4. **A NUL character in a text is an internal error** (fixed). `"\u0000"` is
    valid JSON, and Postgres keeps no such text: sent in almost any field, it is
