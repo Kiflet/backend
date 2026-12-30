@@ -27,6 +27,10 @@ internal/modules/identity/app 96.8
 internal/modules/identity/domain 99.0
 internal/modules/identity/http 99.0
 internal/modules/identity/store 92.3
+internal/modules/messaging/app 99.0
+internal/modules/messaging/domain 99.0
+internal/modules/messaging/http 99.0
+internal/modules/messaging/store 84.7
 internal/modules/notify 99.0
 internal/modules/notify/app 93.5
 internal/modules/notify/domain 99.0
