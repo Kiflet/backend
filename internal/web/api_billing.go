@@ -10,6 +10,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"github.com/kiflet/backend/internal/db"
+	apihttp "github.com/kiflet/backend/internal/http"
 	"github.com/kiflet/backend/internal/model"
 	"github.com/kiflet/backend/internal/platform/api"
 	"github.com/kiflet/backend/internal/platform/database"
@@ -66,7 +67,7 @@ func (s *Server) apiBilling(w http.ResponseWriter, r *http.Request) {
 	t, now := o.Tenant, time.Now()
 	out := api.Billing{
 		Standing: *Standing(o.Standing, true), Renews: o.Subscribed && !o.Ending,
-		Plan:      api.BillingPlan{Code: t.Plan, Label: model.PlanName(t.Plan), Drivers: int(t.MaxDrivers), Texts: int(t.SmsQuota), PeriodStart: utc(t.PeriodStart), PeriodEnd: utc(t.PeriodEnd)},
+		Plan:      api.BillingPlan{Code: t.Plan, Label: model.PlanName(t.Plan), Drivers: int(t.MaxDrivers), Texts: int(t.SmsQuota), PeriodStart: apihttp.UTC(t.PeriodStart), PeriodEnd: apihttp.UTC(t.PeriodEnd)},
 		ThisMonth: api.BillingMonth{Booked: int(u.ShipmentsThisMonth), Delivered: int(u.DeliveredThisMonth), Vehicles: int(u.Vehicles), Staff: int(u.Staff)},
 		Drivers:   api.Allowance{Used: int(u.ActiveDrivers), Allowed: int(u.MaxDrivers)}, Texts: api.Allowance{Used: int(u.SMSThisMonth), Allowed: int(u.SMSIncluded)},
 		ToPay: make([]api.InvoiceSummary, len(o.Open)), Invoices: make([]api.InvoiceSummary, len(o.Invoices)), Plans: make([]api.PlanOffer, len(o.Options)),
@@ -130,7 +131,7 @@ func planOffer(p service.PlanOption) api.PlanOffer {
 func invoiceSummary(inv db.Invoice, now time.Time) api.InvoiceSummary {
 	return api.InvoiceSummary{
 		Id: inv.ID, Number: inv.Number, Kind: officeCode(text.KindInvoiceKind, inv.Kind), Status: officeCode(text.KindInvoice, service.InvoiceState(inv.Status, inv.DueAt, now)),
-		IssuedAt: inv.IssuedAt.UTC(), DueAt: inv.DueAt.UTC(), PaidAt: utc(inv.PaidAt), TotalSantim: int(inv.TotalSantim), Lapses: service.Lapses(inv.Kind),
+		IssuedAt: inv.IssuedAt.UTC(), DueAt: inv.DueAt.UTC(), PaidAt: apihttp.UTC(inv.PaidAt), TotalSantim: int(inv.TotalSantim), Lapses: service.Lapses(inv.Kind),
 	}
 }
 
@@ -194,7 +195,7 @@ func (s *Server) invoiceJSON(d *service.InvoiceDetail) api.Invoice {
 	sum := invoiceSummary(inv, time.Now())
 	out := api.Invoice{
 		Id: sum.Id, Number: sum.Number, Kind: sum.Kind, Status: sum.Status, IssuedAt: sum.IssuedAt, DueAt: sum.DueAt, PaidAt: sum.PaidAt, TotalSantim: sum.TotalSantim, Lapses: sum.Lapses,
-		CancelledAt: utc(inv.VoidedAt), PeriodStart: utc(inv.PeriodStart), PeriodEnd: utc(inv.PeriodEnd), Plan: planCode(inv.Plan), Cycle: officeCode(text.KindCycle, inv.BillingCycle),
+		CancelledAt: apihttp.UTC(inv.VoidedAt), PeriodStart: apihttp.UTC(inv.PeriodStart), PeriodEnd: apihttp.UTC(inv.PeriodEnd), Plan: planCode(inv.Plan), Cycle: officeCode(text.KindCycle, inv.BillingCycle),
 		BilledTo: api.BilledTo{Name: inv.CustomerName, Tin: inv.CustomerTin, City: inv.CustomerCity}, SubtotalSantim: int(inv.SubtotalSantim), VatPercent: model.VATPercent, VatSantim: int(inv.VatSantim),
 		Lines: make([]api.InvoiceLine, len(d.Lines)), Payments: make([]api.InvoicePayment, len(d.Payments)), SupportEmail: s.cfg.Support.Email,
 	}

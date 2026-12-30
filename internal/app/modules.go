@@ -8,6 +8,8 @@ import (
 	"github.com/kiflet/backend/internal/model"
 	auditapp "github.com/kiflet/backend/internal/modules/audit/app"
 	audithttp "github.com/kiflet/backend/internal/modules/audit/http"
+	customerapp "github.com/kiflet/backend/internal/modules/customer/app"
+	customerhttp "github.com/kiflet/backend/internal/modules/customer/http"
 	driversyncapp "github.com/kiflet/backend/internal/modules/driversync/app"
 	fleetapp "github.com/kiflet/backend/internal/modules/fleet/app"
 	fleethttp "github.com/kiflet/backend/internal/modules/fleet/http"
@@ -196,6 +198,25 @@ func newProofs(cfg *config.Config, mods modules, loads shipmentsModule) *proofht
 	})
 }
 
+// newCustomers makes the customer module's operations. It needs tracking, which is
+// still in internal/service, so it is made after it.
+func newCustomers(
+	cfg *config.Config, pool *database.Pool, mods modules, svc *service.Services, log *slog.Logger,
+) *customerhttp.Handler {
+	return customerhttp.New(customerhttp.Deps{
+		Tracking: customerapp.NewTracking(customerapp.TrackingDeps{
+			DB: pool, Loads: mods.shipments, Companies: mods.companies, Trail: svc.Shipments, Now: time.Now, Log: log,
+		}),
+		Lookups: customerapp.NewLookups(customerapp.LookupsDeps{
+			DB: pool, Loads: mods.shipments, Codes: mods.codes, Secret: cfg.Secret, AppName: cfg.AppName, Now: time.Now,
+		}),
+		Confirmations: customerapp.NewConfirmations(customerapp.ConfirmationsDeps{
+			DB: pool, Loads: mods.shipments, Companies: mods.companies, Proofs: mods.proofs, Now: time.Now, Log: log,
+		}),
+		SecureCookies: cfg.SecureCookies(),
+	})
+}
+
 // notifyModule is the notify module's operations, the SMS provider's calls and
 // the words of the texts about loads.
 type notifyModule struct {
@@ -266,6 +287,7 @@ func newSettings(cfg *config.Config, mods modules, wording notifydomain.Wording)
 type operations struct {
 	apihttp.NotMoved
 	*auditOperations
+	*customerOperations
 	*fleetOperations
 	*identityOperations
 	*notifyOperations
@@ -277,6 +299,7 @@ type operations struct {
 // These name the modules' Handlers, since each module's type has that name.
 type (
 	auditOperations     = audithttp.Handler
+	customerOperations  = customerhttp.Handler
 	fleetOperations     = fleethttp.Handler
 	identityOperations  = identityhttp.Handler
 	notifyOperations    = notifyhttp.Handler

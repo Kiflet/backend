@@ -6,6 +6,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	apihttp "github.com/kiflet/backend/internal/http"
 	"github.com/kiflet/backend/internal/model"
 	"github.com/kiflet/backend/internal/modules/identity"
 	identityhttp "github.com/kiflet/backend/internal/modules/identity/http"
@@ -146,5 +147,5 @@ func utcSet(t time.Time) *time.Time {
 	if t.IsZero() {
 		return nil
 	}
-	return utc(&t)
+	return apihttp.UTC(&t)
 }

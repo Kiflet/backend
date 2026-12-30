@@ -2,84 +2,26 @@ package service
 
 import (
 	"context"
-	"crypto/hmac"
-	"crypto/sha256"
-	"encoding/hex"
+	"errors"
+
+	"github.com/jackc/pgx/v5"
 
 	"github.com/kiflet/backend/internal/db"
-	"github.com/kiflet/backend/internal/modules/customer"
-	customerapp "github.com/kiflet/backend/internal/modules/customer/app"
-	"github.com/kiflet/backend/internal/modules/identity"
-	"github.com/kiflet/backend/internal/modules/proof"
 	"github.com/kiflet/backend/internal/modules/shipments"
-	"github.com/kiflet/backend/pkg/logger"
 )
 
-// newCustomers is the customer module, given what it needs of the parts
-// still here: positions, proofs, the codes texted to a phone and the
-// transaction.
-func newCustomers(s *ShipmentService) customer.Customers {
-	return customerapp.New(customerapp.Deps{
-		Conn: s.q.Conn(), Shipments: s.shipmentData, Companies: s.companies,
-		AppName: s.cfg.AppName, Sign: s.sign, Now: s.now,
-		InTx:    s.pool.InTx,
-		LastFix: s.lastFix,
-		Proof:   s.customerProof,
-		ProofFile: func(ctx context.Context, sh shipments.Shipment, n int) (proof.Picture, error) {
-			delivery, err := s.proofs.Accepted(ctx, sh.TenantID, sh.ID)
-			if err != nil {
-				return proof.Picture{}, err
-			}
-			if delivery == nil {
-				return proof.Picture{}, notFound("File not found.")
-			}
-			return s.proofs.Picture(ctx, sh.TenantID, sh.ID, delivery.ID, n)
-		},
-		SendCode: func(ctx context.Context, phone string, words func(string) string) error {
-			return s.codes.Send(ctx, identity.NewCode{Phone: phone, Purpose: identity.CodeTracking, Words: words})
-		},
-		CheckCode: func(ctx context.Context, phone, code string) error {
-			return s.codes.Check(ctx, phone, identity.CodeTracking, code)
-		},
-	})
-}
-
-// lastFix is where a load on the road was last seen. The page is still
-// worth showing without it, so a failure is only logged.
-func (s *ShipmentService) lastFix(ctx context.Context, sh shipments.Shipment) (customerapp.Fix, bool) {
+// LastFix is where a load on the road was last seen, for its tracking page
+// (customer/app.Tracking); nil for never.
+func (s *ShipmentService) LastFix(ctx context.Context, sh shipments.Shipment) (*shipments.Seen, error) {
 	start, _ := shipmentWindow(sh, s.now())
 	pos, err := s.q.GetLatestShipmentPosition(ctx, db.GetLatestShipmentPositionParams{
 		TenantID: sh.TenantID, ShipmentID: sh.ID, DriverID: sh.DriverID, WindowStart: start,
 	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
 	if err != nil {
-		if !isNoRows(err) {
-			s.log.ErrorContext(ctx, "last position for the tracking page", logger.Err(err))
-		}
-		return customerapp.Fix{}, false
+		return nil, err
 	}
-	return customerapp.Fix{Lat: pos.Latitude, Lng: pos.Longitude, At: pos.RecordedAt}, true
-}
-
-// customerProof is a load's proof of delivery as its receiver sees it, or
-// nil when there is none.
-func (s *ShipmentService) customerProof(ctx context.Context, sh shipments.Shipment) *customer.Proof {
-	delivery, err := s.proofs.Accepted(ctx, sh.TenantID, sh.ID)
-	if err != nil {
-		s.log.ErrorContext(ctx, "proof for the confirmation page", logger.Err(err))
-	}
-	if delivery == nil {
-		return nil
-	}
-	return &customer.Proof{
-		ReceivedBy: delivery.ReceivedBy, RecordedAt: delivery.RecordedAt,
-		Signature: delivery.Signed, Photos: delivery.Photos,
-	}
-}
-
-// sign is an HMAC of value under the deployment's secret, for the cookie that
-// remembers a phone someone has proved they hold.
-func (c *core) sign(value string) string {
-	m := hmac.New(sha256.New, c.cfg.Secret)
-	m.Write([]byte(value))
-	return hex.EncodeToString(m.Sum(nil))
+	return &shipments.Seen{Lat: pos.Latitude, Lng: pos.Longitude, At: pos.RecordedAt}, nil
 }

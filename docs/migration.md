@@ -185,7 +185,7 @@ This repository stops serving HTML. Its only HTTP surfaces are `/api/v1/*`
 | `sms.go`, `mail.go`, `notify.go`; push, which is new | notify | phase 3 (push), the rewrite (done) |
 | `shipment.go`, `shipment_status.go`, `shipment_files.go`, `shipment_import.go`, `dispatch.go`, `convert.go` | shipments | phase 3 (moves from the driver), phase 4 (wave 5) |
 | `auth.go`, `accounts.go`, `users.go`, `verification.go` | identity (the rest), fleet (driver profile fields) | phase 3 (the driver's sign-in, devices), phase 4 (waves 2 to 4) |
-| `shipment_public.go` | customer | phase 4, wave 1 (done) |
+| `shipment_public.go`, `customer.go` (but for where the truck was last seen, which goes with tracking) | customer | phase 4, wave 1, and the rewrite (done) |
 | `reports.go`, and the read models in `sqlc/queries` | reports | phase 4, waves 3 and 6 |
 | `support.go` | support | phase 4, wave 3 |
 | `alerts.go`, `alert_rules.go`, the checks in `jobs.go` | alerts | phase 4, wave 7 |
@@ -196,7 +196,7 @@ This repository stops serving HTML. Its only HTTP surfaces are `/api/v1/*`
 | `health.go` | platform (the operator's) | phase 4, wave 8 |
 | `jobs.go` | the scheduler and each module's job handlers | with each module |
 
-Moved already: audit, tenancy, identity, fleet, proof, and of shipments its
+Moved already: audit, tenancy, identity, fleet, proof, customer, and of shipments its
 tables, history, rules, documents and charges, and booking, importing, editing,
 assigning, reopening, moving on, delivering and cancelling a load, writing
 about it, the list of them with its saved views, and a load's own page.
