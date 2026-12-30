@@ -848,6 +848,11 @@ What changed in each release, newest first.
   asked in one query that names the company and the load. A picture of a refused
   delivery that can't be deleted is now said in the log, and one that fails
   half-way through is cut off, as a document is. Clients see no difference.
+- **The customer module is rewritten** (`docs/rewrite.md`, step 5), and answers
+  its own operations: tracking a load, listing a phone's loads and confirming a
+  delivery, with what went wrong in the language of the page. Clients see no
+  difference, except that a body that isn't JSON is refused before the link it
+  was sent to is looked for.
 - **What the office does with a load is in the shipments module**
   (`docs/rewrite.md`, step 5), the first of its three parts: booking one, from
   a form or a file, changing what was booked, the estimate, giving loads to

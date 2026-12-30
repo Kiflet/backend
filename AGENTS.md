@@ -109,8 +109,9 @@ the plan, not from those.
   `shipment.<type>`; proof: the deliveries that drivers record, their pictures,
   uploaded first or not, and the office's review of those held
   (`proof/app.Proofs`, `Uploads`); driversync's feed; notify's texts, email and
-  pushes to drivers' phones; and customer: tracking and confirming a delivery,
-  for the pages and the API.
+  pushes to drivers' phones; and customer: tracking a load by its number, a
+  phone's loads, and confirming a delivery (`customer/app.Tracking`, `Lookups`,
+  `Confirmations`).
 - `internal/service`: the business rules not yet in a module. Handlers
   stay thin.
 - `internal/model`: plans and prices, and aliases of what moved to the

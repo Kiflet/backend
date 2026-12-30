@@ -108,7 +108,8 @@ func New(cfg *config.Config, raw *pgxpool.Pool, log *slog.Logger, opts Options) 
 	cookies := identityhttp.Cookies{Secure: cfg.SecureCookies()}
 	people := newIdentity(cfg, conns.pool, mods, svc, cookies, log)
 	ops := apihttp.Operations(operations{
-		auditOperations: newAuditLog(cfg, conns.pool, mods), fleetOperations: fleet.operations,
+		auditOperations:    newAuditLog(cfg, conns.pool, mods),
+		customerOperations: newCustomers(cfg, conns.pool, mods, svc, log), fleetOperations: fleet.operations,
 		identityOperations: people.operations, notifyOperations: notify.operations,
 		proofOperations:     newProofs(cfg, mods, loads),
 		shipmentsOperations: loads.operations, tenancyOperations: newSettings(cfg, mods, notify.wording),

@@ -137,7 +137,7 @@ func (s *Server) apiDriverList(w http.ResponseWriter, r *http.Request) {
 	for i, d := range drivers {
 		data[i] = apiDriver{
 			ID: d.ID.String(), Name: d.Name, Phone: deref(d.Phone), Active: d.Active,
-			ActiveShipments: d.Loads, LastSyncAt: utc(d.LastSyncAt()),
+			ActiveShipments: d.Loads, LastSyncAt: apihttp.UTC(d.LastSyncAt()),
 		}
 		if d.Vehicle != nil {
 			data[i].VehiclePlate = d.Vehicle.Plate

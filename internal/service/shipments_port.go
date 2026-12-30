@@ -6,7 +6,6 @@ import (
 
 	"github.com/google/uuid"
 
-	customerapp "github.com/kiflet/backend/internal/modules/customer/app"
 	"github.com/kiflet/backend/internal/modules/identity"
 	"github.com/kiflet/backend/internal/modules/shipments"
 	"github.com/kiflet/backend/internal/platform/database"
@@ -16,8 +15,14 @@ import (
 // Shipments is what this package needs of the shipments module
 // (shipments/app.Service), until what it does with it has moved there.
 type Shipments interface {
-	// Loads are what the customer module needs of it, which is made here.
-	customerapp.Loads
+	// ByTrackingNumber finds the one with a number, whichever company's it is.
+	ByTrackingNumber(ctx context.Context, conn database.Conn, trackingNumber string) (shipments.Shipment, error)
+
+	// GetForUpdate locks the shipment in conn's transaction.
+	GetForUpdate(ctx context.Context, conn database.Conn, tenantID, id uuid.UUID) (shipments.Shipment, error)
+
+	// Record writes a change in the shipment's history and publishes it.
+	Record(ctx context.Context, tx *database.Tx, a identity.Actor, sh shipments.Shipment, c shipments.Change) (bool, error)
 
 	// Get finds one of a company's shipments; one not there is ErrNoShipment.
 	Get(ctx context.Context, conn database.Conn, tenantID, id uuid.UUID) (shipments.Shipment, error)

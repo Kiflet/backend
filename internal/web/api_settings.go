@@ -248,7 +248,7 @@ func (s *Server) apiExport(w http.ResponseWriter, r *http.Request) {
 // ---------------------------------------------------------------------------
 
 func apiKeyJSON(k db.ApiKey) api.ApiKey {
-	out := api.ApiKey{Id: k.ID, Name: k.Name, Prefix: k.Prefix, CreatedAt: k.CreatedAt.UTC(), LastUsedAt: utc(k.LastUsedAt), RevokedAt: utc(k.RevokedAt), Actions: []string{}}
+	out := api.ApiKey{Id: k.ID, Name: k.Name, Prefix: k.Prefix, CreatedAt: k.CreatedAt.UTC(), LastUsedAt: apihttp.UTC(k.LastUsedAt), RevokedAt: apihttp.UTC(k.RevokedAt), Actions: []string{}}
 	if k.RevokedAt == nil {
 		out.Actions = append(out.Actions, "revoke")
 	}

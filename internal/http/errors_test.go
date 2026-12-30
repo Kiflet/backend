@@ -32,6 +32,9 @@ func TestErrorsInAmharic(t *testing.T) {
 	}{
 		{"in English", text.English, known, 400, []string{`"message":"That code isn't right."`}},
 		{"in Amharic", text.Amharic, known, 400, []string{`"message":"` + words, `"fields":{"code":"` + words}},
+		{"in the page's Amharic", text.English, In(text.Amharic, known), 400, []string{`"message":"` + words, `"fields":{"code":"` + words}},
+		{"in the page's English", text.Amharic, fmt.Errorf("a page: %w", In(text.English, known)), 400, []string{`"message":"That code isn't right."`}},
+		{"our own fault, on a page in Amharic", text.English, In(text.Amharic, errors.New("disk full")), 500, []string{`"message":"` + words}},
 		{"without words", text.Amharic, apperror.NotFound("Not found."), 404, []string{`"message":"Not found."`}},
 		{"a NUL character", text.English, fmt.Errorf("save: %w", &pgconn.PgError{Code: "22021"}), 400,
 			[]string{`"code":"validation_error"`, "a character we can't keep"}},
@@ -53,6 +56,13 @@ func TestErrorsInAmharic(t *testing.T) {
 				t.Errorf("logged: %s", log.String())
 			}
 		})
+	}
+}
+
+// TestIn: an error to say in a language is still the error that it is.
+func TestIn(t *testing.T) {
+	if gone := apperror.NotFound("Gone."); !errors.Is(In(text.Amharic, gone), gone) || !apperror.IsNotFound(In(text.Amharic, gone)) {
+		t.Error("an error to say in Amharic is another one")
 	}
 }
 

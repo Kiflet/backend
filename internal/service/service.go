@@ -15,7 +15,6 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/kiflet/backend/internal/db"
-	"github.com/kiflet/backend/internal/modules/customer"
 	"github.com/kiflet/backend/internal/modules/driversync"
 	"github.com/kiflet/backend/internal/modules/identity"
 	"github.com/kiflet/backend/internal/modules/shipments"
@@ -120,8 +119,6 @@ type Deps struct {
 // Services is the business layer.
 type Services struct {
 	Shipments *ShipmentService
-	// Customers is the customer module: tracking, and confirming a delivery.
-	Customers customer.Customers
 	// Fleet is the fleet module: vehicles and drivers.
 	Fleet Fleet
 	// ForFleet is what that module needs of the services.
@@ -174,7 +171,6 @@ func New(d Deps) *Services {
 	c.alerts = s.Alerts
 	s.Media = &MediaService{core: c, store: d.Storage}
 	s.Shipments = &ShipmentService{core: c}
-	s.Customers = newCustomers(s.Shipments)
 	s.Fleet, s.ForFleet = d.Fleet, ForFleet{core: c}
 	s.Billing = &BillingService{core: c, providers: d.Payments}
 	s.ForIdentity = ForIdentity{billing: s.Billing}
