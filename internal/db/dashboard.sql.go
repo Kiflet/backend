@@ -169,7 +169,7 @@ FROM broadcasts b
 LEFT JOIN broadcast_recipients r ON r.broadcast_id = b.id
 WHERE b.tenant_id = $1
 GROUP BY b.id
-ORDER BY b.created_at DESC
+ORDER BY b.created_at DESC, b.id
 LIMIT $2
 `
 
@@ -222,7 +222,7 @@ WHERE b.tenant_id = $1
   AND r.driver_id = $2
   AND ($3::uuid[] IS NULL OR b.id = ANY($3::uuid[]))
   AND b.created_at > $4
-ORDER BY b.created_at DESC
+ORDER BY b.created_at DESC, b.id
 LIMIT $5
 `
 
@@ -284,7 +284,7 @@ JOIN shipments s ON s.driver_id = u.id
 LEFT JOIN sync_metadata sm ON sm.driver_id = u.id
 WHERE u.tenant_id = $1 AND u.role = 'driver' AND u.is_active
 GROUP BY u.id, u.full_name, u.phone, sm.last_sync_at
-ORDER BY u.full_name
+ORDER BY u.full_name, u.id
 `
 
 type ListDriversOnTheRoadRow struct {

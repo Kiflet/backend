@@ -175,6 +175,11 @@ make lint                          # golangci-lint, node --check, gitleaks over 
   (tenant_id, id)`, and a `SET NULL` names its column.
   `TestReferencesCarryTheTenant` checks every reference; the few an
   operator makes across companies are listed there with the reason.
+- A list that is sorted ends with a column that no two of its rows share
+  (`ORDER BY created_at DESC, id`), or its rows change places from one look to the
+  next. One that something else settles says what above the query
+  (`-- order: <reason>`); `TestEveryListHasAnOrder` (`sqlc/`) checks. A load's
+  events have no such column on purpose: an ID would shuffle those of one moment.
 - A column that may be NULL is a pointer in Go, and `database.OrNull` and
   `OrZero` turn "no ID" or "no time" into one and back. sqlc can't tell that
   an expression may be NULL and types it as if it never were, so reading a

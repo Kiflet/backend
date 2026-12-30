@@ -68,6 +68,7 @@ RETURNING *;
 -- tenant: none, the outbound queue, which sends every company's texts.
 -- Texts due to be sent, for the sweeper to hand to RabbitMQ: retries whose
 -- time has come, and any whose message was lost. codes as in ClaimTexts.
+-- order: any, among those due at one moment: each is sent on its own.
 SELECT id FROM sms_messages
 WHERE status = 'queued' AND next_attempt_at <= NOW()
   AND (purpose IN ('otp', 'credential')) = sqlc.arg(codes)::bool
@@ -120,7 +121,7 @@ SELECT m.*, s.tracking_number
 FROM sms_messages m
 LEFT JOIN shipments s ON s.id = m.shipment_id AND s.tenant_id = m.tenant_id
 WHERE m.tenant_id = sqlc.arg(tenant_id)
-ORDER BY m.created_at DESC
+ORDER BY m.created_at DESC, m.id
 LIMIT sqlc.arg(most) OFFSET sqlc.arg(skip);
 
 -- name: CountTexts :one

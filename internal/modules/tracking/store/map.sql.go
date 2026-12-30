@@ -120,7 +120,7 @@ FROM shipments s
 LEFT JOIN users d ON d.id = s.driver_id
 WHERE s.tenant_id = $1
   AND s.status IN ('assigned', 'in_transit', 'delayed', 'arrived', 'issue')
-ORDER BY s.created_at DESC
+ORDER BY s.created_at DESC, s.id
 LIMIT 500
 `
 

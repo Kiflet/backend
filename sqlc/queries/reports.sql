@@ -7,6 +7,7 @@
 -- both.
 
 -- name: ReportDeliveriesPerDay :many
+-- order: a row for each day.
 SELECT (date_trunc('day', actual_delivery AT TIME ZONE sqlc.arg(tz)::text))::date AS day,
        COUNT(*)::bigint AS delivered,
        COUNT(*) FILTER (WHERE estimated_delivery IS NOT NULL AND actual_delivery <= estimated_delivery)::bigint AS on_time
@@ -92,9 +93,10 @@ WHERE u.tenant_id = sqlc.arg(tenant_id) AND u.role = 'driver'
 GROUP BY u.id, u.full_name, u.is_active
 HAVING COUNT(s.id) > 0
     OR (u.is_active AND sqlc.narg(origin)::text IS NULL AND sqlc.narg(destination)::text IS NULL)
-ORDER BY delivered DESC, u.full_name;
+ORDER BY delivered DESC, u.full_name, u.id;
 
 -- name: ReportRoutes :many
+-- order: a row for each two towns.
 SELECT COALESCE(origin_city, '—')::text AS origin_city,
        COALESCE(destination_city, '—')::text AS destination_city,
        COUNT(*)::bigint AS delivered,
@@ -110,10 +112,11 @@ WHERE tenant_id = sqlc.arg(tenant_id)
   AND (sqlc.narg(origin)::text IS NULL OR lower(origin_city) = lower(sqlc.narg(origin)::text))
   AND (sqlc.narg(destination)::text IS NULL OR lower(destination_city) = lower(sqlc.narg(destination)::text))
 GROUP BY 1, 2
-ORDER BY delivered DESC
+ORDER BY delivered DESC, origin_city, destination_city
 LIMIT 20;
 
 -- name: ReportCustomers :many
+-- order: a row for each customer.
 SELECT customer_name, customer_phone,
        COUNT(*)::bigint AS shipments,
        COUNT(*) FILTER (WHERE status = 'delivered')::bigint AS delivered,
@@ -126,12 +129,13 @@ WHERE tenant_id = sqlc.arg(tenant_id)
   AND (sqlc.narg(origin)::text IS NULL OR lower(origin_city) = lower(sqlc.narg(origin)::text))
   AND (sqlc.narg(destination)::text IS NULL OR lower(destination_city) = lower(sqlc.narg(destination)::text))
 GROUP BY customer_name, customer_phone
-ORDER BY shipments DESC
+ORDER BY shipments DESC, customer_name, customer_phone
 LIMIT 20;
 
 -- name: ReportCancellations :many
 -- Why shipments were cancelled, and how many of them after the cargo had
 -- left: a refused or returned load cost a trip.
+-- order: a row for each reason.
 SELECT COALESCE(status_reason, 'other')::text AS reason,
        COUNT(*)::bigint AS total,
        COUNT(*) FILTER (WHERE picked_up_at IS NOT NULL)::bigint AS on_road

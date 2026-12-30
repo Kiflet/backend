@@ -31,6 +31,7 @@ WHERE p.token = t.token AND p.ticket_id IS NULL;
 
 -- name: TicketsBefore :many
 -- tenant: none, the job asks Expo about every company's.
+-- order: any, among those of one moment: each is asked about on its own.
 SELECT token, ticket_id::text AS ticket_id FROM push_tokens
 WHERE ticket_id IS NOT NULL AND ticket_at < sqlc.arg(before)
 ORDER BY ticket_at

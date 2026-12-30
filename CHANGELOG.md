@@ -99,6 +99,12 @@ What changed in each release, newest first.
   company's first dashboard had connected, so one sent in between went nowhere, and
   the page showed what was no longer so until the next change. The connection now
   opens once the updates come, or after three seconds if RabbitMQ is away.
+- **Lists keep their order** (`docs/rewrite.md`, section 10). The reports' twenty
+  customers and routes, the texts, alerts, invoices, drivers, documents and thirty
+  other lists were sorted by a count, a name or a time alone, so rows that share it
+  could change places from one look to the next, and a row could be on two pages or
+  on none. Each has something last now that settles it, and a test asks it of every
+  query.
 - **The audit log has words for five more actions** (`docs/rewrite.md`, section
   10): adding and removing a shipment's document or charge, and reminding a driver
   of their licence. They were read as their codes, and the operator couldn't

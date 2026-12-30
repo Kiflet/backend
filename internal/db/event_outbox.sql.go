@@ -37,6 +37,7 @@ type ClaimOutboxEventsRow struct {
 // The next events to publish, oldest first. Run in a transaction that
 // marks them sent or failed before it commits; SKIP LOCKED lets a second
 // relay take others instead of waiting.
+// order: any, among one change's events: who hears of them can't count on which is first.
 func (q *Queries) ClaimOutboxEvents(ctx context.Context, maxEvents int32) ([]ClaimOutboxEventsRow, error) {
 	rows, err := q.db.Query(ctx, claimOutboxEvents, maxEvents)
 	if err != nil {

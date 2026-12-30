@@ -228,6 +228,7 @@ type ListDriverMessagesRow struct {
 // Notes and messages a dispatcher addressed to this driver, not the
 // driver's own: those the driver's feed names (ids), or with none named
 // the newest since a time, for a full download.
+// order: events are only added, so those of one moment stay as they were written.
 func (q *Queries) ListDriverMessages(ctx context.Context, arg ListDriverMessagesParams) ([]ListDriverMessagesRow, error) {
 	rows, err := q.db.Query(ctx, listDriverMessages,
 		arg.TenantID,
@@ -286,6 +287,7 @@ type ListPublicShipmentEventsRow struct {
 // tenant: none, the public tracking page: a load found by its tracking number.
 // A move told by SMS is shown once its time is known as the app dated it,
 // not as the text arrived.
+// order: events are only added, so those of one moment stay as they were written.
 func (q *Queries) ListPublicShipmentEvents(ctx context.Context, shipmentID uuid.UUID) ([]ListPublicShipmentEventsRow, error) {
 	rows, err := q.db.Query(ctx, listPublicShipmentEvents, shipmentID)
 	if err != nil {
@@ -324,6 +326,7 @@ type ListShipmentEventsParams struct {
 	TenantID   uuid.UUID `db:"tenant_id" json:"tenant_id"`
 }
 
+// order: events are only added, so those of one moment stay as they were written.
 func (q *Queries) ListShipmentEvents(ctx context.Context, arg ListShipmentEventsParams) ([]ShipmentEvent, error) {
 	rows, err := q.db.Query(ctx, listShipmentEvents, arg.ShipmentID, arg.TenantID)
 	if err != nil {
@@ -445,6 +448,7 @@ type ListTenantActivityRow struct {
 
 // What was saved last comes first; of one change's own events, saved at the
 // same moment, the one that happened last.
+// order: events are only added, so those of one moment stay as they were written.
 func (q *Queries) ListTenantActivity(ctx context.Context, arg ListTenantActivityParams) ([]ListTenantActivityRow, error) {
 	rows, err := q.db.Query(ctx, listTenantActivity, arg.TenantID, arg.Limit)
 	if err != nil {

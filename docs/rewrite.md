@@ -479,11 +479,11 @@ would carry over. Each is fixed in a pull request of its own, with a test:
    RabbitMQ for a company's live updates once its first dashboard has
    connected (`pkg/broker/live.go`), so one sent in between goes nowhere.
    The connection should open once updates reach it.
-6. **Lists change their order from one look to the next.** The reports'
-   customers and routes are sorted by a count only, and so are cut off after
-   twenty at a different one each time; texts of the same instant have no
-   order either, nor had loads (fixed). Each needs a last column that settles
-   it.
+6. **Lists change their order from one look to the next** (fixed). The
+   reports' customers and routes are sorted by a count only, and so are cut off
+   after twenty at a different one each time; texts of the same instant have no
+   order either, nor had loads. Each needs a last column that settles it, which
+   `TestEveryListHasAnOrder` (`sqlc/`) now asks of every query that sorts.
 7. **A setting that is neither true nor false counts as its default** (fixed).
    `TRUST_PROXY=yes` leaves the proxy untrusted, so every request seems to
    come from it, and nothing says so (`internal/platform/config/env.go`,

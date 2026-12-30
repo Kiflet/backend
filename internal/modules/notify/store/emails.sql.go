@@ -128,6 +128,7 @@ LIMIT $1
 `
 
 // tenant: none, the outbound queue, which sends every company's mail.
+// order: any, among those due at one moment: each is sent on its own.
 func (q *Queries) DueEmails(ctx context.Context, most int32) ([]uuid.UUID, error) {
 	rows, err := q.db.Query(ctx, dueEmails, most)
 	if err != nil {

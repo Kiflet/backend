@@ -43,4 +43,4 @@ LEFT JOIN alert_rules r ON r.tenant_id = s.tenant_id
 WHERE s.status IN ('in_transit', 'delayed', 'arrived', 'issue')
   AND COALESCE(r.offline_on, true)
   AND GREATEST(sm.last_sync_at, s.status_changed_at, s.created_at) < NOW() - make_interval(mins => COALESCE(r.offline_minutes, 240))
-ORDER BY s.driver_id, s.status_changed_at DESC;
+ORDER BY s.driver_id, s.status_changed_at DESC, s.id;

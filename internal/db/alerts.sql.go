@@ -325,7 +325,7 @@ WHERE a.tenant_id = $1
   AND (cardinality($3::text[]) = 0 OR a.severity = ANY($3::text[]))
   AND ($4::text IS NULL OR a.alert_type = $4::text)
   AND ($5::timestamptz IS NULL OR a.acknowledged_at >= $5::timestamptz)
-ORDER BY a.created_at DESC
+ORDER BY a.created_at DESC, a.id
 LIMIT $7 OFFSET $6
 `
 

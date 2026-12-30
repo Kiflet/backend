@@ -119,6 +119,7 @@ type TicketsBeforeRow struct {
 }
 
 // tenant: none, the job asks Expo about every company's.
+// order: any, among those of one moment: each is asked about on its own.
 func (q *Queries) TicketsBefore(ctx context.Context, arg TicketsBeforeParams) ([]TicketsBeforeRow, error) {
 	rows, err := q.db.Query(ctx, ticketsBefore, arg.Before, arg.MaxTickets)
 	if err != nil {

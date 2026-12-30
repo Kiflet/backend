@@ -110,7 +110,7 @@ WHERE u.tenant_id = $1
   AND ($4::text IS NULL
        OR u.full_name ILIKE '%' || $4::text || '%'
        OR u.phone ILIKE '%' || $4::text || '%')
-ORDER BY u.is_active DESC, u.full_name
+ORDER BY u.is_active DESC, u.full_name, u.id
 `
 
 type ListDriversParams struct {

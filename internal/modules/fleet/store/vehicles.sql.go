@@ -205,7 +205,7 @@ func (q *Queries) ListPlates(ctx context.Context, arg ListPlatesParams) ([]ListP
 const listVehicleDrivers = `-- name: ListVehicleDrivers :many
 SELECT id, full_name, is_active FROM users
 WHERE vehicle_id = $1 AND tenant_id = $2 AND role = 'driver'
-ORDER BY is_active DESC, full_name
+ORDER BY is_active DESC, full_name, id
 `
 
 type ListVehicleDriversParams struct {

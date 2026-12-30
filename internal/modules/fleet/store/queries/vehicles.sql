@@ -15,7 +15,7 @@ FOR NO KEY UPDATE;
 -- The drivers who have a vehicle as their usual one.
 SELECT id, full_name, is_active FROM users
 WHERE vehicle_id = sqlc.arg(vehicle_id) AND tenant_id = sqlc.arg(tenant_id) AND role = 'driver'
-ORDER BY is_active DESC, full_name;
+ORDER BY is_active DESC, full_name, id;
 
 -- name: ListActiveVehiclesByTenant :many
 SELECT * FROM vehicles

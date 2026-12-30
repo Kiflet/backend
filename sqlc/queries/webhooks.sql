@@ -14,7 +14,7 @@ SELECT e.*,
        COALESCE((SELECT MAX(d.delivered_at) FROM webhook_deliveries d WHERE d.endpoint_id = e.id), '0001-01-01 00:00:00+00')::timestamptz AS last_delivered_at
 FROM webhook_endpoints e
 WHERE e.tenant_id = $1
-ORDER BY e.created_at;
+ORDER BY e.created_at, e.id;
 
 -- name: CountWebhookEndpoints :one
 SELECT COUNT(*) FROM webhook_endpoints WHERE tenant_id = $1;
@@ -147,6 +147,7 @@ RETURNING *;
 -- name: DueWebhookIDs :many
 -- tenant: none, the webhook queue, which delivers every company's events.
 -- Not a paused endpoint's: they would go round until it is resumed.
+-- order: any, among those due at one moment: each is sent on its own.
 SELECT d.id FROM webhook_deliveries d
 JOIN webhook_endpoints e ON e.id = d.endpoint_id
 WHERE d.status = 'queued' AND d.next_attempt_at <= NOW() AND e.active

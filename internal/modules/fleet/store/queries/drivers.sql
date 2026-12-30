@@ -54,7 +54,7 @@ WHERE u.tenant_id = sqlc.arg(tenant_id)
   AND (sqlc.narg(search)::text IS NULL
        OR u.full_name ILIKE '%' || sqlc.narg(search)::text || '%'
        OR u.phone ILIKE '%' || sqlc.narg(search)::text || '%')
-ORDER BY u.is_active DESC, u.full_name;
+ORDER BY u.is_active DESC, u.full_name, u.id;
 
 -- name: SetDriverProfile :exec
 -- A driver's usual vehicle, and the last day their licence holds; null is none.
