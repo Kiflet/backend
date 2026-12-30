@@ -9,7 +9,7 @@
 #   types or picks are strings here, which the use case reads.
 # - A yes or no that is left out must be refused, not read as no.
 # - What the estimate needs is refused together, with one message, and an ID in
-#   a query with the words for what it is of.
+#   a query, or of a load's document or charge, with the words for what it is of.
 overlay: 1.0.0
 info:
   title: Kiflet API, for its Go types
@@ -42,6 +42,14 @@ actions:
 - target: $.components.parameters['ShipmentDriver', 'ShipmentVehicle', 'ShipmentFrom', 'ShipmentTo'].schema
   update: {x-go-type: string}
 - target: $.paths['/shipments'].get.parameters[?(@.name == 'driver_id' || @.name == 'created_from' || @.name == 'created_to')].schema
+  update: {x-go-type: string}
+- target: $.paths['/shipments/{ref}/documents'].post.parameters[?(@.name == 'kind')]
+  update: {required: false}
+- target: $.paths['/shipments/{ref}/documents/{document}'].parameters[?(@.name == 'document')].schema
+  update: {x-go-type: string}
+- target: $.paths['/shipments/{ref}/documents/{document}'].get.parameters[?(@.name == 'download')].schema
+  update: {x-go-type: string}
+- target: $.paths['/shipments/{ref}/charges/{charge}'].parameters[?(@.name == 'charge')].schema
   update: {x-go-type: string}
 - target: $.paths['/shipments/options'].get.parameters[?(@.name == 'shipment')].schema
   update: {x-go-type: string}

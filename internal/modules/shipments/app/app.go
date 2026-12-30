@@ -1,6 +1,6 @@
 // Package app is the shipments module's use cases, on Postgres. Dispatch is what
-// the office does with its loads, Moves how they get on, and Notes what is written
-// about them. Service is what the rest of the app reads and changes of them.
+// the office does with its loads, Moves how they get on, Notes what is written about
+// them, and Papers what is kept with them. Service is what the rest of the app reads and changes of them.
 package app
 
 import (

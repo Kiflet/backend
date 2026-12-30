@@ -120,7 +120,7 @@ func CheckCharge(description string, santim int64) (string, error) {
 		return "", apperror.Invalid("description", "Describe the charge in 120 letters or fewer.")
 	}
 	if santim == 0 || santim >= MaxCharge || santim <= -MaxCharge {
-		return "", apperror.Invalid("amount", "Enter an amount in birr; a discount is negative.")
+		return "", apperror.Invalid("amount_santim", "Enter an amount in birr; a discount is negative.")
 	}
 	return description, nil
 }

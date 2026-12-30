@@ -14,6 +14,7 @@ import (
 	"unicode"
 
 	"github.com/kiflet/backend/internal/model"
+	"github.com/kiflet/backend/internal/modules/shipments/domain"
 	"github.com/kiflet/backend/internal/platform/database"
 	"github.com/kiflet/backend/internal/platform/money"
 	"github.com/kiflet/backend/internal/platform/spreadsheet"
@@ -198,7 +199,7 @@ it from the shipment's page while it is kept.
 
 	err = writeCSV(zw, "documents.csv", []string{"Tracking number", "Kind", "Name", "Size (bytes)", "Added by", "Added", "File"}, len(ex.Documents), func(i int) []string {
 		d := ex.Documents[i]
-		return []string{d.TrackingNumber, service.DocumentKindLabel(d.Kind), spreadsheet.Text(d.Name), strconv.Itoa(int(d.SizeBytes)), spreadsheet.Text(d.UploadedByName), ts(database.OrNull(d.CreatedAt)), docFiles[i]}
+		return []string{d.TrackingNumber, domain.DocumentKindLabel(d.Kind), spreadsheet.Text(d.Name), strconv.Itoa(int(d.SizeBytes)), spreadsheet.Text(d.UploadedByName), ts(database.OrNull(d.CreatedAt)), docFiles[i]}
 	})
 	if err != nil {
 		return err

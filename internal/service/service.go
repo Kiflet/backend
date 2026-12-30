@@ -88,8 +88,6 @@ type Deps struct {
 	// Bus carries the events modules publish to the modules that react:
 	// the one the modules were made with. The services subscribe to it.
 	Bus events.Bus
-	// ShipmentFiles are shipments' documents and charges.
-	ShipmentFiles ShipmentFiles
 	// Moves and Notes are the shipments module's too, which the driver's app
 	// and a proof of delivery call.
 	Moves Moves
@@ -164,7 +162,7 @@ func New(d Deps) *Services {
 	if d.Publisher == nil {
 		d.Publisher = nopPublisher{}
 	}
-	c := &core{pool: d.Pool, direct: d.Direct, q: db.New(d.Pool), log: d.Log, pub: d.Publisher, now: d.Now, cfg: d.Settings, auditLog: d.Audit, companies: d.Companies, sessions: d.Sessions, codes: d.Codes, access: d.Access, users: d.Users, fleet: d.Fleet, shipmentData: d.Shipments, shipmentFiles: d.ShipmentFiles, moves: d.Moves, notes: d.Notes, feed: d.Feed, devices: d.Devices, pushes: d.Pushes, texts: d.Texts, emails: d.Emails, uploads: d.Uploads,
+	c := &core{pool: d.Pool, direct: d.Direct, q: db.New(d.Pool), log: d.Log, pub: d.Publisher, now: d.Now, cfg: d.Settings, auditLog: d.Audit, companies: d.Companies, sessions: d.Sessions, codes: d.Codes, access: d.Access, users: d.Users, fleet: d.Fleet, shipmentData: d.Shipments, moves: d.Moves, notes: d.Notes, feed: d.Feed, devices: d.Devices, pushes: d.Pushes, texts: d.Texts, emails: d.Emails, uploads: d.Uploads,
 		positions: d.Positions, bus: d.Bus, work: d.Work}
 
 	s := &Services{Uploads: d.Uploads}
@@ -217,16 +215,15 @@ type core struct {
 	fleet     Fleet
 	// shipmentData is the shipments module; shipments is a field of
 	// some services already (the ShipmentService they call).
-	shipmentData  Shipments
-	shipmentFiles ShipmentFiles
-	moves         Moves
-	notes         Notes
-	feed          driversync.Feed
-	devices       driversync.Devices
-	pushes        Pushes
-	texts         Texts
-	emails        Emails
-	uploads       proof.Uploads
+	shipmentData Shipments
+	moves        Moves
+	notes        Notes
+	feed         driversync.Feed
+	devices      driversync.Devices
+	pushes       Pushes
+	texts        Texts
+	emails       Emails
+	uploads      proof.Uploads
 	// positions and outbox: see Deps.
 	positions PositionQueue
 	bus       events.Bus

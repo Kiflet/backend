@@ -100,7 +100,7 @@ func New(cfg *config.Config, raw *pgxpool.Pool, log *slog.Logger, opts Options) 
 	svc := service.New(deps)
 	fleet := newFleet(cfg, conns.pool, mods, svc)
 	svc.Jobs.CheckPapers = fleet.papers.Check
-	loads := newShipments(cfg, conns.pool, mods, svc)
+	loads := newShipments(cfg, conns.pool, mods, svc, outside.storage, log)
 	notify := newNotify(cfg, conns.pool, bus, mods, log)
 	cookies := identityhttp.Cookies{Secure: cfg.SecureCookies()}
 	people := newIdentity(cfg, conns.pool, mods, svc, cookies, log)
@@ -110,8 +110,8 @@ func New(cfg *config.Config, raw *pgxpool.Pool, log *slog.Logger, opts Options) 
 		shipmentsOperations: loads.operations, tenancyOperations: newSettings(cfg, mods, notify.wording),
 	}, apihttp.NewErrors(log))
 	served := web.Modules{
-		Operations: ops, Board: loads.board, Texts: notify.callbacks, Companies: mods.companies,
-		Sessions: mods.sessions, Access: mods.access, Cookies: cookies,
+		Operations: ops, Board: loads.board, Papers: loads.papers, Texts: notify.callbacks,
+		Companies: mods.companies, Sessions: mods.sessions, Access: mods.access, Cookies: cookies,
 	}
 	srv, err := web.New(cfg, svc, conns.pool, hub, conns.redis, served, log)
 	if err != nil {
