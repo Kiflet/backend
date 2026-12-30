@@ -94,6 +94,11 @@ What changed in each release, newest first.
 
 ### Fixed
 
+- **A company's own system is told when its filter is wrong** (`docs/rewrite.md`,
+  section 10). `GET /api/v1/shipments` passed over a `driver_id`, a `priority` or
+  a `sort` that it couldn't read and answered with every load. It refuses them
+  now, naming the parameter, as the dashboard's list does. One sent empty still
+  narrows nothing.
 - **A load can be changed straight after it leaves** (`docs/rewrite.md`,
   section 10). The answer to "In transit" gave a version that was already old
   when working out the arrival had raised it again, so the next change made from
