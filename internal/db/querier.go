@@ -95,24 +95,6 @@ type Querier interface {
 	// The people running Kiflet: every company's audit log, support tickets
 	// and the background jobs (FR-042 AC-042.7, FR-049).
 	CreateSupportTicket(ctx context.Context, arg CreateSupportTicketParams) (SupportTicket, error)
-	// tenant: none, a batch holds many companies' fixes, each with its own
-	// tenant_id, checked when its phone synced.
-	// Many syncs' GPS fixes in one statement: a phone back from a day without
-	// signal sends thousands, and a tracking worker takes hundreds of phones'
-	// syncs at a time. The arrays run in parallel, one element a fix, with -1
-	// standing for a missing number, since an array here can't hold NULL.
-	//
-	// client_id is the ID the phone gave the fix. A phone that never heard the
-	// answer sends the fix again, and its time comes out a moment apart from the
-	// first, the phone's clock being measured anew with each request: a fix of
-	// the driver's with the same ID within two minutes is the same one. Two
-	// workers given one sync at once have the same times, and the key stops the
-	// second.
-	// A look into the key for each fix (LIMIT keeps it one, whatever the
-	// planner thinks of the batch).
-	// A driver's fixes side by side, as they are read; and two workers given
-	// the same sync wait for each other instead of deadlocking.
-	CreateTrackingEvents(ctx context.Context, arg CreateTrackingEventsParams) error
 	// Webhooks (FR-047): a company's endpoints, and the outbox of messages to
 	// them.
 	CreateWebhookEndpoint(ctx context.Context, arg CreateWebhookEndpointParams) (WebhookEndpoint, error)
@@ -137,10 +119,6 @@ type Querier interface {
 	// tenant: none, deleting the company itself, by its ID, inside purgeTx.
 	DeleteTenant(ctx context.Context, id uuid.UUID) error
 	DeleteWebhookEndpoint(ctx context.Context, arg DeleteWebhookEndpointParams) (WebhookEndpoint, error)
-	// tenant: none, tracking partitions are shared by every company.
-	// Retention: drops each day's partition that ends before the cut-off, and
-	// deletes older rows from the default partition. Returns how many days.
-	DropOldTrackingPartitions(ctx context.Context, before time.Time) (int32, error)
 	// tenant: none, the webhook queue, which delivers every company's events.
 	// Not a paused endpoint's: they would go round until it is resumed.
 	DueWebhookIDs(ctx context.Context, maxMessages int32) ([]uuid.UUID, error)
@@ -181,13 +159,6 @@ type Querier interface {
 	// A payer quotes the number to a provider, which asks us about it. Numbers
 	// are the platform's and unique, so this finds one company's invoice.
 	GetInvoiceByNumber(ctx context.Context, number string) (Invoice, error)
-	GetLatestDriverLocation(ctx context.Context, arg GetLatestDriverLocationParams) (GetLatestDriverLocationRow, error)
-	// The fleet map: where each active driver was last seen, within a week.
-	GetLatestDriverLocations(ctx context.Context, tenantID uuid.UUID) ([]GetLatestDriverLocationsRow, error)
-	// Where a shipment on the road was last seen, for the public tracking page:
-	// its driver's newest position, or one sent for the shipment itself by a
-	// driver who had it before.
-	GetLatestShipmentPosition(ctx context.Context, arg GetLatestShipmentPositionParams) (GetLatestShipmentPositionRow, error)
 	// The oldest unpaid renewal or usage invoice: what read-only mode hangs on.
 	GetOldestDebt(ctx context.Context, tenantID *uuid.UUID) (Invoice, error)
 	// The plan choice waiting for payment, if any. There is at most one.
@@ -223,11 +194,6 @@ type Querier interface {
 	// taken.
 	LeaseJob(ctx context.Context, arg LeaseJobParams) (bool, error)
 	ListAPIKeys(ctx context.Context, tenantID uuid.UUID) ([]ApiKey, error)
-	// Shipments with what other modules know of them (who drives, which
-	// vehicle, positions, alert rules, proofs): read models for
-	// the map and the timed checks, which move to reports. The shipments
-	// table is the shipments module's (internal/modules/shipments).
-	ListActiveShipmentsForMap(ctx context.Context, tenantID uuid.UUID) ([]ListActiveShipmentsForMapRow, error)
 	// Office staff who asked to have alerts of this type emailed to them, at a
 	// confirmed address.
 	ListAlertEmailRecipients(ctx context.Context, arg ListAlertEmailRecipientsParams) ([]ListAlertEmailRecipientsRow, error)
@@ -262,6 +228,10 @@ type Querier interface {
 	// Unpaid renewal and usage invoices past their due date, until the company
 	// has been told it is read-only.
 	ListOverdueDebts(ctx context.Context, dueAt time.Time) ([]Invoice, error)
+	// Shipments with what other modules know of them (who drives, which
+	// vehicle, positions, alert rules, proofs): read models for
+	// the map and the timed checks, which move to reports. The shipments
+	// table is the shipments module's (internal/modules/shipments).
 	// Across tenants: the job that raises ETA alerts runs once for the platform.
 	// Only loads on the road can be late; one not yet collected is caught by
 	// ListPickupOverdue. The episode identifies the ETA the alert is about.
@@ -299,13 +269,6 @@ type Querier interface {
 	// that can be told from GPS alone (FR-033). The episode, the six-hour
 	// window of the latest fix, raises at most one alert per load that often.
 	ListRouteDeviations(ctx context.Context) ([]ListRouteDeviationsRow, error)
-	// A truck carries several shipments at once and its pings are attributed to
-	// only one of them, so a shipment's route is the driver's track over the time
-	// the shipment was on board, plus anything explicitly tagged to it.
-	// The newest max_points positions, oldest first, so a long trip still ends
-	// where the truck is now. None is from before the shipment was booked or
-	// on board (not_before), which spares looking in every day's partition.
-	ListShipmentRoute(ctx context.Context, arg ListShipmentRouteParams) ([]ListShipmentRouteRow, error)
 	// tenant: none, anonymising, across every company, loads past retention.
 	// Shipments that finished before the keeping period ended and still hold
 	// customer and delivery details (AC-041.2, AC-041.3). Across companies: the
@@ -342,10 +305,6 @@ type Querier interface {
 	ListWebhookDeliveries(ctx context.Context, arg ListWebhookDeliveriesParams) ([]ListWebhookDeliveriesRow, error)
 	// One that has delivered nothing did so last at Go's zero time.
 	ListWebhookEndpoints(ctx context.Context, tenantID uuid.UUID) ([]ListWebhookEndpointsRow, error)
-	// tenant: none, as CreateTrackingEvents.
-	// What is known of where these drivers are, held until the transaction
-	// ends, so that two workers with positions of one driver take turns.
-	LockDriverPositions(ctx context.Context, driverIds []uuid.UUID) ([]LockDriverPositionsRow, error)
 	LockInvoice(ctx context.Context, arg LockInvoiceParams) (Invoice, error)
 	// tenant: none, a provider quotes the invoice by its number, which is unique across companies; the invoice carries its company.
 	LockInvoiceByNumber(ctx context.Context, number string) (Invoice, error)
@@ -355,10 +314,6 @@ type Querier interface {
 	// A provider's notification carries only our reference. References are
 	// random and unique, so this finds one company's payment.
 	LockPaymentByReference(ctx context.Context, reference string) (Payment, error)
-	// tenant: none, tracking partitions are shared by every company.
-	// Makes the partitions of the days ahead, and those of recent days whose
-	// positions wait in the default partition. Returns how many it made.
-	MaintainTrackingPartitions(ctx context.Context, arg MaintainTrackingPartitionsParams) (int32, error)
 	MarkAlertsSeen(ctx context.Context, arg MarkAlertsSeenParams) error
 	// A plan's period runs from when it is paid for, so a subscription invoice
 	// gets its dates on payment, and a renewal paid after read-only mode began
@@ -433,13 +388,6 @@ type Querier interface {
 	// Which alert types a member of staff is emailed and texted.
 	SetAlertChannels(ctx context.Context, arg SetAlertChannelsParams) error
 	SetAlertEmails(ctx context.Context, arg SetAlertEmailsParams) error
-	// tenant: none, as CreateTrackingEvents.
-	// Keeps each driver's newest position for the fleet map, and since when
-	// they have been standing there. An older fix, from a phone sending what it
-	// saved while offline, changes nothing. A driver is in the arrays once; -1
-	// stands for a missing number. Returns the drivers who moved.
-	// In one order, so that two workers never wait for each other.
-	SetDriverPositions(ctx context.Context, arg SetDriverPositionsParams) ([]uuid.UUID, error)
 	// tenant: none, the company itself, by its ID; the caller holds it from the principal or the payment.
 	SetEnterpriseOffer(ctx context.Context, arg SetEnterpriseOfferParams) error
 	// tenant: none, a payment the caller has already found, by its ID.

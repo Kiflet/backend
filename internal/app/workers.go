@@ -28,6 +28,8 @@ type workers struct {
 	texts  *notifyapp.Texts
 	emails *notifyapp.Emails
 	svc    *service.Services
+	// tracking stores the positions, and tells the dashboards of them.
+	tracking trackingModule
 	// noJobs leaves out the scheduler (Options).
 	noJobs bool
 	log    *slog.Logger
@@ -49,7 +51,7 @@ func (w workers) loops() []loop {
 	// Positions are stored by the workers, or by the web processes when
 	// RabbitMQ can't take them.
 	if roles.Has("web") || roles.Has("worker") {
-		out = append(out, w.svc.Tracking.RunLive)
+		out = append(out, w.tracking.live.Run)
 	}
 	if roles.Has("worker") {
 		out = append(out, w.senders()...)
@@ -80,7 +82,7 @@ func (w workers) consumers() []loop {
 	var out []loop
 	if w.queues.positions != nil {
 		out = append(out, func(ctx context.Context) {
-			b.Consume(ctx, "tracking.ingest", trackingPrefetch, storePositions(w.svc.Tracking))
+			b.Consume(ctx, "tracking.ingest", trackingPrefetch, storePositions(w.tracking.positions))
 		})
 	}
 	for kind, deliver := range map[work.Kind]func(context.Context, []uuid.UUID) error{

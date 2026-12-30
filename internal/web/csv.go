@@ -7,32 +7,11 @@ import (
 	"net/http"
 	"strconv"
 
-	"github.com/kiflet/backend/internal/db"
 	"github.com/kiflet/backend/internal/model"
 	"github.com/kiflet/backend/internal/modules/shipments"
 	"github.com/kiflet/backend/internal/platform/spreadsheet"
 	"github.com/kiflet/backend/internal/service"
 )
-
-func (s *Server) writePositionsCSV(w http.ResponseWriter, sh shipments.Shipment, track []db.ListShipmentRouteRow) {
-	w.Header().Set("Content-Type", "text/csv; charset=utf-8")
-	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s-locations.csv"`, sh.TrackingNumber))
-	_, _ = w.Write([]byte("\xEF\xBB\xBF"))
-	cw := csv.NewWriter(w)
-	_ = cw.Write([]string{"Recorded", "Latitude", "Longitude", "Accuracy (m)", "Speed (km/h)", "Battery (%)", "Kind"})
-	for _, pt := range track {
-		battery := ""
-		if pt.BatteryLevel != nil {
-			battery = strconv.Itoa(int(*pt.BatteryLevel))
-		}
-		_ = cw.Write([]string{
-			pt.RecordedAt.In(s.cfg.Timezone).Format("2006-01-02 15:04:05"),
-			strconv.FormatFloat(pt.Latitude, 'f', 6, 64), strconv.FormatFloat(pt.Longitude, 'f', 6, 64),
-			spreadsheet.Number(toFloat(pt.AccuracyMeters)), spreadsheet.Number(toFloat(pt.SpeedKph)), battery, "gps_ping",
-		})
-	}
-	cw.Flush()
-}
 
 func writeCSV(zw *zip.Writer, name string, header []string, n int, row func(int) []string) error {
 	w, err := zw.Create(name)

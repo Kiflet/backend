@@ -174,24 +174,6 @@ func (f ForFleet) DriverRecord(
 	}, err
 }
 
-// LastPosition is where a driver's phone last was; nil for one never seen.
-func (f ForFleet) LastPosition(ctx context.Context, tenantID, driverID uuid.UUID) (*fleet.Position, error) {
-	at, err := f.core.q.GetLatestDriverLocation(ctx, db.GetLatestDriverLocationParams{
-		TenantID: tenantID, DriverID: driverID,
-	})
-	if isNoRows(err) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	out := &fleet.Position{Lat: at.Latitude, Lng: at.Longitude, At: at.RecordedAt}
-	if at.SpeedKph != nil {
-		out.SpeedKph = new(float64(*at.SpeedKph))
-	}
-	return out, nil
-}
-
 // RecentLoads are the latest loads a vehicle carried, newest first.
 func (f ForFleet) RecentLoads(ctx context.Context, tenantID, vehicleID uuid.UUID, limit int32) ([]fleet.Load, error) {
 	rows, err := f.core.q.ListRecentShipmentsByVehicle(ctx, db.ListRecentShipmentsByVehicleParams{

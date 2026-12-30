@@ -290,7 +290,7 @@ func (j *Jobs) Retention(ctx context.Context) error {
 
 	shipments, err := j.data.AnonymiseFinished(ctx, now.Add(-j.cfg.RetainShipments))
 	some("customer details of old shipments", int64(shipments), err)
-	days, err := j.q.DropOldTrackingPartitions(ctx, before(retainTracking))
+	days, err := j.partitions.Drop(ctx, before(retainTracking))
 	some("days of positions", int64(days), err)
 	part("sent events", j.q.DeleteSentOutboxEvents(ctx, new(before(retainOutbox))))
 	part("messages handled", j.q.DeleteOldProcessedMessages(ctx, before(retainProcessed)))
@@ -317,14 +317,12 @@ func (j *Jobs) Retention(ctx context.Context) error {
 // their partition existed. It runs hourly with retention, so a missed run
 // leaves a week of margin.
 func (j *Jobs) TrackingPartitions(ctx context.Context) error {
-	made, err := j.q.MaintainTrackingPartitions(ctx, db.MaintainTrackingPartitionsParams{
-		DaysAhead: partitionsAhead, KeepDays: int32(retainTracking / (24 * time.Hour)),
-	})
+	made, err := j.partitions.Make(ctx, partitionsAhead, retainTracking)
 	if err != nil {
 		return err
 	}
 	if made > 0 {
-		j.log.InfoContext(ctx, "made tracking partitions", slog.Int("partitions", int(made)))
+		j.log.InfoContext(ctx, "made tracking partitions", slog.Int("partitions", made))
 	}
 	return nil
 }

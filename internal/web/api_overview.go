@@ -7,7 +7,6 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
-	"github.com/oapi-codegen/runtime/types"
 
 	"github.com/kiflet/backend/internal/db"
 	"github.com/kiflet/backend/internal/model"
@@ -40,7 +39,7 @@ func (s *Server) mountOverviewAPI(r chi.Router) {
 	r.Group(func(r chi.Router) {
 		r.Use(appOnly, s.requireSession, s.requireOwnPassword, s.requireCompany)
 		r.Get("/overview", s.apiOverview)
-		r.Get("/map/fleet", s.apiFleetMap)
+		r.Get("/map/fleet", asStaff(s.ops.GetFleetMap))
 	})
 }
 
@@ -86,7 +85,7 @@ func (s *Server) overview(r *http.Request) (*api.Overview, error) {
 	if err != nil {
 		return nil, err
 	}
-	pins, err := s.svc.Tracking.Drivers(ctx, tenant.ID)
+	seen, err := s.whereabouts.LastPositions(ctx, tenant.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -127,9 +126,8 @@ func (s *Server) overview(r *http.Request) (*api.Overview, error) {
 		return database.OrZero(b.LastSyncAt()).Compare(database.OrZero(a.LastSyncAt()))
 	})
 	out.FreeDriverCount = len(free)
-	at := service.PinsByDriver(pins)
 	for _, d := range free[:min(len(free), overviewFree)] {
-		out.FreeDrivers = append(out.FreeDrivers, freeDriver(d, at[d.ID.String()]))
+		out.FreeDrivers = append(out.FreeDrivers, freeDriver(d, seen))
 	}
 	for i, a := range alerts {
 		out.Alerts[i] = alertJSON(a)
@@ -140,7 +138,7 @@ func (s *Server) overview(r *http.Request) (*api.Overview, error) {
 	if out.Figures.Drivers == 0 || vehicles == 0 || len(counts) == 0 {
 		out.Setup = &api.OverviewSetup{Vehicle: vehicles > 0, Driver: out.Figures.Drivers > 0, Shipment: len(counts) > 0, DriverAppUrl: s.cfg.PublicURL + "/driver"}
 	}
-	if out.Board, err = s.overviewBoard(r, tab, in, pins, service.StandingOf(p, now).ReadOnly(), now); err != nil {
+	if out.Board, err = s.overviewBoard(r, tab, in, seen, service.StandingOf(p, now).ReadOnly(), now); err != nil {
 		return nil, err
 	}
 	return out, nil
@@ -148,7 +146,7 @@ func (s *Server) overview(r *http.Request) (*api.Overview, error) {
 
 // overviewBoard is the overview's shipments under one tab; in counts the
 // company's shipments in some statuses.
-func (s *Server) overviewBoard(r *http.Request, tab string, in func([]string) int, pins []service.DriverPin, readOnly bool, now time.Time) (api.OverviewBoard, error) {
+func (s *Server) overviewBoard(r *http.Request, tab string, in func([]string) int, seen map[uuid.UUID]fleetroot.Position, readOnly bool, now time.Time) (api.OverviewBoard, error) {
 	b := domain.BoardOf(tab)
 	found, total, err := s.board.List(r.Context(), principal(r).TenantID, shipmentsapp.Filter{Statuses: b.Statuses, Sort: b.Sort}, 1, overviewRows)
 	out := api.OverviewBoard{Tab: tab, ListTab: b.Tab, Total: total, Tabs: make([]api.BoardTab, len(domain.Boards))}
@@ -163,23 +161,19 @@ func (s *Server) overviewBoard(r *http.Request, tab string, in func([]string) in
 			out.Tabs[i].Count = &n
 		}
 	}
-	seen := make(map[uuid.UUID]fleetroot.Position, len(pins))
-	for _, pin := range pins {
-		seen[uuidOf(pin.ID)] = fleetroot.Position{Lat: pin.Lat, Lng: pin.Lng, At: pin.At}
-	}
 	out.Shipments = shipmentshttp.BoardView{Site: s.cfg.PublicURL, ReadOnly: readOnly, Now: now, Seen: seen}.Loads(found)
 	return out, nil
 }
 
-func freeDriver(d fleet.ListedDriver, pin *service.DriverPin) api.FreeDriver {
+func freeDriver(d fleet.ListedDriver, seen map[uuid.UUID]fleetroot.Position) api.FreeDriver {
 	out := api.FreeDriver{Id: d.ID, Name: d.Name, Phone: d.Phone, Connection: connection(d.LastSyncAt())}
 	if v := d.Vehicle; v != nil {
 		out.Vehicle = vehicleRef(v.ID, v.Plate)
 	}
-	if pin != nil {
-		town, m := geo.Nearest(pin.Lat, pin.Lng)
+	if at, ok := seen[d.ID]; ok {
+		town, m := geo.Nearest(at.Lat, at.Lng)
 		km := m / 1000
-		out.Near, out.NearKm, out.SeenAt = &town.Name, &km, utcSet(pin.At)
+		out.Near, out.NearKm, out.SeenAt = &town.Name, &km, utcSet(at.At)
 	}
 	return out
 }
@@ -204,102 +198,6 @@ func alertJSON(a db.ListAlertsRow) api.Alert {
 		out.Actions = append(out.Actions, "resolve")
 	}
 	return out
-}
-
-func (s *Server) apiFleetMap(w http.ResponseWriter, r *http.Request) {
-	tenant, err := s.svc.Tenants.Get(r.Context(), principal(r).TenantID)
-	if err != nil {
-		s.apiError(w, r, err)
-		return
-	}
-	m, err := s.svc.Tracking.Map(r.Context(), tenant.ID)
-	if err != nil {
-		s.apiError(w, r, err)
-		return
-	}
-	meta, now := fleetMapMeta(tenant.RegionCity), time.Now()
-	out := api.FleetMap{
-		Drivers: make([]api.MapDriver, len(m.Drivers)), Shipments: make([]api.MapShipment, len(m.Shipments)),
-		Center: api.MapCenter{Lat: meta.Center.Lat, Lng: meta.Center.Lng, Zoom: meta.Center.Zoom}, Regions: make([]api.MapRegion, len(meta.Regions)),
-	}
-	for i, d := range m.Drivers {
-		pin := api.MapDriver{
-			Id: uuidOf(d.ID), Name: d.Name, Lat: d.Lat, Lng: d.Lng, At: d.At.UTC(), SpeedKph: d.SpeedKPH, Battery: intOf(d.Battery),
-			Connection: officeCode(text.KindConnection, d.State), Paused: d.Paused, PowerSaving: d.PowerSaving, Region: d.Region,
-		}
-		if d.Phone != "" {
-			pin.Phone = &d.Phone
-		}
-		if d.LastSync != nil {
-			pin.LastSyncAt = utcSet(*d.LastSync)
-		}
-		out.Drivers[i] = pin
-	}
-	for i, sh := range m.Shipments {
-		pin := api.MapShipment{
-			Id: uuidOf(sh.ID), TrackingNumber: sh.TrackingNumber, Status: officeCode(text.KindStatus, sh.Status), Priority: officeCode(text.KindPriority, sh.Priority),
-			Customer: sh.Customer, Origin: mapPlace(sh.Origin, sh.OriginLat, sh.OriginLng), Destination: mapPlace(sh.Destination, sh.Lat, sh.Lng),
-			Late: sh.ETA != nil && now.After(*sh.ETA), Progress: sh.Progress, Regions: sh.Regions,
-		}
-		if sh.ETA != nil {
-			pin.Due = utcSet(*sh.ETA)
-		}
-		if sh.DriverID != "" {
-			id := uuidOf(sh.DriverID)
-			pin.DriverId, pin.DriverName = &id, &sh.DriverName
-		}
-		out.Shipments[i] = pin
-	}
-	for i, reg := range meta.Regions {
-		out.Regions[i] = api.MapRegion{Name: reg.Name, Bounds: [][]float64{reg.Bounds[0][:], reg.Bounds[1][:]}}
-	}
-	writeJSON(w, http.StatusOK, out)
-}
-
-// uuidOf is an ID the services wrote as text.
-func uuidOf(s string) types.UUID {
-	id, _ := parseID(s)
-	return id
-}
-
-func mapPlace(town string, lat, lng *float64) api.MapPlace {
-	out := api.MapPlace{Lat: lat, Lng: lng}
-	if town != "" {
-		out.Town = &town
-	}
-	return out
-}
-
-// mapMeta frames the fleet map: where it opens when there is nothing on it
-// (AC-028.8), and the regions its filter offers (AC-028.5).
-type mapMeta struct {
-	Center  mapCenter   `json:"center"`
-	Regions []mapRegion `json:"regions"`
-}
-
-type mapCenter struct {
-	Lat  float64 `json:"lat"`
-	Lng  float64 `json:"lng"`
-	Zoom int     `json:"zoom"`
-}
-
-type mapRegion struct {
-	Name string `json:"name"`
-	// Bounds are the south-west and north-east corners.
-	Bounds [2][2]float64 `json:"bounds"`
-}
-
-// fleetMapMeta centres the map on the company's home town, or on the whole
-// country when the town is unknown.
-func fleetMapMeta(homeTown string) mapMeta {
-	m := mapMeta{Center: mapCenter{Lat: 9.0, Lng: 39.5, Zoom: 6}}
-	if p, ok := geo.Lookup(homeTown); ok {
-		m.Center = mapCenter{Lat: p.Lat, Lng: p.Lng, Zoom: 8}
-	}
-	for _, r := range geo.Regions() {
-		m.Regions = append(m.Regions, mapRegion{Name: r.Name, Bounds: [2][2]float64{{r.South, r.West}, {r.North, r.East}}})
-	}
-	return m
 }
 
 // eventOf is an entry of the company's activity as its load's history has it.

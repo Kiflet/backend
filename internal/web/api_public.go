@@ -99,19 +99,6 @@ type (
 )
 
 // ---------------------------------------------------------------------------
-// Shipments
-// ---------------------------------------------------------------------------
-
-// apiFind loads the shipment a path names, by tracking number or by ID.
-func (s *Server) apiFind(r *http.Request) (shipments.Shipment, error) {
-	ref := chi.URLParam(r, "ref")
-	if id, err := parseID(ref); err == nil {
-		return s.svc.Shipments.Get(r.Context(), apiActor(r).TenantID, id)
-	}
-	return s.svc.Shipments.ByNumber(r.Context(), apiActor(r).TenantID, ref)
-}
-
-// ---------------------------------------------------------------------------
 // Drivers
 // ---------------------------------------------------------------------------
 

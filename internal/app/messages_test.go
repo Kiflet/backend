@@ -7,7 +7,7 @@ import (
 
 	"github.com/kiflet/backend/internal/modules/notify"
 	"github.com/kiflet/backend/internal/modules/shipments"
-	"github.com/kiflet/backend/internal/service"
+	"github.com/kiflet/backend/internal/modules/tracking"
 	"github.com/kiflet/backend/pkg/broker"
 )
 
@@ -29,7 +29,7 @@ func TestMessagesStayTheSame(t *testing.T) {
 		{"an envelope that names no company or trace", new(broker.Envelope), `{
 			"id": "5b0c4f0e-6d5a-4c1b-9d53-0d7f0a2f4c11", "type": "jobs.scheduled", "version": 1,
 			"occurred_at": "2026-12-27T08:15:30Z", "payload": {"job": "alerts"}}`},
-		{"tracking.positions", new(service.PositionBatch), `{
+		{"tracking.positions", new(tracking.Batch), `{
 			"tenant_id": "8f14e45f-ceea-467f-a5b5-2f2f3b1a7c10", "driver_id": "c9f0f895-fb98-4b91-99f5-1fd0297e236d",
 			"driver_name": "Abebe Kebede", "device_id": "phone-1", "pings": [
 				{"client_id": "p1", "shipment_id": "45c48cce-2e2d-4fbd-aa1a-fc51c7c6ad26", "lat": 9.0054, "lng": 38.7636,

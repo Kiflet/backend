@@ -19,9 +19,11 @@ import (
 	identityhttp "github.com/kiflet/backend/internal/modules/identity/http"
 	proofapp "github.com/kiflet/backend/internal/modules/proof/app"
 	shipmentsapp "github.com/kiflet/backend/internal/modules/shipments/app"
+	trackingapp "github.com/kiflet/backend/internal/modules/tracking/app"
 	"github.com/kiflet/backend/internal/platform/config"
 	"github.com/kiflet/backend/internal/platform/database"
 	"github.com/kiflet/backend/internal/platform/events"
+	"github.com/kiflet/backend/internal/platform/live"
 	"github.com/kiflet/backend/internal/platform/work"
 	"github.com/kiflet/backend/internal/service"
 	"github.com/kiflet/backend/internal/web"
@@ -53,6 +55,9 @@ type App struct {
 	// Vehicles and Drivers are the fleet module's, for the demo data.
 	Vehicles *fleetapp.Vehicles
 	Drivers  *fleetapp.Drivers
+	// Positions and Live are the tracking module's, for the tests.
+	Positions *trackingapp.Positions
+	Live      *trackingapp.Live
 	// Access, SignUp and Team are the identity module's: for the load test's
 	// phones, and for the demo data's companies and people.
 	Access *identityapp.Access
@@ -95,27 +100,30 @@ func New(cfg *config.Config, raw *pgxpool.Pool, log *slog.Logger, opts Options) 
 	handoff := newHandoff(cfg.Roles, queues, conns, log)
 	mods := newModules(cfg, conns.pool, bus, handoff, outside, log)
 	tell := tellLoop(cfg, conns.broker, bus, mods.pushes, component(log, "push"))
-	live := newLive(cfg.Queues, conns, hub, component(log, "live"))
+	carrier := newLive(cfg.Queues, conns, hub, component(log, "live"))
+	updates := live.New(carrier, component(log, "live"))
+	trips := newTracking(conns.pool, mods, queues.positions, updates, log)
 	deps := mods.forServices()
 	deps.Bus, deps.Pool, deps.Direct, deps.Log, deps.Settings = bus, conns.pool, conns.direct, log, settings(cfg)
-	deps.Publisher, deps.Positions, deps.Work = live, queues.positions, handoff
+	deps.Live, deps.Positions, deps.Partitions, deps.Work = updates, trips.positions, trips.partitions, handoff
 	deps.Storage, deps.Payments = outside.storage, outside.payments
 	svc := service.New(deps)
-	fleet := newFleet(cfg, conns.pool, mods, svc)
+	fleet := newFleet(cfg, conns.pool, mods, trips, svc)
 	svc.Jobs.CheckPapers = fleet.papers.Check
-	loads := newShipments(cfg, conns.pool, mods, svc, outside.storage, log)
+	loads := newShipments(cfg, conns.pool, mods, trips, svc, outside.storage, log)
 	notify := newNotify(cfg, conns.pool, bus, mods, log)
 	cookies := identityhttp.Cookies{Secure: cfg.SecureCookies()}
 	people := newIdentity(cfg, conns.pool, mods, svc, cookies, log)
 	ops := apihttp.Operations(operations{
 		auditOperations:    newAuditLog(cfg, conns.pool, mods),
-		customerOperations: newCustomers(cfg, conns.pool, mods, svc, log), fleetOperations: fleet.operations,
+		customerOperations: newCustomers(cfg, conns.pool, mods, trips, log), fleetOperations: fleet.operations,
 		identityOperations: people.operations, notifyOperations: notify.operations,
 		proofOperations:     newProofs(cfg, mods, loads),
 		shipmentsOperations: loads.operations, tenancyOperations: newSettings(cfg, mods, notify.wording),
+		trackingOperations: trips.operations(cfg, loads),
 	}, apihttp.NewErrors(log))
 	served := web.Modules{
-		Operations: ops, Board: loads.board, Texts: notify.callbacks,
+		Operations: ops, Board: loads.board, Whereabouts: trips.fleet, Texts: notify.callbacks,
 		Companies: mods.companies, Sessions: mods.sessions, Access: mods.access, Cookies: cookies,
 	}
 	srv, err := web.New(cfg, svc, conns.pool, hub, conns.redis, served, log)
@@ -123,13 +131,13 @@ func New(cfg *config.Config, raw *pgxpool.Pool, log *slog.Logger, opts Options) 
 		return nil, err
 	}
 	w := workers{
-		cfg: cfg, conns: conns, live: live, queues: queues, work: handoff,
+		cfg: cfg, conns: conns, live: carrier, queues: queues, tracking: trips, work: handoff,
 		tell: tell, texts: mods.texts, emails: mods.emails, svc: svc, noJobs: opts.NoJobs, log: log,
 	}
 	log.Info("roles", slog.String("roles", cfg.Roles.String()))
 	return &App{
 		Services: svc, Dispatch: loads.dispatch, Moves: mods.moves, Proofs: mods.proofs,
-		Vehicles: fleet.vehicles, Drivers: fleet.drivers,
+		Vehicles: fleet.vehicles, Drivers: fleet.drivers, Positions: trips.positions, Live: trips.live,
 		Access: mods.access, SignUp: people.signUp, Team: people.team, Work: handoff,
 		web: srv, roles: cfg.Roles, loops: w.loops(), conns: conns,
 	}, nil

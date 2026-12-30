@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	trackingapp "github.com/kiflet/backend/internal/modules/tracking/app"
 	"github.com/kiflet/backend/internal/service"
 )
 
@@ -120,7 +121,7 @@ func TestLivePositions(t *testing.T) {
 	send(0, 9.02, now.Add(-time.Minute))
 	send(1, 8.95, now.Add(-time.Minute))
 	send(0, 9.50, now.Add(-time.Hour))
-	e.svc.Tracking.PublishMoved()
+	e.app.Live.Publish(t.Context())
 
 	// The updates' own clock may tick between two syncs, so take them until
 	// both trucks are where they should be; an update never moves one back.
@@ -135,7 +136,7 @@ func TestLivePositions(t *testing.T) {
 			var m struct {
 				Type string `json:"type"`
 				Data struct {
-					Drivers []service.LivePosition `json:"drivers"`
+					Drivers []trackingapp.Truck `json:"drivers"`
 				} `json:"data"`
 			}
 			if err := json.Unmarshal(raw, &m); err != nil {

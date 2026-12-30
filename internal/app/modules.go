@@ -26,9 +26,12 @@ import (
 	"github.com/kiflet/backend/internal/modules/tenancy"
 	tenancyapp "github.com/kiflet/backend/internal/modules/tenancy/app"
 	tenancyhttp "github.com/kiflet/backend/internal/modules/tenancy/http"
+	trackingapp "github.com/kiflet/backend/internal/modules/tracking/app"
+	trackinghttp "github.com/kiflet/backend/internal/modules/tracking/http"
 	"github.com/kiflet/backend/internal/platform/config"
 	"github.com/kiflet/backend/internal/platform/database"
 	"github.com/kiflet/backend/internal/platform/events"
+	"github.com/kiflet/backend/internal/platform/live"
 	"github.com/kiflet/backend/internal/platform/work"
 	"github.com/kiflet/backend/internal/service"
 	"github.com/kiflet/backend/pkg/storage"
@@ -129,9 +132,11 @@ type fleetModule struct {
 	operations *fleethttp.Handler
 }
 
-// newFleet makes the fleet module. It needs alerts, billing, shipments and
-// tracking, which are still in internal/service, so it is made after them.
-func newFleet(cfg *config.Config, pool *database.Pool, mods modules, svc *service.Services) fleetModule {
+// newFleet makes the fleet module. It needs alerts, billing and what shipments still
+// has in internal/service, so it is made after them.
+func newFleet(
+	cfg *config.Config, pool *database.Pool, mods modules, trips trackingModule, svc *service.Services,
+) fleetModule {
 	today := func() time.Time { return time.Now().In(cfg.Timezone) }
 	services := svc.ForFleet
 	f := fleetModule{
@@ -140,7 +145,7 @@ func newFleet(cfg *config.Config, pool *database.Pool, mods modules, svc *servic
 		}),
 		drivers: fleetapp.NewDrivers(fleetapp.DriversDeps{
 			DB: pool, Accounts: mods.accounts, Access: mods.access, Details: svc.Data, People: mods.users,
-			Companies: mods.companies, Places: services, Work: services, Phones: mods.driversync, Alerts: services,
+			Companies: mods.companies, Places: services, Work: services, Trail: trips.fleet, Phones: mods.driversync, Alerts: services,
 			Texts: mods.texts, Audit: mods.audit, Site: cfg.PublicURL, Today: today,
 		}),
 		papers: fleetapp.NewPapers(fleetapp.PapersDeps{
@@ -166,10 +171,10 @@ type shipmentsModule struct {
 	operations *shipmentshttp.Handler
 }
 
-// newShipments makes the part of the shipments module that needs billing and
-// tracking, which are still in internal/service, so it is made after them.
+// newShipments makes the part of the shipments module that needs billing, which is
+// still in internal/service, so it is made after it.
 func newShipments(
-	cfg *config.Config, pool *database.Pool, mods modules, svc *service.Services,
+	cfg *config.Config, pool *database.Pool, mods modules, trips trackingModule, svc *service.Services,
 	files storage.Storage, log *slog.Logger,
 ) shipmentsModule {
 	d := shipmentsapp.NewDispatch(shipmentsapp.DispatchDeps{
@@ -182,13 +187,46 @@ func newShipments(
 	})
 	page := shipmentsapp.NewPage(shipmentsapp.PageDeps{
 		DB: pool, Companies: mods.companies, People: mods.users, Phones: mods.driversync,
-		Fleet: fleetapp.Fleet{}, Papers: papers, Deliveries: mods.proofs, Trail: svc.Shipments,
+		Fleet: fleetapp.Fleet{}, Papers: papers, Deliveries: mods.proofs, Trail: trips.trips,
 	})
 	return shipmentsModule{board: board, dispatch: d, operations: shipmentshttp.New(shipmentshttp.Deps{
-		Board: board, Views: shipmentsapp.NewViews(pool), Positions: svc.Tracking,
+		Board: board, Views: shipmentsapp.NewViews(pool), Positions: trips.fleet,
 		Bookings: d, Imports: d, Assignments: d, Moves: mods.moves, Notes: mods.notes, Papers: papers, Page: page,
 		ReadOnly: readOnly, Site: cfg.PublicURL, Now: time.Now, Zone: cfg.Timezone,
 	})}
+}
+
+// trackingModule is where the trucks are and have been.
+type trackingModule struct {
+	positions  *trackingapp.Positions
+	live       *trackingapp.Live
+	trips      *trackingapp.Trips
+	fleet      *trackingapp.Map
+	partitions *trackingapp.Partitions
+}
+
+// newTracking makes the tracking module. queue is nil when the app works without
+// RabbitMQ.
+func newTracking(
+	pool *database.Pool, mods modules, queue trackingapp.Queue, updates *live.Updates, log *slog.Logger,
+) trackingModule {
+	moved := trackingapp.NewLive(updates)
+	return trackingModule{
+		live: moved,
+		positions: trackingapp.NewPositions(trackingapp.PositionsDeps{
+			DB: pool, Queue: queue, Live: moved, Now: time.Now, Log: component(log, "tracking"),
+		}),
+		trips:      trackingapp.NewTrips(pool, time.Now),
+		fleet:      trackingapp.NewMap(pool, mods.companies),
+		partitions: trackingapp.NewPartitions(pool),
+	}
+}
+
+// operations are the module's, which find a load as the office does.
+func (t trackingModule) operations(cfg *config.Config, loads shipmentsModule) *trackinghttp.Handler {
+	return trackinghttp.New(trackinghttp.Deps{
+		Loads: loads.dispatch, Trips: t.trips, Map: t.fleet, Now: time.Now, Zone: cfg.Timezone,
+	})
 }
 
 // newProofs makes the proof module's operations.
@@ -198,14 +236,13 @@ func newProofs(cfg *config.Config, mods modules, loads shipmentsModule) *proofht
 	})
 }
 
-// newCustomers makes the customer module's operations. It needs tracking, which is
-// still in internal/service, so it is made after it.
+// newCustomers makes the customer module's operations.
 func newCustomers(
-	cfg *config.Config, pool *database.Pool, mods modules, svc *service.Services, log *slog.Logger,
+	cfg *config.Config, pool *database.Pool, mods modules, trips trackingModule, log *slog.Logger,
 ) *customerhttp.Handler {
 	return customerhttp.New(customerhttp.Deps{
 		Tracking: customerapp.NewTracking(customerapp.TrackingDeps{
-			DB: pool, Loads: mods.shipments, Companies: mods.companies, Trail: svc.Shipments, Now: time.Now, Log: log,
+			DB: pool, Loads: mods.shipments, Companies: mods.companies, Trail: trips.trips, Now: time.Now, Log: log,
 		}),
 		Lookups: customerapp.NewLookups(customerapp.LookupsDeps{
 			DB: pool, Loads: mods.shipments, Codes: mods.codes, Secret: cfg.Secret, AppName: cfg.AppName, Now: time.Now,
@@ -294,6 +331,7 @@ type operations struct {
 	*proofOperations
 	*shipmentsOperations
 	*tenancyOperations
+	*trackingOperations
 }
 
 // These name the modules' Handlers, since each module's type has that name.
@@ -306,6 +344,7 @@ type (
 	proofOperations     = proofhttp.Handler
 	shipmentsOperations = shipmentshttp.Handler
 	tenancyOperations   = tenancyhttp.Handler
+	trackingOperations  = trackinghttp.Handler
 )
 
 // settings are what the business services need of the deployment's.
