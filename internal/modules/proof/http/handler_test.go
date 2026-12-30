@@ -222,7 +222,7 @@ func TestPrepareUploads(t *testing.T) {
 func TestUploadFile(t *testing.T) {
 	p, id := &played{}, uuid.New()
 	res := p.call(t, "PUT", "/driver/uploads/"+id.String()+"?token=a.b.c", "a photo", nil)
-	if res.StatusCode != http.StatusNoContent || p.sent.ID != id || p.sent.Token != "a.b.c" || p.sent.ContentType != "image/jpeg" || p.body != "a photo" {
+	if _, said := res.Header["Cache-Control"]; said || res.StatusCode != http.StatusNoContent || p.sent.ID != id || p.sent.Token != "a.b.c" || p.sent.ContentType != "image/jpeg" || p.body != "a photo" {
 		t.Errorf("%s, sent %+v, %q", res.Status, p.sent, p.body)
 	}
 	// Without its token, it is refused as with a wrong one, by the use case.
