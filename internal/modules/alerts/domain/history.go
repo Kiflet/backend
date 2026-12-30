@@ -178,7 +178,8 @@ func (c change) proved() Answer {
 	case p == nil:
 	case !p.HaveFix:
 		out = raise(c.alert(ProofElsewhere, Info,
-			"Delivery of %s was recorded without a GPS fix, so its location could not be checked.", number).by(p.Driver))
+			"Delivery of %s was recorded without a GPS fix, so its location could not be checked.", number,
+		).by(p.Driver))
 	case !p.Verified && c.Shipment.DestinationLat != nil:
 		reason := ""
 		if p.Reason != "" {

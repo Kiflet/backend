@@ -88,7 +88,8 @@ func (s *Settings) SetRules(
 			return err
 		}
 		s.audit.Write(ctx, tx, audit.Entry{
-			Action: "alert_rules_changed", EntityType: audit.OnCompany, EntityID: by.TenantID, OldValue: was, NewValue: to,
+			Action: "alert_rules_changed", EntityType: audit.OnCompany, EntityID: by.TenantID,
+			OldValue: was, NewValue: to,
 		}.By(by))
 		return nil
 	})

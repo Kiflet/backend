@@ -120,8 +120,8 @@ func (p *played) ask(role, request, body string, headers ...string) *httptest.Re
 	method, path, _ := strings.Cut(request, " ")
 	r := httptest.NewRequest(method, path, strings.NewReader(body))
 	r.Header.Set("Content-Type", "application/json")
-	for i := 0; i < len(headers); i += 2 {
-		r.Header.Set(headers[i], headers[i+1])
+	for h := range slices.Chunk(headers, 2) {
+		r.Header.Set(h[0], h[1])
 	}
 	ctx := identity.WithPrincipal(r.Context(), &identity.Principal{TenantID: almaz.TenantID, Role: role})
 	w := httptest.NewRecorder()

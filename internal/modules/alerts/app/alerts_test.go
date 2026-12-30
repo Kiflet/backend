@@ -167,7 +167,7 @@ func TestFollow(t *testing.T) {
 		}
 		var kinds []string
 		for _, a := range p.gave["CreateAlert"] {
-			kinds = append(kinds, a[3].(string)) //nolint:errcheck // CreateAlertParams.AlertType
+			kinds = append(kinds, a[3].(string))
 		}
 		if !slices.Equal(closed, c.closed) || !slices.Equal(kinds, c.raised) {
 			t.Errorf("%s closed %v and raised %v", name, closed, kinds)
