@@ -158,7 +158,7 @@ func (t *Texts) send(ctx context.Context, m store.SmsMessage) {
 		t.end(ctx, m, outcomeFailed, "the code would expire before another try: "+why)
 	default:
 		t.count(outcomeRetry)
-		why = domain.Cut(why, errorLength)
+		why = domain.Reason(why)
 		t.saved(ctx, m, t.q.RetryText(ctx, store.RetryTextParams{ID: m.ID, LastError: &why, NextAttemptAt: next}))
 	}
 }
@@ -214,7 +214,7 @@ func (t *Texts) sent(ctx context.Context, m store.SmsMessage, messageID string) 
 // end records that a text won't be sent.
 func (t *Texts) end(ctx context.Context, m store.SmsMessage, outcome, why string) {
 	t.count(outcome)
-	why = domain.Cut(why, errorLength)
+	why = domain.Reason(why)
 	t.saved(ctx, m, t.q.EndText(ctx, store.EndTextParams{ID: m.ID, Status: outcome, LastError: &why}))
 }
 

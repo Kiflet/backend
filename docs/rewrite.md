@@ -512,6 +512,12 @@ would carry over. Each is fixed in a pull request of its own, with a test:
     couldn't read, so every load passed for those that were asked for
     (`internal/modules/shipments/http/loads.go`, `plainFilterOf`). It is refused,
     as the dashboard's list does.
+13. **A message goes again for ever when the answer to it can't be kept** (fixed).
+    What a webhook's receiver or the SMS gateway answers is stored as text, and
+    Postgres refuses a NUL, as any answer in UTF-16 has, and half a letter, as an
+    answer cut short may end in. The message then stayed as if it were still being
+    sent, so it went again every five minutes, one that had arrived too
+    (`internal/service/webhooks.go`, `post`; `internal/modules/notify`, `Reason`).
 
 The other errors dropped today are each looked at as their module moves.
 

@@ -599,14 +599,19 @@ func (s *WebhookService) deliver(ctx context.Context, m db.WebhookDelivery) {
 	}
 	if int(m.Attempts) > len(webhookBackoff) {
 		metrics.Messages.WithLabelValues("webhook", "http", "failed").Inc()
-		_ = s.q.MarkWebhookFailed(ctx, db.MarkWebhookFailedParams{ID: m.ID, ResponseStatus: code, ResponseBody: respBody, DurationMs: &ms, LastError: &msg})
+		if err := s.q.MarkWebhookFailed(ctx, db.MarkWebhookFailedParams{ID: m.ID, ResponseStatus: code, ResponseBody: respBody, DurationMs: &ms, LastError: &msg}); err != nil {
+			s.log.ErrorContext(ctx, "mark webhook failed", logger.Err(err))
+		}
 		return
 	}
 	metrics.Messages.WithLabelValues("webhook", "http", "retry").Inc()
 	next := s.now().Add(webhookBackoff[m.Attempts-1])
-	_ = s.q.MarkWebhookRetry(ctx, db.MarkWebhookRetryParams{
+	err = s.q.MarkWebhookRetry(ctx, db.MarkWebhookRetryParams{
 		ID: m.ID, ResponseStatus: code, ResponseBody: respBody, DurationMs: &ms, LastError: &msg, NextAttemptAt: next,
 	})
+	if err != nil {
+		s.log.ErrorContext(ctx, "mark webhook to be tried again", logger.Err(err))
+	}
 }
 
 // post sends a message, returning the answer's status and the start of
@@ -631,11 +636,17 @@ func (s *WebhookService) post(ctx context.Context, target, secret string, m db.W
 	defer res.Body.Close()
 	raw, _ := io.ReadAll(io.LimitReader(res.Body, 2048))
 	took := time.Since(start)
-	body := strings.ToValidUTF8(string(raw), "")
+	return res.StatusCode, answerBegins(raw), took, nil
+}
+
+// answerBegins is how an answer begins, as it is kept: without what isn't text, and
+// without the NULs of one in UTF-16, which Postgres refuses.
+func answerBegins(raw []byte) string {
+	body := strings.ReplaceAll(strings.ToValidUTF8(string(raw), ""), "\x00", "")
 	if utf8.RuneCountInString(body) > 500 {
 		body = string([]rune(body)[:500]) + "…"
 	}
-	return res.StatusCode, body, took, nil
+	return body
 }
 
 // webhookError says in a sentence why a message couldn't be sent.
