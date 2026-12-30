@@ -43,15 +43,6 @@ func (s *Server) awaitUpdates(ctx context.Context, company string) {
 	}
 }
 
-// awaitUpdates waits for a company's updates to come here, for a while.
-func (s *Server) awaitUpdates(ctx context.Context, company string) {
-	waiting, cancel := context.WithTimeout(ctx, liveWait)
-	defer cancel()
-	if err := s.hub.Await(waiting, company); err != nil && ctx.Err() == nil {
-		s.log.WarnContext(ctx, "live feed opened before its updates come", logger.Err(err))
-	}
-}
-
 // liveSessionCheck is how often an open live feed checks that the session
 // it was opened with still lets its holder in.
 const liveSessionCheck = 30 * time.Second
