@@ -2,13 +2,11 @@ package service
 
 import (
 	"context"
-	"fmt"
 	"time"
 
 	"github.com/google/uuid"
 
 	"github.com/kiflet/backend/internal/db"
-	"github.com/kiflet/backend/internal/model"
 	"github.com/kiflet/backend/internal/modules/fleet"
 	fleetapp "github.com/kiflet/backend/internal/modules/fleet/app"
 	fleetdomain "github.com/kiflet/backend/internal/modules/fleet/domain"
@@ -29,53 +27,9 @@ type Fleet interface {
 	) ([]fleetdomain.ListedDriver, error)
 }
 
-// ForFleet is what the fleet module needs of the parts of the app that are still
-// in this package: billing and shipments. The shipments module needs billing's.
-// Each goes to its module with the code it calls.
+// ForFleet is what the fleet module needs of the part of the app that is still in this
+// package: what drivers and vehicles have carried.
 type ForFleet struct{ core *core }
-
-// RequireWritable refuses a company whose account is read-only.
-func (f ForFleet) RequireWritable(ctx context.Context, conn database.Conn, tenantID uuid.UUID) error {
-	return f.core.requireWritableCompany(ctx, conn, tenantID)
-}
-
-// DriverPlaces are how many active drivers a company has, and how many its
-// plan allows.
-func (f ForFleet) DriverPlaces(ctx context.Context, conn database.Conn, tenantID uuid.UUID) (fleet.Places, error) {
-	t, err := f.core.tenant(ctx, db.New(conn), tenantID)
-	if err != nil {
-		return fleet.Places{}, err
-	}
-	return f.placesOf(ctx, conn, t)
-}
-
-func (f ForFleet) placesOf(ctx context.Context, conn database.Conn, t db.Tenant) (fleet.Places, error) {
-	used, err := f.core.users.CountDrivers(ctx, conn, t.ID)
-	return fleet.Places{Used: used, Allowed: t.MaxDrivers, Plan: model.PlanName(t.Plan)}, err
-}
-
-// RequirePlace refuses another active driver to a company that is read-only, or
-// whose plan has no place left. The company is held until tx ends, so that two
-// drivers added at once can't both take the last place.
-func (f ForFleet) RequirePlace(ctx context.Context, tx *database.Tx, tenantID uuid.UUID) error {
-	q := db.New(tx)
-	t, err := q.GetTenantForUpdate(ctx, tenantID)
-	if err != nil {
-		return err
-	}
-	if err := f.core.requireWritable(ctx, q, t); err != nil {
-		return err
-	}
-	places, err := f.placesOf(ctx, tx, t)
-	if err != nil {
-		return err
-	}
-	if places.Used >= int64(places.Allowed) {
-		return limitReached(fmt.Sprintf("Your %s plan allows %d active drivers. "+
-			"Deactivate one, or move to a bigger plan on the Billing page.", places.Plan, places.Allowed))
-	}
-	return nil
-}
 
 // DriverLoads are the latest loads a driver was given, newest first.
 func (f ForFleet) DriverLoads(ctx context.Context, tenantID, driverID uuid.UUID, limit int32) ([]fleet.Load, error) {

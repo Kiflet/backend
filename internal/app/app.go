@@ -16,6 +16,7 @@ import (
 
 	apihttp "github.com/kiflet/backend/internal/http"
 	alertsapp "github.com/kiflet/backend/internal/modules/alerts/app"
+	billingapp "github.com/kiflet/backend/internal/modules/billing/app"
 	driversyncapp "github.com/kiflet/backend/internal/modules/driversync/app"
 	fleetapp "github.com/kiflet/backend/internal/modules/fleet/app"
 	identityapp "github.com/kiflet/backend/internal/modules/identity/app"
@@ -65,6 +66,13 @@ type App struct {
 	// Alerts and Checks are the alerts module's, for the tests.
 	Alerts *alertsapp.Alerts
 	Checks *alertsapp.Checks
+	// Plans, Operator, Ledger, Providers and Billing, which is what falls due, are the billing
+	// module's, for the demo data and the tests.
+	Plans     *billingapp.Plans
+	Operator  *billingapp.Operator
+	Ledger    *billingapp.Ledger
+	Providers billingapp.Providers
+	Billing   *billingapp.Jobs
 	// DriverSync is the driversync module's, for the demo data and the tests.
 	DriverSync *driversyncapp.Sync
 	// Access, SignUp and Team are the identity module's: for the load test's
@@ -113,14 +121,15 @@ func New(cfg *config.Config, raw *pgxpool.Pool, log *slog.Logger, opts Options) 
 	updates := live.New(carrier, component(log, "live"))
 	mods.tracking = newTracking(conns.pool, mods, queues.positions, updates, log)
 	mods.alerts = newAlerts(cfg, conns.pool, bus, mods, updates)
+	mods.billing = newBilling(cfg, conns.pool, mods, updates, outside.payments, log)
 	deps := mods.forServices()
 	deps.Bus, deps.Pool, deps.Direct, deps.Log, deps.Settings = bus, conns.pool, conns.direct, log, settings(cfg)
 	deps.Live = updates
-	deps.Storage, deps.Payments = outside.storage, outside.payments
+	deps.Storage = outside.storage
 	svc := service.New(deps)
 	fleet := newFleet(cfg, conns.pool, mods, svc)
 	svc.Jobs.CheckPapers = fleet.papers.Check
-	loads := newShipments(cfg, conns.pool, mods, svc, outside.storage, log)
+	loads := newShipments(cfg, conns.pool, mods, outside.storage, log)
 	notify := newNotify(cfg, conns.pool, bus, mods, log)
 	cookies := identityhttp.Cookies{Secure: cfg.SecureCookies()}
 	people := newIdentity(cfg, conns.pool, mods, svc, cookies, log)
@@ -134,8 +143,8 @@ func New(cfg *config.Config, raw *pgxpool.Pool, log *slog.Logger, opts Options) 
 	}
 	ops := apihttp.Operations(operations{
 		alertsOperations: mods.alerts.operations, auditOperations: newAuditLog(cfg, conns.pool, mods),
-		driversyncOperations: phones.operations,
-		customerOperations:   newCustomers(cfg, conns.pool, mods, log), fleetOperations: fleet.operations,
+		billingOperations: mods.billing.operations, driversyncOperations: phones.operations,
+		customerOperations: newCustomers(cfg, conns.pool, mods, log), fleetOperations: fleet.operations,
 		identityOperations: people.operations, notifyOperations: notify.operations,
 		integrationsOperations: mods.integrations(cfg.PublicURL),
 		messagingOperations:    messaginghttp.New(mods.broadcasts, time.Now),
@@ -143,12 +152,9 @@ func New(cfg *config.Config, raw *pgxpool.Pool, log *slog.Logger, opts Options) 
 		shipmentsOperations:    loads.operations, tenancyOperations: newSettings(cfg, mods, notify.wording),
 		trackingOperations: mods.tracking.operations(cfg, loads),
 	}, apihttp.NewErrors(log))
-	served := web.Modules{
-		Operations: ops, Noted: phones.operations.Noted,
-		Board: loads.board, Whereabouts: mods.tracking.fleet, Alerts: mods.alerts.inbox,
-		Texts: notify.callbacks, Keys: mods.keys,
-		Companies: mods.companies, Sessions: mods.sessions, Access: mods.access, Cookies: cookies,
-	}
+	served := mods.forWeb()
+	served.Operations, served.Noted, served.Cookies = ops, phones.operations.Noted, cookies
+	served.Board, served.Texts = loads.board, notify.callbacks
 	srv, err := web.New(cfg, svc, conns.pool, hub, conns.redis, served, log)
 	if err != nil {
 		return nil, err
@@ -163,6 +169,8 @@ func New(cfg *config.Config, raw *pgxpool.Pool, log *slog.Logger, opts Options) 
 		Services: svc, Dispatch: loads.dispatch, Moves: mods.moves, Proofs: mods.proofs,
 		Vehicles: fleet.vehicles, Drivers: fleet.drivers, Positions: mods.tracking.positions, Live: mods.tracking.live,
 		Alerts: mods.alerts.alerts, Checks: mods.alerts.checks,
+		Plans: mods.billing.plans, Operator: mods.billing.operator, Ledger: mods.billing.ledger,
+		Providers: mods.billing.providers, Billing: mods.billing.jobs,
 		DriverSync: phones.sync, Access: mods.access, SignUp: people.signUp, Team: people.team, Work: handoff,
 		web: srv, roles: cfg.Roles, loops: w.loops(), conns: conns,
 	}, nil

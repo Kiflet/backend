@@ -10,6 +10,7 @@ import (
 
 	"github.com/kiflet/backend/internal/model"
 	alertshttp "github.com/kiflet/backend/internal/modules/alerts/http"
+	billing "github.com/kiflet/backend/internal/modules/billing/domain"
 	fleetroot "github.com/kiflet/backend/internal/modules/fleet"
 	fleetapp "github.com/kiflet/backend/internal/modules/fleet/app"
 	fleet "github.com/kiflet/backend/internal/modules/fleet/domain"
@@ -135,7 +136,7 @@ func (s *Server) overview(r *http.Request) (*api.Overview, error) {
 	if out.Figures.Drivers == 0 || vehicles == 0 || len(counts) == 0 {
 		out.Setup = &api.OverviewSetup{Vehicle: vehicles > 0, Driver: out.Figures.Drivers > 0, Shipment: len(counts) > 0, DriverAppUrl: s.cfg.PublicURL + "/driver"}
 	}
-	if out.Board, err = s.overviewBoard(r, tab, in, seen, service.StandingOf(p, now).ReadOnly(), now); err != nil {
+	if out.Board, err = s.overviewBoard(r, tab, in, seen, billing.StandingFor(p, now).ReadOnly(), now); err != nil {
 		return nil, err
 	}
 	return out, nil

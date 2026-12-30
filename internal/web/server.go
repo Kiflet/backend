@@ -20,6 +20,9 @@ import (
 
 	apihttp "github.com/kiflet/backend/internal/http"
 	"github.com/kiflet/backend/internal/modules/alerts"
+	billingapp "github.com/kiflet/backend/internal/modules/billing/app"
+	billing "github.com/kiflet/backend/internal/modules/billing/domain"
+	billinghttp "github.com/kiflet/backend/internal/modules/billing/http"
 	"github.com/kiflet/backend/internal/modules/fleet"
 	"github.com/kiflet/backend/internal/modules/identity"
 	identityhttp "github.com/kiflet/backend/internal/modules/identity/http"
@@ -29,11 +32,10 @@ import (
 	"github.com/kiflet/backend/internal/platform/database"
 	"github.com/kiflet/backend/internal/service"
 	"github.com/kiflet/backend/pkg/metrics"
-	"github.com/kiflet/backend/pkg/payments"
 	"github.com/kiflet/backend/pkg/websocket"
 )
 
-//go:embed templates static
+//go:embed static
 var embedded embed.FS
 
 // Server holds what the handlers need.
@@ -52,10 +54,7 @@ type Server struct {
 	upgrader    gorillaws.Upgrader
 	mockSMS     bool
 	mockMail    bool
-	// mockPay is set when payments only pretend to take money, which opens
-	// the page standing in for the payer's phone.
-	mockPay bool
-	started time.Time
+	started     time.Time
 	// redis, when set, keeps the request limits' counts, shared by every
 	// instance.
 	redis redis.UniversalClient
@@ -69,9 +68,17 @@ type Server struct {
 	// whereabouts says where the drivers are, for the overview.
 	whereabouts Whereabouts
 	// alerts are what the office is told of, for the overview.
-	alerts    Alerts
-	texts     TextCallbacks
-	keys      Keys
+	alerts Alerts
+	texts  TextCallbacks
+	keys   Keys
+	// payments answer the payment providers' calls, and simulator plays the providers; nil
+	// unless payments are simulated.
+	payments  map[string]http.Handler
+	simulator *billinghttp.Simulator
+	// operator is what the platform's operator does about a company's plan, and usage what
+	// it uses, for the company's page there.
+	operator  Operator
+	usage     Usage
 	companies Companies
 	sessions  Sessions
 	access    Access
@@ -115,6 +122,20 @@ type Companies interface {
 	SetActive(ctx context.Context, by identity.Actor, id uuid.UUID, active bool) error
 }
 
+// Operator is what the platform's operator does about what a company pays
+// (billing/app.Operator).
+type Operator interface {
+	InvoicesOf(ctx context.Context, by identity.Actor, company uuid.UUID) ([]billing.Invoice, error)
+	ExtendTrial(ctx context.Context, by identity.Actor, company uuid.UUID, days int) error
+	SetOffer(ctx context.Context, by identity.Actor, company uuid.UUID, terms billing.Offer) error
+	WithdrawOffer(ctx context.Context, by identity.Actor, company uuid.UUID) error
+}
+
+// Usage is what a company uses of its plan (billing/app.Usage).
+type Usage interface {
+	Of(ctx context.Context, company uuid.UUID) (billingapp.Used, error)
+}
+
 // Keys say which company's own system is asking (integrations/app.Keys).
 type Keys interface {
 	Authenticate(ctx context.Context, key string, from identity.ClientInfo) (identity.Actor, error)
@@ -136,10 +157,16 @@ type Modules struct {
 	Alerts      Alerts
 	Texts       TextCallbacks
 	Keys        Keys
-	Companies   Companies
-	Sessions    Sessions
-	Access      Access
-	Cookies     identityhttp.Cookies
+	// Payments answer the payment providers' calls, by the provider's code, and Simulator
+	// plays the providers; nil unless payments are simulated (billing/http).
+	Payments  map[string]http.Handler
+	Simulator *billinghttp.Simulator
+	Operator  Operator
+	Usage     Usage
+	Companies Companies
+	Sessions  Sessions
+	Access    Access
+	Cookies   identityhttp.Cookies
 }
 
 // openAssets are the static files: those built in, or with reload those on the disk.
@@ -171,11 +198,9 @@ func New(cfg *config.Config, svc *service.Services, pool *database.Pool, hub *we
 		cfg: cfg, svc: svc, log: log, hub: hub, pool: pool, assets: assets, started: time.Now(), redis: rdb,
 		replays: apihttp.NewReplays(svc.Idempotency, log),
 		ops:     modules.Operations, noted: modules.Noted, board: modules.Board, whereabouts: modules.Whereabouts, alerts: modules.Alerts, texts: modules.Texts, keys: modules.Keys, companies: modules.Companies,
+		payments: modules.Payments, simulator: modules.Simulator, operator: modules.Operator, usage: modules.Usage,
 		sessions: modules.Sessions, access: modules.Access, cookies: modules.Cookies,
 		mockSMS: cfg.SMS.Provider == config.Mock, mockMail: cfg.Mail.Provider == config.Mock,
-	}
-	for _, p := range svc.Billing.Providers() {
-		s.mockPay = s.mockPay || p.Mock()
 	}
 	if cfg.Storage.Type == "local" {
 		dir := cfg.Storage.Path
@@ -256,13 +281,13 @@ func (s *Server) Handler() http.Handler {
 
 	// Stand in for the providers' side while payments are simulated: a
 	// checkout page, and CBE Birr's app and servers.
-	if s.mockPay {
+	if play := s.simulator; play != nil {
 		r.Group(func(r chi.Router) {
 			r.Use(general, lookup)
-			r.Get("/dev/payments/{reference}", s.devPaymentPage)
-			r.Post("/dev/payments/{reference}", s.devPaymentAnswer)
-			r.Get("/dev/cbebirr", s.devCBEBirr)
-			r.Post("/dev/cbebirr", s.devCBEBirr)
+			r.Get("/dev/payments/{reference}", play.Checkout)
+			r.Post("/dev/payments/{reference}", play.Answer)
+			r.Get("/dev/cbebirr", play.CBEBirr)
+			r.Post("/dev/cbebirr", play.CBEBirr)
 		})
 	}
 
@@ -326,11 +351,9 @@ func (s *Server) Handler() http.Handler {
 		r.Post("/sms/status", s.texts.Reported)
 		// Each payment provider's calls: how a payment went, and for one
 		// whose payers pay by reference, the look-ups before it.
-		for _, p := range s.svc.Billing.Providers() {
-			if c, ok := p.(payments.Callbacks); ok {
-				prefix := "/api/callbacks/payments/" + p.Code()
-				r.Mount("/payments/"+p.Code(), http.StripPrefix(prefix, c.Handler(s.svc.Billing, s.paymentFail)))
-			}
+		for provider, calls := range s.payments {
+			at := "/payments/" + provider
+			r.Mount(at, http.StripPrefix("/api/callbacks"+at, calls))
 		}
 	})
 

@@ -156,19 +156,19 @@ func TestBackgroundWorkIsWalledOff(t *testing.T) {
 	_, checkout := office.startPayment(office.choose("starter", "monthly"))
 	w.forget()
 	e.answer(checkout, "approve")
-	w.confined(t, "a payment", []string{ours}, "LockInvoice", "SaveSubscription", "MarkInvoicePaid", "ListBillingContacts")
+	w.confined(t, "a payment", []string{ours}, "HoldAccount", "HoldInvoice", "SaveSubscription", "MarkInvoicePaid", "ListContacts")
 
 	exec(t, `UPDATE tenants SET period_start = NOW() - INTERVAL '1 month' - INTERVAL '1 minute', period_end = NOW() - INTERVAL '1 minute',
 		sms_billed_month = date_trunc('month', NOW() - INTERVAL '2 months') WHERE id = $1`, ours)
-	if err := e.svc.Billing.Run(everyone); err != nil {
+	if err := e.app.Billing.Run(everyone); err != nil {
 		t.Fatal(err)
 	}
-	w.confined(t, "a renewal", []string{ours}, "SaveSubscription", "CreateInvoice", "SetSMSBilledMonth")
+	w.confined(t, "a renewal", []string{ours}, "SaveSubscription", "CreateInvoice", "SettleTexts")
 	exec(t, `UPDATE invoices SET due_at = NOW() - INTERVAL '1 day' WHERE tenant_id = $1 AND kind = 'renewal'`, ours)
-	if err := e.svc.Billing.Run(everyone); err != nil {
+	if err := e.app.Billing.Run(everyone); err != nil {
 		t.Fatal(err)
 	}
-	w.confined(t, "a reminder", []string{ours}, "AddBillingNotice", "ListBillingContacts")
+	w.confined(t, "a reminder", []string{ours}, "AddNotice", "ListContacts")
 
 	// Two companies' alerts, raised in one transaction.
 	next, _ := second.book("Addis Ababa", "Mekelle", neighbour)

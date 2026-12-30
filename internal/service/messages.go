@@ -6,9 +6,7 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/kiflet/backend/internal/model"
 	"github.com/kiflet/backend/internal/modules/notify"
-	notifydomain "github.com/kiflet/backend/internal/modules/notify/domain"
 	"github.com/kiflet/backend/internal/platform/database"
 )
 
@@ -34,24 +32,4 @@ type Emails interface {
 type Pushes interface {
 	CheckReceipts(ctx context.Context) error
 	Forget(ctx context.Context, conn database.Conn, tenantID, driverID uuid.UUID) error
-}
-
-// TextAllowances are how many texts each company may send, by its plan.
-type TextAllowances struct{ Companies Companies }
-
-// TextAllowance is a company's.
-func (a TextAllowances) TextAllowance(
-	ctx context.Context, conn database.Conn, tenantID uuid.UUID,
-) (notifydomain.Allowance, error) {
-	t, err := a.Companies.Get(ctx, conn, tenantID)
-	if err != nil {
-		return notifydomain.Allowance{}, err
-	}
-	if t.Plan != model.PlanTrial {
-		return notifydomain.Allowance{PerHour: model.SMSPerHour}, nil
-	}
-	trial, _ := model.PlanByCode(model.PlanTrial)
-	return notifydomain.Allowance{
-		PerHour: model.TrialSMSPerHour, Trial: int64(trial.SMSIncluded), TrialSince: t.CreatedAt,
-	}, nil
 }

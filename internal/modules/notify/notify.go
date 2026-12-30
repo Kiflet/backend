@@ -15,6 +15,17 @@ import (
 	"github.com/google/uuid"
 )
 
+// Allowance is how many texts a company may send, in parts, which its plan says. It keeps an
+// account from sending spam at the platform's expense. A company that pays has no limit but
+// the hour's: what it sends beyond its month is billed.
+type Allowance struct {
+	PerHour int64
+	// Trial is how many a company on its free trial may send in all, since
+	// TrialSince; none for one that pays.
+	Trial      int64
+	TrialSince time.Time
+}
+
 // PushKind is what a push is about: its data's "type", which the app opens the
 // load or the messages by.
 type PushKind string

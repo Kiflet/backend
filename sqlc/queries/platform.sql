@@ -73,6 +73,13 @@ SELECT full_name, email::text AS email FROM users
 WHERE role = 'platform_admin' AND is_active AND email IS NOT NULL
 ORDER BY created_at, id;
 
+-- name: ListCompanyAdmins :many
+-- The company's active admins with an email address, for the answer to a question whose asker
+-- has gone.
+SELECT full_name, email::text AS email FROM users
+WHERE tenant_id = $1 AND role = 'admin' AND is_active AND email IS NOT NULL
+ORDER BY created_at, id;
+
 -- name: RecordJobRun :exec
 -- tenant: none, the platform's background jobs, which serve every company.
 INSERT INTO job_runs (name, started_at, duration_ms, error, last_ok_at, runs, failures)

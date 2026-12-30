@@ -6,6 +6,7 @@ import (
 
 	"github.com/kiflet/backend/internal/model"
 	alertsdomain "github.com/kiflet/backend/internal/modules/alerts/domain"
+	billing "github.com/kiflet/backend/internal/modules/billing/domain"
 	driversyncdomain "github.com/kiflet/backend/internal/modules/driversync/domain"
 	fleet "github.com/kiflet/backend/internal/modules/fleet/domain"
 	identity "github.com/kiflet/backend/internal/modules/identity/domain"
@@ -55,8 +56,8 @@ func TestEveryCodeHasWords(t *testing.T) {
 		{text.Office, text.KindAlert, alertsdomain.Types},
 		{text.Office, text.KindHeld, proof.HeldCodes},
 		{text.Driver, text.KindHeld, proof.HeldCodes},
-		{text.Office, text.KindInvoice, InvoiceStates},
-		{text.Office, text.KindPayment, PaymentStates},
+		{text.Office, text.KindInvoice, billing.InvoiceStates},
+		{text.Office, text.KindPayment, billing.PaymentStates},
 		{text.Office, text.KindTicket, TicketStates},
 		{text.Office, text.KindTicketTab, TicketTabs},
 		{text.Office, text.KindJobState, JobStates},
@@ -77,8 +78,8 @@ func TestEveryCodeHasWords(t *testing.T) {
 		{text.Office, text.KindDocument, shipdomain.DocumentKinds},
 		{text.Office, text.KindBoard, shipdomain.Boards},
 		{text.Office, text.KindSeverity, alertsdomain.Severities},
-		{text.Office, text.KindInvoiceKind, InvoiceKinds},
-		{text.Office, text.KindCycle, []string{model.CycleMonthly, model.CycleAnnual}},
+		{text.Office, text.KindInvoiceKind, billing.InvoiceKinds},
+		{text.Office, text.KindCycle, billing.Cycles},
 		{text.Office, text.KindAlertChannel, append([]string{alertsdomain.Own}, alertsdomain.Choices...)},
 		{text.Office, text.KindCustomerText, codesOf(notifydomain.CustomerTexts())},
 		{text.Office, text.KindWebhookEvent, append([]string{integrationsdomain.Test}, integrationsdomain.Events...)},

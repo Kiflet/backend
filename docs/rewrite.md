@@ -406,7 +406,7 @@ A module comes after the ones it calls.
 | 7 | **messaging, driversync** (done) | 1,124 | 2 | messages to every driver on the road; then the driver app's sync |
 | 8 | **alerts** (done) | 719 | 1 | what the office is told of, the checks that look for it, the rules, and who gets a copy |
 | 9 | **integrations** (done) | 990 | 1 | API keys, webhooks |
-| 10 | billing | 2,270 | 2 | plans, invoices, payments, the operator's side |
+| 10 | **billing** (done) | 2,270 | 1 | plans, invoices, payments, the operator's side, and the pages that play a payment provider |
 | 11 | support, reports, data | 885 | 1 | tickets, figures, exports, retention |
 
 The API handlers (6,014 lines in `internal/web/api_*.go`) move with the

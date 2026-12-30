@@ -25,11 +25,9 @@ const (
 )
 
 var (
-	invalid      = apperror.Invalid
-	notFound     = apperror.NotFound
-	conflict     = apperror.Conflict
-	forbidden    = apperror.Forbidden
-	limitReached = apperror.Limit
+	invalid  = apperror.Invalid
+	notFound = apperror.NotFound
+	conflict = apperror.Conflict
 	// AsError extracts a domain error, if err is one.
 	AsError = apperror.As
 	// IsNotFound reports whether err is a not-found domain error.

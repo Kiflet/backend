@@ -165,7 +165,7 @@ list when it is rewritten, and none is added.
   pilot needs, until Kiflet/mobile replaces it (`docs/migration.md`). A new
   feature is an operation of the API, with its tests. The pages are
   Kiflet/web's: this repository has none. The two that play a payment
-  provider while payments are simulated (`internal/web/dev_payments.go`)
+  provider while payments are simulated (`internal/modules/billing/http`)
   are for trying a payment out, never for customers.
 - The Content Security Policy is `script-src 'self'`, so there are no
   inline scripts.

@@ -69,8 +69,7 @@ the plan, not from those.
   server, background workers). `cmd/server` and the integration tests both
   use it, so new wiring goes here, not in `main.go`.
 - `internal/web`: routes (`server.go`), middleware, the API's handlers
-  (`api_*.go`) and what they share, the PWA's files, and the pages that play
-  a payment provider while payments are simulated (`dev_payments.go`)
+  (`api_*.go`) and what they share, and the PWA's files
 - `internal/http`: what every operation of the API shares: the generated
   server's settings, the shape of answers and errors, `Idempotency-Key`,
   `ETag` and `If-Match`. A module's operations implement the generated
@@ -88,8 +87,7 @@ the plan, not from those.
   section 5), and so is every module there is: the root has types and errors, and
   whoever calls it declares the interface they need (`internal/service/fleet.go`,
   `identity.go`, `messages.go`, `shipments_port.go`). A company is a
-  `tenancy.Company`; what it pays for is billing's, and only
-  `internal/service` reads it (`core.tenant`).
+  `tenancy.Company`; what it pays for is billing's (`billing/domain.Account`).
   `internal/modules/boundaries_test.go` checks what each imports: the
   platform packages, `pkg/`, its own packages and other modules' root
   packages, never `internal/service`, `db` or `model`; and `internal/http`
@@ -118,14 +116,18 @@ the plan, not from those.
   of (`alerts/app.Alerts`), from the bus, from the modules that raise their own and from
   the scheduler's checks (`Checks`), its list (`Inbox`), and the rules and who gets a
   copy (`Settings`); integrations: a company's API keys (`integrations/app.Keys`), its
-  webhooks and what they were sent (`Webhooks`); and customer: tracking a load by its number, a
+  webhooks and what they were sent (`Webhooks`); billing: what each plan allows
+  (`billing/app.Accounts`, `Usage`), choosing one (`Plans`), invoices and paying them
+  (`Invoices`), what the providers report (`Ledger`), what falls due (`Jobs`), the
+  platform operator's side (`Operator`), and the pages that play a provider while
+  payments are simulated (its `http`); and customer: tracking a load by its number, a
   phone's loads, and confirming a delivery (`customer/app.Tracking`, `Lookups`,
   `Confirmations`).
 - `internal/service`: the business rules not yet in a module. Handlers
   stay thin.
-- `internal/model`: plans and prices, and aliases of what moved to the
-  modules' `domain` packages (statuses, transitions and reasons to
-  `shipments/domain`, roles to `identity/domain`)
+- `internal/model`: aliases of what moved to the modules' `domain` packages
+  (statuses, transitions and reasons to `shipments/domain`, roles to
+  `identity/domain`)
 - `internal/platform`: packages without business rules: `config`, `geo`,
   `phone`, `database`, `apperror`, `work` (gets queued texts, email
   and webhooks to their senders), `live` (what the dashboards are told while they
@@ -286,7 +288,7 @@ make lint                          # golangci-lint, node --check, gitleaks over 
   it, hold because Caddy keeps a client address on one instance.
 - Live updates (`/ws`, `api/asyncapi/live.yaml`) say that something
   changed; Kiflet/web fetches it again. One only some roles may see is sent with
-  `Roles` (`internal/platform/live.Update`; billing's go to `model.CompanyRoles`);
+  `Roles` (`internal/platform/live.Update`; billing's go to `identity.CompanyRoles`);
   the hub gives it to no one else.
 - The look is Kiflet/web's (its `docs/design.md`, section 16). The driver PWA
   keeps its own older one (`static/driver/app.css`).

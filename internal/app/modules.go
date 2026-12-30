@@ -5,18 +5,19 @@ import (
 	"time"
 
 	apihttp "github.com/kiflet/backend/internal/http"
-	"github.com/kiflet/backend/internal/model"
 	alertsapp "github.com/kiflet/backend/internal/modules/alerts/app"
 	alertshttp "github.com/kiflet/backend/internal/modules/alerts/http"
 	auditapp "github.com/kiflet/backend/internal/modules/audit/app"
 	audithttp "github.com/kiflet/backend/internal/modules/audit/http"
+	billingapp "github.com/kiflet/backend/internal/modules/billing/app"
+	billingdomain "github.com/kiflet/backend/internal/modules/billing/domain"
+	billinghttp "github.com/kiflet/backend/internal/modules/billing/http"
 	customerapp "github.com/kiflet/backend/internal/modules/customer/app"
 	customerhttp "github.com/kiflet/backend/internal/modules/customer/http"
 	driversyncapp "github.com/kiflet/backend/internal/modules/driversync/app"
 	driversynchttp "github.com/kiflet/backend/internal/modules/driversync/http"
 	fleetapp "github.com/kiflet/backend/internal/modules/fleet/app"
 	fleethttp "github.com/kiflet/backend/internal/modules/fleet/http"
-	"github.com/kiflet/backend/internal/modules/identity"
 	identityapp "github.com/kiflet/backend/internal/modules/identity/app"
 	identityhttp "github.com/kiflet/backend/internal/modules/identity/http"
 	integrationsapp "github.com/kiflet/backend/internal/modules/integrations/app"
@@ -41,19 +42,22 @@ import (
 	"github.com/kiflet/backend/internal/platform/live"
 	"github.com/kiflet/backend/internal/platform/work"
 	"github.com/kiflet/backend/internal/service"
+	"github.com/kiflet/backend/internal/web"
 	"github.com/kiflet/backend/pkg/storage"
 )
 
 // modules are the ones of docs/architecture.md, section 4, that have moved
 // out of internal/service.
 type modules struct {
-	audit      *auditapp.Log
-	companies  *tenancyapp.Companies
-	sessions   *identityapp.Sessions
-	codes      *identityapp.Codes
-	access     *identityapp.Access
-	accounts   *identityapp.Accounts
-	users      identityapp.Users
+	audit     *auditapp.Log
+	companies *tenancyapp.Companies
+	sessions  *identityapp.Sessions
+	codes     *identityapp.Codes
+	access    *identityapp.Access
+	accounts  *identityapp.Accounts
+	users     identityapp.Users
+	// plans say what each company may do on its plan.
+	plans      *billingapp.Accounts
 	shipments  shipmentsapp.Service
 	moves      *shipmentsapp.Moves
 	notes      *shipmentsapp.Notes
@@ -67,9 +71,10 @@ type modules struct {
 	pushes     *notifyapp.Pushes
 	texts      *notifyapp.Texts
 	emails     *notifyapp.Emails
-	// tracking and alerts need the queue or the live updates, so New adds them.
+	// These need the queue or the live updates, so New adds them.
 	tracking trackingModule
 	alerts   alertsModule
+	billing  billingModule
 }
 
 func newModules(
@@ -90,12 +95,13 @@ func newModules(
 			DB: pool, Files: outside.storage, Secret: cfg.Secret, Site: cfg.PublicURL, Now: time.Now,
 		}),
 	}
+	m.plans = billingapp.NewAccounts(m.users, time.Now)
 	m.pushes = notifyapp.NewPushes(notifyapp.PushesDeps{
 		DB: pool, Sender: outside.push, Sessions: m.sessions, Drivers: m.users, Loads: m.shipments,
 		Location: cfg.Timezone, Now: time.Now, Log: component(log, "push"),
 	})
 	m.texts = notifyapp.NewTexts(notifyapp.TextsDeps{
-		DB: pool, Provider: outside.sms, Work: handoff, Allowances: service.TextAllowances{Companies: m.companies},
+		DB: pool, Provider: outside.sms, Work: handoff, Allowances: m.plans,
 		Now: time.Now, Log: log,
 	})
 	m.moves = shipmentsapp.NewMoves(shipmentsapp.MovesDeps{
@@ -143,7 +149,17 @@ func (m modules) forServices() service.Deps {
 		Fleet: fleetapp.Fleet{}, Shipments: m.shipments, Feed: m.feed, Phones: m.phones,
 		Pushes: m.pushes, Texts: m.texts, Emails: m.emails, Proofs: m.proofs, Uploads: m.uploads,
 		Partitions: m.tracking.partitions, Broadcasts: m.broadcasts, Webhooks: m.webhooks,
-		Alerts: m.alerts.alerts, Checks: m.alerts.checks,
+		Alerts: m.alerts.alerts, Checks: m.alerts.checks, Billing: m.billing.jobs,
+	}
+}
+
+// forWeb is what the web server needs of the modules, but for what is made after them.
+func (m modules) forWeb() web.Modules {
+	return web.Modules{
+		Whereabouts: m.tracking.fleet, Alerts: m.alerts.inbox, Keys: m.keys,
+		Payments: m.billing.callbacks, Simulator: m.billing.simulator,
+		Operator: m.billing.operator, Usage: m.billing.usage,
+		Companies: m.companies, Sessions: m.sessions, Access: m.access,
 	}
 }
 
@@ -167,18 +183,19 @@ type fleetModule struct {
 	operations *fleethttp.Handler
 }
 
-// newFleet makes the fleet module. It needs billing and what shipments still
-// has in internal/service, so it is made after them.
+// newFleet makes the fleet module. It needs what is told of drivers' and vehicles' loads,
+// still in internal/service, so it is made after that.
 func newFleet(cfg *config.Config, pool *database.Pool, mods modules, svc *service.Services) fleetModule {
 	today := func() time.Time { return time.Now().In(cfg.Timezone) }
 	services := svc.ForFleet
 	f := fleetModule{
 		vehicles: fleetapp.NewVehicles(fleetapp.VehiclesDeps{
-			DB: pool, Audit: mods.audit, Alerts: mods.alerts.alerts, Standing: services, Loads: services, Today: today,
+			DB: pool, Audit: mods.audit, Alerts: mods.alerts.alerts, Standing: mods.plans, Loads: services,
+			Today: today,
 		}),
 		drivers: fleetapp.NewDrivers(fleetapp.DriversDeps{
 			DB: pool, Accounts: mods.accounts, Access: mods.access, Details: svc.Data, People: mods.users,
-			Companies: mods.companies, Places: services, Work: services, Trail: mods.tracking.fleet,
+			Companies: mods.companies, Places: mods.plans, Work: services, Trail: mods.tracking.fleet,
 			Phones: mods.phones, Alerts: mods.alerts.alerts, Texts: mods.texts, Audit: mods.audit,
 			Site: cfg.PublicURL, Today: today,
 		}),
@@ -195,10 +212,6 @@ func newFleet(cfg *config.Config, pool *database.Pool, mods modules, svc *servic
 	return f
 }
 
-// readOnly says whether a person's company hasn't paid, so that it can't take on
-// new work.
-func readOnly(p *identity.Principal) bool { return service.StandingOf(p, time.Now()).ReadOnly() }
-
 // shipmentsModule is what the office does with its loads, and its operations.
 type shipmentsModule struct {
 	board      *shipmentsapp.Board
@@ -206,19 +219,17 @@ type shipmentsModule struct {
 	operations *shipmentshttp.Handler
 }
 
-// newShipments makes the part of the shipments module that needs billing, which is
-// still in internal/service, so it is made after it.
+// newShipments makes the part of the shipments module that needs where the trucks are.
 func newShipments(
-	cfg *config.Config, pool *database.Pool, mods modules, svc *service.Services,
-	files storage.Storage, log *slog.Logger,
+	cfg *config.Config, pool *database.Pool, mods modules, files storage.Storage, log *slog.Logger,
 ) shipmentsModule {
 	d := shipmentsapp.NewDispatch(shipmentsapp.DispatchDeps{
-		DB: pool, Loads: mods.shipments, Companies: mods.companies, Standing: svc.ForFleet, Fleet: fleetapp.Fleet{},
+		DB: pool, Loads: mods.shipments, Companies: mods.companies, Standing: mods.plans, Fleet: fleetapp.Fleet{},
 		Audit: mods.audit, Now: time.Now, Zone: cfg.Timezone,
 	})
 	board := shipmentsapp.NewBoard(shipmentsapp.BoardDeps{DB: pool, Loads: mods.shipments, Fleet: fleetapp.Fleet{}})
 	papers := shipmentsapp.NewPapers(shipmentsapp.PapersDeps{
-		DB: pool, Loads: mods.shipments, Standing: svc.ForFleet, Files: files, Audit: mods.audit, Log: log,
+		DB: pool, Loads: mods.shipments, Standing: mods.plans, Files: files, Audit: mods.audit, Log: log,
 	})
 	page := shipmentsapp.NewPage(shipmentsapp.PageDeps{
 		DB: pool, Companies: mods.companies, People: mods.users, Phones: mods.phones,
@@ -410,7 +421,7 @@ func newSettings(cfg *config.Config, mods modules, wording notifydomain.Wording)
 			}
 			return out
 		},
-		PlanName:  model.PlanName,
+		PlanName:  billingdomain.PlanName,
 		DriverApp: cfg.PublicURL + "/driver",
 		KeptDays:  cfg.RetainShipmentDays,
 	})
@@ -421,6 +432,7 @@ type operations struct {
 	apihttp.NotMoved
 	*alertsOperations
 	*auditOperations
+	*billingOperations
 	*customerOperations
 	*driversyncOperations
 	*fleetOperations
@@ -438,6 +450,7 @@ type operations struct {
 type (
 	alertsOperations       = alertshttp.Handler
 	auditOperations        = audithttp.Handler
+	billingOperations      = billinghttp.Handler
 	customerOperations     = customerhttp.Handler
 	driversyncOperations   = driversynchttp.Handler
 	fleetOperations        = fleethttp.Handler
@@ -458,8 +471,6 @@ func settings(cfg *config.Config) service.Settings {
 		BaseURL:         cfg.PublicURL,
 		Location:        cfg.Timezone,
 		Secret:          cfg.Secret,
-		SupportEmail:    cfg.Support.Email,
-		BankDetails:     cfg.Payments.BankDetails,
 		RetainShipments: time.Duration(cfg.RetainShipmentDays) * 24 * time.Hour,
 	}
 }

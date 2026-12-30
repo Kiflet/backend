@@ -5,14 +5,12 @@ package service
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"log/slog"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/kiflet/backend/internal/db"
 	"github.com/kiflet/backend/internal/modules/alerts"
@@ -23,7 +21,6 @@ import (
 	"github.com/kiflet/backend/internal/platform/events"
 	"github.com/kiflet/backend/internal/platform/idempotency"
 	"github.com/kiflet/backend/internal/platform/live"
-	"github.com/kiflet/backend/pkg/payments"
 	"github.com/kiflet/backend/pkg/storage"
 )
 
@@ -38,11 +35,6 @@ type Settings struct {
 	Location *time.Location
 	// Secret keys the HMAC that protects the lookup cookies.
 	Secret []byte
-	// SupportEmail is where companies write to the platform operator.
-	SupportEmail string
-	// BankDetails tells companies where to send a bank transfer; empty when
-	// transfers aren't accepted.
-	BankDetails string
 	// RetainShipments is how long a finished shipment keeps its customer
 	// and delivery details (FR-041). Zero means a year.
 	RetainShipments time.Duration
@@ -92,6 +84,12 @@ type Checks interface {
 	Recording(ctx context.Context) error
 }
 
+// Billing is what falls due on the companies' plans (billing/app.Jobs).
+type Billing interface {
+	Run(ctx context.Context) error
+	CheckUsage(ctx context.Context) error
+}
+
 // Deps is everything the services share.
 type Deps struct {
 	Pool *database.Pool
@@ -129,12 +127,12 @@ type Deps struct {
 	// Alerts and Checks are the alerts module's.
 	Alerts Alerts
 	Checks Checks
-	Log    *slog.Logger
+	// Billing is the billing module's.
+	Billing Billing
+	Log     *slog.Logger
 	// Live tells the companies' dashboards that something changed.
-	Live    *live.Updates
-	Storage storage.Storage
-	// Payments are the mobile-money providers, in the order offered.
-	Payments []payments.Provider
+	Live     *live.Updates
+	Storage  storage.Storage
 	Settings Settings
 	// Now is the clock, replaceable in tests.
 	Now func() time.Time
@@ -147,16 +145,13 @@ type Services struct {
 	Fleet Fleet
 	// ForFleet is what that module needs of the services.
 	ForFleet ForFleet
-	// ForIdentity is what the identity module needs of them.
-	ForIdentity ForIdentity
-	Tenants     *TenantService
-	Reports     *ReportService
-	Media       *MediaService
-	Jobs        *Jobs
-	Billing     *BillingService
-	Data        *DataService
-	Support     *SupportService
-	Health      *HealthService
+	Tenants  *TenantService
+	Reports  *ReportService
+	Media    *MediaService
+	Jobs     *Jobs
+	Data     *DataService
+	Support  *SupportService
+	Health   *HealthService
 	// Idempotency remembers the first answer to a keyed create.
 	Idempotency *idempotency.Keys
 }
@@ -181,14 +176,12 @@ func New(d Deps) *Services {
 	s.Media = &MediaService{core: c, store: d.Storage}
 	s.Shipments = &ShipmentService{core: c}
 	s.Fleet, s.ForFleet = d.Fleet, ForFleet{core: c}
-	s.Billing = &BillingService{core: c, providers: d.Payments}
-	s.ForIdentity = ForIdentity{billing: s.Billing}
 	s.Tenants = &TenantService{core: c}
 	s.Reports = &ReportService{core: c}
 	s.Data = &DataService{core: c, media: s.Media}
 	s.Support = &SupportService{core: c}
 	s.Health = &HealthService{core: c}
-	s.Jobs = &Jobs{core: c, billing: s.Billing, data: s.Data, keys: s.Idempotency, checks: d.Checks}
+	s.Jobs = &Jobs{core: c, billing: d.Billing, data: s.Data, keys: s.Idempotency, checks: d.Checks}
 	return s
 }
 
@@ -264,28 +257,6 @@ var SystemActor = identity.SystemActor
 // code here still checks for no rows after looking one up.
 func isNoRows(err error) bool {
 	return errors.Is(err, pgx.ErrNoRows) || errors.Is(err, identity.ErrNoUser) || errors.Is(err, shipments.ErrNoShipment)
-}
-
-// isUniqueViolation reports whether err is a unique-constraint failure, and
-// on which constraint.
-func isUniqueViolation(err error) (string, bool) {
-	var pg *pgconn.PgError
-	if errors.As(err, &pg) && pg.Code == "23505" {
-		return pg.ConstraintName, true
-	}
-	return "", false
-}
-
-// mustJSON marshals a value whose type cannot fail to marshal.
-func mustJSON(v any) []byte {
-	if v == nil {
-		return nil
-	}
-	b, err := json.Marshal(v)
-	if err != nil {
-		return nil
-	}
-	return b
 }
 
 // tenant is a company with what it pays for, read on q's connection (its

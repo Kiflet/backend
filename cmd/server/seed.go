@@ -20,6 +20,7 @@ import (
 
 	"github.com/kiflet/backend/internal/app"
 	"github.com/kiflet/backend/internal/model"
+	billing "github.com/kiflet/backend/internal/modules/billing/domain"
 	"github.com/kiflet/backend/internal/modules/driversync"
 	driversyncapp "github.com/kiflet/backend/internal/modules/driversync/app"
 	fleetapp "github.com/kiflet/backend/internal/modules/fleet/app"
@@ -120,7 +121,6 @@ func seed(ctx context.Context, cfg *config.Config, pool *pgxpool.Pool, log *slog
 	if err != nil {
 		return err
 	}
-	svc := a.Services
 	ci := service.ClientInfo{IP: "127.0.0.1", UserAgent: "seed"}
 	rng := rand.New(rand.NewPCG(2026, 10)) //nolint:gosec // G404: demo data, the same on every seed
 	now := time.Now()
@@ -159,14 +159,15 @@ func seed(ctx context.Context, cfg *config.Config, pool *pgxpool.Pool, log *slog
 	// The demo company pays for the Business plan the way a customer does:
 	// it chooses the plan, and the platform operator records its bank
 	// transfer. Its trial is over, so the paid month starts now.
-	change, err := svc.Billing.ChoosePlan(ctx, admin, model.PlanBusiness, model.CycleMonthly, ci)
+	invoice, err := a.Plans.ChoosePlan(ctx, admin, billing.Business, billing.Monthly, ci)
 	if err != nil {
 		return fmt.Errorf("demo plan: %w", err)
 	}
 	if _, err := pool.Exec(ctx, `UPDATE tenants SET trial_ends_at = NOW() - INTERVAL '1 minute' WHERE id = $1`, tenantID); err != nil {
 		return err
 	}
-	if err := svc.Billing.MarkPaid(ctx, operator, change.Invoice.ID, "CBE-DEMO-0001", "Demo data", ci); err != nil {
+	paid := operator.Actor(identity.SourceDashboard, ci.IP, ci.UserAgent)
+	if err := a.Operator.MarkPaid(ctx, paid, invoice, "CBE-DEMO-0001", "Demo data"); err != nil {
 		return fmt.Errorf("demo payment: %w", err)
 	}
 	disp, err := a.Team.Invite(ctx, admin.Actor(service.SourceDashboard, ci.IP, ci.UserAgent), identitydomain.Details{

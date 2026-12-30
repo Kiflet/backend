@@ -10,6 +10,8 @@ import (
 	"unicode/utf8"
 
 	"github.com/google/uuid"
+
+	"github.com/kiflet/backend/internal/modules/notify"
 )
 
 // Parts is how many SMS a text goes as, which is what the provider charges:
@@ -32,16 +34,8 @@ func beyondGSM(r rune) bool {
 	return r > '~' || (r < ' ' && r != '\n' && r != '\r')
 }
 
-// Allowance is how many texts a company may send, in parts. It keeps an
-// account from sending spam at the platform's expense. A company that pays has
-// no limit but the hour's: what it sends beyond its month is billed.
-type Allowance struct {
-	PerHour int64
-	// Trial is how many a company on its free trial may send in all, since
-	// TrialSince; none for one that pays.
-	Trial      int64
-	TrialSince time.Time
-}
+// Allowance is how many texts a company may send.
+type Allowance notify.Allowance
 
 // OnTrial says whether the company is on its free trial.
 func (a Allowance) OnTrial() bool { return a.Trial > 0 }

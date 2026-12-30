@@ -109,8 +109,6 @@ func deref[T any](p *T) T {
 	return *p
 }
 
-func ptr[T any](v T) *T { return &v }
-
 // pageBounds converts a 1-based page into LIMIT/OFFSET, bounding the page size.
 func pageBounds(page, perPage int) (limit, offset int32) {
 	return database.Page(page, perPage)

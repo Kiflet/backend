@@ -176,6 +176,25 @@ sql:
         emit_pointers_for_null_types: true
         omit_unused_structs: true
   - schema: "../migrations"
+    queries: "../internal/modules/billing/store/queries"
+    engine: "postgresql"
+    gen:
+      go:
+        package: "store"
+        out: "../internal/modules/billing/store"
+        sql_package: "pgx/v5"
+        emit_json_tags: true
+        emit_db_tags: true
+        emit_empty_slices: true
+        emit_pointers_for_null_types: true
+        omit_unused_structs: true
+        overrides:
+          - column: "invoices.lines"
+            go_type: {import: "github.com/kiflet/backend/internal/modules/billing/domain", type: "Line", slice: true}
+          - column: "invoices.usage"
+            nullable: true
+            go_type: {import: "github.com/kiflet/backend/internal/modules/billing/domain", type: "Texts", pointer: true}
+  - schema: "../migrations"
     queries: "../internal/modules/integrations/store/queries"
     engine: "postgresql"
     gen:
