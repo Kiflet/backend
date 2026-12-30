@@ -94,6 +94,11 @@ What changed in each release, newest first.
 
 ### Fixed
 
+- **The audit log has words for five more actions** (`docs/rewrite.md`, section
+  10): adding and removing a shipment's document or charge, and reminding a driver
+  of their licence. They were read as their codes, and the operator couldn't
+  filter by them. A test now finds every action that the code records, and fails
+  on one without words.
 - **A company's own system is told when its filter is wrong** (`docs/rewrite.md`,
   section 10). `GET /api/v1/shipments` passed over a `driver_id`, a `priority` or
   a `sort` that it couldn't read and answered with every load. It refuses them

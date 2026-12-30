@@ -201,7 +201,8 @@ make lint                          # golangci-lint, node --check, gitleaks over 
   payment states, the driver's moves and refusals), for the office, the
   customer and the driver: `text.Label`. A new code fails
   `TestEveryCodeHasWords` until it has words in both languages. A test checks
-  that the two files match.
+  that the two files match. A new action in the audit log gets its words in
+  `internal/modules/audit/domain/actions.go` (`TestEveryAuditedActionHasWords`).
 - Metrics live in `pkg/metrics`. Label them by route pattern or another short
   fixed list, never by company, user or shipment ID.
 - Logging is `log/slog` through `pkg/logger`: a `*slog.Logger` is passed

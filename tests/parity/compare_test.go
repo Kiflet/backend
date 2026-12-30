@@ -68,6 +68,22 @@ func TestPairs(t *testing.T) {
 			"another customer with as many, as a file", "Customer,Phone,Shipments,Delivered\nB,1,2,1\nA,2,2,1\n",
 			"Customer,Phone,Shipments,Delivered\nA,2,2,1\nC,1,2,1\n", "line 3:",
 		},
+		{
+			"an audited action with words now", `{"entries":[{"action":{"code":"charge_added","label":"charge added"}}]}`,
+			`{"entries":[{"action":{"code":"charge_added","label":"Added a charge to a shipment"}}]}`, "",
+		},
+		{
+			"one with other words", `{"entries":[{"action":{"code":"charge_added","label":"charge added"}}]}`,
+			`{"entries":[{"action":{"code":"charge_added","label":"Charged"}}]}`, "label:",
+		},
+		{
+			"a filter that offers it now", `{"actions":[{"code":"login","label":"Signed in"}]}`,
+			`{"actions":[{"code":"charge_added","label":"Added a charge to a shipment"},{"code":"login","label":"Signed in"}]}`, "",
+		},
+		{
+			"a filter that offers another", `{"actions":[{"code":"login","label":"Signed in"}]}`,
+			`{"actions":[{"code":"login","label":"Signed in"},{"code":"logout","label":"Signed out"}]}`, "actions: 2 items, was 1",
+		},
 		{"a longer file", "a\n1", "a\n1\n2", "lines, was"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
