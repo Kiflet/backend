@@ -179,7 +179,7 @@ This repository stops serving HTML. Its only HTTP surfaces are `/api/v1/*`
 | `internal/service` file(s) | Module | Moves in |
 |---|---|---|
 | `sync.go` (the protocol, the feed, the devices) | driversync: the driver app's sync, calling shipments, proof, messaging and tracking | phase 1 (the feed), phase 3 |
-| `pod.go`, `media.go` | proof | phase 3 |
+| `pod.go`, `media.go` | proof | phase 3 (uploads), the rewrite (done) |
 | `tracking.go`, `sync.go` (positions) | tracking | phase 3 |
 | broadcasts and driver messages (`dispatch.go`, `sync.go`; the messages are rows in `shipment_events`) | messaging, writing through shipments | phase 3 |
 | `sms.go`, `mail.go`, `notify.go`; push, which is new | notify | phase 3 (push), the rewrite (done) |
@@ -196,7 +196,7 @@ This repository stops serving HTML. Its only HTTP surfaces are `/api/v1/*`
 | `health.go` | platform (the operator's) | phase 4, wave 8 |
 | `jobs.go` | the scheduler and each module's job handlers | with each module |
 
-Moved already: audit, tenancy, identity, fleet, and of shipments its
+Moved already: audit, tenancy, identity, fleet, proof, and of shipments its
 tables, history, rules, documents and charges, and booking, importing, editing,
 assigning, reopening, moving on, delivering and cancelling a load, writing
 about it, the list of them with its saved views, and a load's own page.

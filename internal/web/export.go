@@ -213,7 +213,7 @@ it from the shipment's page while it is kept.
 	}
 
 	for _, f := range media {
-		rc, _, err := s.svc.Media.Open(ctx, f.key)
+		rc, err := s.svc.Media.Open(ctx, f.key)
 		if err != nil {
 			// A file lost from storage shouldn't cost the company the rest.
 			s.log.WarnContext(ctx, "export: stored file missing", logger.Err(err), slog.String("key", f.key))

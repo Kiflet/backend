@@ -19,7 +19,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kiflet/backend/internal/modules/proof"
+	"github.com/kiflet/backend/internal/platform/api"
 	"github.com/kiflet/backend/internal/service"
 	"github.com/kiflet/backend/pkg/storage"
 )
@@ -41,16 +41,16 @@ func uploadFiles(t *testing.T) (photo, signature []byte) {
 	return j.Bytes(), p.Bytes()
 }
 
-func describe(kind string, b []byte) proof.File {
+func describe(kind string, b []byte) api.UploadFile {
 	sum := md5.Sum(b) //nolint:gosec // see the import
-	return proof.File{Kind: kind, Size: int64(len(b)), MD5: hex.EncodeToString(sum[:])}
+	return api.UploadFile{Kind: kind, Size: int64(len(b)), Md5: hex.EncodeToString(sum[:])}
 }
 
 // put sends a file where a ticket says, as the app does: no token, the
 // ticket's headers, changed by headers (an empty value leaves one out).
-func put(t *testing.T, tk proof.Ticket, body []byte, headers map[string]string) (int, string) {
+func put(t *testing.T, tk api.UploadTicket, body []byte, headers map[string]string) (int, string) {
 	t.Helper()
-	req, _ := http.NewRequestWithContext(context.Background(), tk.Method, tk.URL, bytes.NewReader(body))
+	req, _ := http.NewRequestWithContext(context.Background(), tk.Method, tk.Url, bytes.NewReader(body))
 	for k, v := range tk.Headers {
 		req.Header.Set(k, v)
 	}
@@ -71,7 +71,7 @@ func put(t *testing.T, tk proof.Ticket, body []byte, headers map[string]string) 
 }
 
 type tickets struct {
-	Uploads []proof.Ticket `json:"uploads"`
+	Uploads []api.UploadTicket `json:"uploads"`
 }
 
 // TestUploadsThroughTheAPI (FR-021): without storage that can presign, a
@@ -84,7 +84,7 @@ func TestUploadsThroughTheAPI(t *testing.T) {
 	_, phone, pin := office.addDriver("Abebe Kebede")
 	d := e.signIn(phone, pin)
 	photo, signature := uploadFiles(t)
-	files := []proof.File{describe(proof.KindPhoto, photo), describe(proof.KindSignature, signature)}
+	files := []api.UploadFile{describe("photo", photo), describe("signature", signature)}
 
 	var got tickets
 	if st := e.api(http.MethodPost, "/api/v1/driver/uploads", d.token, map[string]any{"files": files}, &got); st != http.StatusOK || len(got.Uploads) != 2 {
@@ -95,7 +95,7 @@ func TestUploadsThroughTheAPI(t *testing.T) {
 	if !strings.HasPrefix(ph.Key, tenant+"/uploads/") || !strings.HasSuffix(ph.Key, ".jpg") || !strings.HasSuffix(sig.Key, ".png") {
 		t.Errorf("keys %q, %q: not the company's, or not by kind", ph.Key, sig.Key)
 	}
-	if !strings.HasPrefix(ph.URL, e.srv.URL+"/api/v1/driver/uploads/"+ph.ID+"?token=") || ph.Method != http.MethodPut ||
+	if !strings.HasPrefix(ph.Url, e.srv.URL+"/api/v1/driver/uploads/"+ph.Id.String()+"?token=") || ph.Method != http.MethodPut ||
 		ph.Headers["Content-Type"] != "image/jpeg" || ph.Headers["Content-MD5"] == "" || ph.Stored {
 		t.Errorf("photo ticket: %+v", ph)
 	}
@@ -108,12 +108,12 @@ func TestUploadsThroughTheAPI(t *testing.T) {
 		t.Errorf("another type: %d %s", st, body)
 	}
 	forged := ph
-	forged.URL = strings.Replace(ph.URL, "token=", "token=0", 1)
+	forged.Url = strings.Replace(ph.Url, "token=", "token=0", 1)
 	if st, body := put(t, forged, photo, nil); st != http.StatusForbidden {
 		t.Errorf("a forged token: %d %s", st, body)
 	}
 	other := sig
-	other.URL = strings.Replace(sig.URL, sig.ID, ph.ID, 1)
+	other.Url = strings.Replace(sig.Url, sig.Id.String(), ph.Id.String(), 1)
 	if st, body := put(t, other, signature, nil); st != http.StatusForbidden {
 		t.Errorf("one upload's token on another: %d %s", st, body)
 	}
@@ -148,7 +148,7 @@ func TestUploadsThroughTheAPI(t *testing.T) {
 
 	// What can't be prepared, each field named; and only by a driver.
 	var fail apiFault
-	bad := []proof.File{{Kind: "video", Size: proof.MaxSize + 1, MD5: "abc"}}
+	bad := []api.UploadFile{{Kind: "video", Size: 5<<20 + 1, Md5: "abc"}}
 	if st := e.api(http.MethodPost, "/api/v1/driver/uploads", d.token, map[string]any{"files": bad}, &fail); st != http.StatusBadRequest ||
 		fail.Error.Fields["files[0].kind"] == "" || fail.Error.Fields["files[0].size"] == "" || fail.Error.Fields["files[0].md5"] == "" {
 		t.Errorf("bad files: status %d, %+v", st, fail.Error)
@@ -173,12 +173,12 @@ func TestPresignedUploads(t *testing.T) {
 	photo, signature := uploadFiles(t)
 
 	var got tickets
-	if st := e.api(http.MethodPost, "/api/v1/driver/uploads", d.token, map[string]any{"files": []proof.File{describe(proof.KindPhoto, photo)}}, &got); st != http.StatusOK || len(got.Uploads) != 1 {
+	if st := e.api(http.MethodPost, "/api/v1/driver/uploads", d.token, map[string]any{"files": []api.UploadFile{describe("photo", photo)}}, &got); st != http.StatusOK || len(got.Uploads) != 1 {
 		t.Fatalf("prepare: status %d, %+v", st, got)
 	}
 	tk := got.Uploads[0]
-	if !strings.HasPrefix(tk.URL, s.endpoint+"/"+s.bucket+"/") {
-		t.Errorf("not presigned at storage: %s", tk.URL)
+	if !strings.HasPrefix(tk.Url, s.endpoint+"/"+s.bucket+"/") {
+		t.Errorf("not presigned at storage: %s", tk.Url)
 	}
 	if st, body := put(t, tk, signature, nil); st == http.StatusOK {
 		t.Errorf("storage took another file than the one named: %s", body)
@@ -207,7 +207,7 @@ func TestPresignedUploads(t *testing.T) {
 }
 
 // prepare asks for where to put files, failing the test otherwise.
-func (d *driverApp) prepare(files ...proof.File) []proof.Ticket {
+func (d *driverApp) prepare(files ...api.UploadFile) []api.UploadTicket {
 	d.e.t.Helper()
 	var got tickets
 	if st := d.e.api(http.MethodPost, "/api/v1/driver/uploads", d.token, map[string]any{"files": files}, &got); st != http.StatusOK || len(got.Uploads) != len(files) {
@@ -241,7 +241,7 @@ func TestDeliveryByUploadedFiles(t *testing.T) {
 	}
 	photo, signature := uploadFiles(t)
 	photo2 := append(append([]byte{}, photo...), 0xFF, 0xD9) // another photo, still a JPEG
-	tk := d.prepare(describe(proof.KindSignature, signature), describe(proof.KindPhoto, photo), describe(proof.KindPhoto, photo2))
+	tk := d.prepare(describe("signature", signature), describe("photo", photo), describe("photo", photo2))
 	taken := time.Now().Add(-3 * time.Minute).Truncate(time.Second)
 	lat, lng := 8.54, 39.27
 	delivery := service.SyncPOD{
@@ -295,7 +295,7 @@ func TestDeliveryByUploadedFiles(t *testing.T) {
 	if rows[0].Key != tk[0].Key || rows[1].Key != tk[1].Key || rows[2].Key != tk[2].Key {
 		t.Errorf("the media aren't the uploads: %+v", rows)
 	}
-	if rows[1].MD5 != describe(proof.KindPhoto, photo).MD5 || rows[1].Size != int64(len(photo)) {
+	if rows[1].MD5 != describe("photo", photo).Md5 || rows[1].Size != int64(len(photo)) {
 		t.Errorf("the photo's digest: %+v", rows[1])
 	}
 	if rows[1].Taken == nil || !rows[1].Taken.Equal(taken) || rows[1].Lat == nil || *rows[1].Lat != lat {
@@ -319,7 +319,7 @@ func TestDeliveryByUploadedFiles(t *testing.T) {
 	// Files that aren't the driver's, or sent both ways: refused.
 	other, _ := office.book("Addis Ababa", "Hawassa", driverID)
 	_, phone2, pin2 := office.addDriver("Dawit Mekonnen")
-	theirs := e.signIn(phone2, pin2).prepare(describe(proof.KindSignature, signature))
+	theirs := e.signIn(phone2, pin2).prepare(describe("signature", signature))
 	for why, p := range map[string]service.SyncPOD{
 		"another driver's signature": {SignatureFile: &service.SyncPODFile{Key: theirs[0].Key}},
 		"a photo as the signature":   {SignatureFile: &service.SyncPODFile{Key: tk[1].Key}},
@@ -334,8 +334,8 @@ func TestDeliveryByUploadedFiles(t *testing.T) {
 
 	// A month on, the uploads no delivery used go, with their files; those
 	// the delivery uses stay, and so do recent ones.
-	unused := d.prepare(describe(proof.KindPhoto, append(append([]byte{}, photo...), 0xFF, 0xD9, 0xFF, 0xD9)))[0]
-	recent := d.prepare(describe(proof.KindPhoto, append(append([]byte{}, photo...), 0xFF, 0xD9, 0xFF, 0xD9, 0xFF, 0xD9)))[0]
+	unused := d.prepare(describe("photo", append(append([]byte{}, photo...), 0xFF, 0xD9, 0xFF, 0xD9)))[0]
+	recent := d.prepare(describe("photo", append(append([]byte{}, photo...), 0xFF, 0xD9, 0xFF, 0xD9, 0xFF, 0xD9)))[0]
 	if st, body := put(t, unused, append(append([]byte{}, photo...), 0xFF, 0xD9, 0xFF, 0xD9), nil); st != http.StatusNoContent {
 		t.Fatalf("upload the unused photo: %d %s", st, body)
 	}
@@ -372,7 +372,7 @@ func TestDeliveryByPresignedFiles(t *testing.T) {
 		t.Fatalf("depart: %+v", r)
 	}
 	_, signature := uploadFiles(t)
-	tk := d.prepare(describe(proof.KindSignature, signature))
+	tk := d.prepare(describe("signature", signature))
 	delivery := service.SyncPOD{
 		ClientID: clientID(), ShipmentID: shipmentID, RecipientName: "Tigist Bekele", RecordedAt: time.Now(),
 		SignatureFile: &service.SyncPODFile{Key: tk[0].Key},

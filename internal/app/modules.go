@@ -18,6 +18,7 @@ import (
 	notifydomain "github.com/kiflet/backend/internal/modules/notify/domain"
 	notifyhttp "github.com/kiflet/backend/internal/modules/notify/http"
 	proofapp "github.com/kiflet/backend/internal/modules/proof/app"
+	proofhttp "github.com/kiflet/backend/internal/modules/proof/http"
 	shipmentsapp "github.com/kiflet/backend/internal/modules/shipments/app"
 	shipmentshttp "github.com/kiflet/backend/internal/modules/shipments/http"
 	"github.com/kiflet/backend/internal/modules/tenancy"
@@ -46,6 +47,7 @@ type modules struct {
 	notes      *shipmentsapp.Notes
 	driversync *driversyncapp.Service
 	uploads    *proofapp.Uploads
+	proofs     *proofapp.Proofs
 	pushes     *notifyapp.Pushes
 	texts      *notifyapp.Texts
 	emails     *notifyapp.Emails
@@ -64,7 +66,9 @@ func newModules(
 		users:      identityapp.NewUsers(pool),
 		shipments:  shipmentsapp.New(bus),
 		driversync: driversyncapp.New(pool, bus),
-		uploads:    proofapp.NewUploads(pool, outside.storage, cfg.Secret, cfg.PublicURL),
+		uploads: proofapp.NewUploads(proofapp.UploadsDeps{
+			DB: pool, Files: outside.storage, Secret: cfg.Secret, Site: cfg.PublicURL, Now: time.Now,
+		}),
 	}
 	m.pushes = notifyapp.NewPushes(notifyapp.PushesDeps{
 		DB: pool, Sender: outside.push, Sessions: m.sessions, Drivers: m.users, Loads: m.shipments,
@@ -76,6 +80,10 @@ func newModules(
 	})
 	m.moves = shipmentsapp.NewMoves(shipmentsapp.MovesDeps{
 		DB: pool, Loads: m.shipments, Companies: m.companies, Now: time.Now, Zone: cfg.Timezone,
+	})
+	m.proofs = proofapp.NewProofs(proofapp.ProofsDeps{
+		DB: pool, Loads: m.shipments, Moves: m.moves, Companies: m.companies, Uploads: m.uploads,
+		Files: outside.storage, Audit: auditLog, Now: time.Now, Log: component(log, "proof"),
 	})
 	m.notes = shipmentsapp.NewNotes(shipmentsapp.NotesDeps{
 		DB: pool, Loads: m.shipments, Companies: m.companies, People: m.users, Phones: m.driversync, Texts: m.texts,
@@ -102,7 +110,7 @@ func (m modules) forServices() service.Deps {
 		Audit: m.audit, Companies: m.companies, Sessions: m.sessions, Codes: m.codes, Access: m.access, Users: m.users,
 		Fleet: fleetapp.Fleet{}, Shipments: m.shipments, Moves: m.moves, Notes: m.notes,
 		Feed: m.driversync, Devices: m.driversync, Pushes: m.pushes, Texts: m.texts, Emails: m.emails,
-		Uploads: m.uploads,
+		Proofs: m.proofs, Uploads: m.uploads,
 	}
 }
 
@@ -172,13 +180,20 @@ func newShipments(
 	})
 	page := shipmentsapp.NewPage(shipmentsapp.PageDeps{
 		DB: pool, Companies: mods.companies, People: mods.users, Phones: mods.driversync,
-		Fleet: fleetapp.Fleet{}, Papers: papers, Deliveries: svc.Shipments, Trail: svc.Shipments,
+		Fleet: fleetapp.Fleet{}, Papers: papers, Deliveries: mods.proofs, Trail: svc.Shipments,
 	})
 	return shipmentsModule{board: board, dispatch: d, operations: shipmentshttp.New(shipmentshttp.Deps{
 		Board: board, Views: shipmentsapp.NewViews(pool), Positions: svc.Tracking,
 		Bookings: d, Imports: d, Assignments: d, Moves: mods.moves, Notes: mods.notes, Papers: papers, Page: page,
 		ReadOnly: readOnly, Site: cfg.PublicURL, Now: time.Now, Zone: cfg.Timezone,
 	})}
+}
+
+// newProofs makes the proof module's operations.
+func newProofs(cfg *config.Config, mods modules, loads shipmentsModule) *proofhttp.Handler {
+	return proofhttp.New(proofhttp.Deps{
+		Loads: loads.dispatch, Proofs: mods.proofs, Uploads: mods.uploads, Site: cfg.PublicURL,
+	})
 }
 
 // notifyModule is the notify module's operations, the SMS provider's calls and
@@ -254,6 +269,7 @@ type operations struct {
 	*fleetOperations
 	*identityOperations
 	*notifyOperations
+	*proofOperations
 	*shipmentsOperations
 	*tenancyOperations
 }
@@ -264,6 +280,7 @@ type (
 	fleetOperations     = fleethttp.Handler
 	identityOperations  = identityhttp.Handler
 	notifyOperations    = notifyhttp.Handler
+	proofOperations     = proofhttp.Handler
 	shipmentsOperations = shipmentshttp.Handler
 	tenancyOperations   = tenancyhttp.Handler
 )

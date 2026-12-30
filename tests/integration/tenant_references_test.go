@@ -59,8 +59,14 @@ func TestReferencesCarryTheTenant(t *testing.T) {
 func crossCompany(t *testing.T, what, sql string, args ...any) {
 	t.Helper()
 	_, err := pool.Exec(context.Background(), sql, args...)
-	var pg *pgconn.PgError
-	if !errors.As(err, &pg) || pg.Code != "23503" {
+	wantReference(t, what, err)
+}
+
+// wantReference expects the database to have refused a reference to another
+// company's row.
+func wantReference(t *testing.T, what string, err error) {
+	t.Helper()
+	if pg, ok := errors.AsType[*pgconn.PgError](err); !ok || pg.Code != "23503" {
 		t.Errorf("%s: %v, want a foreign key violation", what, err)
 	}
 }

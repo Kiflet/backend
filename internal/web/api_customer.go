@@ -3,11 +3,13 @@ package web
 import (
 	"cmp"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
 
+	apihttp "github.com/kiflet/backend/internal/http"
 	"github.com/kiflet/backend/internal/modules/customer"
 	"github.com/kiflet/backend/internal/platform/api"
 	"github.com/kiflet/backend/internal/platform/phone"
@@ -247,10 +249,15 @@ func deliveryConfirmation(lang string, d *customer.Delivery) api.DeliveryConfirm
 }
 
 func (s *Server) apiConfirmationMedia(w http.ResponseWriter, r *http.Request) {
-	key, err := s.svc.Customers.ProofFile(r.Context(), chi.URLParam(r, "token"), mediaNumber(r))
+	n, err := strconv.Atoi(chi.URLParam(r, "n"))
+	if err != nil {
+		n = -1 // no picture has it
+	}
+	picture, err := s.svc.Customers.ProofFile(r.Context(), chi.URLParam(r, "token"), n)
+	if err == nil {
+		err = apihttp.WritePicture(w, picture.ContentType, picture.Content)
+	}
 	if err != nil {
 		s.apiErrorIn(w, r, customerLang(r), err)
-		return
 	}
-	s.serveMedia(w, r, key)
 }

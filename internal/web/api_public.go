@@ -14,7 +14,6 @@ import (
 	"github.com/kiflet/backend/internal/modules/identity"
 	"github.com/kiflet/backend/internal/modules/shipments"
 	"github.com/kiflet/backend/internal/platform/database"
-	"github.com/kiflet/backend/internal/platform/text"
 	"github.com/kiflet/backend/internal/service"
 )
 
@@ -98,19 +97,6 @@ type (
 	apiShipment = shipments.JSON
 	apiEvent    = shipments.EventJSON
 )
-
-func (s *Server) toAPIShipment(r *http.Request, sh shipments.Shipment) apiShipment {
-	return shipments.AsJSON(sh, s.cfg.PublicURL, apiLang(r))
-}
-
-// apiLang is the language of the API's labels: Accept-Language's, or
-// English.
-func apiLang(r *http.Request) string {
-	if l := text.Accept(r.Header.Get("Accept-Language")); l != "" {
-		return l
-	}
-	return text.English
-}
 
 // ---------------------------------------------------------------------------
 // Shipments

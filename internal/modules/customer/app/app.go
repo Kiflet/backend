@@ -13,6 +13,7 @@ import (
 
 	"github.com/kiflet/backend/internal/modules/customer"
 	"github.com/kiflet/backend/internal/modules/identity"
+	"github.com/kiflet/backend/internal/modules/proof"
 	"github.com/kiflet/backend/internal/modules/shipments"
 	"github.com/kiflet/backend/internal/modules/tenancy"
 	"github.com/kiflet/backend/internal/platform/apperror"
@@ -69,9 +70,9 @@ type Deps struct {
 	LastFix func(ctx context.Context, sh shipments.Shipment) (Fix, bool)
 	// Proof is a load's proof of delivery, or nil.
 	Proof func(ctx context.Context, sh shipments.Shipment) *customer.Proof
-	// ProofFile is where a file of the proof is stored; one that isn't
-	// there is an apperror NotFound.
-	ProofFile func(ctx context.Context, sh shipments.Shipment, n int) (string, error)
+	// ProofFile opens a picture of the proof; one that isn't there is an
+	// apperror NotFound.
+	ProofFile func(ctx context.Context, sh shipments.Shipment, n int) (proof.Picture, error)
 	// SendCode texts a code to a number, or, with a nil words, only counts
 	// it towards the number's limit.
 	SendCode func(ctx context.Context, phone string, words func(code string) string) error
@@ -411,16 +412,16 @@ func (s *Service) Answer(ctx context.Context, token string, received bool, note 
 }
 
 // ProofFile is customer.Customers.ProofFile.
-func (s *Service) ProofFile(ctx context.Context, token string, n int) (string, error) {
+func (s *Service) ProofFile(ctx context.Context, token string, n int) (proof.Picture, error) {
 	sh, err := s.byLink(ctx, token)
 	if err != nil {
-		return "", err
+		return proof.Picture{}, err
 	}
-	key, err := s.Deps.ProofFile(database.ForCompany(ctx, sh.TenantID), sh, n)
-	if apperror.IsNotFound(err) || err == nil && key == "" {
-		return "", customer.ErrNoFile
+	picture, err := s.Deps.ProofFile(database.ForCompany(ctx, sh.TenantID), sh, n)
+	if apperror.IsNotFound(err) {
+		return proof.Picture{}, customer.ErrNoFile
 	}
-	return key, err
+	return picture, err
 }
 
 func deref(s *string) string {

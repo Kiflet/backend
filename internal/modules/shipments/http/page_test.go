@@ -233,7 +233,7 @@ func TestOverviewProofs(t *testing.T) {
 	held := proof.Delivery{
 		ID: uuid.New(), State: proof.Held, Driver: new("Abebe"), ReceivedBy: "Hana", ReceivedByPhone: new("0911"), Notes: "At the gate",
 		RecordedAt: morning.In(addis), Signed: true, Photos: []int{1, 2}, At: &proof.Place{Lat: 8.5, Lng: 39.2},
-		Verified: new(false), DistanceM: new(4200.5), AwayBecause: new("site_moved"), HeldBecause: proof.HeldReassigned,
+		Verified: new(false), DistanceM: new(4200.5), AwayBecause: new("site_moved"), HeldBecause: "reassigned",
 	}
 	dismissed := proof.Delivery{ID: uuid.New(), State: proof.Dismissed, HeldBecause: "eaten", ReviewedAt: new(morning.In(addis)), ReviewedBy: new("Almaz")}
 	d.whole.ToReview = []proof.Delivery{held, dismissed}
@@ -250,7 +250,7 @@ func TestOverviewProofs(t *testing.T) {
 		t.Errorf("held: %+v", got[0])
 	}
 	if p := got[1]; len(p.Actions) != 0 || len(p.Media) != 0 || p.Lat != nil || *p.ReviewedAt != morning || *p.ReviewedBy != "Almaz" ||
-		p.HeldReason.Code != "eaten" || p.HeldReason.Label != proof.WhyHeld("office", proof.HeldChanged) {
+		p.HeldReason.Code != "eaten" || p.HeldReason.Label != proof.WhyHeld("office", "changed") {
 		t.Errorf("dismissed: %+v", p)
 	}
 

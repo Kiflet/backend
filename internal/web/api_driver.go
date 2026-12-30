@@ -10,7 +10,6 @@ import (
 	"strings"
 	"time"
 
-	apihttp "github.com/kiflet/backend/internal/http"
 	"github.com/kiflet/backend/internal/model"
 	"github.com/kiflet/backend/internal/modules/driversync"
 	"github.com/kiflet/backend/internal/modules/identity"
@@ -93,9 +92,9 @@ func (s *Server) buildDriverConfig() ([]byte, string) {
 		"delay_reasons": reasonList(model.DelayReasons),
 		"issue_reasons": reasonList(model.IssueReasons),
 		// Asked for when a delivery is recorded away from the destination.
-		"location_reasons": reasonList(model.LocationReasons),
+		"location_reasons": reasonList(proof.LocationReasons),
 		"labels":           driverLabels(),
-		"max_photos":       3,
+		"max_photos":       proof.MaxPhotos,
 		"tile_url":         s.cfg.DriverApp.Map.TileURL,
 		"tile_credit":      s.cfg.DriverApp.Map.TileAttribution,
 
@@ -141,7 +140,7 @@ func driverLabels() map[string]map[string]map[string]string {
 	}
 	kinds := map[string][]string{
 		text.KindStatus:   model.AllStatuses,
-		text.KindReason:   slices.Concat(model.DelayReasons, model.IssueReasons, model.LocationReasons, model.CancelReasons),
+		text.KindReason:   slices.Concat(model.DelayReasons, model.IssueReasons, proof.LocationReasons, model.CancelReasons),
 		text.KindPriority: model.Priorities,
 		text.KindMove:     moveCodes,
 		text.KindRefusal:  driversync.Refusals,
@@ -231,44 +230,4 @@ func (s *Server) apiDriverDiagnostics(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusCreated, map[string]string{"id": id.String()})
-}
-
-// apiPrepareUploads gives the driver's app a key and a URL for each file
-// of a delivery it is about to send (the proof module's uploads). Asked
-// again for the same files, it gives the same keys, with fresh URLs.
-func (s *Server) apiPrepareUploads(w http.ResponseWriter, r *http.Request) {
-	var req struct {
-		Files []proof.File `json:"files"`
-	}
-	if err := decodeJSON(r, &req); err != nil {
-		s.apiError(w, r, err)
-		return
-	}
-	p := principal(r)
-	tickets, err := s.svc.Uploads.Prepare(r.Context(), proof.Driver{TenantID: p.TenantID, UserID: p.UserID}, req.Files)
-	if err != nil {
-		s.apiError(w, r, err)
-		return
-	}
-	w.Header().Set("Cache-Control", "no-store")
-	writeJSON(w, http.StatusOK, map[string]any{"uploads": tickets})
-}
-
-// apiReceiveUpload stores a file PUT to the API's own upload URL, when
-// storage can't take it directly.
-func (s *Server) apiReceiveUpload(w http.ResponseWriter, r *http.Request) {
-	id, err := pathID(r, "id")
-	if err != nil {
-		s.apiError(w, r, &service.Error{Kind: service.KindNotFound, Message: "No such upload."})
-		return
-	}
-	r.Body = http.MaxBytesReader(w, r.Body, proof.MaxSize+1)
-	if err := s.svc.Uploads.Receive(r.Context(), id, r.URL.Query().Get("token"), r.Header.Get("Content-Type"), r.Body); err != nil {
-		if apihttp.TooLarge(err) {
-			err = apihttp.ErrTooLarge
-		}
-		s.apiError(w, r, err)
-		return
-	}
-	w.WriteHeader(http.StatusNoContent)
 }

@@ -13,6 +13,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/kiflet/backend/internal/modules/proof"
 	"github.com/kiflet/backend/internal/modules/shipments"
 	"github.com/kiflet/backend/internal/platform/apperror"
 	"github.com/kiflet/backend/internal/platform/text"
@@ -72,9 +73,9 @@ type Customers interface {
 	// the problem in note, which alerts the office. Each is recorded once:
 	// the same answer again changes nothing.
 	Answer(ctx context.Context, token string, received bool, note string) error
-	// ProofFile is where a file of the delivery's proof is stored: 0 is the
+	// ProofFile opens a picture of the delivery's proof: 0 is the
 	// signature, then the photos.
-	ProofFile(ctx context.Context, token string, n int) (string, error)
+	ProofFile(ctx context.Context, token string, n int) (proof.Picture, error)
 }
 
 // LookupTTL is how long a verified phone may list its loads.
