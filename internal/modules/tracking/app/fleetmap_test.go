@@ -17,7 +17,7 @@ func TestFleet(t *testing.T) {
 	// Half-way from Addis Ababa to Adama.
 	p.finds["ListDriversOnMap"] = []any{store.ListDriversOnMapRow{
 		DriverID: abebe.UserID, DriverName: abebe.Name, DriverPhone: new("0911000001"), Latitude: 8.785, Longitude: 39.005,
-		SpeedKph: 61.5, BatteryLevel: new(int32(80)), RecordedAt: now.Add(-time.Minute), LastSyncAt: &now, TrackingPaused: true, PowerSaving: true,
+		SpeedKph: 61.5, BatteryLevel: new(int32(80)), RecordedAt: now.Add(-time.Minute), LastSyncAt: &now, TrackingPaused: true,
 	}}
 	carried := store.ListLoadsOnMapRow{
 		ID: load, TrackingNumber: "ET-1", Status: shipments.StatusInTransit, Priority: "high", CustomerName: "Abay Traders",
@@ -33,7 +33,7 @@ func TestFleet(t *testing.T) {
 		t.Fatalf("%+v, %v", got, err)
 	}
 	if d := got.Drivers[0]; d.ID != abebe.UserID || d.Name != abebe.Name || d.Phone != "0911000001" || d.Lat != 8.785 || d.Lng != 39.005 || d.Speed != 61.5 ||
-		*d.Battery != 80 || !d.At.Equal(now.Add(-time.Minute)) || !d.SyncedAt.Equal(now) || !d.Paused || !d.PowerSaving {
+		*d.Battery != 80 || !d.At.Equal(now.Add(-time.Minute)) || !d.SyncedAt.Equal(now) || !d.Paused || d.PowerSaving {
 		t.Errorf("the driver is %+v", d)
 	}
 	if l := got.Loads[0]; l.ID != load || l.TrackingNumber != "ET-1" || l.Status != shipments.StatusInTransit || l.Priority != "high" || l.Customer != "Abay Traders" ||
