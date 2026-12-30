@@ -23,10 +23,10 @@ import (
 	"fmt"
 	"net/http"
 	"slices"
-	"strings"
 	"time"
 )
 
+// cbeBill is what Kiflet says a reference owes.
 type cbeBill struct {
 	ResultCode    string `json:"ResultCode"`
 	ResultDesc    string `json:"ResultDesc"`
@@ -37,6 +37,7 @@ type cbeBill struct {
 	Description   string `json:"Description,omitempty"`
 }
 
+// cbeTransaction is a payment, as Kiflet is told of it.
 type cbeTransaction struct {
 	TransType         string `json:"TransType"`
 	TransID           string `json:"TransID"`
@@ -47,6 +48,7 @@ type cbeTransaction struct {
 	MSISDN            string `json:"MSISDN"`
 }
 
+// cbeResult is what Kiflet says to one.
 type cbeResult struct {
 	ResultCode        string `json:"ResultCode"`
 	ResultDesc        string `json:"ResultDesc"`
@@ -69,6 +71,7 @@ type cbePayment struct {
 	Reversed     bool   `json:"reversed"`
 }
 
+// keepPayments is how many are remembered.
 const keepPayments = 100
 
 // cbeQuery asks Kiflet what a reference owes, as CBE Birr does when the
@@ -80,8 +83,9 @@ func (s *Sandbox) cbeQuery(number, merchant, ref string) (cbeBill, error) {
 	if ref == "" {
 		return cbeBill{}, payerError("Enter the reference the merchant gave you.")
 	}
-	body := mustJSON(map[string]string{"BillRefNumber": ref, "BusinessShortCode": merchant, "MSISDN": msisdn(number)})
-	a := s.attempt(s.ctx, s.newCall("CBE Birr", "query "+ref, s.cbeURL("query"), s.cbeHeader(), body, 1, nil))
+	a := s.attempt(s.ctx, s.cbeCall("query", ref, map[string]string{
+		"BillRefNumber": ref, "BusinessShortCode": merchant, "MSISDN": msisdn(number),
+	}))
 	var bill cbeBill
 	return bill, cbeAnswer(a, &bill)
 }
@@ -101,12 +105,12 @@ func (s *Sandbox) cbePay(number, merchant, ref string, amount int64, pin string)
 	if err := s.cbeFunds(number, amount); err != nil {
 		return cbePayment{}, err
 	}
-	now := time.Now()
+	now := s.now()
 	tx := cbeTransaction{
 		TransType: "Pay Bill", TransID: random(upperChars, 10), TransTime: now.In(eat).Format("20060102150405"),
 		TransAmount: decimal(amount), BusinessShortCode: merchant, BillRefNumber: ref, MSISDN: msisdn(number),
 	}
-	a := s.attempt(s.ctx, s.newCall("CBE Birr", "validation "+tx.TransID+" for "+ref, s.cbeURL("validation"), s.cbeHeader(), mustJSON(tx), 1, nil))
+	a := s.attempt(s.ctx, s.cbeCall("validation", tx.TransID+" for "+ref, tx))
 	var res cbeResult
 	if err := cbeAnswer(a, &res); err != nil {
 		return cbePayment{}, err
@@ -119,15 +123,19 @@ func (s *Sandbox) cbePay(number, merchant, ref string, amount int64, pin string)
 	p := s.phoneLocked(number)
 	if p.CBEBirr < amount {
 		s.mu.Unlock()
-		return cbePayment{}, payerError(fmt.Sprintf("Your CBE Birr balance, ETB %s, is less than ETB %s.", birr(p.CBEBirr), birr(amount)))
+		return cbePayment{}, tooLittle("CBE Birr", p.CBEBirr, amount)
 	}
 	p.CBEBirr -= amount
-	pay := &cbePayment{TransID: tx.TransID, Phone: number, Merchant: merchant, Reference: ref, Amount: amount, At: now, Confirmation: "Sending"}
+	pay := &cbePayment{
+		TransID: tx.TransID, Phone: number, Merchant: merchant, Reference: ref, Amount: amount, At: now,
+		Confirmation: "Sending",
+	}
 	s.payments = append(s.payments, pay)
 	if len(s.payments) > keepPayments {
 		s.payments = s.payments[len(s.payments)-keepPayments:]
 	}
-	s.receive(p, "CBE Birr", fmt.Sprintf("You have paid ETB %s to %s (merchant %s) for reference %s. Transaction ID %s. Your CBE Birr balance is ETB %s.",
+	s.receive(p, "CBE Birr", fmt.Sprintf("You have paid ETB %s to %s (merchant %s) for reference %s. "+
+		"Transaction ID %s. Your CBE Birr balance is ETB %s.",
 		birr(amount), s.cfg.AppName, merchant, ref, tx.TransID, birr(p.CBEBirr)))
 	snap := *pay
 	s.mu.Unlock()
@@ -147,17 +155,26 @@ func (s *Sandbox) cbeFunds(number string, amount int64) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if p := s.phoneLocked(number); p.CBEBirr < amount {
-		return payerError(fmt.Sprintf("Your CBE Birr balance, ETB %s, is less than ETB %s.", birr(p.CBEBirr), birr(amount)))
+		return tooLittle("CBE Birr", p.CBEBirr, amount)
 	}
 	return nil
 }
+
+// tooLittle tells a payer that their wallet can't pay an amount.
+func tooLittle(wallet string, balance, amount int64) payerError {
+	return payerError(fmt.Sprintf("Your %s balance, ETB %s, is less than ETB %s.", wallet, birr(balance), birr(amount)))
+}
+
+// confirmationTries is how many times Kiflet is told of money taken.
+const confirmationTries = 12
 
 // confirm sends a transaction's confirmation, as the faults say: held back,
 // twice, or once, tried until Kiflet takes it.
 func (s *Sandbox) confirm(tx cbeTransaction) {
 	f := s.currentFaults()
-	c := s.newCall("CBE Birr", "confirmation "+tx.TransID+" for "+tx.BillRefNumber, s.cbeURL("confirmation"), s.cbeHeader(), mustJSON(tx), 12,
-		func(a answer, last bool) { s.confirmed(tx.TransID, a, last) })
+	c := s.cbeCall("confirmation", tx.TransID+" for "+tx.BillRefNumber, tx)
+	c.tries = confirmationTries
+	c.done = func(a answer, last bool) { s.confirmed(tx.TransID, a, last) }
 	calls := []*call{c}
 	if f.DuplicateConfirmations {
 		calls = append(calls, s.again(c))
@@ -193,7 +210,8 @@ func (s *Sandbox) confirmed(transID string, a answer, last bool) {
 		pay.Reversed, pay.Confirmation = true, "Refused by Kiflet: "+res.ResultDesc+" The money went back."
 		p := s.phoneLocked(pay.Phone)
 		p.CBEBirr += pay.Amount
-		s.receive(p, "CBE Birr", fmt.Sprintf("ETB %s for reference %s was returned: %s Your CBE Birr balance is ETB %s.",
+		s.receive(p, "CBE Birr", fmt.Sprintf(
+			"ETB %s for reference %s was returned: %s Your CBE Birr balance is ETB %s.",
 			birr(pay.Amount), pay.Reference, res.ResultDesc, birr(p.CBEBirr)))
 	case a.ok():
 		pay.Confirmed, pay.Confirmation = true, "Taken by Kiflet"
@@ -240,8 +258,12 @@ func (s *Sandbox) recentPayments(n int) []cbePayment {
 	return out
 }
 
-func (s *Sandbox) cbeURL(step string) string {
-	return s.cfg.AppURL + "/api/callbacks/payments/cbebirr/" + step
+// cbeCall is one of CBE Birr's calls: a step, what it is about, and what it says.
+func (s *Sandbox) cbeCall(step, about string, says any) *call {
+	return s.newCall(call{
+		Service: "CBE Birr", What: step + " " + about, URL: s.cfg.AppURL + "/api/callbacks/payments/cbebirr/" + step,
+		header: s.cbeHeader(), body: mustJSON(says),
+	})
 }
 
 // cbeHeader is the header of CBE Birr's calls: JSON, and the merchant's
@@ -260,7 +282,7 @@ func cbeAnswer(a answer, out any) error {
 	case a.Err != nil:
 		return payerError("CBE Birr couldn't reach the merchant: " + a.Err.Error())
 	case a.Status != http.StatusOK:
-		return payerError(fmt.Sprintf("The merchant's system answered %d: %s", a.Status, clip(strings.TrimSpace(string(a.Body)), 160)))
+		return payerError(fmt.Sprintf("The merchant's system answered %d: %s", a.Status, clip(string(a.Body), 160)))
 	}
 	if err := json.Unmarshal(a.Body, out); err != nil {
 		return payerError("The merchant's answer couldn't be read: " + err.Error())

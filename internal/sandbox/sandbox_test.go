@@ -2,6 +2,7 @@ package sandbox
 
 import (
 	"bytes"
+	"context"
 	"crypto"
 	"crypto/rand"
 	"crypto/rsa"
@@ -184,11 +185,12 @@ func newTestbed(t *testing.T, change ...func(*Config)) *testbed {
 		},
 		CBEBirr: CBEBirrConfig{MerchantID: "100100", Username: "cbe", Password: "cbe-pass"},
 		Timing:  Timing{Report: 10 * time.Millisecond, Retry: 10 * time.Millisecond, Delay: 50 * time.Millisecond, Slow: 300 * time.Millisecond},
+		Now:     time.Now,
 	}
 	for _, c := range change {
 		c(&cfg)
 	}
-	sb, err := New(cfg)
+	sb, err := New(context.Background(), cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1017,7 +1019,7 @@ func TestFromEnv(t *testing.T) {
 	if cfg, _ = FromEnv(func(k string) string { return env[k] }); cfg.AppURL != "http://app:8080" {
 		t.Errorf("SANDBOX_APP_URL comes first: %s", cfg.AppURL)
 	}
-	if _, err := New(cfg); err == nil || !strings.Contains(err.Error(), "TELEBIRR_APP_SECRET") || strings.Contains(err.Error(), "CBEBIRR_MERCHANT_ID") {
+	if _, err := New(t.Context(), cfg); err == nil || !strings.Contains(err.Error(), "TELEBIRR_APP_SECRET") || strings.Contains(err.Error(), "CBEBIRR_MERCHANT_ID") {
 		t.Errorf("New with settings missing: %v", err)
 	}
 }

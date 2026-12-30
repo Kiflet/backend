@@ -21,10 +21,9 @@ import (
 	"fmt"
 	"html/template"
 	"io"
-	"math/big"
 	"net/http"
 	"net/url"
-	"sort"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -61,6 +60,7 @@ type Config struct {
 	// Client makes the calls to Kiflet; nil is a client with a 15-second
 	// timeout.
 	Client *http.Client
+	Now    func() time.Time
 }
 
 // SMSConfig is Kiflet's account with the SMS gateway.
@@ -112,7 +112,10 @@ func (t Timing) orDefaults() Timing {
 	for _, d := range []struct {
 		v   *time.Duration
 		def time.Duration
-	}{{&t.Report, 2 * time.Second}, {&t.Retry, 10 * time.Second}, {&t.Delay, time.Minute}, {&t.Slow, 35 * time.Second}} {
+	}{
+		{&t.Report, 2 * time.Second}, {&t.Retry, 10 * time.Second},
+		{&t.Delay, time.Minute}, {&t.Slow, 35 * time.Second},
+	} {
 		if *d.v <= 0 {
 			*d.v = d.def
 		}
@@ -170,12 +173,13 @@ func (c Config) missing() []string {
 		"CBEBIRR_MERCHANT_ID":       c.CBEBirr.MerchantID != "",
 		"CBEBIRR_CALLBACK_USERNAME": c.CBEBirr.Username != "",
 		"CBEBIRR_CALLBACK_PASSWORD": c.CBEBirr.Password != "",
+		"the clock":                 c.Now != nil,
 	} {
 		if !set {
 			out = append(out, name)
 		}
 	}
-	sort.Strings(out)
+	slices.Sort(out)
 	return out
 }
 
@@ -212,9 +216,12 @@ type Sandbox struct {
 	callSeq   int
 }
 
+// clientTimeout is how long Kiflet has to answer a provider's call.
+const clientTimeout = 15 * time.Second
+
 // New checks the configuration and returns a sandbox with no phones, no
-// orders and no faults.
-func New(cfg Config) (*Sandbox, error) {
+// orders and no faults. Its calls to Kiflet end with ctx, or when it is closed.
+func New(ctx context.Context, cfg Config) (*Sandbox, error) {
 	if missing := cfg.missing(); len(missing) > 0 {
 		return nil, fmt.Errorf("sandbox: missing %s", strings.Join(missing, ", "))
 	}
@@ -234,7 +241,7 @@ func New(cfg Config) (*Sandbox, error) {
 	cfg.Timing = cfg.Timing.orDefaults()
 	client := cfg.Client
 	if client == nil {
-		client = &http.Client{Timeout: 15 * time.Second}
+		client = &http.Client{Timeout: clientTimeout}
 	}
 	forger, err := rsa.GenerateKey(rand.Reader, 2048)
 	if err != nil {
@@ -249,11 +256,11 @@ func New(cfg Config) (*Sandbox, error) {
 		out = &lockedWriter{w: cfg.Out}
 	}
 	s := &Sandbox{
-		cfg: cfg, client: client, out: out, terminal: console.New(out, time.Now), pages: pages, forger: forger,
+		cfg: cfg, client: client, out: out, terminal: console.New(out, cfg.Now), pages: pages, forger: forger,
 		phones: map[string]*phone{}, orders: map[string]*order{}, orderIDs: map[string]*order{},
 		smsTokens: map[string]time.Time{}, tbTokens: map[string]time.Time{}, nonces: map[string]time.Time{},
 	}
-	s.ctx, s.cancel = context.WithCancel(context.Background())
+	s.ctx, s.cancel = context.WithCancel(ctx)
 	return s, nil
 }
 
@@ -293,9 +300,9 @@ func (s *Sandbox) Handler() http.Handler {
 	mux.HandleFunc("POST /held/{id}", s.heldAction)
 	mux.HandleFunc("GET /log", s.logPage)
 	mux.Handle("GET /static/", staticFiles())
-	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-		_, _ = io.WriteString(w, "ok\n")
+		io.WriteString(w, "ok\n") //nolint:errcheck // whoever asked has gone
 	})
 
 	s.api(mux)
@@ -310,13 +317,17 @@ func (s *Sandbox) Handler() http.Handler {
 func secured(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
-		h.Set("Content-Security-Policy", "default-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'")
+		h.Set("Content-Security-Policy",
+			"default-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'")
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("Referrer-Policy", "same-origin")
 		h.Set("Cache-Control", "no-store")
 		next.ServeHTTP(w, r)
 	})
 }
+
+// now is the time on the sandbox's clock.
+func (s *Sandbox) now() time.Time { return s.cfg.Now() }
 
 // currentFaults is a copy of the faults now set.
 func (s *Sandbox) currentFaults() Faults {
@@ -367,10 +378,7 @@ func parseAmount(s string) (int64, error) {
 	if !allDigits(whole) || len(whole) > 12 || len(frac) > 2 || (dot && !allDigits(frac)) {
 		return 0, errNotAmount
 	}
-	frac += strings.Repeat("0", 2-len(frac))
-	w, _ := strconv.ParseInt(whole, 10, 64)
-	f, _ := strconv.ParseInt(frac, 10, 64)
-	return w*100 + f, nil
+	return strconv.ParseInt(whole+frac+strings.Repeat("0", 2-len(frac)), 10, 64)
 }
 
 // parseBirr reads an amount people typed, which may group the thousands.
@@ -421,15 +429,13 @@ const (
 )
 
 // random is n characters drawn from chars. The sandbox's IDs are random, not
-// counted, so that one restarted doesn't hand Kiflet an ID it has seen.
+// counted, so that one restarted doesn't hand Kiflet an ID it has seen. (Some
+// characters come a little more often than others, which no one minds in one.)
 func random(chars string, n int) string {
 	b := make([]byte, n)
+	rand.Read(b)
 	for i := range b {
-		k, err := rand.Int(rand.Reader, big.NewInt(int64(len(chars))))
-		if err != nil {
-			panic(fmt.Sprintf("crypto/rand: %v", err))
-		}
-		b[i] = chars[k.Int64()]
+		b[i] = chars[int(b[i])%len(chars)]
 	}
 	return string(b)
 }
@@ -447,21 +453,27 @@ func clip(s string, n int) string {
 // JSON
 // ---------------------------------------------------------------------------
 
+// writeJSON answers with v.
 func writeJSON(w http.ResponseWriter, status int, v any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(v)
+	json.NewEncoder(w).Encode(v) //nolint:errcheck // whoever asked has gone
 }
+
+// maxBody is the most of a call that is read.
+const maxBody = 1 << 20
 
 // readJSON reads a JSON body into v, answering 400 when it can't.
 func readJSON(w http.ResponseWriter, r *http.Request, v any) bool {
-	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(v); err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "the body is not the JSON expected: " + err.Error()})
+	if err := json.NewDecoder(io.LimitReader(r.Body, maxBody)).Decode(v); err != nil {
+		problem := "the body is not the JSON expected: " + err.Error()
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": problem})
 		return false
 	}
 	return true
 }
 
+// mustJSON is one of a provider's messages, which hold nothing that JSON can't.
 func mustJSON(v any) []byte {
 	b, err := json.Marshal(v)
 	if err != nil {

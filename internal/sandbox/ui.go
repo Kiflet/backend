@@ -118,7 +118,7 @@ func (s *Sandbox) render(w http.ResponseWriter, status int, page, layout string,
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(status)
-	_, _ = w.Write(b.Bytes())
+	w.Write(b.Bytes()) //nolint:errcheck // whoever asked has gone
 }
 
 // ---------------------------------------------------------------------------
@@ -147,7 +147,10 @@ func (s *Sandbox) homePage(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Sandbox) renderHome(w http.ResponseWriter, r *http.Request, status int, problem string) {
-	v := homeView{Held: s.heldCalls(), Orders: s.recentOrders(15), Payments: s.recentPayments(15), Env: s.envFor(r), Error: problem}
+	v := homeView{
+		Held: s.heldCalls(), Orders: s.recentOrders(15), Payments: s.recentPayments(15),
+		Env: s.envFor(r), Error: problem,
+	}
 	s.mu.Lock()
 	for _, p := range s.phones {
 		row := phoneRow{Number: p.Number, Telebirr: p.Telebirr, CBEBirr: p.CBEBirr}
@@ -210,7 +213,8 @@ func (s *Sandbox) openPhone(w http.ResponseWriter, r *http.Request) {
 		s.renderHome(w, r, http.StatusUnprocessableEntity, "That isn't an Ethiopian mobile number, such as 0911234567.")
 		return
 	}
-	http.Redirect(w, r, "/phones/"+number, http.StatusSeeOther) //nolint:gosec // G710: a local path, and number is digits only (localNumber)
+	//nolint:gosec // G710: a local path, and number is digits only (localNumber)
+	http.Redirect(w, r, "/phones/"+number, http.StatusSeeOther)
 }
 
 // ---------------------------------------------------------------------------
@@ -243,7 +247,8 @@ type cbeStep struct {
 func (s *Sandbox) number(w http.ResponseWriter, r *http.Request) (string, bool) {
 	number, ok := localNumber(r.PathValue("number"))
 	if !ok {
-		s.renderHome(w, r, http.StatusNotFound, fmt.Sprintf("%q isn't an Ethiopian mobile number, such as 0911234567.", r.PathValue("number")))
+		s.renderHome(w, r, http.StatusNotFound,
+			fmt.Sprintf("%q isn't an Ethiopian mobile number, such as 0911234567.", r.PathValue("number")))
 	}
 	return number, ok
 }
@@ -258,7 +263,8 @@ func (s *Sandbox) phonePage(w http.ResponseWriter, r *http.Request) {
 		if r.URL.RawQuery != "" {
 			target += "?" + r.URL.RawQuery
 		}
-		http.Redirect(w, r, target, http.StatusFound) //nolint:gosec // G710: a local path, and number is digits only (localNumber)
+		//nolint:gosec // G710: a local path, and number is digits only (localNumber)
+		http.Redirect(w, r, target, http.StatusFound)
 		return
 	}
 	q := r.URL.Query()
@@ -324,7 +330,9 @@ func (s *Sandbox) phoneCBEBirr(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	st := cbeStep{Merchant: strings.TrimSpace(r.PostFormValue("merchant")), Ref: strings.TrimSpace(r.PostFormValue("ref"))}
+	st := cbeStep{
+		Merchant: strings.TrimSpace(r.PostFormValue("merchant")), Ref: strings.TrimSpace(r.PostFormValue("ref")),
+	}
 	switch r.PostFormValue("step") {
 	case "query":
 		bill, err := s.cbeQuery(number, st.Merchant, st.Ref)
@@ -338,7 +346,10 @@ func (s *Sandbox) phoneCBEBirr(w http.ResponseWriter, r *http.Request) {
 		}
 	case "pay":
 		st.Step, st.Amount = "confirm", strings.TrimSpace(r.PostFormValue("amount"))
-		st.Bill = cbeBill{Amount: r.PostFormValue("billed"), CustomerName: r.PostFormValue("customer"), Description: r.PostFormValue("description")}
+		st.Bill = cbeBill{
+			Amount: r.PostFormValue("billed"), CustomerName: r.PostFormValue("customer"),
+			Description: r.PostFormValue("description"),
+		}
 		amount, err := parseBirr(st.Amount)
 		if err != nil {
 			st.Error = "Enter the amount in birr, such as 2875.00."
@@ -402,7 +413,8 @@ func (s *Sandbox) setControls(w http.ResponseWriter, r *http.Request) {
 	}
 	f := faultsFromForm(r.PostForm)
 	if err := s.setFaults(f); err != nil {
-		s.render(w, http.StatusUnprocessableEntity, "controls", "layout", view{Title: "Faults", Nav: "controls", Data: controlsView{Faults: f, Error: err.Error()}})
+		s.render(w, http.StatusUnprocessableEntity, "controls", "layout",
+			view{Title: "Faults", Nav: "controls", Data: controlsView{Faults: f, Error: err.Error()}})
 		return
 	}
 	http.Redirect(w, r, "/controls?saved", http.StatusSeeOther)
@@ -438,6 +450,8 @@ func (s *Sandbox) logPage(w http.ResponseWriter, r *http.Request) {
 	service := r.URL.Query().Get("service")
 	events := s.eventsAfter(0, service)
 	slices.Reverse(events)
-	v := logView{Events: events[:min(len(events), 200)], Service: service, Services: []string{"SMS", "telebirr", "CBE Birr"}}
+	v := logView{
+		Events: events[:min(len(events), 200)], Service: service, Services: []string{"SMS", "telebirr", "CBE Birr"},
+	}
 	s.render(w, http.StatusOK, "log", "layout", view{Title: "Log", Nav: "log", Data: v})
 }

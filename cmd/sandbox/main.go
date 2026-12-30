@@ -64,15 +64,17 @@ func serve() error {
 	if err != nil {
 		return err
 	}
-	cfg.Out = os.Stdout
-	sb, err := sandbox.New(cfg)
+	cfg.Out, cfg.Now = os.Stdout, time.Now
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	sb, err := sandbox.New(context.WithoutCancel(ctx), cfg)
 	if err != nil {
 		return err
 	}
 	defer sb.Close()
 
 	addr := env("SANDBOX_ADDR", "127.0.0.1:8091")
-	ln, err := net.Listen("tcp", addr)
+	ln, err := new(net.ListenConfig).Listen(ctx, "tcp", addr)
 	if err != nil {
 		return err
 	}
@@ -80,8 +82,6 @@ func serve() error {
 	fmt.Printf("Provider sandbox on http://%s for %s at %s: no text reaches a phone and no money moves.\n",
 		shown(ln.Addr().String()), cfg.AppName, cfg.AppURL)
 
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
 	errc := make(chan error, 1)
 	go func() { errc <- srv.Serve(ln) }()
 	select {
@@ -89,7 +89,7 @@ func serve() error {
 		return err
 	case <-ctx.Done():
 	}
-	shutdown, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	shutdown, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 	defer cancel()
 	if err := srv.Shutdown(shutdown); err != nil && !errors.Is(err, context.DeadlineExceeded) {
 		return err
