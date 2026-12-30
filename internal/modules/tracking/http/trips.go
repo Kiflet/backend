@@ -72,13 +72,16 @@ func (h *Handler) trail(ctx context.Context, ref string) (trail []domain.Positio
 	return h.trips.Trail(ctx, load)
 }
 
-// tenth is a measure to a tenth: it is kept as a float32, whose digits past that mean
+// tenth is a measure to a tenth: it is kept as a float32, whose last digits mean
 // nothing.
-func tenth(v *float64) *float64 {
+func tenth(v *float64) *float64 { return rounded(v, 10) }
+
+// rounded is a measure to so many parts of one.
+func rounded(v *float64, parts float64) *float64 {
 	if v == nil {
 		return nil
 	}
-	return new(math.Round(*v*10) / 10)
+	return new(math.Round(*v*parts) / parts)
 }
 
 // DownloadShipmentPositions is a file of every position of a load's trip (AC-030.7).
@@ -129,7 +132,8 @@ func (f positionsFile) write(w http.ResponseWriter) error {
 		}
 		if err := file.Row(p.At.In(f.zone).Format(time.DateTime),
 			strconv.FormatFloat(p.Lat, 'f', 6, 64), strconv.FormatFloat(p.Lng, 'f', 6, 64),
-			spreadsheet.Number(database.OrZero(p.Accuracy)), spreadsheet.Number(database.OrZero(p.Speed)),
+			spreadsheet.Number(database.OrZero(rounded(p.Accuracy, 100))),
+			spreadsheet.Number(database.OrZero(rounded(p.Speed, 100))),
 			battery, "gps_ping"); err != nil {
 			return err
 		}
