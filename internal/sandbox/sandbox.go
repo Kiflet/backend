@@ -249,7 +249,7 @@ func New(cfg Config) (*Sandbox, error) {
 		out = &lockedWriter{w: cfg.Out}
 	}
 	s := &Sandbox{
-		cfg: cfg, client: client, out: out, terminal: console.New(out), pages: pages, forger: forger,
+		cfg: cfg, client: client, out: out, terminal: console.New(out, time.Now), pages: pages, forger: forger,
 		phones: map[string]*phone{}, orders: map[string]*order{}, orderIDs: map[string]*order{},
 		smsTokens: map[string]time.Time{}, tbTokens: map[string]time.Time{}, nonces: map[string]time.Time{},
 	}

@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"os"
 	"strings"
+	"time"
 
 	"github.com/kiflet/backend/internal/platform/config"
 	"github.com/kiflet/backend/pkg/console"
@@ -21,7 +22,7 @@ import (
 type providers struct {
 	payments []payments.Provider
 	storage  storage.Storage
-	sms      sms.SMSProvider
+	sms      sms.Provider
 	mail     mail.Sender
 	// push is nil when no one carries notifications to drivers' phones.
 	push push.Sender
@@ -54,12 +55,10 @@ func newProviders(cfg *config.Config, out *console.Console, log *slog.Logger) (p
 		return p, fmt.Errorf("storage: %w", err)
 	}
 	// Opt-outs and pacing live in the service's outbox.
-	p.sms, err = sms.NewProvider(sms.Config{
-		Provider:             sms.ProviderType(cfg.SMS.Provider),
-		EthioTelecomAPIURL:   cfg.SMS.EthioTelecom.APIURL,
-		EthioTelecomAPIKey:   cfg.SMS.EthioTelecom.APIKey,
-		EthioTelecomSenderID: cfg.SMS.EthioTelecom.SenderID,
-		Console:              out,
+	gateway := cfg.SMS.EthioTelecom
+	p.sms, err = sms.New(sms.Config{
+		Provider: cfg.SMS.Provider, Console: out, Now: time.Now,
+		EthioTelecom: sms.EthioTelecomConfig{URL: gateway.APIURL, APIKey: gateway.APIKey, SenderID: gateway.SenderID},
 	}, component(log, "sms"))
 	if err != nil {
 		return p, fmt.Errorf("sms: %w", err)
@@ -67,7 +66,9 @@ func newProviders(cfg *config.Config, out *console.Console, log *slog.Logger) (p
 	server := cfg.Mail.SMTP
 	p.mail, err = mail.New(mail.Config{
 		Provider: cfg.Mail.Provider, Console: out,
-		SMTP: mail.SMTP{Addr: server.Addr, Username: server.Username, Password: server.Password, From: cfg.Mail.From},
+		SMTP: mail.SMTP{
+			Addr: server.Addr, Username: server.Username, Password: server.Password, From: cfg.Mail.From, Now: time.Now,
+		},
 	})
 	if err != nil {
 		return p, fmt.Errorf("email: %w", err)

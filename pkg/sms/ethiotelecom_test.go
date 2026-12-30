@@ -1,234 +1,230 @@
 package sms
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"slices"
+	"strings"
 	"sync"
 	"testing"
-
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
+	"time"
 
 	"github.com/kiflet/backend/pkg/logger"
 )
 
-// fakeGateway answers the Ethio telecom adapter's calls. send decides each
-// /sms/send answer; by default the message is accepted as MSG<n>.
-type fakeGateway struct {
-	mu        sync.Mutex
+const number = "0912345678"
+
+// gateway answers the Ethio telecom adapter's calls. answer decides each /sms/send's; by
+// default the message is accepted as MSG<n>.
+type gateway struct {
 	expiresIn int
-	logins    int
-	sends     int
-	tokens    []string
-	requests  []ethioTelecomSMSRequest
-	send      func(n int) (int, any)
+	answer    func(n int) (int, any)
+
+	mu       sync.Mutex
+	logins   int
+	sends    int
+	tokens   []string
+	messages []outgoing
+	now      time.Time
 }
 
-func (g *fakeGateway) serve(tb testing.TB) *httptest.Server {
-	tb.Helper()
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		g.mu.Lock()
-		defer g.mu.Unlock()
-		w.Header().Set("Content-Type", "application/json")
-		read := func(v any) bool {
-			if err := json.NewDecoder(r.Body).Decode(v); err != nil {
-				tb.Errorf("the fake gateway reading %s: %v", r.URL.Path, err)
-				w.WriteHeader(http.StatusBadRequest)
-				return false
-			}
-			return true
-		}
-		answer := func(v any) {
-			if err := json.NewEncoder(w).Encode(v); err != nil {
-				tb.Errorf("the fake gateway answering %s: %v", r.URL.Path, err)
-			}
-		}
-		switch r.URL.Path {
-		case "/auth/token":
-			var req ethioTelecomAuthRequest
-			if !read(&req) {
-				return
-			}
-			if req.APIKey != "api-key" {
-				w.WriteHeader(http.StatusUnauthorized)
-				return
-			}
-			g.logins++
-			answer(map[string]any{"token": fmt.Sprintf("token-%d", g.logins), "expires_in": g.expiresIn})
-		case "/sms/send":
-			g.sends++
-			g.tokens = append(g.tokens, r.Header.Get("Authorization"))
-			var req ethioTelecomSMSRequest
-			if !read(&req) {
-				return
-			}
-			g.requests = append(g.requests, req)
-			status, body := http.StatusOK, any(map[string]any{"message_id": fmt.Sprintf("MSG%d", g.sends), "status": "accepted"})
-			if g.send != nil {
-				status, body = g.send(g.sends)
-			}
-			w.WriteHeader(status)
-			answer(body)
-		default:
-			w.WriteHeader(http.StatusNotFound)
-		}
-	}))
-	tb.Cleanup(srv.Close)
-	return srv
-}
-
-func TestEthioTelecomProvider_Name(t *testing.T) {
-	provider := NewEthioTelecomProvider("http://api.example.com", "api-key", "SENDER", logger.Discard())
-	assert.Equal(t, "ethiotelecom", provider.Name())
-}
-
-func TestEthioTelecomProvider_Send_Success(t *testing.T) {
-	g := &fakeGateway{expiresIn: 3600}
-	provider := NewEthioTelecomProvider(g.serve(t).URL+"/", "api-key", "SENDER", logger.Discard())
-
-	id, err := provider.Send(context.Background(), "0912345678", "Test message", MessageTypeNotification)
-	require.NoError(t, err)
-	assert.Equal(t, "MSG1", id)
-	assert.Equal(t, []ethioTelecomSMSRequest{{To: "+251912345678", From: "SENDER", Message: "Test message"}}, g.requests)
-	assert.Equal(t, []string{"Bearer token-1"}, g.tokens)
-}
-
-func TestEthioTelecomProvider_Send_InvalidPhone(t *testing.T) {
-	g := &fakeGateway{expiresIn: 3600}
-	provider := NewEthioTelecomProvider(g.serve(t).URL, "api-key", "SENDER", logger.Discard())
-
-	_, err := provider.Send(context.Background(), "invalid", "Test message", MessageTypeNotification)
-	assert.ErrorIs(t, err, ErrInvalidPhone)
-	assert.ErrorIs(t, err, ErrRejected)
-	assert.Zero(t, g.logins+g.sends, "nothing is sent for a number that can't be one")
-}
-
-func TestEthioTelecomProvider_ReusesItsToken(t *testing.T) {
-	g := &fakeGateway{expiresIn: 3600}
-	provider := NewEthioTelecomProvider(g.serve(t).URL, "api-key", "SENDER", logger.Discard())
-
-	for _, body := range []string{"Test 1", "Test 2"} {
-		_, err := provider.Send(context.Background(), "0912345678", body, MessageTypeNotification)
-		require.NoError(t, err)
+func (g *gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	status, body := g.handle(r)
+	w.WriteHeader(status)
+	if err := json.NewEncoder(w).Encode(body); err != nil {
+		panic(err)
 	}
-	assert.Equal(t, 1, g.logins)
-
-	// A token about to expire is replaced before it is used.
-	g.expiresIn = 30
-	provider.token = ""
-	for _, body := range []string{"Test 3", "Test 4"} {
-		_, err := provider.Send(context.Background(), "0912345678", body, MessageTypeNotification)
-		require.NoError(t, err)
-	}
-	assert.Equal(t, 3, g.logins)
 }
 
-func TestEthioTelecomProvider_SignsInAgainWhenTheTokenIsRefused(t *testing.T) {
-	g := &fakeGateway{expiresIn: 3600}
-	g.send = func(n int) (int, any) {
+func (g *gateway) handle(r *http.Request) (status int, body any) {
+	switch r.URL.Path {
+	case "/auth/token":
+		var in signIn
+		if json.NewDecoder(r.Body).Decode(&in) != nil || in.APIKey != "api-key" {
+			return http.StatusUnauthorized, nil
+		}
+		g.logins++
+		return http.StatusOK, signedIn{Token: fmt.Sprintf("token-%d", g.logins), ExpiresIn: g.expiresIn}
+	case "/sms/send":
+		g.sends++
+		g.tokens = append(g.tokens, r.Header.Get("Authorization"))
+		var m outgoing
+		if json.NewDecoder(r.Body).Decode(&m) != nil {
+			return http.StatusBadRequest, nil
+		}
+		g.messages = append(g.messages, m)
+		if g.answer != nil {
+			return g.answer(g.sends)
+		}
+		return http.StatusOK, taken{MessageID: fmt.Sprintf("MSG%d", g.sends), Status: "accepted"}
+	}
+	return http.StatusNotFound, nil
+}
+
+func (g *gateway) clock() time.Time { return g.now }
+
+// open starts the gateway, and returns a client of it whose key is key.
+func (g *gateway) open(t *testing.T, key string) *EthioTelecom {
+	t.Helper()
+	srv := httptest.NewServer(g)
+	t.Cleanup(srv.Close)
+	g.expiresIn, g.now = 3600, time.Date(2026, 12, 30, 9, 0, 0, 0, time.UTC)
+	return NewEthioTelecom(EthioTelecomConfig{URL: srv.URL + "/", APIKey: key, SenderID: "KIFLET"}, g.clock, logger.Discard())
+}
+
+func TestEthioTelecom(t *testing.T) {
+	g := &gateway{}
+	p := g.open(t, "api-key")
+	id, err := p.Send(t.Context(), number, "Your code is 482913.")
+	if err != nil || id != "MSG1" {
+		t.Fatalf("%q, %v", id, err)
+	}
+	if want := (outgoing{To: "+251912345678", From: "KIFLET", Message: "Your code is 482913."}); !slices.Equal(g.messages, []outgoing{want}) {
+		t.Errorf("sent %+v", g.messages)
+	}
+	if !slices.Equal(g.tokens, []string{"Bearer token-1"}) {
+		t.Errorf("signed with %q", g.tokens)
+	}
+	if _, err := p.Send(t.Context(), "invalid", "No."); !errors.Is(err, ErrInvalidPhone) || !errors.Is(err, ErrRejected) {
+		t.Errorf("to a number that can't be one: %v", err)
+	}
+	if g.logins != 1 || g.sends != 1 {
+		t.Errorf("%d sign-ins and %d messages", g.logins, g.sends)
+	}
+}
+
+// TestEthioTelecomKeepsItsToken until a minute before the gateway ends it.
+func TestEthioTelecomKeepsItsToken(t *testing.T) {
+	g := &gateway{}
+	p := g.open(t, "api-key")
+	for _, tt := range []struct {
+		later  time.Duration
+		logins int
+	}{{0, 1}, {58 * time.Minute, 1}, {59*time.Minute + time.Second, 2}} {
+		g.now = time.Date(2026, 12, 30, 9, 0, 0, 0, time.UTC).Add(tt.later)
+		if _, err := p.Send(t.Context(), number, "Hello."); err != nil || g.logins != tt.logins {
+			t.Errorf("after %v: %d sign-ins, %v; want %d", tt.later, g.logins, err, tt.logins)
+		}
+	}
+}
+
+func TestEthioTelecomSignsInAgain(t *testing.T) {
+	g := &gateway{answer: func(n int) (int, any) {
 		if n == 1 {
-			return http.StatusUnauthorized, map[string]any{"error": "token expired"}
+			return http.StatusUnauthorized, taken{Error: "token expired"}
 		}
-		return http.StatusOK, map[string]any{"message_id": "MSG-RETRY", "status": "queued"}
+		return http.StatusOK, taken{MessageID: "MSG-RETRY", Status: "queued"}
+	}}
+	p := g.open(t, "api-key")
+	id, err := p.Send(t.Context(), number, "Hello.")
+	if err != nil || id != "MSG-RETRY" || !slices.Equal(g.tokens, []string{"Bearer token-1", "Bearer token-2"}) {
+		t.Fatalf("%q, %v, with %q", id, err, g.tokens)
 	}
-	provider := NewEthioTelecomProvider(g.serve(t).URL, "api-key", "SENDER", logger.Discard())
-
-	id, err := provider.Send(context.Background(), "0912345678", "Test", MessageTypeNotification)
-	require.NoError(t, err)
-	assert.Equal(t, "MSG-RETRY", id)
-	assert.Equal(t, []string{"Bearer token-1", "Bearer token-2"}, g.tokens)
-
 	// Refused again, the message waits for the outbox to try later.
-	g.send = func(int) (int, any) { return http.StatusUnauthorized, map[string]any{} }
-	_, err = provider.Send(context.Background(), "0912345678", "Test", MessageTypeNotification)
-	require.Error(t, err)
-	assert.NotErrorIs(t, err, ErrRejected)
-	assert.Equal(t, 4, g.sends, "one retry, not more")
+	g.answer = func(int) (int, any) { return http.StatusUnauthorized, nil }
+	if _, err := p.Send(t.Context(), number, "Hello."); !errors.Is(err, errTokenRefused) || errors.Is(err, ErrRejected) || g.sends != 4 {
+		t.Errorf("refused twice: %v, after %d messages, want one more try", err, g.sends)
+	}
 }
 
-// Messages refused together, when the gateway ends its token early, sign
-// in again once between them, not once each.
-func TestEthioTelecomProvider_SignsInOnceForMessagesRefusedTogether(t *testing.T) {
-	g := &fakeGateway{expiresIn: 3600}
-	ended := false
-	g.send = func(n int) (int, any) {
-		if ended && g.tokens[n-1] == "Bearer token-1" {
-			return http.StatusUnauthorized, map[string]any{"error": "token expired"}
-		}
-		return http.StatusOK, map[string]any{"message_id": fmt.Sprintf("MSG%d", n), "status": "accepted"}
+// TestEthioTelecomSignsInOnce: messages refused together, when the gateway ends its token
+// early, sign in again once between them, not once each.
+func TestEthioTelecomSignsInOnce(t *testing.T) {
+	g := &gateway{}
+	p := g.open(t, "api-key")
+	if _, err := p.Send(t.Context(), number, "The first."); err != nil {
+		t.Fatal(err)
 	}
-	provider := NewEthioTelecomProvider(g.serve(t).URL, "api-key", "SENDER", logger.Discard())
-	_, err := provider.Send(context.Background(), "0912345678", "First", MessageTypeNotification)
-	require.NoError(t, err)
-
-	ended = true
+	g.answer = func(n int) (int, any) {
+		if g.tokens[n-1] == "Bearer token-1" {
+			return http.StatusUnauthorized, nil
+		}
+		return http.StatusOK, taken{Status: "accepted"}
+	}
 	var wg sync.WaitGroup
-	errs := make(chan error, 8)
 	for range 8 {
 		wg.Go(func() {
-			_, err := provider.Send(context.Background(), "0912345678", "Test", MessageTypeNotification)
-			errs <- err
+			if _, err := p.Send(t.Context(), number, "Together."); err != nil {
+				t.Error(err)
+			}
 		})
 	}
 	wg.Wait()
-	close(errs)
-	for err := range errs {
-		require.NoError(t, err)
+	if g.logins != 2 {
+		t.Errorf("signed in %d times, want once at first and once after", g.logins)
 	}
-	g.mu.Lock()
-	defer g.mu.Unlock()
-	assert.Equal(t, 2, g.logins, "one sign-in at first, one after the token ended")
 }
 
-func TestEthioTelecomProvider_RefusedKey(t *testing.T) {
-	g := &fakeGateway{expiresIn: 3600}
-	provider := NewEthioTelecomProvider(g.serve(t).URL, "wrong-key", "SENDER", logger.Discard())
-
-	_, err := provider.Send(context.Background(), "0912345678", "Test", MessageTypeNotification)
-	require.Error(t, err)
-	assert.NotErrorIs(t, err, ErrRejected, "a deployment's wrong key mustn't fail the messages for good")
-	assert.Zero(t, g.sends)
+// TestEthioTelecomSignInFails: a deployment's mistake mustn't fail its messages for good.
+func TestEthioTelecomSignInFails(t *testing.T) {
+	g := &gateway{}
+	if _, err := g.open(t, "wrong-key").Send(t.Context(), number, "Hello."); err == nil || errors.Is(err, ErrRejected) || g.sends != 0 {
+		t.Errorf("a wrong key: %v, after %d messages", err, g.sends)
+	}
+	for name, body := range map[string]string{"no token": `{}`, "not JSON": `<html>`} {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { fmt.Fprint(w, body) }))
+		p := NewEthioTelecom(EthioTelecomConfig{URL: srv.URL, APIKey: "api-key"}, time.Now, logger.Discard())
+		if _, err := p.Send(t.Context(), number, "Hello."); err == nil || errors.Is(err, ErrRejected) {
+			t.Errorf("%s: %v", name, err)
+		}
+		srv.Close()
+		if _, err := p.Send(t.Context(), number, "Hello."); err == nil || errors.Is(err, ErrRejected) {
+			t.Errorf("a gateway that is away: %v", err)
+		}
+	}
 }
 
-func TestEthioTelecomProvider_ErrorClasses(t *testing.T) {
-	for name, c := range map[string]struct {
+// TestEthioTelecomRefusals: what is refused for good, and what is worth trying again.
+func TestEthioTelecomRefusals(t *testing.T) {
+	for name, tt := range map[string]struct {
 		status   int
 		body     any
 		rejected bool
 	}{
-		"bad request":     {http.StatusBadRequest, map[string]any{"status": "error", "error": "invalid destination"}, true},
-		"forbidden":       {http.StatusForbidden, map[string]any{"error": "number barred"}, true},
-		"rejected answer": {http.StatusOK, map[string]any{"status": "rejected", "error": "not a mobile number"}, true},
-		"timeout":         {http.StatusRequestTimeout, map[string]any{}, false},
-		"too many":        {http.StatusTooManyRequests, map[string]any{}, false},
-		"server error":    {http.StatusInternalServerError, map[string]any{}, false},
-		"unavailable":     {http.StatusServiceUnavailable, map[string]any{}, false},
-		"unknown status":  {http.StatusOK, map[string]any{"status": "failed", "error": "try later"}, false},
+		"bad request":     {http.StatusBadRequest, taken{Error: "invalid destination"}, true},
+		"forbidden":       {http.StatusForbidden, taken{Error: strings.Repeat("number barred ", 50)}, true},
+		"rejected answer": {http.StatusOK, taken{Status: "rejected", Error: "not a mobile number"}, true},
+		"timeout":         {http.StatusRequestTimeout, nil, false},
+		"too many":        {http.StatusTooManyRequests, nil, false},
+		"server error":    {http.StatusInternalServerError, nil, false},
+		"unavailable":     {http.StatusServiceUnavailable, nil, false},
+		"unknown status":  {http.StatusOK, taken{Status: "failed", Error: "try later"}, false},
 		"unreadable":      {http.StatusOK, "<html>", false},
 	} {
-		t.Run(name, func(t *testing.T) {
-			g := &fakeGateway{expiresIn: 3600, send: func(int) (int, any) { return c.status, c.body }}
-			provider := NewEthioTelecomProvider(g.serve(t).URL, "api-key", "SENDER", logger.Discard())
-
-			_, err := provider.Send(context.Background(), "0912345678", "Test", MessageTypeNotification)
-			require.Error(t, err)
-			assert.Equal(t, c.rejected, errors.Is(err, ErrRejected), "%v", err)
-			assert.Equal(t, 1, g.sends, "one attempt per send; retries are the outbox's")
-		})
+		g := &gateway{answer: func(int) (int, any) { return tt.status, tt.body }}
+		_, err := g.open(t, "api-key").Send(t.Context(), number, "Hello.")
+		if err == nil || errors.Is(err, ErrRejected) != tt.rejected || len(err.Error()) > 300 {
+			t.Errorf("%s: %v", name, err)
+		}
+		if g.sends != 1 {
+			t.Errorf("%s: tried %d times; the outbox tries again, not this", name, g.sends)
+		}
 	}
 }
 
-func BenchmarkEthioTelecomProvider_Send(b *testing.B) {
-	g := &fakeGateway{expiresIn: 3600}
-	provider := NewEthioTelecomProvider(g.serve(b).URL, "api-key", "SENDER", logger.Discard())
-	ctx := context.Background()
-
-	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
-		_, _ = provider.Send(ctx, "0912345678", "Test", MessageTypeNotification)
+// TestEthioTelecomCutOff: an answer that breaks off says nothing of the message, unless it
+// had already been refused.
+func TestEthioTelecomCutOff(t *testing.T) {
+	for status, rejected := range map[int]bool{http.StatusOK: false, http.StatusForbidden: true} {
+		g := &gateway{expiresIn: 3600}
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path == "/auth/token" {
+				g.ServeHTTP(w, r)
+				return
+			}
+			w.Header().Set("Content-Length", "1000")
+			w.WriteHeader(status)
+			fmt.Fprint(w, `{"message_id"`)
+		}))
+		defer srv.Close()
+		p := NewEthioTelecom(EthioTelecomConfig{URL: srv.URL, APIKey: "api-key"}, g.clock, logger.Discard())
+		if _, err := p.Send(t.Context(), number, "Hello."); err == nil || errors.Is(err, ErrRejected) != rejected {
+			t.Errorf("status %d: %v", status, err)
+		}
 	}
 }

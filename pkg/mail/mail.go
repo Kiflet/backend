@@ -7,7 +7,6 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/tls"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"mime"
@@ -31,6 +30,7 @@ type Message struct {
 // Sender delivers email.
 type Sender interface {
 	Name() string
+	// Send hands a message over. Each call is one attempt.
 	Send(ctx context.Context, m Message) error
 }
 
@@ -40,12 +40,23 @@ type Mock struct{ c *console.Console }
 // NewMock returns a sender that prints to c.
 func NewMock(c *console.Console) *Mock { return &Mock{c: c} }
 
+// Name is Sender's.
 func (*Mock) Name() string { return "mock" }
 
+// Send prints a message.
 func (m *Mock) Send(_ context.Context, msg Message) error {
 	m.c.Print(console.Item{Kind: "email", To: msg.To, Title: msg.Subject, Body: msg.Text})
 	return nil
 }
+
+const (
+	// implicitTLS is the port where TLS begins with the connection.
+	implicitTLS = "465"
+	// dialTimeout is how long the server has to take a connection, and
+	// sendTimeout a message, when the caller sets no limit.
+	dialTimeout = 15 * time.Second
+	sendTimeout = time.Minute
+)
 
 // SMTP sends through a mail server. Port 465 uses implicit TLS; on other
 // ports the connection is upgraded with STARTTLS when the server offers it,
@@ -57,10 +68,14 @@ type SMTP struct {
 	Password string
 	// From is the sender, such as "Kiflet <no-reply@kiflet.et>".
 	From string
+	// Now is when a message is written, for its date.
+	Now func() time.Time
 }
 
+// Name is Sender's.
 func (*SMTP) Name() string { return "smtp" }
 
+// Send is Sender's.
 func (s *SMTP) Send(ctx context.Context, m Message) error {
 	from, err := mail.ParseAddress(s.From)
 	if err != nil {
@@ -70,87 +85,129 @@ func (s *SMTP) Send(ctx context.Context, m Message) error {
 	if err != nil {
 		return fmt.Errorf("recipient: %w", err)
 	}
+	text, err := compose(from, to, m, s.Now())
+	if err != nil {
+		return fmt.Errorf("compose: %w", err)
+	}
+	if _, limited := ctx.Deadline(); !limited {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, sendTimeout)
+		defer cancel()
+	}
+	c, err := s.open(ctx)
+	if err != nil {
+		return err
+	}
+	defer c.Close()
+	if err := hand(c, from.Address, to.Address, text); err != nil {
+		return err
+	}
+	return c.Quit()
+}
+
+// open connects to the server and signs in.
+func (s *SMTP) open(ctx context.Context) (*smtp.Client, error) {
 	host, port, err := net.SplitHostPort(s.Addr)
 	if err != nil {
-		return fmt.Errorf("SMTP_ADDR: %w", err)
+		return nil, fmt.Errorf("SMTP_ADDR: %w", err)
 	}
+	conn, err := s.dial(ctx, host, port)
+	if err != nil {
+		return nil, err
+	}
+	c, err := smtp.NewClient(conn, host)
+	if err != nil {
+		conn.Close()
+		return nil, err
+	}
+	if err := s.signIn(c, host, port); err != nil {
+		c.Close()
+		return nil, err
+	}
+	return c, nil
+}
 
-	d := &net.Dialer{Timeout: 15 * time.Second}
-	var conn net.Conn
-	if port == "465" {
-		conn, err = (&tls.Dialer{NetDialer: d, Config: &tls.Config{ServerName: host}}).DialContext(ctx, "tcp", s.Addr)
+// dial connects to the server, for as long as ctx has left.
+func (s *SMTP) dial(ctx context.Context, host, port string) (conn net.Conn, err error) {
+	d := &net.Dialer{Timeout: dialTimeout}
+	if port == implicitTLS {
+		over := tls.Dialer{NetDialer: d, Config: &tls.Config{ServerName: host}}
+		conn, err = over.DialContext(ctx, "tcp", s.Addr)
 	} else {
 		conn, err = d.DialContext(ctx, "tcp", s.Addr)
 	}
 	if err != nil {
-		return err
+		return nil, err
 	}
-	deadline, ok := ctx.Deadline()
-	if !ok {
-		deadline = time.Now().Add(time.Minute)
+	if until, limited := ctx.Deadline(); limited {
+		if err := conn.SetDeadline(until); err != nil {
+			conn.Close()
+			return nil, err
+		}
 	}
-	_ = conn.SetDeadline(deadline)
+	return conn, nil
+}
 
-	c, err := smtp.NewClient(conn, host)
-	if err != nil {
-		conn.Close()
-		return err
-	}
-	defer c.Close()
-	if port != "465" {
-		if ok, _ := c.Extension("STARTTLS"); ok {
-			if err := c.StartTLS(&tls.Config{ServerName: host}); err != nil {
-				return fmt.Errorf("starttls: %w", err)
-			}
+// signIn upgrades the connection to TLS where the server offers it, and gives the
+// credentials if there are any.
+func (s *SMTP) signIn(c *smtp.Client, host, port string) error {
+	if offered, _ := c.Extension("STARTTLS"); offered && port != implicitTLS {
+		if err := c.StartTLS(&tls.Config{ServerName: host}); err != nil {
+			return fmt.Errorf("starttls: %w", err)
 		}
 	}
-	if s.Username != "" {
-		// PlainAuth refuses to send the password unencrypted to a remote host.
-		if err := c.Auth(smtp.PlainAuth("", s.Username, s.Password, host)); err != nil {
-			return fmt.Errorf("auth: %w", err)
-		}
+	if s.Username == "" {
+		return nil
 	}
-	if err := c.Mail(from.Address); err != nil {
+	// PlainAuth refuses to send the password unencrypted to a remote host.
+	if err := c.Auth(smtp.PlainAuth("", s.Username, s.Password, host)); err != nil {
+		return fmt.Errorf("auth: %w", err)
+	}
+	return nil
+}
+
+// hand gives the server a message.
+func hand(c *smtp.Client, from, to string, text []byte) error {
+	if err := c.Mail(from); err != nil {
 		return err
 	}
-	if err := c.Rcpt(to.Address); err != nil {
+	if err := c.Rcpt(to); err != nil {
 		return err
 	}
 	w, err := c.Data()
 	if err != nil {
 		return err
 	}
-	if _, err := w.Write(compose(from, to, m)); err != nil {
+	if _, err := w.Write(text); err != nil {
 		return err
 	}
-	if err := w.Close(); err != nil {
-		return err
-	}
-	return c.Quit()
+	return w.Close()
 }
 
 // compose renders the message: UTF-8 text, quoted-printable, so Amharic and
 // long links survive any relay.
-func compose(from, to *mail.Address, m Message) []byte {
-	var b bytes.Buffer
+func compose(from, to *mail.Address, m Message, at time.Time) ([]byte, error) {
 	domain := "localhost"
 	if i := strings.LastIndex(from.Address, "@"); i >= 0 {
 		domain = from.Address[i+1:]
 	}
-	id := make([]byte, 12)
-	_, _ = rand.Read(id)
-	fmt.Fprintf(&b, "From: %s\r\n", from.String())
-	fmt.Fprintf(&b, "To: %s\r\n", to.String())
+	var b bytes.Buffer
+	fmt.Fprintf(&b, "From: %s\r\n", from)
+	fmt.Fprintf(&b, "To: %s\r\n", to)
 	fmt.Fprintf(&b, "Subject: %s\r\n", mime.QEncoding.Encode("utf-8", m.Subject))
-	fmt.Fprintf(&b, "Date: %s\r\n", time.Now().Format(time.RFC1123Z))
-	fmt.Fprintf(&b, "Message-ID: <%s@%s>\r\n", hex.EncodeToString(id), domain)
+	fmt.Fprintf(&b, "Date: %s\r\n", at.Format(time.RFC1123Z))
+	fmt.Fprintf(&b, "Message-ID: <%s@%s>\r\n", strings.ToLower(rand.Text()), domain)
 	b.WriteString("MIME-Version: 1.0\r\n")
 	b.WriteString("Content-Type: text/plain; charset=utf-8\r\n")
 	b.WriteString("Content-Transfer-Encoding: quoted-printable\r\n\r\n")
-	qp := quotedprintable.NewWriter(&b)
-	_, _ = qp.Write([]byte(strings.ReplaceAll(m.Text, "\n", "\r\n")))
-	_ = qp.Close()
-	return b.Bytes()
+	body := quotedprintable.NewWriter(&b)
+	if _, err := body.Write([]byte(strings.ReplaceAll(m.Text, "\n", "\r\n"))); err != nil {
+		return nil, err
+	}
+	if err := body.Close(); err != nil {
+		return nil, err
+	}
+	return b.Bytes(), nil
 }
 
 // ErrNotConfigured is returned by New when SMTP is chosen without a server.
@@ -158,9 +215,11 @@ var ErrNotConfigured = errors.New("MAIL_PROVIDER is smtp but SMTP_ADDR is not se
 
 // Config selects and configures a sender.
 type Config struct {
-	Provider string // "mock" or "smtp"
+	// Provider is "smtp" or "mock".
+	Provider string
 	SMTP     SMTP
-	Console  *console.Console
+	// Console is where the stand-in prints messages.
+	Console *console.Console
 }
 
 // New builds the configured sender.

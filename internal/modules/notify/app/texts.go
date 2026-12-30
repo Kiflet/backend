@@ -15,15 +15,14 @@ import (
 	"github.com/kiflet/backend/internal/platform/phone"
 	"github.com/kiflet/backend/internal/platform/work"
 	"github.com/kiflet/backend/pkg/logger"
-	"github.com/kiflet/backend/pkg/sms"
 )
 
-// textProvider carries texts to phones (sms.SMSProvider).
+// textProvider carries texts to phones (sms.Provider).
 type textProvider interface {
 	Name() string
 	// Send tries once, and returns the provider's name for the text, which its
 	// delivery reports give.
-	Send(ctx context.Context, to, body string, kind sms.MessageType) (string, error)
+	Send(ctx context.Context, to, body string) (string, error)
 }
 
 // allowances say how many texts a company may send, which is its plan's to

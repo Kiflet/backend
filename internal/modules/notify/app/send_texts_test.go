@@ -34,7 +34,7 @@ type gateway struct {
 
 func (*gateway) Name() string { return "played" }
 
-func (g *gateway) Send(ctx context.Context, _, body string, _ sms.MessageType) (string, error) {
+func (g *gateway) Send(ctx context.Context, _, body string) (string, error) {
 	if g.during != nil {
 		g.during()
 	}

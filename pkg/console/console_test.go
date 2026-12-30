@@ -9,7 +9,7 @@ import (
 
 func TestPrintFramesTheWholeBody(t *testing.T) {
 	var out bytes.Buffer
-	c := New(&out)
+	c := New(&out, time.Now)
 	link := "http://localhost:8090/reset/" + strings.Repeat("x", 90)
 	c.Print(Item{Kind: "email", To: "almaz@example.et", Title: "Reset your password",
 		Body: "Hello Almaz,\n\nOpen this link to choose a new password:\n" + link,
@@ -37,7 +37,7 @@ func TestWrapKeepsLongWordsWhole(t *testing.T) {
 }
 
 func TestLastFindsTheNewestForARecipient(t *testing.T) {
-	c := New(nil)
+	c := New(nil, time.Now)
 	c.Print(Item{Kind: "sms", To: "0911000001", Body: "first"})
 	c.Print(Item{Kind: "sms", To: "0911000002", Body: "other"})
 	c.Print(Item{Kind: "sms", To: "0911000001", Body: "second"})
@@ -52,7 +52,7 @@ func TestLastFindsTheNewestForARecipient(t *testing.T) {
 }
 
 func TestKeepsOnlyRecentItems(t *testing.T) {
-	c := New(nil)
+	c := New(nil, time.Now)
 	for range keep + 20 {
 		c.Print(Item{Kind: "sms", To: "x"})
 	}

@@ -2,6 +2,7 @@ package mail
 
 import (
 	"context"
+	"errors"
 	"io"
 	"mime/quotedprintable"
 	"net"
@@ -77,7 +78,10 @@ func startFakeSMTP(t *testing.T) *fakeSMTP {
 
 func TestSMTPDeliversUTF8Text(t *testing.T) {
 	srv := startFakeSMTP(t)
-	s, err := New(Config{Provider: "smtp", SMTP: SMTP{Addr: srv.addr, Username: "u", Password: "p", From: "Kiflet <no-reply@kiflet.et>"}})
+	at := time.Date(2026, 12, 30, 9, 0, 0, 0, time.UTC)
+	s, err := New(Config{Provider: "smtp", SMTP: SMTP{
+		Addr: srv.addr, Username: "u", Password: "p", From: "Kiflet <no-reply@kiflet.et>", Now: func() time.Time { return at },
+	}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -94,6 +98,9 @@ func TestSMTPDeliversUTF8Text(t *testing.T) {
 		t.Errorf("envelope from %q to %q", r.from, r.to)
 	}
 	head, body, _ := strings.Cut(r.data, "\n\n")
+	if !strings.Contains(head, "Date: Wed, 30 Dec 2026 09:00:00 +0000") || !strings.Contains(head, "@kiflet.et>") {
+		t.Errorf("headers:\n%s", head)
+	}
 	if !strings.Contains(head, "Subject: =?utf-8?q?") || !strings.Contains(head, "charset=utf-8") {
 		t.Errorf("headers:\n%s", head)
 	}
@@ -107,7 +114,7 @@ func TestSMTPDeliversUTF8Text(t *testing.T) {
 }
 
 func TestSMTPRequiresAServer(t *testing.T) {
-	if _, err := New(Config{Provider: "smtp", SMTP: SMTP{From: "a@b.et"}}); err != ErrNotConfigured {
+	if _, err := New(Config{Provider: "smtp", SMTP: SMTP{From: "a@b.et"}}); !errors.Is(err, ErrNotConfigured) {
 		t.Fatalf("err = %v", err)
 	}
 	if _, err := New(Config{Provider: "smtp", SMTP: SMTP{Addr: "mail:587", From: "not an address"}}); err == nil {
@@ -119,7 +126,7 @@ func TestSMTPRequiresAServer(t *testing.T) {
 }
 
 func TestMockPrintsToTheConsole(t *testing.T) {
-	c := console.New(nil)
+	c := console.New(nil, time.Now)
 	s, _ := New(Config{Provider: "mock", Console: c})
 	if err := s.Send(context.Background(), Message{To: "almaz@example.et", Subject: "Hi", Text: "Body"}); err != nil {
 		t.Fatal(err)

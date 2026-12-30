@@ -187,7 +187,7 @@ func (t *Texts) hand(ctx context.Context, m store.SmsMessage) (id string, err er
 	defer cancel()
 	ctx, span := tracing.Start(ctx, "send a text")
 	defer func() { tracing.End(span, err) }()
-	return t.provider.Send(ctx, m.Phone, m.Body, sms.MessageTypeNotification)
+	return t.provider.Send(ctx, m.Phone, m.Body)
 }
 
 // sent records that the provider took a text, and by which name.

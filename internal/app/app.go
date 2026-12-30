@@ -105,7 +105,7 @@ func New(cfg *config.Config, raw *pgxpool.Pool, log *slog.Logger, opts Options) 
 	}
 	out := opts.Console
 	if out == nil {
-		out = console.New(os.Stdout)
+		out = console.New(os.Stdout, time.Now)
 	}
 	outside, err := newProviders(cfg, out, log)
 	if err != nil {
