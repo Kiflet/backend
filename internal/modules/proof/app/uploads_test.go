@@ -213,15 +213,3 @@ func TestExpire(t *testing.T) {
 		t.Errorf("a lost connection: %v", err)
 	}
 }
-
-func TestTenantKeys(t *testing.T) {
-	p, by := onTheWay()
-	p.finds["ListTenantUploadKeys"] = []any{key{"a.jpg"}, key{"b.png"}}
-	if keys, err := p.uploads().TenantKeys(t.Context(), p, by.TenantID); err != nil || !slices.Equal(keys, []string{"a.jpg", "b.png"}) {
-		t.Errorf("%v, %v", keys, err)
-	}
-	p.fails["ListTenantUploadKeys"] = errDown
-	if _, err := p.uploads().TenantKeys(t.Context(), p, by.TenantID); !errors.Is(err, errDown) {
-		t.Errorf("a lost connection: %v", err)
-	}
-}

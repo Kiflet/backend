@@ -246,13 +246,3 @@ func (u *Uploads) Expire(ctx context.Context) (int, error) {
 	}
 	return len(keys), nil
 }
-
-// TenantKeys are a company's files, read within the transaction that deletes it, to
-// be removed from storage once it commits. Their rows go with it.
-func (u *Uploads) TenantKeys(ctx context.Context, conn database.Conn, tenantID uuid.UUID) ([]string, error) {
-	keys, err := store.New(conn).ListTenantUploadKeys(ctx, tenantID)
-	if err != nil {
-		return nil, fmt.Errorf("list a company's uploads: %w", err)
-	}
-	return keys, nil
-}

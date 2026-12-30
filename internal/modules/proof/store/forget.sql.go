@@ -26,12 +26,16 @@ func (q *Queries) ForgetReceivers(ctx context.Context, loads []uuid.UUID) error 
 	return err
 }
 
-const listTenantPictureKeys = `-- name: ListTenantPictureKeys :many
-SELECT storage_key FROM pod_media WHERE tenant_id = $1
+const listTenantFiles = `-- name: ListTenantFiles :many
+SELECT m.storage_key FROM pod_media m WHERE m.tenant_id = $1
+UNION
+SELECT u.storage_key FROM uploads u WHERE u.tenant_id = $1
 `
 
-func (q *Queries) ListTenantPictureKeys(ctx context.Context, tenantID uuid.UUID) ([]string, error) {
-	rows, err := q.db.Query(ctx, listTenantPictureKeys, tenantID)
+// What storage has of a company: the pictures of its deliveries, and those sent for
+// deliveries still to come.
+func (q *Queries) ListTenantFiles(ctx context.Context, tenantID uuid.UUID) ([]string, error) {
+	rows, err := q.db.Query(ctx, listTenantFiles, tenantID)
 	if err != nil {
 		return nil, err
 	}

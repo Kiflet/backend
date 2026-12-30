@@ -40,7 +40,7 @@ func newData(
 			}),
 			Companies: dataapp.NewCompanies(dataapp.CompaniesDeps{
 				DB: pool, Companies: mods.companies, Loads: mods.shipments, Deliveries: mods.proofs,
-				Uploads: mods.uploads, Invoices: mods.billing.operator, Audit: mods.audit, Files: files, Log: log,
+				Invoices: mods.billing.operator, Audit: mods.audit, Files: files, Log: log,
 			}),
 			Product: cfg.AppName, Zone: cfg.Timezone, KeptDays: cfg.RetainShipmentDays, Log: log,
 		}),

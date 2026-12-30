@@ -48,6 +48,9 @@ type Asked struct {
 	Origin, Destination string
 }
 
+// ErrNotYourDriver is a report asked of a driver who isn't the company's, or of no driver at all.
+var ErrNotYourDriver = apperror.Invalid("driver", "Choose one of your drivers.")
+
 // Page is a report, with what it can be narrowed to and the periods to offer.
 type Page struct {
 	domain.Report
@@ -66,7 +69,7 @@ func (r *Reports) Build(ctx context.Context, tenantID uuid.UUID, asked Asked) (P
 	// theirs.
 	isAsked := func(d fleet.DriverName) bool { return d.ID == asked.DriverID }
 	if asked.DriverID != uuid.Nil && !slices.ContainsFunc(choices, isAsked) {
-		return Page{}, apperror.Invalid("driver", "Choose one of your drivers.")
+		return Page{}, ErrNotYourDriver
 	}
 	now := r.today()
 	out := Page{Choices: choices, Presets: domain.Presets(now)}

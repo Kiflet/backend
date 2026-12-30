@@ -4,9 +4,9 @@
 // a shipment between them, are in domain.
 //
 // This package is what other modules may use of it: its types and errors. The
-// use cases are in app and the API's operations in http. The arguments of what
-// internal/service still does to shipments are the store's types, named here,
-// until that has moved in (docs/rewrite.md).
+// use cases are in app and the API's operations in http. A load, its events and
+// what app.Service is asked are the store's types, which hold nothing of the
+// database's own, named here for the modules that work with them.
 package shipments
 
 import (

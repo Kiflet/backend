@@ -96,31 +96,6 @@ func (q *Queries) GetUpload(ctx context.Context, arg GetUploadParams) (Upload, e
 	return i, err
 }
 
-const listTenantUploadKeys = `-- name: ListTenantUploadKeys :many
-SELECT storage_key FROM uploads WHERE tenant_id = $1
-`
-
-// A company's files, removed from storage when it is deleted.
-func (q *Queries) ListTenantUploadKeys(ctx context.Context, tenantID uuid.UUID) ([]string, error) {
-	rows, err := q.db.Query(ctx, listTenantUploadKeys, tenantID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []string{}
-	for rows.Next() {
-		var storage_key string
-		if err := rows.Scan(&storage_key); err != nil {
-			return nil, err
-		}
-		items = append(items, storage_key)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const markUploadStored = `-- name: MarkUploadStored :exec
 UPDATE uploads SET stored_at = now() WHERE tenant_id = $1 AND id = $2 AND stored_at IS NULL
 `

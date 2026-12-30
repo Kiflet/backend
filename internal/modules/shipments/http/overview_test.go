@@ -58,7 +58,7 @@ func TestFillOverview(t *testing.T) {
 		}
 	}
 	if a := got.Activity; len(a) != 1 || a[0].Shipment.Id != truck || a[0].Shipment.TrackingNumber != "ET-20261229-AAAAAAAAAA" ||
-		!strings.Contains(a[0].Event.Title, "Abebe") {
+		!strings.Contains(a[0].Event.Title, "Abebe") || a[0].Event.Lat != nil || a[0].Event.Lng != nil {
 		t.Errorf("what last happened: %+v", a)
 	}
 

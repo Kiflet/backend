@@ -100,6 +100,8 @@ func (h *Handler) latest(ctx context.Context, caller *identity.Principal) ([]api
 	}
 	out := make([]api.ActivityItem, len(entries))
 	for i, e := range entries {
+		// Where it happened is the load's own page's to say.
+		e.Latitude, e.Longitude = nil, nil
 		out[i] = api.ActivityItem{
 			Event:    timelineItem(e.Event, names),
 			Shipment: api.ShipmentRef{Id: e.ShipmentID, TrackingNumber: e.TrackingNumber},
