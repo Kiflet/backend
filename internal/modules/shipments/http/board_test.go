@@ -65,6 +65,20 @@ func (l *list) Counts(context.Context, uuid.UUID) (map[string]int, error) {
 	return map[string]int{domain.StatusPending: 2, domain.StatusDelayed: 1}, l.fails["Counts"]
 }
 
+func (l *list) DeliveredToday(context.Context, uuid.UUID) (int, error) {
+	return 5, l.fails["DeliveredToday"]
+}
+
+func (l *list) Latest(_ context.Context, tenantID uuid.UUID, most int) ([]app.Latest, error) {
+	if tenantID != company || most != 20 {
+		return nil, errors.New("another company's, or not the last 20")
+	}
+	return []app.Latest{{
+		Event:          shipments.Event{EventType: "assigned", ActorName: "Almaz", Source: "web", DriverID: &driver, OccurredAt: morning, ShipmentID: truck},
+		TrackingNumber: "ET-20261229-AAAAAAAAAA",
+	}}, l.fails["Latest"]
+}
+
 func (l *list) Names(context.Context, uuid.UUID) (fleet.Names, error) {
 	return fleet.Names{
 		Drivers:  []fleet.DriverName{{ID: driver, Name: "Abebe", Active: true}, {Name: "Bekele"}},

@@ -19,6 +19,7 @@ import (
 var (
 	errNoInvoice = apperror.NotFound("Invoice not found.")
 	errNoPayment = apperror.NotFound("Payment not found.")
+	errNoCompany = apperror.NotFound("Company not found.")
 )
 
 // Invoices are a company's, for its admins to read and pay (FR-044).

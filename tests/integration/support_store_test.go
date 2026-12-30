@@ -50,7 +50,7 @@ func TestTicketsOfAnotherCompany(t *testing.T) {
 		t.Fatal(err)
 	}
 	admins, err := q.ListAdmins(everyone, us.TenantID)
-	if err != nil || len(admins) != 1 || admins[0].FullName != us.Name {
+	if err != nil || len(admins) != 1 || admins[0].FullName != "Owner of Curious Freight" {
 		t.Errorf("our admins: %+v, %v", admins, err)
 	}
 	found, said, err := tickets.Get(everyone, them, theirs)

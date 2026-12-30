@@ -115,20 +115,6 @@ func (Service) ActiveForDriver(
 	return store.New(conn).ListActiveShipmentsByDriver(ctx, whose)
 }
 
-// CountActiveForDriver is how many ActiveForDriver are.
-func (Service) CountActiveForDriver(
-	ctx context.Context, conn database.Conn, whose shipments.DriverCount,
-) (int64, error) {
-	return store.New(conn).CountActiveShipmentsByDriver(ctx, whose)
-}
-
-// RecentForDriver are the latest loads that a driver has or had.
-func (Service) RecentForDriver(
-	ctx context.Context, conn database.Conn, whose shipments.DriverRecent,
-) ([]shipments.Shipment, error) {
-	return store.New(conn).ListRecentShipmentsByDriver(ctx, whose)
-}
-
 // ForDriverSync are the loads that a driver's app shows: those of now, and those
 // ended lately.
 func (Service) ForDriverSync(
@@ -180,13 +166,6 @@ func (Service) PublicEvents(
 	ctx context.Context, conn database.Conn, shipmentID uuid.UUID,
 ) ([]shipments.PublicEvent, error) {
 	return store.New(conn).ListPublicShipmentEvents(ctx, shipmentID)
-}
-
-// Activity is what last happened to a company's shipments.
-func (Service) Activity(
-	ctx context.Context, conn database.Conn, asked shipments.ActivityQuery,
-) ([]shipments.ActivityEntry, error) {
-	return store.New(conn).ListTenantActivity(ctx, asked)
 }
 
 // DriverMessages is what the office wrote to a driver about their loads.

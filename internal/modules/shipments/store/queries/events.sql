@@ -31,11 +31,11 @@ WHERE e.shipment_id = $1 AND e.public
         AND d.details->>'dates' = e.id::text)
 ORDER BY e.occurred_at ASC, e.created_at ASC;
 
--- name: ListTenantActivity :many
+-- name: ListLatestEvents :many
 -- What was saved last comes first; of one change's own events, saved at the
 -- same moment, the one that happened last.
 -- order: events are only added, so those of one moment stay as they were written.
-SELECT e.*, s.tracking_number
+SELECT sqlc.embed(e), s.tracking_number
 FROM shipment_events e
 JOIN shipments s ON s.id = e.shipment_id
 WHERE e.tenant_id = $1

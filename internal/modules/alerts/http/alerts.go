@@ -4,6 +4,8 @@ import (
 	"context"
 	"slices"
 
+	"github.com/google/uuid"
+
 	apihttp "github.com/kiflet/backend/internal/http"
 	"github.com/kiflet/backend/internal/modules/alerts/app"
 	"github.com/kiflet/backend/internal/modules/alerts/domain"
@@ -35,7 +37,7 @@ func (h *Handler) ListAlerts(
 		return nil, err
 	}
 	return api.ListAlerts200JSONResponse{
-		Alerts: List(page.Alerts), Tabs: apihttp.Tabs(text.KindAlertTab, domain.Tabs, page.Counts),
+		Alerts: alertsOf(page.Alerts), Tabs: apihttp.Tabs(text.KindAlertTab, domain.Tabs, page.Counts),
 		Page: asked.Number, PerPage: asked.Length, Total: page.Counts[tab],
 		Types:      apihttp.Codes(text.KindAlert, domain.Types),
 		Severities: apihttp.Codes(text.KindSeverity, domain.Severities),
@@ -51,8 +53,16 @@ func oneOf(filter string, asked *string, codes []string) (string, error) {
 	return code, nil
 }
 
-// List is some alerts as the API shows them, on their own page and on the overview.
-func List(alerts []domain.Listed) []api.Alert {
+// Newest are the newest of a company's open alerts, for the overview, and how many are open.
+func (h *Handler) Newest(ctx context.Context, tenantID uuid.UUID, most int) ([]api.Alert, int, error) {
+	alerts, open, err := h.inbox.Open(ctx, tenantID, most)
+	if err != nil {
+		return nil, 0, err
+	}
+	return alertsOf(alerts), open, nil
+}
+
+func alertsOf(alerts []domain.Listed) []api.Alert {
 	out := make([]api.Alert, len(alerts))
 	for i, a := range alerts {
 		out[i] = alertOf(a)

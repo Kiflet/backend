@@ -4,15 +4,11 @@ import (
 	"net/http"
 	"slices"
 	"strconv"
-	"time"
 
 	"github.com/go-chi/chi/v5"
-	"github.com/google/uuid"
 
 	apihttp "github.com/kiflet/backend/internal/http"
-	"github.com/kiflet/backend/internal/modules/driversync"
 	"github.com/kiflet/backend/internal/platform/api"
-	"github.com/kiflet/backend/internal/platform/text"
 	"github.com/kiflet/backend/internal/service"
 )
 
@@ -99,15 +95,4 @@ func askedPage(r *http.Request) (page, perPage int) {
 		perPage = 50
 	}
 	return max(page, 1), perPage
-}
-
-func vehicleRef(id uuid.UUID, plate string) *api.VehicleRef {
-	if id == uuid.Nil {
-		return nil
-	}
-	return &api.VehicleRef{Id: id, Plate: plate}
-}
-
-func connection(last *time.Time) api.CodeLabel {
-	return apihttp.Code(text.KindConnection, driversync.ConnectionAt(last, time.Now()))
 }

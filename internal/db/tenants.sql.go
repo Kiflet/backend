@@ -7,20 +7,14 @@ package db
 
 import (
 	"context"
-	"time"
 
 	"github.com/google/uuid"
 )
 
 const getTenant = `-- name: GetTenant :one
-
 SELECT id, name, slug, plan, max_drivers, is_active, created_at, updated_at, contact_phone, contact_email, region_city, max_active_per_driver, sms_on_created, sms_on_dispatched, sms_on_arrived, sms_on_delivered, sms_on_cancelled, sms_on_delayed, sms_driver_on_assign, trial_ends_at, billing_cycle, period_start, period_end, pending_plan, pending_cycle, enterprise_price_santim, enterprise_max_drivers, enterprise_sms_quota, subscribed_at, sms_quota, sms_month_quota, sms_billed_month, tin, alert_on_delivery, billing_anchor_day, renewal_cancelled_at, customer_language, version FROM tenants WHERE id = $1
 `
 
-// Every company with activity figures from other modules' tables (users,
-// shipments, invoices), for the platform's companies page: a read model,
-// which moves to reports with that module. The tenants table itself is the
-// tenancy module's (internal/modules/tenancy).
 // tenant: none, the company itself, by its ID; the caller holds it from the principal or the payment.
 // A company with what it pays for, for the code that isn't in modules yet; the
 // rest asks the tenancy module.
@@ -68,133 +62,4 @@ func (q *Queries) GetTenant(ctx context.Context, id uuid.UUID) (Tenant, error) {
 		&i.Version,
 	)
 	return i, err
-}
-
-const listTenantsWithStats = `-- name: ListTenantsWithStats :many
-SELECT t.id, t.name, t.slug, t.plan, t.max_drivers, t.is_active, t.created_at, t.updated_at, t.contact_phone, t.contact_email, t.region_city, t.max_active_per_driver, t.sms_on_created, t.sms_on_dispatched, t.sms_on_arrived, t.sms_on_delivered, t.sms_on_cancelled, t.sms_on_delayed, t.sms_driver_on_assign, t.trial_ends_at, t.billing_cycle, t.period_start, t.period_end, t.pending_plan, t.pending_cycle, t.enterprise_price_santim, t.enterprise_max_drivers, t.enterprise_sms_quota, t.subscribed_at, t.sms_quota, t.sms_month_quota, t.sms_billed_month, t.tin, t.alert_on_delivery, t.billing_anchor_day, t.renewal_cancelled_at, t.customer_language, t.version,
-       (SELECT COUNT(*) FROM users u WHERE u.tenant_id = t.id AND u.role = 'driver' AND u.is_active)::bigint AS drivers,
-       (SELECT COUNT(*) FROM users u WHERE u.tenant_id = t.id AND u.role <> 'driver' AND u.is_active)::bigint AS staff,
-       (SELECT COUNT(*) FROM shipments s WHERE s.tenant_id = t.id AND s.created_at > NOW() - INTERVAL '30 days')::bigint AS shipments_30d,
-       COALESCE((SELECT MAX(s.created_at) FROM shipments s WHERE s.tenant_id = t.id), '0001-01-01 00:00:00+00')::timestamptz AS last_shipment_at,
-       COALESCE((SELECT MIN(i.due_at) FROM invoices i
-        WHERE i.tenant_id = t.id AND i.status = 'open' AND i.kind IN ('renewal', 'usage')), '0001-01-01 00:00:00+00')::timestamptz AS debt_due_at,
-       COALESCE((SELECT i.number FROM invoices i
-        WHERE i.tenant_id = t.id AND i.status = 'open' AND i.kind IN ('renewal', 'usage')
-        ORDER BY i.due_at LIMIT 1), '')::text AS debt_number
-FROM tenants t
-WHERE ($1::uuid IS NULL OR t.id = $1)
-ORDER BY t.created_at DESC, t.id
-`
-
-type ListTenantsWithStatsRow struct {
-	ID                    uuid.UUID  `db:"id" json:"id"`
-	Name                  string     `db:"name" json:"name"`
-	Slug                  string     `db:"slug" json:"slug"`
-	Plan                  string     `db:"plan" json:"plan"`
-	MaxDrivers            int32      `db:"max_drivers" json:"max_drivers"`
-	IsActive              bool       `db:"is_active" json:"is_active"`
-	CreatedAt             time.Time  `db:"created_at" json:"created_at"`
-	UpdatedAt             time.Time  `db:"updated_at" json:"updated_at"`
-	ContactPhone          *string    `db:"contact_phone" json:"contact_phone"`
-	ContactEmail          *string    `db:"contact_email" json:"contact_email"`
-	RegionCity            string     `db:"region_city" json:"region_city"`
-	MaxActivePerDriver    int32      `db:"max_active_per_driver" json:"max_active_per_driver"`
-	SmsOnCreated          bool       `db:"sms_on_created" json:"sms_on_created"`
-	SmsOnDispatched       bool       `db:"sms_on_dispatched" json:"sms_on_dispatched"`
-	SmsOnArrived          bool       `db:"sms_on_arrived" json:"sms_on_arrived"`
-	SmsOnDelivered        bool       `db:"sms_on_delivered" json:"sms_on_delivered"`
-	SmsOnCancelled        bool       `db:"sms_on_cancelled" json:"sms_on_cancelled"`
-	SmsOnDelayed          bool       `db:"sms_on_delayed" json:"sms_on_delayed"`
-	SmsDriverOnAssign     bool       `db:"sms_driver_on_assign" json:"sms_driver_on_assign"`
-	TrialEndsAt           *time.Time `db:"trial_ends_at" json:"trial_ends_at"`
-	BillingCycle          string     `db:"billing_cycle" json:"billing_cycle"`
-	PeriodStart           *time.Time `db:"period_start" json:"period_start"`
-	PeriodEnd             *time.Time `db:"period_end" json:"period_end"`
-	PendingPlan           *string    `db:"pending_plan" json:"pending_plan"`
-	PendingCycle          *string    `db:"pending_cycle" json:"pending_cycle"`
-	EnterprisePriceSantim *int64     `db:"enterprise_price_santim" json:"enterprise_price_santim"`
-	EnterpriseMaxDrivers  *int32     `db:"enterprise_max_drivers" json:"enterprise_max_drivers"`
-	EnterpriseSmsQuota    *int32     `db:"enterprise_sms_quota" json:"enterprise_sms_quota"`
-	SubscribedAt          *time.Time `db:"subscribed_at" json:"subscribed_at"`
-	SmsQuota              int32      `db:"sms_quota" json:"sms_quota"`
-	SmsMonthQuota         int32      `db:"sms_month_quota" json:"sms_month_quota"`
-	SmsBilledMonth        *time.Time `db:"sms_billed_month" json:"sms_billed_month"`
-	Tin                   *string    `db:"tin" json:"tin"`
-	AlertOnDelivery       bool       `db:"alert_on_delivery" json:"alert_on_delivery"`
-	BillingAnchorDay      *int32     `db:"billing_anchor_day" json:"billing_anchor_day"`
-	RenewalCancelledAt    *time.Time `db:"renewal_cancelled_at" json:"renewal_cancelled_at"`
-	CustomerLanguage      string     `db:"customer_language" json:"customer_language"`
-	Version               int32      `db:"version" json:"version"`
-	Drivers               int64      `db:"drivers" json:"drivers"`
-	Staff                 int64      `db:"staff" json:"staff"`
-	Shipments30d          int64      `db:"shipments_30d" json:"shipments_30d"`
-	LastShipmentAt        time.Time  `db:"last_shipment_at" json:"last_shipment_at"`
-	DebtDueAt             time.Time  `db:"debt_due_at" json:"debt_due_at"`
-	DebtNumber            string     `db:"debt_number" json:"debt_number"`
-}
-
-// One company when id is given. A time there is none of is Go's zero time.
-func (q *Queries) ListTenantsWithStats(ctx context.Context, id *uuid.UUID) ([]ListTenantsWithStatsRow, error) {
-	rows, err := q.db.Query(ctx, listTenantsWithStats, id)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []ListTenantsWithStatsRow{}
-	for rows.Next() {
-		var i ListTenantsWithStatsRow
-		if err := rows.Scan(
-			&i.ID,
-			&i.Name,
-			&i.Slug,
-			&i.Plan,
-			&i.MaxDrivers,
-			&i.IsActive,
-			&i.CreatedAt,
-			&i.UpdatedAt,
-			&i.ContactPhone,
-			&i.ContactEmail,
-			&i.RegionCity,
-			&i.MaxActivePerDriver,
-			&i.SmsOnCreated,
-			&i.SmsOnDispatched,
-			&i.SmsOnArrived,
-			&i.SmsOnDelivered,
-			&i.SmsOnCancelled,
-			&i.SmsOnDelayed,
-			&i.SmsDriverOnAssign,
-			&i.TrialEndsAt,
-			&i.BillingCycle,
-			&i.PeriodStart,
-			&i.PeriodEnd,
-			&i.PendingPlan,
-			&i.PendingCycle,
-			&i.EnterprisePriceSantim,
-			&i.EnterpriseMaxDrivers,
-			&i.EnterpriseSmsQuota,
-			&i.SubscribedAt,
-			&i.SmsQuota,
-			&i.SmsMonthQuota,
-			&i.SmsBilledMonth,
-			&i.Tin,
-			&i.AlertOnDelivery,
-			&i.BillingAnchorDay,
-			&i.RenewalCancelledAt,
-			&i.CustomerLanguage,
-			&i.Version,
-			&i.Drivers,
-			&i.Staff,
-			&i.Shipments30d,
-			&i.LastShipmentAt,
-			&i.DebtDueAt,
-			&i.DebtNumber,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
 }

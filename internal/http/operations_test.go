@@ -183,6 +183,19 @@ func TestLanguage(t *testing.T) {
 }
 
 // TestReadableFlag: what is neither true nor false isn't refused, but passed over.
+func TestWithoutEmpty(t *testing.T) {
+	var got string
+	h := WithoutEmpty("driver", http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) { got = r.URL.RawQuery }))
+	for query, want := range map[string]string{
+		"": "", "driver=": "", "driver=&from=2026-12-01": "from=2026-12-01", "driver=abebe": "driver=abebe", "from=": "from=",
+	} {
+		h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/reports?"+query, http.NoBody))
+		if got != want {
+			t.Errorf("%q becomes %q, want %q", query, got, want)
+		}
+	}
+}
+
 func TestReadableFlag(t *testing.T) {
 	var got string
 	h := ReadableFlag("active", http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) { got = r.URL.RawQuery }))

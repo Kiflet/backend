@@ -119,12 +119,12 @@ func New(cfg *config.Config, raw *pgxpool.Pool, log *slog.Logger, opts Options) 
 	tell := tellLoop(cfg, conns.broker, bus, mods.pushes, component(log, "push"))
 	carrier := newLive(cfg.Queues, conns, hub, component(log, "live"))
 	updates := live.New(carrier, component(log, "live"))
+	bus.After("shipment.*", shipmentsapp.NewLive(updates).Changed)
 	mods.tracking = newTracking(conns.pool, mods, queues.positions, updates, log)
 	mods.alerts = newAlerts(cfg, conns.pool, bus, mods, updates)
 	mods.billing = newBilling(cfg, conns.pool, mods, updates, outside.payments, log)
 	deps := mods.forServices()
-	deps.Bus, deps.Pool, deps.Direct, deps.Log, deps.Settings = bus, conns.pool, conns.direct, log, settings(cfg)
-	deps.Live = updates
+	deps.Pool, deps.Direct, deps.Log, deps.Settings = conns.pool, conns.direct, log, settings(cfg)
 	deps.Storage = outside.storage
 	svc := service.New(deps)
 	fleet := newFleet(cfg, conns.pool, mods, svc)
@@ -141,7 +141,6 @@ func New(cfg *config.Config, raw *pgxpool.Pool, log *slog.Logger, opts Options) 
 	if err != nil {
 		return nil, err
 	}
-	questions := newSupport(cfg, mods)
 	ops := apihttp.Operations(operations{
 		alertsOperations: mods.alerts.operations, auditOperations: newAuditLog(cfg, conns.pool, mods),
 		billingOperations: mods.billing.operations, driversyncOperations: phones.operations,
@@ -150,13 +149,14 @@ func New(cfg *config.Config, raw *pgxpool.Pool, log *slog.Logger, opts Options) 
 		integrationsOperations: mods.integrations(cfg.PublicURL),
 		messagingOperations:    messaginghttp.New(mods.broadcasts, time.Now),
 		proofOperations:        newProofs(cfg, mods, loads),
-		shipmentsOperations:    loads.operations, supportOperations: questions,
+		reportsOperations:      newReports(cfg, conns.pool, mods, loads, fleet),
+		shipmentsOperations:    loads.operations, supportOperations: newSupport(cfg, mods),
 		tenancyOperations:  newSettings(cfg, mods, notify.wording),
 		trackingOperations: mods.tracking.operations(cfg, loads),
 	}, apihttp.NewErrors(log))
 	served := mods.forWeb()
 	served.Operations, served.Noted, served.Cookies = ops, phones.operations.Noted, cookies
-	served.Board, served.Texts, served.Questions = loads.board, notify.callbacks, questions
+	served.Texts = notify.callbacks
 	srv, err := web.New(cfg, svc, conns.pool, hub, conns.redis, served, log)
 	if err != nil {
 		return nil, err

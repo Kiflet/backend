@@ -157,7 +157,7 @@ func TestTimelineItem(t *testing.T) {
 		},
 	} {
 		c.event.OccurredAt = morning.In(time.FixedZone("", 3600))
-		got := TimelineItem(c.event, names)
+		got := timelineItem(c.event, names)
 		status := ""
 		if got.Status != nil {
 			status = *got.Status

@@ -1,15 +1,17 @@
--- name: GetDriverDeliveryCounts :one
+-- What a company's drivers and vehicles have carried, for the fleet's pages.
+
+-- name: CountCarriedByDriver :one
+-- What a driver has now, and what they have delivered.
 SELECT
     COUNT(*) FILTER (WHERE status = 'delivered' AND actual_delivery >= date_trunc('day', NOW()))::bigint AS today,
-    COUNT(*) FILTER (WHERE status = 'delivered' AND actual_delivery >= date_trunc('week', NOW()))::bigint AS week,
     COUNT(*) FILTER (WHERE status = 'delivered' AND actual_delivery >= date_trunc('month', NOW()))::bigint AS month,
     COUNT(*) FILTER (WHERE status = 'delivered')::bigint AS total,
     COUNT(*) FILTER (WHERE status IN ('assigned', 'in_transit', 'delayed', 'arrived', 'issue'))::bigint AS active
 FROM shipments
 WHERE driver_id = $1 AND tenant_id = $2;
 
--- name: GetDriverPerformance :one
--- One driver's record over a period, for the driver page.
+-- name: SummariseDriver :one
+-- How the loads that a driver was given since a time went.
 SELECT
     COUNT(*) FILTER (WHERE shipments.status = 'delivered')::bigint AS delivered,
     COUNT(*) FILTER (WHERE shipments.status = 'delivered' AND shipments.estimated_delivery IS NOT NULL
@@ -24,3 +26,12 @@ SELECT
 FROM shipments
 WHERE shipments.driver_id = sqlc.arg(driver_id) AND shipments.tenant_id = sqlc.arg(tenant_id)
   AND shipments.created_at >= sqlc.arg(since);
+
+-- name: ListRecentShipmentsByVehicle :many
+-- The latest loads that a vehicle carried, with their drivers.
+SELECT sqlc.embed(s), d.full_name AS driver_name
+FROM shipments s
+LEFT JOIN users d ON d.id = s.driver_id
+WHERE s.vehicle_id = $1 AND s.tenant_id = $2
+ORDER BY s.created_at DESC, s.id
+LIMIT $3;

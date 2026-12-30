@@ -18,9 +18,7 @@ import (
 	"github.com/kiflet/backend/internal/modules/shipments"
 	"github.com/kiflet/backend/internal/modules/tenancy"
 	"github.com/kiflet/backend/internal/platform/database"
-	"github.com/kiflet/backend/internal/platform/events"
 	"github.com/kiflet/backend/internal/platform/idempotency"
-	"github.com/kiflet/backend/internal/platform/live"
 	"github.com/kiflet/backend/pkg/storage"
 )
 
@@ -109,11 +107,6 @@ type Deps struct {
 	Codes     Codes
 	Access    Access
 	Users     People
-	Fleet     Fleet
-	Shipments Shipments
-	// Bus carries the events modules publish to the modules that react:
-	// the one the modules were made with. The services subscribe to it.
-	Bus events.Bus
 	// Feed and Phones are the driversync module's.
 	Feed   Feed
 	Phones Phones
@@ -136,10 +129,8 @@ type Deps struct {
 	Alerts Alerts
 	Checks Checks
 	// Billing is the billing module's.
-	Billing Billing
-	Log     *slog.Logger
-	// Live tells the companies' dashboards that something changed.
-	Live     *live.Updates
+	Billing  Billing
+	Log      *slog.Logger
 	Storage  storage.Storage
 	Settings Settings
 	// Now is the clock, replaceable in tests.
@@ -148,17 +139,11 @@ type Deps struct {
 
 // Services is the business layer.
 type Services struct {
-	Shipments *ShipmentService
-	// Fleet is the fleet module: vehicles and drivers.
-	Fleet Fleet
-	// ForFleet is what that module needs of the services.
-	ForFleet ForFleet
-	Tenants  *TenantService
-	Reports  *ReportService
-	Media    *MediaService
-	Jobs     *Jobs
-	Data     *DataService
-	Health   *HealthService
+	Tenants *TenantService
+	Media   *MediaService
+	Jobs    *Jobs
+	Data    *DataService
+	Health  *HealthService
 	// Idempotency remembers the first answer to a keyed create.
 	Idempotency *idempotency.Keys
 }
@@ -174,17 +159,13 @@ func New(d Deps) *Services {
 	if d.Settings.RetainShipments <= 0 {
 		d.Settings.RetainShipments = 365 * 24 * time.Hour
 	}
-	c := &core{pool: d.Pool, direct: d.Direct, q: db.New(d.Pool), log: d.Log, live: d.Live, now: d.Now, cfg: d.Settings, auditLog: d.Audit, companies: d.Companies, sessions: d.Sessions, codes: d.Codes, access: d.Access, users: d.Users, fleet: d.Fleet, shipmentData: d.Shipments, feed: d.Feed, phones: d.Phones, pushes: d.Pushes, texts: d.Texts, emails: d.Emails, proofs: d.Proofs, uploads: d.Uploads, tickets: d.Tickets,
-		partitions: d.Partitions, broadcasts: d.Broadcasts, webhooks: d.Webhooks, alerts: d.Alerts, bus: d.Bus}
+	c := &core{pool: d.Pool, direct: d.Direct, q: db.New(d.Pool), log: d.Log, now: d.Now, cfg: d.Settings, auditLog: d.Audit, companies: d.Companies, sessions: d.Sessions, codes: d.Codes, access: d.Access, users: d.Users, feed: d.Feed, phones: d.Phones, pushes: d.Pushes, texts: d.Texts, emails: d.Emails, proofs: d.Proofs, uploads: d.Uploads, tickets: d.Tickets,
+		partitions: d.Partitions, broadcasts: d.Broadcasts, webhooks: d.Webhooks, alerts: d.Alerts}
 
 	s := &Services{}
 	s.Idempotency = idempotency.New(d.Pool, d.Now)
-	c.bus.After("shipment.*", c.liveShipment)
 	s.Media = &MediaService{core: c, store: d.Storage}
-	s.Shipments = &ShipmentService{core: c}
-	s.Fleet, s.ForFleet = d.Fleet, ForFleet{core: c}
 	s.Tenants = &TenantService{core: c}
-	s.Reports = &ReportService{core: c}
 	s.Data = &DataService{core: c, media: s.Media}
 	s.Health = &HealthService{core: c}
 	s.Jobs = &Jobs{core: c, billing: d.Billing, data: s.Data, keys: s.Idempotency, checks: d.Checks}
@@ -197,7 +178,6 @@ type core struct {
 	direct   *database.Direct
 	q        *db.Queries
 	log      *slog.Logger
-	live     *live.Updates
 	now      func() time.Time
 	cfg      Settings
 	alerts   Alerts
@@ -205,26 +185,21 @@ type core struct {
 	auditLog AuditLog
 	// companies is the tenancy module; tenant has what a company pays for
 	// as well.
-	companies Companies
-	sessions  Sessions
-	codes     Codes
-	access    Access
-	users     People
-	fleet     Fleet
-	// shipmentData is the shipments module; shipments is a field of
-	// some services already (the ShipmentService they call).
-	shipmentData Shipments
-	feed         Feed
-	phones       Phones
-	pushes       Pushes
-	texts        Texts
-	emails       Emails
-	proofs       Proofs
-	uploads      Uploads
-	tickets      Tickets
-	partitions   Partitions
-	broadcasts   Broadcasts
-	bus          events.Bus
+	companies  Companies
+	sessions   Sessions
+	codes      Codes
+	access     Access
+	users      People
+	feed       Feed
+	phones     Phones
+	pushes     Pushes
+	texts      Texts
+	emails     Emails
+	proofs     Proofs
+	uploads    Uploads
+	tickets    Tickets
+	partitions Partitions
+	broadcasts Broadcasts
 }
 
 // tx runs fn in a transaction, committing if it returns nil. q runs its
@@ -275,38 +250,6 @@ func (c *core) tenant(ctx context.Context, q *db.Queries, id uuid.UUID) (db.Tena
 		return t, tenancy.ErrNoCompany
 	}
 	return t, err
-}
-
-// companyOf is a company as the modules know it.
-func companyOf(t db.Tenant) tenancy.Company {
-	return tenancy.Company{
-		ID: t.ID, Version: t.Version, Active: t.IsActive, CreatedAt: t.CreatedAt, Plan: t.Plan,
-		Settings: tenancy.Settings{
-			Name: t.Name, TIN: deref(t.Tin), ContactPhone: deref(t.ContactPhone), ContactEmail: deref(t.ContactEmail),
-			RegionCity: t.RegionCity, MaxActivePerDriver: int(t.MaxActivePerDriver),
-			SMSOnCreated: t.SmsOnCreated, SMSOnDispatched: t.SmsOnDispatched, SMSOnArrived: t.SmsOnArrived,
-			SMSOnDelivered: t.SmsOnDelivered, SMSOnCancelled: t.SmsOnCancelled, SMSOnDelayed: t.SmsOnDelayed,
-			SMSDriverOnAssign: t.SmsDriverOnAssign, AlertOnDelivery: t.AlertOnDelivery, CustomerLanguage: t.CustomerLanguage,
-		},
-	}
-}
-
-// tenantKey keeps a company for the rest of a transaction.
-type tenantKey uuid.UUID
-
-// tenantIn is the company, read once in a transaction: what a change reads
-// is what its events carry to their subscribers (audit D9). Only for
-// transactions that don't change the company.
-func (c *core) tenantIn(ctx context.Context, q *db.Queries, tx *database.Tx, id uuid.UUID) (db.Tenant, error) {
-	type read struct {
-		t   db.Tenant
-		err error
-	}
-	r := database.Once(tx, tenantKey(id), func() read {
-		t, err := c.tenant(ctx, q, id)
-		return read{t, err}
-	})
-	return r.t, r.err
 }
 
 // user is one of a company's people, read on q's connection (its transaction, if

@@ -65,10 +65,11 @@ func daysUntil(now, then time.Time) int {
 	return int((then.Sub(now) + day - 1) / day)
 }
 
-// orZero is a time that may be missing, or the zero one.
-func orZero(t *time.Time) time.Time {
-	if t == nil {
-		return time.Time{}
+// orZero is what may be missing, or the zero one.
+func orZero[T any](p *T) T {
+	if p == nil {
+		var zero T
+		return zero
 	}
-	return *t
+	return *p
 }

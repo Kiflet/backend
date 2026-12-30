@@ -14,6 +14,7 @@ import (
 	"github.com/kiflet/backend/internal/modules/billing/app"
 	"github.com/kiflet/backend/internal/modules/billing/domain"
 	"github.com/kiflet/backend/internal/modules/identity"
+	"github.com/kiflet/backend/internal/platform/api"
 )
 
 // plans are what a company does about what it pays for (app.Plans).
@@ -49,6 +50,26 @@ type operator interface {
 	CancelInvoice(ctx context.Context, by identity.Actor, invoice uuid.UUID, reason string) error
 }
 
+// accounts are the companies, and what the platform's operator does about one (app.Operator).
+type accounts interface {
+	Companies(ctx context.Context, by identity.Actor, search string) (domain.CompanyList, error)
+	Company(ctx context.Context, by identity.Actor, id uuid.UUID) (domain.Company, error)
+	InvoicesOf(ctx context.Context, by identity.Actor, company uuid.UUID) ([]domain.Invoice, error)
+	ExtendTrial(ctx context.Context, by identity.Actor, company uuid.UUID, days int) error
+	SetOffer(ctx context.Context, by identity.Actor, company uuid.UUID, terms domain.Offer) error
+	WithdrawOffer(ctx context.Context, by identity.Actor, company uuid.UUID) error
+}
+
+// companies are suspended and restored by the tenancy module (tenancy/app.Companies).
+type companies interface {
+	SetActive(ctx context.Context, by identity.Actor, id uuid.UUID, active bool) error
+}
+
+// tickets are the companies' questions, as the support module has them (support/http.Handler).
+type tickets interface {
+	Of(ctx context.Context, company uuid.UUID) ([]api.TicketSummary, error)
+}
+
 // Handler answers the operations.
 type Handler struct{ Deps }
 
@@ -59,6 +80,10 @@ type Deps struct {
 	Payments paid
 	Usage    usage
 	Operator operator
+	// Accounts, Companies and Tickets are for the operator's pages of the companies.
+	Accounts  accounts
+	Companies companies
+	Tickets   tickets
 	// Providers are the ways to pay but for a bank transfer, whose details are BankDetails;
 	// "" when transfers aren't accepted.
 	Providers   app.Providers

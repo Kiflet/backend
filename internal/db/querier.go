@@ -59,13 +59,6 @@ type Querier interface {
 	// period or on request, and deleting a company (FR-041, AC-049.3).
 	ExportShipments(ctx context.Context, tenantID uuid.UUID) ([]ExportShipmentsRow, error)
 	ExportVehicles(ctx context.Context, tenantID uuid.UUID) ([]ExportVehiclesRow, error)
-	GetDriverDeliveryCounts(ctx context.Context, arg GetDriverDeliveryCountsParams) (GetDriverDeliveryCountsRow, error)
-	// One driver's record over a period, for the driver page.
-	GetDriverPerformance(ctx context.Context, arg GetDriverPerformanceParams) (GetDriverPerformanceRow, error)
-	// Every company with activity figures from other modules' tables (users,
-	// shipments, invoices), for the platform's companies page: a read model,
-	// which moves to reports with that module. The tenants table itself is the
-	// tenancy module's (internal/modules/tenancy).
 	// tenant: none, the company itself, by its ID; the caller holds it from the principal or the payment.
 	// A company with what it pays for, for the code that isn't in modules yet; the
 	// rest asks the tenancy module.
@@ -83,11 +76,6 @@ type Querier interface {
 	ListJobRuns(ctx context.Context) ([]JobRun, error)
 	// tenant: none, loads the caller has already chosen (one company's, or those past retention), by ID.
 	ListPODMediaForShipments(ctx context.Context, ids []uuid.UUID) ([]string, error)
-	// Shipments with what other modules know of them (who drives, which
-	// vehicle, positions, alert rules, proofs): read models for
-	// the map and the timed checks, which move to reports. The shipments
-	// table is the shipments module's (internal/modules/shipments).
-	ListRecentShipmentsByVehicle(ctx context.Context, arg ListRecentShipmentsByVehicleParams) ([]ListRecentShipmentsByVehicleRow, error)
 	// tenant: none, anonymising, across every company, loads past retention.
 	// Shipments that finished before the keeping period ended and still hold
 	// customer and delivery details (AC-041.2, AC-041.3). Across companies: the
@@ -95,8 +83,6 @@ type Querier interface {
 	ListShipmentsToAnonymise(ctx context.Context, arg ListShipmentsToAnonymiseParams) ([]uuid.UUID, error)
 	ListTenantDocumentKeys(ctx context.Context, tenantID uuid.UUID) ([]string, error)
 	ListTenantPODMedia(ctx context.Context, tenantID uuid.UUID) ([]string, error)
-	// One company when id is given. A time there is none of is Go's zero time.
-	ListTenantsWithStats(ctx context.Context, id *uuid.UUID) ([]ListTenantsWithStatsRow, error)
 	// tenant: none, a consumer's record of messages it handled, across every company.
 	// A consumer's record of a message it handled, in the same transaction as
 	// its effect. No row: it was handled already, so the handler does nothing.
@@ -123,28 +109,6 @@ type Querier interface {
 	RecordJobRun(ctx context.Context, arg RecordJobRunParams) error
 	// tenant: none, the platform's background jobs, which serve every company.
 	ReleaseJob(ctx context.Context, name string) error
-	// Why shipments were cancelled, and how many of them after the cargo had
-	// left: a refused or returned load cost a trip.
-	// order: a row for each reason.
-	ReportCancellations(ctx context.Context, arg ReportCancellationsParams) ([]ReportCancellationsRow, error)
-	// order: a row for each customer.
-	ReportCustomers(ctx context.Context, arg ReportCustomersParams) ([]ReportCustomersRow, error)
-	// Reports cover the half-open interval [from, to). Days are bucketed in the
-	// caller's time zone so "deliveries on Tuesday" means Tuesday in Addis Ababa,
-	// not in UTC.
-	//
-	// Every report takes the same optional filters (FR-034 AC-034.5): one
-	// driver, and a route given by its origin town, its destination town or
-	// both.
-	// order: a row for each day.
-	ReportDeliveriesPerDay(ctx context.Context, arg ReportDeliveriesPerDayParams) ([]ReportDeliveriesPerDayRow, error)
-	// Every active driver, and any other who delivered in the period; with a
-	// route filter, only those who drove it.
-	// Counted once for the company, not again for each driver.
-	ReportDriverPerformance(ctx context.Context, arg ReportDriverPerformanceParams) ([]ReportDriverPerformanceRow, error)
-	// order: a row for each two towns.
-	ReportRoutes(ctx context.Context, arg ReportRoutesParams) ([]ReportRoutesRow, error)
-	ReportSummary(ctx context.Context, arg ReportSummaryParams) (ReportSummaryRow, error)
 	TenantForDeletion(ctx context.Context, id uuid.UUID) (TenantForDeletionRow, error)
 	// Invoices outlive a deleted company; those still open are cancelled.
 	VoidTenantInvoices(ctx context.Context, tenantID *uuid.UUID) ([]string, error)

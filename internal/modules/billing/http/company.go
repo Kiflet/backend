@@ -55,7 +55,7 @@ func (h *Handler) GetBilling(ctx context.Context, _ api.GetBillingRequestObject)
 		},
 		Drivers: api.Allowance{Used: int(used.Drivers), Allowed: int(used.DriversAllowed)},
 		Texts:   api.Allowance{Used: int(used.Texts), Allowed: int(used.TextsAllowed)},
-		ToPay:   SummariesJSON(o.ToPay(), now), Invoices: SummariesJSON(o.Invoices, now),
+		ToPay:   summariesJSON(o.ToPay(), now), Invoices: summariesJSON(o.Invoices, now),
 		Plans:     make([]api.PlanOffer, len(o.Offers)),
 		BilledTo:  api.BilledTo{Name: a.Name, Tin: a.TIN, City: &a.City, Email: a.Email},
 		WaysToPay: []api.CodeLabel{}, BankDetails: orNull(h.BankDetails),
@@ -102,7 +102,7 @@ func nextPeriod(o app.Overview) *api.BillingNext {
 	}
 	out := api.BillingNext{From: database.OrZero(a.PeriodEnd).UTC()}
 	if a.NextPlan != nil {
-		out.Plan = new(PlanJSON(*a.NextPlan))
+		out.Plan = new(planNamed(*a.NextPlan))
 	}
 	if a.NextCycle != nil {
 		out.Cycle = new(apihttp.Code(text.KindCycle, *a.NextCycle))
@@ -132,7 +132,7 @@ func (h *Handler) ChoosePlan(
 	}
 	out := api.ChoosePlan200JSONResponse{Message: orNull(chosen.Message)}
 	if chosen.Invoice != nil {
-		out.Invoice = new(SummaryJSON(*chosen.Invoice, h.Now()))
+		out.Invoice = new(summaryJSON(*chosen.Invoice, h.Now()))
 	}
 	return out, nil
 }

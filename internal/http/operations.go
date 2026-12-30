@@ -159,3 +159,17 @@ func Mismatch(ctx context.Context) api.Error {
 	}
 	return out
 }
+
+// WithoutEmpty passes over a parameter that was sent with nothing in it, as a form sends the
+// choice that no one made, instead of refusing it for not being an ID.
+func WithoutEmpty(name string, next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		q := r.URL.Query()
+		if q.Has(name) && q.Get(name) == "" {
+			q.Del(name)
+			r = r.Clone(r.Context())
+			r.URL.RawQuery = q.Encode()
+		}
+		next.ServeHTTP(w, r)
+	})
+}

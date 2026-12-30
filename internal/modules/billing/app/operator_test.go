@@ -26,15 +26,17 @@ func TestOnlyTheOperator(t *testing.T) {
 	p := newPlayed(paying())
 	o, ctx, id := p.operator(), t.Context(), uuid.New()
 	for name, do := range map[string]func() error{
-		"read an invoice":   func() error { _, err := o.Invoice(ctx, almaz, id); return err },
-		"list invoices":     func() error { _, err := o.InvoicesOf(ctx, almaz, company); return err },
-		"record a transfer": func() error { return o.MarkPaid(ctx, almaz, id, "FT1", "") },
-		"record a refund":   func() error { return o.MarkRefunded(ctx, almaz, id, "FT1") },
-		"cancel an invoice": func() error { return o.CancelInvoice(ctx, almaz, id, "") },
-		"extend a trial":    func() error { return o.ExtendTrial(ctx, almaz, company, 7) },
-		"offer Enterprise":  func() error { return o.SetOffer(ctx, almaz, company, domain.Offer{}) },
-		"withdraw an offer": func() error { return o.WithdrawOffer(ctx, almaz, company) },
-		"see the money":     func() error { _, err := o.Money(ctx, almaz); return err },
+		"read an invoice":    func() error { _, err := o.Invoice(ctx, almaz, id); return err },
+		"list invoices":      func() error { _, err := o.InvoicesOf(ctx, almaz, company); return err },
+		"record a transfer":  func() error { return o.MarkPaid(ctx, almaz, id, "FT1", "") },
+		"record a refund":    func() error { return o.MarkRefunded(ctx, almaz, id, "FT1") },
+		"cancel an invoice":  func() error { return o.CancelInvoice(ctx, almaz, id, "") },
+		"extend a trial":     func() error { return o.ExtendTrial(ctx, almaz, company, 7) },
+		"offer Enterprise":   func() error { return o.SetOffer(ctx, almaz, company, domain.Offer{}) },
+		"withdraw an offer":  func() error { return o.WithdrawOffer(ctx, almaz, company) },
+		"see the money":      func() error { _, err := o.Money(ctx, almaz); return err },
+		"list the companies": func() error { _, err := o.Companies(ctx, almaz, ""); return err },
+		"see a company":      func() error { _, err := o.Company(ctx, almaz, company); return err },
 	} {
 		if err := do(); !errors.Is(err, identity.ErrNotAllowed) || len(p.Ran) > 0 {
 			t.Errorf("a company's admin may %s: %v", name, err)

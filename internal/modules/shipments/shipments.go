@@ -24,8 +24,6 @@ type (
 	Event = store.ShipmentEvent
 	// PublicEvent is one that the tracking page shows.
 	PublicEvent = store.ListPublicShipmentEventsRow
-	// ActivityEntry is one with its shipment's number.
-	ActivityEntry = store.ListTenantActivityRow
 	// DriverMessage is one that is written to a driver.
 	DriverMessage = store.ListDriverMessagesRow
 	// PhoneShipment is a shipment as a list of a phone's shows it.
@@ -53,10 +51,6 @@ type (
 	CustomerFeedback = store.SetCustomerFeedbackParams
 	// DriverShipments is ActiveForDriver's.
 	DriverShipments = store.ListActiveShipmentsByDriverParams
-	// DriverCount is CountActiveForDriver's.
-	DriverCount = store.CountActiveShipmentsByDriverParams
-	// DriverRecent is RecentForDriver's.
-	DriverRecent = store.ListRecentShipmentsByDriverParams
 	// SyncQuery is ForDriverSync's.
 	SyncQuery = store.ListShipmentsForDriverSyncParams
 	// UnassignedQuery is UnassignedFromDriverSince's.
@@ -69,8 +63,6 @@ type (
 	DeliveredSince = store.CountDeliveredSinceParams
 	// CreatedSince is CountCreatedSince's.
 	CreatedSince = store.CountShipmentsCreatedSinceParams
-	// ActivityQuery is Activity's.
-	ActivityQuery = store.ListTenantActivityParams
 	// DriverMessagesQuery is DriverMessages's.
 	DriverMessagesQuery = store.ListDriverMessagesParams
 )

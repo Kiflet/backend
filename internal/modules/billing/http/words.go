@@ -27,8 +27,8 @@ func StandingJSON(s domain.Standing, canManage bool) api.Standing {
 	return out
 }
 
-// SummaryJSON is an invoice as a list shows it.
-func SummaryJSON(i domain.Invoice, now time.Time) api.InvoiceSummary {
+// summaryJSON is an invoice as a list shows it.
+func summaryJSON(i domain.Invoice, now time.Time) api.InvoiceSummary {
 	return api.InvoiceSummary{
 		Id: i.ID, Number: i.Number, Kind: apihttp.Code(text.KindInvoiceKind, i.Kind),
 		Status: apihttp.Code(text.KindInvoice, i.State(now)), IssuedAt: i.IssuedAt.UTC(), DueAt: i.DueAt.UTC(),
@@ -36,17 +36,17 @@ func SummaryJSON(i domain.Invoice, now time.Time) api.InvoiceSummary {
 	}
 }
 
-// SummariesJSON are invoices as a list shows them.
-func SummariesJSON(list []domain.Invoice, now time.Time) []api.InvoiceSummary {
+// summariesJSON are invoices as a list shows them.
+func summariesJSON(list []domain.Invoice, now time.Time) []api.InvoiceSummary {
 	out := make([]api.InvoiceSummary, len(list))
 	for i, one := range list {
-		out[i] = SummaryJSON(one, now)
+		out[i] = summaryJSON(one, now)
 	}
 	return out
 }
 
-// PlanJSON is a plan's code with its name.
-func PlanJSON(code string) api.CodeLabel {
+// planNamed is a plan's code with its name.
+func planNamed(code string) api.CodeLabel {
 	return api.CodeLabel{Code: code, Label: domain.PlanName(code)}
 }
 

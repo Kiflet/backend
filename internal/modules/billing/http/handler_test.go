@@ -185,6 +185,7 @@ func (p *played) ask(request, body string) *httptest.ResponseRecorder {
 		Plans: playedPlans{p}, Invoices: playedInvoices{p}, Payments: playedPayments{p}, Usage: playedUsage{p},
 		Operator: playedOperator{p}, Providers: p.providers, BankDetails: p.bank, SupportEmail: "help@kiflet.example",
 		Sandbox: p.sandbox, Now: func() time.Time { return now },
+		Accounts: playedAccounts{p}, Companies: playedAccounts{p}, Tickets: playedTickets{p},
 	})
 	ops := apihttp.Operations(struct {
 		apihttp.NotMoved
@@ -200,6 +201,13 @@ func (p *played) ask(request, body string) *httptest.ResponseRecorder {
 	mux.HandleFunc("POST /invoices/{id}/pay", ops.PayInvoice)
 	mux.HandleFunc("GET /payments/{id}", ops.GetPayment)
 	mux.HandleFunc("GET /platform/billing", ops.GetPlatformBilling)
+	mux.HandleFunc("GET /platform/companies", ops.ListCompanies)
+	mux.HandleFunc("GET /platform/companies/{id}", ops.GetCompany)
+	mux.HandleFunc("POST /platform/companies/{id}/trial", ops.ExtendTrial)
+	mux.HandleFunc("PUT /platform/companies/{id}/offer", ops.SetEnterpriseOffer)
+	mux.HandleFunc("DELETE /platform/companies/{id}/offer", ops.WithdrawEnterpriseOffer)
+	mux.HandleFunc("POST /platform/companies/{id}/suspend", ops.SuspendCompany)
+	mux.HandleFunc("POST /platform/companies/{id}/restore", ops.RestoreCompany)
 	mux.HandleFunc("GET /platform/invoices/{id}", ops.GetPlatformInvoice)
 	mux.HandleFunc("POST /platform/invoices/{id}/paid", ops.MarkInvoicePaid)
 	mux.HandleFunc("POST /platform/invoices/{id}/cancel", ops.CancelInvoice)

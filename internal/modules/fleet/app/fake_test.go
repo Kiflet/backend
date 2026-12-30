@@ -151,6 +151,8 @@ func (p *played) Query(_ context.Context, sql string, args ...any) (pgx.Rows, er
 		if p.driver.ID != uuid.Nil {
 			out.of = []any{p.driver}
 		}
+	case "ListDriverNames":
+		out.of = []any{store.ListDriverNamesRow{ID: p.driver.ID, FullName: p.driver.FullName, IsActive: p.driver.IsActive}}
 	case "ListActiveVehiclesByTenant":
 		out.of = []any{p.vehicle}
 	case "ListVehiclesWithDrivers":

@@ -29,7 +29,7 @@ func (h *Handler) GetPlatformBilling(
 	now := h.Now()
 	for n, i := range m.Unpaid {
 		out.Unpaid[n] = api.PlatformInvoiceRow{
-			Company: companyJSON(i.Company, i.CompanyName), Plan: PlanJSON(i.Plan), Invoice: SummaryJSON(i, now),
+			Company: companyJSON(i.Company, i.CompanyName), Plan: planNamed(i.Plan), Invoice: summaryJSON(i, now),
 		}
 	}
 	return out, nil

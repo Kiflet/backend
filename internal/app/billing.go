@@ -57,7 +57,8 @@ func newBilling(
 		callbacks: billinghttp.Callbacks(pays, ledger, log),
 	}
 	m.operations = billinghttp.New(billinghttp.Deps{
-		Plans: m.plans, Invoices: billingapp.NewInvoices(books), Payments: ledger, Usage: m.usage, Operator: m.operator,
+		Plans: m.plans, Invoices: billingapp.NewInvoices(books), Payments: ledger, Usage: m.usage,
+		Operator: m.operator, Accounts: m.operator, Companies: mods.companies, Tickets: newSupport(cfg, mods),
 		Providers: m.providers, BankDetails: cfg.Payments.BankDetails, SupportEmail: cfg.Support.Email,
 		Sandbox: cfg.SandboxURL, Now: time.Now,
 	})
