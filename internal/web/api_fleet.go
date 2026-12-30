@@ -111,27 +111,3 @@ func vehicleRef(id uuid.UUID, plate string) *api.VehicleRef {
 func connection(last *time.Time) api.CodeLabel {
 	return apihttp.Code(text.KindConnection, driversync.ConnectionAt(last, time.Now()))
 }
-
-// renameFields is err with the fields it names as the API calls them, where
-// a form calls them otherwise.
-func renameFields(err error, names map[string]string) error {
-	e, ok := service.AsError(err)
-	if !ok || e.Field == "" {
-		return err
-	}
-	name := func(f string) string {
-		if n, ok := names[f]; ok {
-			return n
-		}
-		return f
-	}
-	out := *e
-	out.Field, out.Fields = name(e.Field), nil
-	for f, m := range e.Fields {
-		if out.Fields == nil {
-			out.Fields = make(map[string]string, len(e.Fields))
-		}
-		out.Fields[name(f)] = m
-	}
-	return &out
-}

@@ -5,6 +5,8 @@ import (
 	"slices"
 	"time"
 
+	billing "github.com/kiflet/backend/internal/modules/billing/domain"
+
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
 
@@ -135,7 +137,7 @@ func (s *Server) overview(r *http.Request) (*api.Overview, error) {
 	if out.Figures.Drivers == 0 || vehicles == 0 || len(counts) == 0 {
 		out.Setup = &api.OverviewSetup{Vehicle: vehicles > 0, Driver: out.Figures.Drivers > 0, Shipment: len(counts) > 0, DriverAppUrl: s.cfg.PublicURL + "/driver"}
 	}
-	if out.Board, err = s.overviewBoard(r, tab, in, seen, service.StandingOf(p, now).ReadOnly(), now); err != nil {
+	if out.Board, err = s.overviewBoard(r, tab, in, seen, billing.StandingFor(p, now).ReadOnly(), now); err != nil {
 		return nil, err
 	}
 	return out, nil

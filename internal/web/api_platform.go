@@ -1,7 +1,6 @@
 package web
 
 import (
-	"cmp"
 	"io/fs"
 	"math"
 	"net/http"
@@ -15,10 +14,10 @@ import (
 
 	"github.com/kiflet/backend/internal/db"
 	apihttp "github.com/kiflet/backend/internal/http"
-	"github.com/kiflet/backend/internal/model"
+	billing "github.com/kiflet/backend/internal/modules/billing/domain"
+	billinghttp "github.com/kiflet/backend/internal/modules/billing/http"
 	"github.com/kiflet/backend/internal/platform/api"
 	"github.com/kiflet/backend/internal/platform/config"
-	"github.com/kiflet/backend/internal/platform/database"
 	"github.com/kiflet/backend/internal/platform/text"
 	"github.com/kiflet/backend/internal/service"
 	"github.com/kiflet/backend/migrations"
@@ -39,11 +38,11 @@ func (s *Server) mountPlatformAPI(r chi.Router) {
 		r.Post("/companies/{id}/suspend", s.apiSetCompanyActive(false))
 		r.Post("/companies/{id}/restore", s.apiSetCompanyActive(true))
 		r.Post("/companies/{id}/delete", s.apiDeleteCompany)
-		r.Get("/billing", s.apiPlatformBilling)
-		r.Get("/invoices/{id}", s.apiPlatformInvoice)
-		r.Post("/invoices/{id}/paid", asStaff(s.replays.Once(s.apiMarkPaid)))
-		r.Post("/invoices/{id}/cancel", s.apiCancelInvoice)
-		r.Post("/payments/{id}/refunded", asStaff(s.replays.Once(s.apiMarkRefunded)))
+		r.Get("/billing", asStaff(s.ops.GetPlatformBilling))
+		r.Get("/invoices/{id}", asStaff(s.ops.GetPlatformInvoice))
+		r.Post("/invoices/{id}/paid", asStaff(s.replays.Once(s.ops.MarkInvoicePaid)))
+		r.Post("/invoices/{id}/cancel", asStaff(s.ops.CancelInvoice))
+		r.Post("/payments/{id}/refunded", asStaff(s.replays.Once(s.ops.MarkPaymentRefunded)))
 		r.Get("/tickets", s.apiPlatformTickets)
 		r.Get("/audit", asStaff(s.ops.ListPlatformAudit))
 		r.Get("/health", s.apiPlatformHealth)
@@ -66,22 +65,34 @@ func companyRef(id uuid.UUID, name string) api.CompanyRef {
 func companyRow(t db.ListTenantsWithStatsRow, now time.Time) api.CompanyRow {
 	out := api.CompanyRow{
 		Id: t.ID, Name: t.Name, City: t.RegionCity, Phone: t.ContactPhone, Since: t.CreatedAt.UTC(), Active: t.IsActive,
-		Plan: planCode(t.Plan), Standing: *Standing(service.CompanyStanding(t, now), false), PeriodEnd: apihttp.UTC(t.PeriodEnd),
+		Plan: billinghttp.PlanJSON(t.Plan), Standing: billinghttp.StandingJSON(companyStanding(t, now), false), PeriodEnd: apihttp.UTC(t.PeriodEnd),
 		Drivers: api.Allowance{Used: int(t.Drivers), Allowed: int(t.MaxDrivers)}, Staff: int(t.Staff),
 		Shipments30Days: int(t.Shipments30d), LastShipmentAt: utcSet(t.LastShipmentAt),
 	}
-	if t.Plan != model.PlanTrial {
+	if t.Plan != billing.Trial {
 		cycle := officeCode(text.KindCycle, t.BillingCycle)
 		out.Cycle = &cycle
 	}
 	if t.PendingPlan != nil {
-		next := planCode(*t.PendingPlan)
+		next := billinghttp.PlanJSON(*t.PendingPlan)
 		out.NextPlan = &next
 	}
 	if t.EnterprisePriceSantim != nil {
 		out.Offer = &api.CompanyOffer{MonthlySantim: int(*t.EnterprisePriceSantim), Drivers: int(deref(t.EnterpriseMaxDrivers)), Texts: int(deref(t.EnterpriseSmsQuota))}
 	}
 	return out
+}
+
+// companyStanding is where a company is with paying.
+func companyStanding(t db.ListTenantsWithStatsRow, now time.Time) billing.Standing {
+	paying := billing.Paying{Plan: t.Plan, TrialEnds: t.TrialEndsAt}
+	if t.RenewalCancelledAt != nil {
+		paying.Ends = t.PeriodEnd
+	}
+	if t.DebtNumber != "" {
+		paying.Debt = &billing.Debt{Number: t.DebtNumber, DueAt: t.DebtDueAt}
+	}
+	return billing.StandingOf(paying, now)
 }
 
 func (s *Server) apiPlatformCompanies(w http.ResponseWriter, r *http.Request) {
@@ -144,7 +155,7 @@ func (s *Server) platformCompany(r *http.Request, id uuid.UUID) (*api.PlatformCo
 	if err != nil {
 		return nil, err
 	}
-	invoices, err := s.svc.Billing.CompanyInvoices(ctx, p, id)
+	invoices, err := s.operator.InvoicesOf(ctx, actor(r), id)
 	if err != nil {
 		return nil, err
 	}
@@ -152,7 +163,7 @@ func (s *Server) platformCompany(r *http.Request, id uuid.UUID) (*api.PlatformCo
 	if err != nil {
 		return nil, err
 	}
-	usage, err := s.svc.Tenants.Usage(ctx, id)
+	usage, err := s.usage.Of(ctx, id)
 	if err != nil {
 		return nil, err
 	}
@@ -160,20 +171,17 @@ func (s *Server) platformCompany(r *http.Request, id uuid.UUID) (*api.PlatformCo
 	out := &api.PlatformCompany{
 		Id: c.Id, Name: c.Name, City: c.City, Phone: c.Phone, Since: c.Since, Active: c.Active, Plan: c.Plan, Cycle: c.Cycle, Standing: c.Standing,
 		PeriodEnd: c.PeriodEnd, NextPlan: c.NextPlan, Offer: c.Offer, Drivers: c.Drivers, Staff: c.Staff, Shipments30Days: c.Shipments30Days, LastShipmentAt: c.LastShipmentAt,
-		Email: t.ContactEmail, Tin: t.Tin, Texts: api.Allowance{Used: int(usage.SMSThisMonth), Allowed: int(usage.SMSIncluded)},
-		Invoices: make([]api.InvoiceSummary, len(invoices)), Tickets: make([]api.TicketSummary, len(tickets)), Actions: []string{},
-	}
-	for i, inv := range invoices {
-		out.Invoices[i] = invoiceSummary(inv, now)
+		Email: t.ContactEmail, Tin: t.Tin, Texts: api.Allowance{Used: int(usage.Texts), Allowed: int(usage.TextsAllowed)},
+		Invoices: billinghttp.SummariesJSON(invoices, now), Tickets: make([]api.TicketSummary, len(tickets)), Actions: []string{},
 	}
 	for i, tk := range tickets {
 		out.Tickets[i] = ticketSummary(tk)
 	}
-	if t.Plan == model.PlanTrial {
+	if t.Plan == billing.Trial {
 		out.Actions = append(out.Actions, "extend_trial")
 	}
 	out.Actions = append(out.Actions, "offer")
-	if t.EnterprisePriceSantim != nil && t.Plan != model.PlanEnterprise {
+	if t.EnterprisePriceSantim != nil && t.Plan != billing.Enterprise {
 		out.Actions = append(out.Actions, "withdraw_offer")
 	}
 	if t.IsActive {
@@ -196,7 +204,7 @@ func (s *Server) apiExtendTrial(w http.ResponseWriter, r *http.Request) {
 		s.apiError(w, r, err)
 		return
 	}
-	s.writeCompany(w, r, id, s.svc.Billing.ExtendTrial(r.Context(), principal(r), id, in.Days, clientInfo(r)))
+	s.writeCompany(w, r, id, s.operator.ExtendTrial(r.Context(), actor(r), id, in.Days))
 }
 
 func (s *Server) apiSetOffer(w http.ResponseWriter, r *http.Request) {
@@ -210,13 +218,11 @@ func (s *Server) apiSetOffer(w http.ResponseWriter, r *http.Request) {
 		s.apiError(w, r, err)
 		return
 	}
-	// The service takes whole birr, and none as withdrawing the offer.
-	if in.MonthlySantim <= 0 || in.MonthlySantim%100 != 0 {
-		s.apiError(w, r, &service.Error{Kind: service.KindInvalid, Field: "monthly_santim", Message: "Enter a monthly price in whole birr."})
-		return
+	terms, err := billing.NewOffer(int64(in.MonthlySantim), in.Drivers, in.Texts)
+	if err == nil {
+		err = s.operator.SetOffer(r.Context(), actor(r), id, terms)
 	}
-	err = s.svc.Billing.SetEnterpriseOffer(r.Context(), principal(r), id, int64(in.MonthlySantim/100), in.Drivers, in.Texts, clientInfo(r))
-	s.writeCompany(w, r, id, renameFields(err, map[string]string{"price": "monthly_santim", "max_drivers": "drivers", "sms_quota": "texts"}))
+	s.writeCompany(w, r, id, err)
 }
 
 func (s *Server) apiWithdrawOffer(w http.ResponseWriter, r *http.Request) {
@@ -225,7 +231,7 @@ func (s *Server) apiWithdrawOffer(w http.ResponseWriter, r *http.Request) {
 		s.apiNotFound(w, r)
 		return
 	}
-	s.writeCompany(w, r, id, s.svc.Billing.SetEnterpriseOffer(r.Context(), principal(r), id, 0, 0, 0, clientInfo(r)))
+	s.writeCompany(w, r, id, s.operator.WithdrawOffer(r.Context(), actor(r), id))
 }
 
 func (s *Server) apiSetCompanyActive(active bool) http.HandlerFunc {
@@ -252,112 +258,6 @@ func (s *Server) apiDeleteCompany(w http.ResponseWriter, r *http.Request) {
 	}
 	_, err = s.svc.Data.DeleteCompany(r.Context(), principal(r), id, in.Confirm, clientInfo(r))
 	s.done(w, r, err)
-}
-
-// ---------------------------------------------------------------------------
-// The money
-// ---------------------------------------------------------------------------
-
-func (s *Server) platformPayment(p db.ListRecentPaymentsRow) api.PlatformPayment {
-	return api.PlatformPayment{
-		Id: p.ID, Company: companyRef(database.OrZero(p.TenantID), p.TenantName), Invoice: api.PaymentInvoice{Id: p.InvoiceID, Number: p.InvoiceNumber},
-		Provider: s.providerCode(p.Provider), Status: officeCode(text.KindPayment, p.Status), AmountSantim: int(p.AmountSantim),
-		At: cmp.Or(database.OrZero(p.CompletedAt), p.CreatedAt).UTC(), Reference: p.Reference, PayerPhone: p.PayerPhone, Note: p.Note, RefundDue: p.RefundDue,
-	}
-}
-
-func (s *Server) apiPlatformBilling(w http.ResponseWriter, r *http.Request) {
-	b, err := s.svc.Billing.Platform(r.Context(), principal(r))
-	if err != nil {
-		s.apiError(w, r, err)
-		return
-	}
-	out := api.PlatformBilling{
-		RecurringSantim: int(b.MRR), Paying: b.Paying, CollectedSantim: int(b.Collected), UnpaidSantim: int(b.OpenTotal), Overdue: b.Overdue,
-		Refunds: make([]api.PlatformPayment, len(b.Refunds)), Unpaid: make([]api.PlatformInvoiceRow, len(b.Open)), Payments: make([]api.PlatformPayment, len(b.Payments)),
-	}
-	for i, p := range b.Refunds {
-		out.Refunds[i] = s.platformPayment(db.ListRecentPaymentsRow(p))
-	}
-	for i, p := range b.Payments {
-		out.Payments[i] = s.platformPayment(p)
-	}
-	now := time.Now()
-	for i, inv := range b.Open {
-		out.Unpaid[i] = api.PlatformInvoiceRow{
-			Company: companyRef(database.OrZero(inv.TenantID), inv.TenantName), Plan: planCode(inv.Plan),
-			Invoice: invoiceSummary(db.Invoice{ID: inv.ID, Number: inv.Number, Kind: inv.Kind, Status: inv.Status, IssuedAt: inv.IssuedAt, DueAt: inv.DueAt, PaidAt: inv.PaidAt, TotalSantim: inv.TotalSantim}, now),
-		}
-	}
-	writeJSON(w, http.StatusOK, out)
-}
-
-func (s *Server) apiPlatformInvoice(w http.ResponseWriter, r *http.Request) {
-	id, err := pathID(r, "id")
-	if err != nil {
-		s.apiNotFound(w, r)
-		return
-	}
-	s.writePlatformInvoice(w, r, id, nil)
-}
-
-func (s *Server) writePlatformInvoice(w http.ResponseWriter, r *http.Request, id uuid.UUID, err error) {
-	if err != nil {
-		s.apiError(w, r, err)
-		return
-	}
-	d, err := s.svc.Billing.PlatformInvoice(r.Context(), principal(r), id)
-	if err != nil {
-		s.apiError(w, r, err)
-		return
-	}
-	out := api.PlatformInvoice{Company: companyRef(database.OrZero(d.Invoice.TenantID), d.TenantName), Invoice: s.invoiceJSON(d), Actions: []string{}}
-	if d.Invoice.Status == "open" {
-		out.Actions = append(out.Actions, "mark_paid", "cancel")
-	}
-	writeJSON(w, http.StatusOK, out)
-}
-
-func (s *Server) apiMarkPaid(w http.ResponseWriter, r *http.Request) {
-	id, err := pathID(r, "id")
-	if err != nil {
-		s.apiNotFound(w, r)
-		return
-	}
-	var in api.TransferReceived
-	if err := decodeJSON(r, &in); err != nil {
-		s.apiError(w, r, err)
-		return
-	}
-	s.writePlatformInvoice(w, r, id, s.svc.Billing.MarkPaid(r.Context(), principal(r), id, in.Reference, deref(in.Note), clientInfo(r)))
-}
-
-func (s *Server) apiCancelInvoice(w http.ResponseWriter, r *http.Request) {
-	id, err := pathID(r, "id")
-	if err != nil {
-		s.apiNotFound(w, r)
-		return
-	}
-	var in api.InvoiceCancellation
-	if err := decodeJSON(r, &in); err != nil {
-		s.apiError(w, r, err)
-		return
-	}
-	s.writePlatformInvoice(w, r, id, s.svc.Billing.VoidInvoice(r.Context(), principal(r), id, deref(in.Reason), clientInfo(r)))
-}
-
-func (s *Server) apiMarkRefunded(w http.ResponseWriter, r *http.Request) {
-	id, err := pathID(r, "id")
-	if err != nil {
-		s.apiNotFound(w, r)
-		return
-	}
-	var in api.RefundSent
-	if err := decodeJSON(r, &in); err != nil {
-		s.apiError(w, r, err)
-		return
-	}
-	s.done(w, r, s.svc.Billing.MarkRefunded(r.Context(), principal(r), id, in.Reference, clientInfo(r)))
 }
 
 // ---------------------------------------------------------------------------
@@ -440,7 +340,7 @@ func (s *Server) healthServices() []api.HealthService {
 	}{
 		{"sms", s.cfg.SMS.Provider, s.mockSMS, sandbox},
 		{"email", s.cfg.Mail.Provider, s.mockMail, false},
-		{"payments", s.cfg.Payments.Provider, s.mockPay, sandbox && s.cfg.Payments.Provider != config.None},
+		{"payments", s.cfg.Payments.Provider, s.simulator != nil, sandbox && s.cfg.Payments.Provider != config.None},
 	} {
 		state := service.ServiceLive
 		switch {

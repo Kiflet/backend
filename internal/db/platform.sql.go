@@ -248,6 +248,39 @@ func (q *Queries) LeaseJob(ctx context.Context, arg LeaseJobParams) (bool, error
 	return taken, err
 }
 
+const listCompanyAdmins = `-- name: ListCompanyAdmins :many
+SELECT full_name, email::text AS email FROM users
+WHERE tenant_id = $1 AND role = 'admin' AND is_active AND email IS NOT NULL
+ORDER BY created_at, id
+`
+
+type ListCompanyAdminsRow struct {
+	FullName string `db:"full_name" json:"full_name"`
+	Email    string `db:"email" json:"email"`
+}
+
+// The company's active admins with an email address, for the answer to a question whose asker
+// has gone.
+func (q *Queries) ListCompanyAdmins(ctx context.Context, tenantID uuid.UUID) ([]ListCompanyAdminsRow, error) {
+	rows, err := q.db.Query(ctx, listCompanyAdmins, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListCompanyAdminsRow{}
+	for rows.Next() {
+		var i ListCompanyAdminsRow
+		if err := rows.Scan(&i.FullName, &i.Email); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listCompanyTickets = `-- name: ListCompanyTickets :many
 SELECT t.id, t.number, t.subject, t.status, t.created_at, t.updated_at, t.closed_at,
        COALESCE(u.full_name, '')::text AS opened_by_name,

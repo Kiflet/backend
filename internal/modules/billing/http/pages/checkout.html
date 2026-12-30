@@ -3,10 +3,10 @@
    then returns the payer to the payment page, as the provider does. */}}
 {{template "top" .}}{{$p := .Pay}}
 {{if or (eq $p.Status "pending") (eq $p.Status "expired")}}
-<h1>Pay {{birr $p.AmountSantim}}</h1>
+<h1>Pay {{birr $p.Amount}}</h1>
 <dl>
   <dt>Merchant</dt><dd>{{.App}}</dd>
-  <dt>For</dt><dd>Invoice {{$p.InvoiceNumber}}, {{$p.TenantName}}</dd>
+  <dt>For</dt><dd>Invoice {{$p.InvoiceNumber}}, {{$p.CompanyName}}</dd>
   <dt>Order</dt><dd>{{$p.Reference}}</dd>
 </dl>
 <form method="post">

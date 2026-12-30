@@ -2,15 +2,11 @@ package web
 
 import (
 	"net/http"
-	"time"
 
 	"github.com/go-chi/chi/v5"
 
-	apihttp "github.com/kiflet/backend/internal/http"
-	"github.com/kiflet/backend/internal/model"
 	"github.com/kiflet/backend/internal/modules/identity"
 	identityhttp "github.com/kiflet/backend/internal/modules/identity/http"
-	"github.com/kiflet/backend/internal/platform/api"
 	"github.com/kiflet/backend/internal/service"
 )
 
@@ -24,7 +20,7 @@ func (s *Server) mountSessionAPI(r chi.Router, signIn, lookup, strict func(http.
 		r.With(signIn).Post("/session", s.ops.SignIn)
 		r.With(s.maybeSession).Delete("/session", s.ops.SignOut)
 
-		r.Get("/plans", s.apiPlans)
+		r.Get("/plans", s.ops.ListPlans)
 		r.Get("/signup/options", s.ops.GetSignupOptions)
 		r.With(strict).Post("/signup", s.ops.StartSignup)
 		r.Group(func(r chi.Router) {
@@ -106,46 +102,4 @@ func (s *Server) requireCompany(next http.Handler) http.Handler {
 		}
 		next.ServeHTTP(w, r)
 	})
-}
-
-// apiPlans is what the landing page says of the plans.
-func (s *Server) apiPlans(w http.ResponseWriter, _ *http.Request) {
-	out := api.Plans{TrialDays: model.TrialDays, VatPercent: model.VATPercent, ExtraTextSantim: model.SMSOverageSantim, SupportEmail: s.cfg.Support.Email, Plans: []api.PublicPlan{}}
-	for _, p := range model.Plans {
-		if p.Code == model.PlanTrial {
-			continue
-		}
-		plan := api.PublicPlan{Code: p.Code, Label: p.Name, SelfServe: p.SelfServe, Drivers: int(p.MaxDrivers), Texts: int(p.SMSIncluded)}
-		if p.MonthlyETB > 0 {
-			monthly := int(p.MonthlyETB * 100)
-			annual := int(model.PeriodPrice(p.MonthlyETB*100, model.CycleAnnual))
-			plan.MonthlySantim, plan.AnnualSantim = &monthly, &annual
-		}
-		out.Plans = append(out.Plans, plan)
-	}
-	writeJSON(w, http.StatusOK, out)
-}
-
-// Standing is a company's standing as the API sends it. Only someone who
-// can put it right is offered the way to.
-func Standing(st service.Standing, canManage bool) *api.Standing {
-	out := &api.Standing{
-		State: st.State, ReadOnly: st.ReadOnly(), DaysLeft: st.DaysLeft,
-		TrialEndsAt: utcSet(st.TrialEnds), EndsAt: utcSet(st.Ends), ReadOnlyAt: utcSet(st.ReadOnlyAt),
-	}
-	if st.DebtNumber != "" {
-		out.Invoice = &api.StandingInvoice{Number: st.DebtNumber, DueAt: st.DebtDue.UTC()}
-	}
-	if a := st.Action(); a != "" && canManage {
-		out.Action = &a
-	}
-	return out
-}
-
-// utcSet is utc for a time whose zero value means none.
-func utcSet(t time.Time) *time.Time {
-	if t.IsZero() {
-		return nil
-	}
-	return apihttp.UTC(&t)
 }

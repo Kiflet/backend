@@ -160,12 +160,12 @@ func TestBackgroundWorkIsWalledOff(t *testing.T) {
 
 	exec(t, `UPDATE tenants SET period_start = NOW() - INTERVAL '1 month' - INTERVAL '1 minute', period_end = NOW() - INTERVAL '1 minute',
 		sms_billed_month = date_trunc('month', NOW() - INTERVAL '2 months') WHERE id = $1`, ours)
-	if err := e.svc.Billing.Run(everyone); err != nil {
+	if err := e.app.Billing.Run(everyone); err != nil {
 		t.Fatal(err)
 	}
 	w.confined(t, "a renewal", []string{ours}, "SaveSubscription", "CreateInvoice", "SetSMSBilledMonth")
 	exec(t, `UPDATE invoices SET due_at = NOW() - INTERVAL '1 day' WHERE tenant_id = $1 AND kind = 'renewal'`, ours)
-	if err := e.svc.Billing.Run(everyone); err != nil {
+	if err := e.app.Billing.Run(everyone); err != nil {
 		t.Fatal(err)
 	}
 	w.confined(t, "a reminder", []string{ours}, "AddBillingNotice", "ListBillingContacts")

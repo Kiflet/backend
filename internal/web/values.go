@@ -3,6 +3,7 @@ package web
 import (
 	"errors"
 	"net/http"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
@@ -29,4 +30,20 @@ func deref[T any](p *T) T {
 		return zero
 	}
 	return *p
+}
+
+// utcSet is a time as the API writes it; nil for the zero one, which means none.
+func utcSet(t time.Time) *time.Time {
+	if t.IsZero() {
+		return nil
+	}
+	return new(t.UTC())
+}
+
+// textOrNil is a setting that may be empty.
+func textOrNil(v string) *string {
+	if v == "" {
+		return nil
+	}
+	return &v
 }

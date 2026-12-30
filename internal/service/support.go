@@ -261,7 +261,7 @@ func (s *SupportService) tellCompany(ctx context.Context, q *db.Queries, tx *dat
 	if t.OpenedByEmail != "" {
 		list = append(list, to{t.OpenedBy, t.OpenedByEmail})
 	} else {
-		admins, err := q.ListBillingContacts(ctx, t.TenantID)
+		admins, err := q.ListCompanyAdmins(ctx, t.TenantID)
 		if err != nil {
 			return err
 		}

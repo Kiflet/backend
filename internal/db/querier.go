@@ -12,7 +12,6 @@ import (
 )
 
 type Querier interface {
-	AddBillingNotice(ctx context.Context, arg AddBillingNoticeParams) (int64, error)
 	AddSupportMessage(ctx context.Context, arg AddSupportMessageParams) (SupportMessage, error)
 	// tenant: none, a setting for this transaction, not a table.
 	// Lets this transaction change the append-only audit log and shipment
@@ -38,20 +37,10 @@ type Querier interface {
 	// relay take others instead of waiting.
 	// order: any, among one change's events: who hears of them can't count on which is first.
 	ClaimOutboxEvents(ctx context.Context, maxEvents int32) ([]ClaimOutboxEventsRow, error)
-	// tenant: none, a payment the caller has already found, by its ID.
-	// Notes that the provider is being asked how a payment ended, unless it was
-	// asked since checked_before. No row means another check is under way or
-	// was recent.
-	ClaimPaymentCheck(ctx context.Context, arg ClaimPaymentCheckParams) (Payment, error)
-	CountOpenRenewals(ctx context.Context, tenantID *uuid.UUID) (int64, error)
-	// In SMS parts: a long text counts as several.
-	CountSMSSentBetween(ctx context.Context, arg CountSMSSentBetweenParams) (int64, error)
 	// tenant: none, the platform's own page, for operators.
 	CountTicketsByStatus(ctx context.Context) ([]CountTicketsByStatusRow, error)
 	// tenant: none, the platform's own page, for operators.
 	CountWaitingTickets(ctx context.Context) (int64, error)
-	CreateInvoice(ctx context.Context, arg CreateInvoiceParams) (Invoice, error)
-	CreatePayment(ctx context.Context, arg CreatePaymentParams) (Payment, error)
 	// The people running Kiflet: every company's audit log, support tickets
 	// and the background jobs (FR-042 AC-042.7, FR-049).
 	CreateSupportTicket(ctx context.Context, arg CreateSupportTicketParams) (SupportTicket, error)
@@ -69,9 +58,6 @@ type Querier interface {
 	DeleteShipmentTexts(ctx context.Context, ids []uuid.UUID) error
 	// tenant: none, deleting the company itself, by its ID, inside purgeTx.
 	DeleteTenant(ctx context.Context, id uuid.UUID) error
-	// tenant: none, retention, across every company.
-	// A prompt nobody answered. A late approval is still honoured.
-	ExpirePendingPayments(ctx context.Context, createdAt time.Time) error
 	ExportCharges(ctx context.Context, tenantID uuid.UUID) ([]ExportChargesRow, error)
 	ExportDocuments(ctx context.Context, tenantID uuid.UUID) ([]ExportDocumentsRow, error)
 	ExportPODs(ctx context.Context, tenantID uuid.UUID) ([]ExportPODsRow, error)
@@ -82,32 +68,10 @@ type Querier interface {
 	// period or on request, and deleting a company (FR-041, AC-049.3).
 	ExportShipments(ctx context.Context, tenantID uuid.UUID) ([]ExportShipmentsRow, error)
 	ExportVehicles(ctx context.Context, tenantID uuid.UUID) ([]ExportVehiclesRow, error)
-	// tenant: none, a payment the caller has already found, by its ID.
-	FinishPayment(ctx context.Context, arg FinishPaymentParams) error
-	// tenant: none, a payment the caller has already found, by its ID.
-	FlagRefundDue(ctx context.Context, arg FlagRefundDueParams) error
 	GetCompanyTicket(ctx context.Context, arg GetCompanyTicketParams) (GetCompanyTicketRow, error)
 	GetDriverDeliveryCounts(ctx context.Context, arg GetDriverDeliveryCountsParams) (GetDriverDeliveryCountsRow, error)
 	// One driver's record over a period, for the driver page.
 	GetDriverPerformance(ctx context.Context, arg GetDriverPerformanceParams) (GetDriverPerformanceRow, error)
-	GetInvoice(ctx context.Context, arg GetInvoiceParams) (Invoice, error)
-	// ---------------------------------------------------------------------------
-	// The platform operator's view.
-	// ---------------------------------------------------------------------------
-	GetInvoiceByID(ctx context.Context, id uuid.UUID) (GetInvoiceByIDRow, error)
-	// tenant: none, a provider quotes the invoice by its number, which is unique across companies; the invoice carries its company.
-	// A payer quotes the number to a provider, which asks us about it. Numbers
-	// are the platform's and unique, so this finds one company's invoice.
-	GetInvoiceByNumber(ctx context.Context, number string) (Invoice, error)
-	// The oldest unpaid renewal or usage invoice: what read-only mode hangs on.
-	GetOldestDebt(ctx context.Context, tenantID *uuid.UUID) (Invoice, error)
-	// The plan choice waiting for payment, if any. There is at most one.
-	GetOpenPlanInvoice(ctx context.Context, tenantID *uuid.UUID) (Invoice, error)
-	// The renewal invoice waiting for payment, if any. There is at most one.
-	GetOpenRenewal(ctx context.Context, tenantID *uuid.UUID) (Invoice, error)
-	GetPayment(ctx context.Context, arg GetPaymentParams) (GetPaymentRow, error)
-	// What the stand-in payment prompt shows: the reference is the secret.
-	GetPaymentByReference(ctx context.Context, reference string) (GetPaymentByReferenceRow, error)
 	// Every company with activity figures from other modules' tables (users,
 	// shipments, invoices), for the platform's companies page: a read model,
 	// which moves to reports with that module. The tenants table itself is the
@@ -116,9 +80,6 @@ type Querier interface {
 	// A company with what it pays for, for the code that isn't in modules yet; the
 	// rest asks the tenancy module.
 	GetTenant(ctx context.Context, id uuid.UUID) (Tenant, error)
-	// Subscriptions, invoices and payments (FR-043 to FR-045).
-	// tenant: none, the company itself, by its ID; the caller holds it from the principal or the payment.
-	GetTenantForUpdate(ctx context.Context, id uuid.UUID) (Tenant, error)
 	// Only for the platform admin, who answers every company.
 	GetTicketForPlatform(ctx context.Context, id uuid.UUID) (GetTicketForPlatformRow, error)
 	// tenant: none, the whole database's backups, which scripts/backup.sh records.
@@ -127,37 +88,24 @@ type Querier interface {
 	// Takes a timed job's lease unless another worker holds it. true when
 	// taken.
 	LeaseJob(ctx context.Context, arg LeaseJobParams) (bool, error)
-	ListAllInvoices(ctx context.Context, arg ListAllInvoicesParams) ([]ListAllInvoicesRow, error)
-	// The company's active admins with an email address: invoices and billing
-	// notices go to those who confirmed theirs.
-	ListBillingContacts(ctx context.Context, tenantID uuid.UUID) ([]ListBillingContactsRow, error)
+	// The company's active admins with an email address, for the answer to a question whose asker
+	// has gone.
+	ListCompanyAdmins(ctx context.Context, tenantID uuid.UUID) ([]ListCompanyAdminsRow, error)
 	ListCompanyTickets(ctx context.Context, tenantID uuid.UUID) ([]ListCompanyTicketsRow, error)
 	// tenant: none, loads the caller has already chosen (one company's, or those past retention), by ID.
 	ListDocumentKeysForShipments(ctx context.Context, ids []uuid.UUID) ([]string, error)
-	ListInvoices(ctx context.Context, arg ListInvoicesParams) ([]Invoice, error)
 	// tenant: none, the platform's own page, for operators.
 	// order: a row for each job, by its name.
 	ListJobRuns(ctx context.Context) ([]JobRun, error)
-	// Unpaid renewal and usage invoices past their due date, until the company
-	// has been told it is read-only.
-	ListOverdueDebts(ctx context.Context, dueAt time.Time) ([]Invoice, error)
 	// tenant: none, loads the caller has already chosen (one company's, or those past retention), by ID.
 	ListPODMediaForShipments(ctx context.Context, ids []uuid.UUID) ([]string, error)
-	ListPaymentsByInvoice(ctx context.Context, arg ListPaymentsByInvoiceParams) ([]Payment, error)
-	// tenant: none, the payment checker, across every company.
-	// Payments a provider may have finished without its notification reaching
-	// us: open a minute or more, a few hours old at most, and not asked about
-	// recently. Across companies, for the billing job.
-	ListPaymentsToCheck(ctx context.Context, arg ListPaymentsToCheckParams) ([]Payment, error)
 	// tenant: none, the platform's own page, for operators.
 	ListPlatformAdmins(ctx context.Context) ([]ListPlatformAdminsRow, error)
-	ListRecentPayments(ctx context.Context, limit int32) ([]ListRecentPaymentsRow, error)
 	// Shipments with what other modules know of them (who drives, which
 	// vehicle, positions, alert rules, proofs): read models for
 	// the map and the timed checks, which move to reports. The shipments
 	// table is the shipments module's (internal/modules/shipments).
 	ListRecentShipmentsByVehicle(ctx context.Context, arg ListRecentShipmentsByVehicleParams) ([]ListRecentShipmentsByVehicleRow, error)
-	ListRefundsDue(ctx context.Context) ([]ListRefundsDueRow, error)
 	// tenant: none, anonymising, across every company, loads past retention.
 	// Shipments that finished before the keeping period ended and still hold
 	// customer and delivery details (AC-041.2, AC-041.3). Across companies: the
@@ -167,37 +115,9 @@ type Querier interface {
 	ListSupportInbox(ctx context.Context, arg ListSupportInboxParams) ([]ListSupportInboxRow, error)
 	ListTenantDocumentKeys(ctx context.Context, tenantID uuid.UUID) ([]string, error)
 	ListTenantPODMedia(ctx context.Context, tenantID uuid.UUID) ([]string, error)
-	// tenant: none, the usage billing job, across every company.
-	// Companies with a finished month whose texts are not yet settled.
-	ListTenantsForUsageBilling(ctx context.Context, smsBilledMonth *time.Time) ([]Tenant, error)
-	// Companies using 80% or more of their driver places or of the month's
-	// texts.
-	ListTenantsNearLimits(ctx context.Context, monthStart time.Time) ([]ListTenantsNearLimitsRow, error)
-	// ---------------------------------------------------------------------------
-	// The billing job looks across companies.
-	// ---------------------------------------------------------------------------
-	// Paid periods that have ended, unless the last renewal is still unpaid or
-	// the company turned renewal off.
-	ListTenantsToRenew(ctx context.Context, periodEnd *time.Time) ([]Tenant, error)
 	// One company when id is given. A time there is none of is Go's zero time.
 	ListTenantsWithStats(ctx context.Context, id *uuid.UUID) ([]ListTenantsWithStatsRow, error)
 	ListTicketMessages(ctx context.Context, arg ListTicketMessagesParams) ([]SupportMessage, error)
-	// Trials ending before $1 whose end hasn't been announced yet. The episode
-	// is the end time, so an extended trial is announced again.
-	ListTrialsEnding(ctx context.Context, trialEndsAt *time.Time) ([]Tenant, error)
-	LockInvoice(ctx context.Context, arg LockInvoiceParams) (Invoice, error)
-	// tenant: none, a provider quotes the invoice by its number, which is unique across companies; the invoice carries its company.
-	LockInvoiceByNumber(ctx context.Context, number string) (Invoice, error)
-	// tenant: none, an operator's action on any company's payment.
-	LockPayment(ctx context.Context, id uuid.UUID) (LockPaymentRow, error)
-	// tenant: none, a payment found by the provider's reference, unique across companies; the payment carries its company.
-	// A provider's notification carries only our reference. References are
-	// random and unique, so this finds one company's payment.
-	LockPaymentByReference(ctx context.Context, reference string) (Payment, error)
-	// A plan's period runs from when it is paid for, so a subscription invoice
-	// gets its dates on payment, and a renewal paid after read-only mode began
-	// has them moved to the payment.
-	MarkInvoicePaid(ctx context.Context, arg MarkInvoicePaidParams) error
 	// tenant: none, a consumer's record of messages it handled, across every company.
 	// A consumer's record of a message it handled, in the same transaction as
 	// its effect. No row: it was handled already, so the handler does nothing.
@@ -207,12 +127,6 @@ type Querier interface {
 	MarkOutboxFailed(ctx context.Context, arg MarkOutboxFailedParams) error
 	// tenant: none, the event relay, which publishes every company's events.
 	MarkOutboxSent(ctx context.Context, ids []uuid.UUID) error
-	// tenant: none, an operator's action on any company's payment.
-	MarkPaymentRefunded(ctx context.Context, arg MarkPaymentRefundedParams) error
-	// tenant: none, invoice numbers are the platform's, one sequence for every company.
-	// Moves the year's counter within the caller's transaction, so numbers have
-	// no gaps.
-	NextInvoiceNumber(ctx context.Context, year int32) (int32, error)
 	// tenant: none, the platform's own page, for operators.
 	// Texts and emails waiting, and those sent or failed in the last day.
 	// order: a row for each channel and status.
@@ -251,29 +165,8 @@ type Querier interface {
 	// order: a row for each two towns.
 	ReportRoutes(ctx context.Context, arg ReportRoutesParams) ([]ReportRoutesRow, error)
 	ReportSummary(ctx context.Context, arg ReportSummaryParams) (ReportSummaryRow, error)
-	// tenant: none, the company itself, by its ID; the caller holds it from the principal or the payment.
-	// Writes a company's subscription as the billing service decided it. The
-	// month's text allowance only ever rises until the month ends.
-	SaveSubscription(ctx context.Context, arg SaveSubscriptionParams) error
-	// tenant: none, the company itself, by its ID; the caller holds it from the principal or the payment.
-	SetEnterpriseOffer(ctx context.Context, arg SetEnterpriseOfferParams) error
-	// tenant: none, a payment the caller has already found, by its ID.
-	SetPaymentProviderRef(ctx context.Context, arg SetPaymentProviderRefParams) error
-	// tenant: none, the company itself, by its ID; the caller holds it from the principal or the payment.
-	// The month is settled: the next one starts with the current allowance.
-	SetSMSBilledMonth(ctx context.Context, arg SetSMSBilledMonthParams) error
 	SetSupportTicketStatus(ctx context.Context, arg SetSupportTicketStatusParams) error
-	// tenant: none, the company itself, by its ID; the caller holds it from the principal or the payment.
-	SetTrialEnd(ctx context.Context, arg SetTrialEndParams) error
-	// tenant: none, the platform's revenue, across every company, for operators.
-	SumPaidSince(ctx context.Context, completedAt *time.Time) (int64, error)
 	TenantForDeletion(ctx context.Context, id uuid.UUID) (TenantForDeletionRow, error)
-	VoidInvoice(ctx context.Context, arg VoidInvoiceParams) (int64, error)
-	// For the billing job, across companies: a plan invoice left unpaid past
-	// its due date lapses, since its price was worked out for that moment.
-	VoidLapsedPlanInvoices(ctx context.Context, dueAt time.Time) ([]VoidLapsedPlanInvoicesRow, error)
-	// A new plan choice replaces one not yet paid for.
-	VoidOpenPlanInvoices(ctx context.Context, tenantID *uuid.UUID) error
 	// Invoices outlive a deleted company; those still open are cancelled.
 	VoidTenantInvoices(ctx context.Context, tenantID *uuid.UUID) ([]string, error)
 }

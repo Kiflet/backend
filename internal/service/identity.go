@@ -39,24 +39,3 @@ type People interface {
 	CountStaff(ctx context.Context, conn database.Conn, tenantID uuid.UUID) (int64, error)
 	CountDrivers(ctx context.Context, conn database.Conn, tenantID uuid.UUID) (int64, error)
 }
-
-// ForIdentity is what the identity module needs of billing, which is still in
-// this package.
-type ForIdentity struct{ billing *BillingService }
-
-// RequireWritable refuses a company whose account is read-only.
-func (f ForIdentity) RequireWritable(ctx context.Context, conn database.Conn, tenantID uuid.UUID) error {
-	return f.billing.requireWritableCompany(ctx, conn, tenantID)
-}
-
-// ChoosePlan has a company that has just signed up pay for the plan it chose.
-// It is the invoice's ID.
-func (f ForIdentity) ChoosePlan(
-	ctx context.Context, admin *Principal, plan, cycle string, from ClientInfo,
-) (uuid.UUID, error) {
-	change, err := f.billing.ChoosePlan(ctx, admin, plan, cycle, from)
-	if err != nil {
-		return uuid.Nil, err
-	}
-	return change.Invoice.ID, nil
-}

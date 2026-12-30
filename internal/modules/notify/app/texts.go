@@ -29,7 +29,7 @@ type textProvider interface {
 // allowances say how many texts a company may send, which is its plan's to
 // say.
 type allowances interface {
-	TextAllowance(ctx context.Context, conn database.Conn, tenantID uuid.UUID) (domain.Allowance, error)
+	TextAllowance(ctx context.Context, conn database.Conn, tenantID uuid.UUID) (notify.Allowance, error)
 }
 
 // Texts are the texts Kiflet sends. They are written with the change they are
@@ -133,10 +133,11 @@ func (t *Texts) refusal(
 	if tenantID == uuid.Nil {
 		return nil, nil //nolint:nilnil // no company, no limits
 	}
-	allowed, err := t.allowances.TextAllowance(ctx, conn, tenantID)
+	given, err := t.allowances.TextAllowance(ctx, conn, tenantID)
 	if err != nil {
 		return nil, err
 	}
+	allowed := domain.Allowance(given)
 	q := store.New(conn)
 	sentSince := func(since time.Time) (int64, error) {
 		return q.CountPartsSince(ctx, store.CountPartsSinceParams{TenantID: &tenantID, Since: since})

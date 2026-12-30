@@ -17,7 +17,7 @@ import (
 // running several replicas does not raise every alert several times.
 type Jobs struct {
 	*core
-	billing *BillingService
+	billing Billing
 	data    *DataService
 	keys    *idempotency.Keys
 	checks  Checks
