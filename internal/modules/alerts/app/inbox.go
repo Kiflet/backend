@@ -166,7 +166,8 @@ func (i *Inbox) Resolve(ctx context.Context, by identity.Actor, id uuid.UUID, no
 		return apperror.Invalid("note", "Keep the note to 300 characters.")
 	}
 	n, err := store.New(i.db).AcknowledgeAlert(ctx, store.AcknowledgeAlertParams{
-		ID: id, TenantID: by.TenantID, AcknowledgedBy: database.OrNull(by.UserID), ResolutionNote: database.OrNull(note),
+		ID: id, TenantID: by.TenantID, AcknowledgedBy: database.OrNull(by.UserID),
+		ResolutionNote: database.OrNull(note),
 	})
 	if err != nil {
 		return fmt.Errorf("resolve an alert: %w", err)

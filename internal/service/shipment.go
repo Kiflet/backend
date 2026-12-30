@@ -86,12 +86,3 @@ func (c *core) liveShipment(ctx context.Context, ev events.Event) {
 		"change":          m.Type,
 	}})
 }
-
-func contains(list []string, v string) bool {
-	for _, x := range list {
-		if x == v {
-			return true
-		}
-	}
-	return false
-}

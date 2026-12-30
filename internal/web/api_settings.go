@@ -60,16 +60,6 @@ func (s *Server) mountSettingsAPI(r chi.Router) {
 	})
 }
 
-// writeCurrent answers with a record of the company's as it is now.
-func (s *Server) writeCurrent(w http.ResponseWriter, r *http.Request, current func(*http.Request) (int32, any, error)) {
-	version, now, err := current(r)
-	if err != nil {
-		s.apiError(w, r, err)
-		return
-	}
-	writeVersioned(w, http.StatusOK, version, now)
-}
-
 // ---------------------------------------------------------------------------
 // The company's data
 // ---------------------------------------------------------------------------

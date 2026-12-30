@@ -34,26 +34,36 @@ func (h *Handler) SetAlertRules(
 	ctx context.Context, r api.SetAlertRulesRequestObject,
 ) (api.SetAlertRulesResponseObject, error) {
 	expected, in := versions.Parse(database.OrZero(r.Params.IfMatch)), *r.Body
-	changing := h.settings.SetRules(ctx, identity.ActorFrom(ctx), expected, domain.Rules{
+	err := h.settings.SetRules(ctx, identity.ActorFrom(ctx), expected, domain.Rules{
 		ProblemsOn: in.ProblemsOn, LateOn: in.LateOn, LateMinutes: in.LateMinutes,
 		OfflineOn: in.OfflineOn, OfflineMinutes: in.OfflineMinutes,
 		StopOn: in.StopOn, StopMinutes: in.StopMinutes, RouteOn: in.RouteOn, RouteKm: in.RouteKm,
 	})
-	if changing != nil && !errors.Is(changing, versions.ErrMismatch) {
-		return nil, changing
+	if errors.Is(err, versions.ErrMismatch) {
+		return h.changedSince(ctx)
+	}
+	if err != nil {
+		return nil, err
 	}
 	rules, tag, err := h.rules(ctx)
 	if err != nil {
 		return nil, err
 	}
-	if changing != nil { // from a copy that is no longer current
-		var out api.SetAlertRules412JSONResponse
-		out.Body.Error, out.Body.Current, out.Headers.ETag = apihttp.Mismatch(ctx).Error, rules, &tag
-		return out, nil
-	}
 	return api.SetAlertRules200JSONResponse{
 		Body: rules, Headers: api.SetAlertRules200ResponseHeaders{ETag: &tag},
 	}, nil
+}
+
+// changedSince answers a change made from a copy that is no longer current with the rules
+// as they are now.
+func (h *Handler) changedSince(ctx context.Context) (api.SetAlertRulesResponseObject, error) {
+	rules, tag, err := h.rules(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var out api.SetAlertRules412JSONResponse
+	out.Body.Error, out.Body.Current, out.Headers.ETag = apihttp.Mismatch(ctx).Error, rules, &tag
+	return out, nil
 }
 
 // rules are the company's as they are now, and their ETag.
