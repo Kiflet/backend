@@ -224,6 +224,9 @@ func (p *pairs) tree(at string, older, newer any) (diffs []string) {
 		if !ok {
 			return differs()
 		}
+		if wordedNow(n) && o["code"] == n["code"] {
+			return nil
+		}
 		for _, k := range slices.Sorted(maps.Keys(o)) {
 			if v, ok := n[k]; ok {
 				diffs = append(diffs, p.tree(at+"."+k, o[k], v)...)
@@ -241,6 +244,9 @@ func (p *pairs) tree(at string, older, newer any) (diffs []string) {
 		n, ok := newer.([]any)
 		if !ok {
 			return differs()
+		}
+		if at == ".actions" {
+			n = slices.DeleteFunc(slices.Clone(n), wordedNow)
 		}
 		if len(o) != len(n) {
 			return []string{fmt.Sprintf("%s: %d items, was %d", strings.TrimPrefix(at, "."), len(n), len(o))}
@@ -294,6 +300,26 @@ var refusedNow = map[string]struct{ field, message string }{
 	"/shipments?driver_id=wrong": {"driver_id", "Write driver_id as the ID of one of your drivers."},
 	"/shipments?priority=wrong":  {"priority", "Choose a priority."},
 	"/shipments?sort=wrong":      {"sort", `The list can't be sorted by "wrong".`},
+}
+
+// worded are the audited actions that the old app had no words for: its log gave
+// their codes, and its filter didn't offer them (docs/rewrite.md, section 10).
+var worded = map[string]string{
+	"charge_added":          "Added a charge to a shipment",
+	"charge_removed":        "Removed a charge from a shipment",
+	"document_added":        "Added a document to a shipment",
+	"document_removed":      "Removed a document from a shipment",
+	"licence_reminder_sent": "Reminded a driver of their licence",
+}
+
+// wordedNow says whether v is one of those actions with its words.
+func wordedNow(v any) bool {
+	action, ok := v.(map[string]any)
+	if !ok {
+		return false
+	}
+	code, ok := action["code"].(string)
+	return ok && worded[code] != "" && action["label"] == worded[code]
 }
 
 // unexpected are the differences in an operation's answer but for the one made
