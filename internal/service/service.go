@@ -23,7 +23,6 @@ import (
 	"github.com/kiflet/backend/internal/platform/events"
 	"github.com/kiflet/backend/internal/platform/idempotency"
 	"github.com/kiflet/backend/internal/platform/live"
-	"github.com/kiflet/backend/internal/platform/work"
 	"github.com/kiflet/backend/pkg/payments"
 	"github.com/kiflet/backend/pkg/storage"
 )
@@ -47,10 +46,6 @@ type Settings struct {
 	// RetainShipments is how long a finished shipment keeps its customer
 	// and delivery details (FR-041). Zero means a year.
 	RetainShipments time.Duration
-	// PrivateWebhooks lets webhooks go to private and loopback addresses
-	// and over plain HTTP, for development and tests. Off, they reach only
-	// the public internet over HTTPS.
-	PrivateWebhooks bool
 }
 
 // Partitions keep the positions one table a day (tracking/app.Partitions).
@@ -61,6 +56,12 @@ type Partitions interface {
 
 // Broadcasts are the messages to every driver on the road (messaging/app.Broadcasts).
 type Broadcasts interface {
+	DeleteOld(ctx context.Context) error
+}
+
+// Webhooks tell the companies' own systems of their loads (integrations/app.Webhooks).
+type Webhooks interface {
+	RequeueStuck(ctx context.Context) error
 	DeleteOld(ctx context.Context) error
 }
 
@@ -123,14 +124,14 @@ type Deps struct {
 	Partitions Partitions
 	// Broadcasts are the messaging module's.
 	Broadcasts Broadcasts
+	// Webhooks are the integrations module's.
+	Webhooks Webhooks
 	// Alerts and Checks are the alerts module's.
 	Alerts Alerts
 	Checks Checks
 	Log    *slog.Logger
 	// Live tells the companies' dashboards that something changed.
-	Live *live.Updates
-	// Work gets queued webhooks to their sender.
-	Work    *work.Handoff
+	Live    *live.Updates
 	Storage storage.Storage
 	// Payments are the mobile-money providers, in the order offered.
 	Payments []payments.Provider
@@ -156,8 +157,6 @@ type Services struct {
 	Data        *DataService
 	Support     *SupportService
 	Health      *HealthService
-	API         *APIService
-	Webhooks    *WebhookService
 	// Idempotency remembers the first answer to a keyed create.
 	Idempotency *idempotency.Keys
 }
@@ -174,13 +173,10 @@ func New(d Deps) *Services {
 		d.Settings.RetainShipments = 365 * 24 * time.Hour
 	}
 	c := &core{pool: d.Pool, direct: d.Direct, q: db.New(d.Pool), log: d.Log, live: d.Live, now: d.Now, cfg: d.Settings, auditLog: d.Audit, companies: d.Companies, sessions: d.Sessions, codes: d.Codes, access: d.Access, users: d.Users, fleet: d.Fleet, shipmentData: d.Shipments, feed: d.Feed, phones: d.Phones, pushes: d.Pushes, texts: d.Texts, emails: d.Emails, proofs: d.Proofs, uploads: d.Uploads,
-		partitions: d.Partitions, broadcasts: d.Broadcasts, alerts: d.Alerts, bus: d.Bus, work: d.Work}
+		partitions: d.Partitions, broadcasts: d.Broadcasts, webhooks: d.Webhooks, alerts: d.Alerts, bus: d.Bus}
 
 	s := &Services{}
 	s.Idempotency = idempotency.New(d.Pool, d.Now)
-	s.Webhooks = newWebhookService(c)
-	c.webhooks = s.Webhooks
-	c.bus.Within("shipment.*", c.webhooksFor)
 	c.bus.After("shipment.*", c.liveShipment)
 	s.Media = &MediaService{core: c, store: d.Storage}
 	s.Shipments = &ShipmentService{core: c}
@@ -192,7 +188,6 @@ func New(d Deps) *Services {
 	s.Data = &DataService{core: c, media: s.Media}
 	s.Support = &SupportService{core: c}
 	s.Health = &HealthService{core: c}
-	s.API = &APIService{core: c}
 	s.Jobs = &Jobs{core: c, billing: s.Billing, data: s.Data, keys: s.Idempotency, checks: d.Checks}
 	return s
 }
@@ -207,7 +202,7 @@ type core struct {
 	now      func() time.Time
 	cfg      Settings
 	alerts   Alerts
-	webhooks *WebhookService
+	webhooks Webhooks
 	auditLog AuditLog
 	// companies is the tenancy module; tenant has what a company pays for
 	// as well.
@@ -230,7 +225,6 @@ type core struct {
 	partitions   Partitions
 	broadcasts   Broadcasts
 	bus          events.Bus
-	work         *work.Handoff
 }
 
 // tx runs fn in a transaction, committing if it returns nil. q runs its

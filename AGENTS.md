@@ -117,7 +117,8 @@ the plan, not from those.
   texts, email and pushes to drivers' phones; alerts: what a company's office is told
   of (`alerts/app.Alerts`), from the bus, from the modules that raise their own and from
   the scheduler's checks (`Checks`), its list (`Inbox`), and the rules and who gets a
-  copy (`Settings`); and customer: tracking a load by its number, a
+  copy (`Settings`); integrations: a company's API keys (`integrations/app.Keys`), its
+  webhooks and what they were sent (`Webhooks`); and customer: tracking a load by its number, a
   phone's loads, and confirming a delivery (`customer/app.Tracking`, `Lookups`,
   `Confirmations`).
 - `internal/service`: the business rules not yet in a module. Handlers
@@ -248,16 +249,17 @@ make lint                          # golangci-lint, node --check, gitleaks over 
   CI fails if they differ from it, and on a breaking change to a `public`
   or `driver` operation (`make api-breaking`). One to an `app` operation
   needs the pull request's `api-break` label.
-- The public API (`api_public.go`) acts as its key's `service.Actor`
-  through the same services as the dashboard; it has no rules of its own.
+- The public API (`api_public.go`) acts as its key's `identity.Actor`
+  through the same modules as the dashboard; it has no rules of its own.
   `static/openapi.json`, which it serves, is `api/openapi/v1.yaml`'s
   public part, written by `make api` (never by hand), and
   `TestOpenAPIMatchesTheAPI` checks that it has the code's routes and
   fields.
 - Webhooks subscribe to `shipment.*` on the bus and are written with the
   shipment's history: a new kind of event reaches them by adding it to
-  `webhookTypes` in `internal/service/webhooks.go`. Their payload is the
-  API's `shipments.JSON` and `EventJSON` (`internal/modules/shipments/json.go`).
+  `Events` and `EventsOf` in `internal/modules/integrations/domain/webhooks.go`.
+  Their payload is the API's `shipments.JSON` and `EventJSON`
+  (`internal/modules/shipments/json.go`).
 - The driver app's status rules come from `/api/v1/driver/config`, which is
   derived from `AllowedTransitions` in `internal/modules/shipments/domain`.
   Change the rules there, not in JS.

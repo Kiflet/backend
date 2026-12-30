@@ -119,7 +119,7 @@ func (j *Jobs) jobs() map[string]func(context.Context) error {
 		"stop_check":      j.checks.Stops,
 		"recording_check": j.checks.Recording,
 		"outbox_requeue": func(ctx context.Context) error {
-			if err := errors.Join(j.texts.RequeueStuck(ctx), j.emails.RequeueStuck(ctx), j.q.RequeueStuckWebhooks(ctx)); err != nil {
+			if err := errors.Join(j.texts.RequeueStuck(ctx), j.emails.RequeueStuck(ctx), j.webhooks.RequeueStuck(ctx)); err != nil {
 				return err
 			}
 			return errors.Join(j.observeOutbox(ctx), j.observeDatabase(ctx))
@@ -211,7 +211,7 @@ func (j *Jobs) Retention(ctx context.Context) error {
 	part("idempotency keys", j.keys.Prune(ctx))
 	part("texts", j.texts.DeleteOld(ctx, before(retainSMS), before(retainEarlySMSReports)))
 	part("email", j.emails.DeleteOld(ctx, before(retainEmail)))
-	part("webhook deliveries", j.q.DeleteOldWebhookDeliveries(ctx, before(retainWebhooks)))
+	part("webhook deliveries", j.webhooks.DeleteOld(ctx))
 	part("email links", j.access.DeleteOldLinks(ctx, now.Add(-retainLinks)))
 	drivers, err := j.feed.DeleteOld(ctx)
 	some("drivers' change feeds", drivers, err)

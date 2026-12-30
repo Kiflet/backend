@@ -30,10 +30,3 @@ func deref[T any](p *T) T {
 	}
 	return *p
 }
-
-// setIf changes a field a request names.
-func setIf[T any](to, v *T) {
-	if v != nil {
-		*to = *v
-	}
-}

@@ -40,7 +40,3 @@ var (
 	ErrNotDriver    = &Error{Kind: KindForbidden, Message: "Only drivers can use the driver app."}
 	ErrUnauthorized = identity.ErrNotAllowed
 )
-
-// suspended is the error for a suspended company's users: they can't sign in
-// to ask on the Help page, so it says where to write.
-func (c *core) suspended() error { return identity.Suspended(c.cfg.SupportEmail) }

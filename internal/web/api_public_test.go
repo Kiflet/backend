@@ -71,8 +71,8 @@ func TestOpenAPIMatchesTheAPI(t *testing.T) {
 		return propsOf(t, s.Properties)
 	}
 	for schema, v := range map[string]any{
-		"Shipment": apiShipment{}, "Place": shipments.PlaceJSON{}, "Party": shipments.PartyJSON{}, "Cargo": shipments.CargoJSON{},
-		"Event": apiEvent{}, "Driver": apiDriver{}, "ShipmentChange": api.ShipmentChange{},
+		"Shipment": shipments.JSON{}, "Place": shipments.PlaceJSON{}, "Party": shipments.PartyJSON{}, "Cargo": shipments.CargoJSON{},
+		"Event": shipments.EventJSON{}, "Driver": api.Driver{}, "ShipmentChange": api.ShipmentChange{},
 	} {
 		want, got := jsonFields(reflect.TypeOf(v)), props(schema)
 		slices.Sort(want)

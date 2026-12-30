@@ -27,6 +27,7 @@ import (
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 	"go.opentelemetry.io/otel/trace/noop"
 
+	integrationsdomain "github.com/kiflet/backend/internal/modules/integrations/domain"
 	"github.com/kiflet/backend/internal/modules/shipments"
 	"github.com/kiflet/backend/internal/platform/api"
 	"github.com/kiflet/backend/internal/platform/config"
@@ -167,13 +168,13 @@ func TestRabbitMQ(t *testing.T) {
 
 	t.Run("webhooks through webhook.deliver, retried by the sweeper", func(t *testing.T) {
 		rc := newReceiver(t)
-		webhook := office.addWebhook(rc.srv.URL, service.WebhookShipmentCreated)
+		webhook := office.addWebhook(rc.srv.URL, integrationsdomain.ShipmentCreated)
 		office.call(http.StatusOK, "POST", webhook+"/test", nil, nil)
-		rc.next(service.WebhookTest)
+		rc.next(integrationsdomain.Test)
 
 		rc.answer.Store(http.StatusServiceUnavailable)
 		id, _ := office.on(second).book("Addis Ababa", "Adama", "")
-		if h := rc.next(service.WebhookShipmentCreated); h.payload.Data.Shipment.ID != id {
+		if h := rc.next(integrationsdomain.ShipmentCreated); h.payload.Data.Shipment.ID != id {
 			t.Fatalf("created: %s", h.Body)
 		}
 		eventually(t, "the failed message waiting for its retry", func() bool {
@@ -183,7 +184,7 @@ func TestRabbitMQ(t *testing.T) {
 		// to RabbitMQ.
 		rc.answer.Store(http.StatusOK)
 		exec(t, `UPDATE webhook_deliveries SET next_attempt_at = NOW() WHERE shipment_id = $1`, id)
-		if h := rc.next(service.WebhookShipmentCreated); h.payload.Data.Shipment.ID != id {
+		if h := rc.next(integrationsdomain.ShipmentCreated); h.payload.Data.Shipment.ID != id {
 			t.Fatalf("retried: %s", h.Body)
 		}
 		eventually(t, "the message delivered", func() bool {

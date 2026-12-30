@@ -405,7 +405,7 @@ A module comes after the ones it calls.
 | 6 | **tracking** (done) | 624 | 1 | positions, trails, the map |
 | 7 | **messaging, driversync** (done) | 1,124 | 2 | messages to every driver on the road; then the driver app's sync |
 | 8 | **alerts** (done) | 719 | 1 | what the office is told of, the checks that look for it, the rules, and who gets a copy |
-| 9 | integrations | 990 | 1 | API keys, webhooks |
+| 9 | **integrations** (done) | 990 | 1 | API keys, webhooks |
 | 10 | billing | 2,270 | 2 | plans, invoices, payments, the operator's side |
 | 11 | support, reports, data | 885 | 1 | tickets, figures, exports, retention |
 
@@ -517,7 +517,8 @@ would carry over. Each is fixed in a pull request of its own, with a test:
     Postgres refuses a NUL, as any answer in UTF-16 has, and half a letter, as an
     answer cut short may end in. The message then stayed as if it were still being
     sent, so it went again every five minutes, one that had arrived too
-    (`internal/service/webhooks.go`, `post`; `internal/modules/notify`, `Reason`).
+    (`internal/service/webhooks.go`, `post`, since rewritten;
+    `internal/modules/notify`, `Reason`).
 
 The other errors dropped today are each looked at as their module moves.
 

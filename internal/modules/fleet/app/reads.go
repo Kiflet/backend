@@ -86,6 +86,11 @@ func (Fleet) Drivers(
 	})
 }
 
+// Find are a company's drivers, narrowed, as its own systems ask for them (FR-046).
+func (d *Drivers) Find(ctx context.Context, tenantID uuid.UUID, f DriverFilter) ([]domain.ListedDriver, error) {
+	return d.fleet.Drivers(ctx, d.db, tenantID, f)
+}
+
 // Driver is one of them, or fleet.ErrNoDriver.
 func (Fleet) Driver(ctx context.Context, conn database.Conn, tenantID, id uuid.UUID) (domain.ListedDriver, error) {
 	found, err := drivers(ctx, conn, store.ListDriversParams{TenantID: tenantID, DriverID: &id})

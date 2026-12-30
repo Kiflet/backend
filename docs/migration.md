@@ -189,7 +189,7 @@ This repository stops serving HTML. Its only HTTP surfaces are `/api/v1/*`
 | `reports.go`, and the read models in `sqlc/queries` | reports | phase 4, waves 3 and 6 |
 | `support.go` | support | phase 4, wave 3 |
 | `alerts.go`, `alert_rules.go`, the checks in `jobs.go` | alerts | phase 4, wave 7, and the rewrite (done) |
-| `api.go`, `api_json.go`, `webhooks.go` | integrations | phase 4, wave 7 |
+| `api.go`, `api_json.go`, `webhooks.go` | integrations | phase 4, wave 7, and the rewrite (done) |
 | `billing*.go` | billing | phase 4, wave 7 |
 | `tenants.go`, the settings parts of `notify.go` | tenancy (settings, suspending: done), identity (signing up) | the rewrite |
 | `data.go`, retention in `jobs.go` | data | phase 4, wave 7 |

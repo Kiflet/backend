@@ -3,14 +3,9 @@
 package app
 
 import (
-	"context"
 	"errors"
-	"time"
 
-	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgconn"
-
-	"github.com/kiflet/backend/internal/platform/database"
 )
 
 // Texts and email wait in tables of their own, written in the transaction of
@@ -21,9 +16,6 @@ import (
 const (
 	// claimBatch is how many messages a worker claims at once.
 	claimBatch = 20
-	// handBackTimeout is how long a worker told to stop has to hand back what
-	// it hasn't begun.
-	handBackTimeout = 5 * time.Second
 
 	uniqueViolation = "23505"
 )
@@ -36,33 +28,6 @@ const (
 	outcomeFailed  = "failed"
 	outcomeSkipped = "skipped"
 )
-
-// sendDue claims and sends what is due, a batch at a time, until nothing is.
-// send stops when ctx ends.
-func sendDue[M any](
-	ctx context.Context, claim func(ctx context.Context) ([]M, error), send func(ctx context.Context, batch []M),
-) error {
-	for ctx.Err() == nil {
-		// A claim isn't cut short: one cancelled after the database made it
-		// would leave its messages waiting out the lease.
-		batch, err := claim(context.WithoutCancel(ctx))
-		if err != nil || len(batch) == 0 {
-			return err
-		}
-		send(ctx, batch)
-	}
-	return nil
-}
-
-// handBack lets go of messages claimed and not begun, for another worker to
-// send at once. The worker has been told to stop, so ctx has ended.
-func handBack(
-	ctx context.Context, release func(ctx context.Context, ids []uuid.UUID) error, ids []uuid.UUID,
-) error {
-	ctx, cancel := context.WithTimeout(database.ForEveryCompany(context.WithoutCancel(ctx)), handBackTimeout)
-	defer cancel()
-	return release(ctx, ids)
-}
 
 // kept is the body that is stored with a message that isn't queued: none of
 // one that holds a secret. (Those queued lose theirs when they are sent.)

@@ -6,6 +6,7 @@ import (
 
 	"github.com/google/uuid"
 
+	integrationsapp "github.com/kiflet/backend/internal/modules/integrations/app"
 	notifyapp "github.com/kiflet/backend/internal/modules/notify/app"
 	"github.com/kiflet/backend/internal/platform/config"
 	"github.com/kiflet/backend/internal/platform/work"
@@ -24,10 +25,11 @@ type workers struct {
 	queues queues
 	work   *work.Handoff
 	// tell sends the drivers' pushes, nil when no loop of this process does.
-	tell   loop
-	texts  *notifyapp.Texts
-	emails *notifyapp.Emails
-	svc    *service.Services
+	tell     loop
+	texts    *notifyapp.Texts
+	emails   *notifyapp.Emails
+	webhooks *integrationsapp.Webhooks
+	svc      *service.Services
 	// tracking stores the positions, and tells the dashboards of them.
 	tracking trackingModule
 	// noJobs leaves out the scheduler (Options).
@@ -73,7 +75,7 @@ func (w workers) loops() []loop {
 // another process queues one.
 func (w workers) senders() []loop {
 	listener := &workListener{direct: w.conns.direct, work: w.work, log: component(w.log, "work")}
-	return []loop{w.texts.Run, w.emails.Run, w.svc.Webhooks.Run, listener.Run}
+	return []loop{w.texts.Run, w.emails.Run, w.webhooks.Run, listener.Run}
 }
 
 // consumers take from RabbitMQ the work the settings send through it.
@@ -89,7 +91,7 @@ func (w workers) consumers() []loop {
 		work.Texts:    w.texts.Deliver,
 		work.Codes:    w.texts.Deliver,
 		work.Mail:     w.emails.Deliver,
-		work.Webhooks: w.svc.Webhooks.DeliverQueued,
+		work.Webhooks: w.webhooks.Deliver,
 	} {
 		if w.queues.senders[kind] {
 			out = append(out, func(ctx context.Context) {

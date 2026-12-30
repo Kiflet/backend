@@ -65,7 +65,7 @@ func (t *Texts) Deliver(ctx context.Context, ids []uuid.UUID) error {
 }
 
 func (t *Texts) sendDue(ctx context.Context, codes bool) {
-	err := sendDue(ctx, func(ctx context.Context) ([]store.SmsMessage, error) {
+	err := work.SendDue(ctx, func(ctx context.Context) ([]store.SmsMessage, error) {
 		return t.q.ClaimTexts(ctx, store.ClaimTextsParams{Codes: codes, Most: claimBatch})
 	}, t.sendAll)
 	if err != nil {
@@ -120,7 +120,7 @@ func (t *Texts) handBack(ctx context.Context, texts []store.SmsMessage) {
 	for i, m := range texts {
 		ids[i] = m.ID
 	}
-	if err := handBack(ctx, t.q.ReleaseTexts, ids); err != nil {
+	if err := work.HandBack(ctx, t.q.ReleaseTexts, ids); err != nil {
 		t.log.WarnContext(ctx, "hand back claimed texts", logger.Err(err), slog.Int("texts", len(ids)))
 	}
 }

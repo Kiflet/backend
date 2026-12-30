@@ -5,16 +5,12 @@ import (
 	"encoding/hex"
 	"net/http"
 	"strings"
-	"time"
 
 	"github.com/go-chi/chi/v5"
 
 	apihttp "github.com/kiflet/backend/internal/http"
-	fleetapp "github.com/kiflet/backend/internal/modules/fleet/app"
 	"github.com/kiflet/backend/internal/modules/identity"
-	"github.com/kiflet/backend/internal/modules/shipments"
 	"github.com/kiflet/backend/internal/platform/database"
-	"github.com/kiflet/backend/internal/service"
 )
 
 // The public API (FR-046): a company's own systems booking and following
@@ -42,7 +38,9 @@ var publicAPI = []apiRoute{
 	{http.MethodPost, "/shipments/{ref}/assign", func(s *Server) http.HandlerFunc { return s.ops.AssignShipment }},
 	{http.MethodPost, "/shipments/{ref}/cancel", func(s *Server) http.HandlerFunc { return s.ops.CancelShipment }},
 	{http.MethodGet, "/shipments/{ref}/events", func(s *Server) http.HandlerFunc { return s.ops.ShipmentEvents }},
-	{http.MethodGet, "/drivers", func(s *Server) http.HandlerFunc { return s.apiDriverList }},
+	{http.MethodGet, "/drivers", func(s *Server) http.HandlerFunc {
+		return apihttp.ReadableFlag("active", http.HandlerFunc(s.ops.ListDrivers)).ServeHTTP
+	}},
 }
 
 // mountPublicAPI adds the public API's routes to the /api/v1 router.
@@ -76,59 +74,11 @@ func (s *Server) requireAPIKey(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		r.Body = http.MaxBytesReader(w, r.Body, apihttp.MaxBody)
 		key, _ := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
-		a, err := s.svc.API.Authenticate(r.Context(), strings.TrimSpace(key), clientInfo(r))
+		a, err := s.keys.Authenticate(r.Context(), strings.TrimSpace(key), clientInfo(r))
 		if err != nil {
 			s.apiError(w, r, err)
 			return
 		}
 		next.ServeHTTP(w, r.WithContext(database.ForCompany(identity.WithActor(r.Context(), a), a.TenantID)))
 	})
-}
-
-func apiActor(r *http.Request) service.Actor {
-	return identity.ActorFrom(r.Context())
-}
-
-// ---------------------------------------------------------------------------
-// What the API sends and takes
-// ---------------------------------------------------------------------------
-
-type (
-	apiShipment = shipments.JSON
-	apiEvent    = shipments.EventJSON
-)
-
-// ---------------------------------------------------------------------------
-// Drivers
-// ---------------------------------------------------------------------------
-
-type apiDriver struct {
-	ID              string     `json:"id"`
-	Name            string     `json:"name"`
-	Phone           string     `json:"phone"`
-	Active          bool       `json:"active"`
-	VehiclePlate    string     `json:"vehicle_plate"`
-	ActiveShipments int64      `json:"active_shipments"`
-	LastSyncAt      *time.Time `json:"last_sync_at"`
-}
-
-func (s *Server) apiDriverList(w http.ResponseWriter, r *http.Request) {
-	drivers, err := s.svc.Fleet.Drivers(r.Context(), s.pool, apiActor(r).TenantID, fleetapp.DriverFilter{
-		ActiveOnly: r.URL.Query().Get("active") != "false", Search: r.URL.Query().Get("q"),
-	})
-	if err != nil {
-		s.apiError(w, r, err)
-		return
-	}
-	data := make([]apiDriver, len(drivers))
-	for i, d := range drivers {
-		data[i] = apiDriver{
-			ID: d.ID.String(), Name: d.Name, Phone: deref(d.Phone), Active: d.Active,
-			ActiveShipments: d.Loads, LastSyncAt: apihttp.UTC(d.LastSyncAt()),
-		}
-		if d.Vehicle != nil {
-			data[i].VehiclePlate = d.Vehicle.Plate
-		}
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"data": data})
 }

@@ -1,17 +1,11 @@
 package web
 
 import (
-	"context"
-	"encoding/json"
 	"net/http"
 
 	"github.com/go-chi/chi/v5"
-	"github.com/google/uuid"
 
-	"github.com/kiflet/backend/internal/db"
 	apihttp "github.com/kiflet/backend/internal/http"
-	"github.com/kiflet/backend/internal/platform/api"
-	"github.com/kiflet/backend/internal/platform/text"
 	"github.com/kiflet/backend/internal/service"
 )
 
@@ -37,22 +31,22 @@ func (s *Server) mountSettingsAPI(r chi.Router) {
 			r.Patch("/settings", asStaff(s.ops.UpdateSettings))
 			r.Post("/export", s.apiExport)
 
-			r.Get("/api-keys", s.apiKeys)
-			r.Post("/api-keys", asStaff(s.replays.Once(s.apiCreateKey)))
-			r.Post("/api-keys/{id}/revoke", s.apiRevokeKey)
+			r.Get("/api-keys", s.ops.ListApiKeys)
+			r.Post("/api-keys", asStaff(s.replays.Once(s.ops.CreateApiKey)))
+			r.Post("/api-keys/{id}/revoke", asStaff(s.ops.RevokeApiKey))
 
-			r.Get("/webhooks", s.apiWebhooks)
-			r.Post("/webhooks", asStaff(s.replays.Once(s.apiCreateWebhook)))
-			r.Get("/webhooks/{id}", s.apiWebhook)
-			r.Patch("/webhooks/{id}", s.apiUpdateWebhook)
-			r.Delete("/webhooks/{id}", s.ofWebhook(s.svc.Webhooks.DeleteEndpoint))
-			r.Get("/webhooks/{id}/secret", s.apiWebhookSecret)
-			r.Post("/webhooks/{id}/secret", s.apiRollWebhookSecret)
-			r.Post("/webhooks/{id}/test", s.testWebhook())
-			r.Post("/webhooks/{id}/pause", s.webhookActive(false))
-			r.Post("/webhooks/{id}/resume", s.webhookActive(true))
-			r.Get("/webhooks/{id}/deliveries", s.apiWebhookDeliveries)
-			r.Post("/webhooks/{id}/deliveries/{delivery}/resend", s.apiResendWebhook)
+			r.Get("/webhooks", s.ops.ListWebhooks)
+			r.Post("/webhooks", asStaff(s.replays.Once(s.ops.CreateWebhook)))
+			r.Get("/webhooks/{id}", s.ops.GetWebhook)
+			r.Patch("/webhooks/{id}", asStaff(s.ops.UpdateWebhook))
+			r.Delete("/webhooks/{id}", asStaff(s.ops.DeleteWebhook))
+			r.Get("/webhooks/{id}/secret", s.ops.GetWebhookSecret)
+			r.Post("/webhooks/{id}/secret", asStaff(s.ops.RollWebhookSecret))
+			r.Post("/webhooks/{id}/test", asStaff(s.ops.TestWebhook))
+			r.Post("/webhooks/{id}/pause", asStaff(s.ops.PauseWebhook))
+			r.Post("/webhooks/{id}/resume", asStaff(s.ops.ResumeWebhook))
+			r.With(apihttp.ReadablePages).Get("/webhooks/{id}/deliveries", s.ops.ListWebhookDeliveries)
+			r.Post("/webhooks/{id}/deliveries/{delivery}/resend", asStaff(s.ops.ResendWebhookDelivery))
 
 			r.With(apihttp.ReadablePages).Get("/sms", s.ops.ListSms)
 			r.Post("/sms/simulate", s.ops.SimulateSms)
@@ -71,247 +65,4 @@ func (s *Server) apiExport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.sendExport(w, r, ex)
-}
-
-// ---------------------------------------------------------------------------
-// The API keys
-// ---------------------------------------------------------------------------
-
-func apiKeyJSON(k db.ApiKey) api.ApiKey {
-	out := api.ApiKey{Id: k.ID, Name: k.Name, Prefix: k.Prefix, CreatedAt: k.CreatedAt.UTC(), LastUsedAt: apihttp.UTC(k.LastUsedAt), RevokedAt: apihttp.UTC(k.RevokedAt), Actions: []string{}}
-	if k.RevokedAt == nil {
-		out.Actions = append(out.Actions, "revoke")
-	}
-	return out
-}
-
-func (s *Server) apiKeys(w http.ResponseWriter, r *http.Request) {
-	keys, err := s.svc.API.Keys(r.Context(), principal(r).TenantID)
-	if err != nil {
-		s.apiError(w, r, err)
-		return
-	}
-	base := s.cfg.PublicURL + "/api/v1"
-	out := api.ApiKeys{Keys: make([]api.ApiKey, len(keys)), Most: service.MaxAPIKeys, BaseUrl: base, SpecificationUrl: base + "/openapi.json"}
-	for i, k := range keys {
-		out.Keys[i] = apiKeyJSON(k)
-	}
-	writeJSON(w, http.StatusOK, out)
-}
-
-func (s *Server) apiCreateKey(w http.ResponseWriter, r *http.Request) {
-	var in api.NewApiKey
-	if err := decodeJSON(r, &in); err != nil {
-		s.apiError(w, r, err)
-		return
-	}
-	secret, k, err := s.svc.API.CreateKey(r.Context(), principal(r), in.Name, clientInfo(r))
-	if err != nil {
-		s.apiError(w, r, err)
-		return
-	}
-	out := api.ApiKeyMade{ApiKey: apiKeyJSON(k)}
-	apihttp.KeepForReplays(w, out) // without the key, which isn't kept anywhere
-	out.Secret = &secret
-	writeJSON(w, http.StatusCreated, out)
-}
-
-func (s *Server) apiRevokeKey(w http.ResponseWriter, r *http.Request) {
-	id, err := pathID(r, "id")
-	if err != nil {
-		s.apiNotFound(w, r)
-		return
-	}
-	s.done(w, r, s.svc.API.RevokeKey(r.Context(), principal(r), id, clientInfo(r)))
-}
-
-// ---------------------------------------------------------------------------
-// The webhooks
-// ---------------------------------------------------------------------------
-
-func webhookJSON(e db.ListWebhookEndpointsRow) api.Webhook {
-	out := api.Webhook{
-		Id: e.ID, Url: e.Url, Events: apihttp.Codes(text.KindWebhookEvent, e.Events), Active: e.Active, CreatedAt: e.CreatedAt.UTC(),
-		LastDeliveredAt: utcSet(e.LastDeliveredAt), FailedThisWeek: int(e.FailedWeek), Actions: []string{"edit", "test", "pause", "delete"},
-	}
-	if !e.Active {
-		out.Actions[2] = "resume"
-	}
-	return out
-}
-
-func (s *Server) apiWebhooks(w http.ResponseWriter, r *http.Request) {
-	list, err := s.svc.Webhooks.Endpoints(r.Context(), principal(r).TenantID)
-	if err != nil {
-		s.apiError(w, r, err)
-		return
-	}
-	out := api.Webhooks{Webhooks: make([]api.Webhook, len(list)), Events: apihttp.Codes(text.KindWebhookEvent, service.WebhookEvents), Most: service.MaxWebhookEndpoints}
-	for i, e := range list {
-		out.Webhooks[i] = webhookJSON(e)
-	}
-	writeJSON(w, http.StatusOK, out)
-}
-
-// webhook is one of the company's webhooks, which are few enough to be
-// read together.
-func (s *Server) webhook(r *http.Request, id uuid.UUID) (int32, any, error) {
-	list, err := s.svc.Webhooks.Endpoints(r.Context(), principal(r).TenantID)
-	if err != nil {
-		return 0, nil, err
-	}
-	for _, e := range list {
-		if e.ID == id {
-			return e.Version, webhookJSON(e), nil
-		}
-	}
-	return 0, nil, &service.Error{Kind: service.KindNotFound, Message: "That webhook doesn't exist."}
-}
-
-func (s *Server) apiCreateWebhook(w http.ResponseWriter, r *http.Request) {
-	var in api.NewWebhook
-	if err := decodeJSON(r, &in); err != nil {
-		s.apiError(w, r, err)
-		return
-	}
-	e, err := s.svc.Webhooks.CreateEndpoint(r.Context(), principal(r), in.Url, in.Events, clientInfo(r))
-	if err != nil {
-		s.apiError(w, r, err)
-		return
-	}
-	s.writeRecord(w, r, http.StatusCreated, e.ID, s.webhook)
-}
-
-func (s *Server) apiWebhook(w http.ResponseWriter, r *http.Request) { s.record(w, r, s.webhook) }
-
-func (s *Server) apiUpdateWebhook(w http.ResponseWriter, r *http.Request) {
-	id, err := pathID(r, "id")
-	if err != nil {
-		s.apiNotFound(w, r)
-		return
-	}
-	var in api.WebhookChange
-	if err := decodeJSON(r, &in); err != nil {
-		s.apiError(w, r, err)
-		return
-	}
-	_, err = s.svc.Webhooks.UpdateEndpoint(ifMatch(r), principal(r), id, func(rawURL *string, events *[]string) {
-		setIf(rawURL, in.Url)
-		setIf(events, in.Events)
-	}, clientInfo(r))
-	if err != nil {
-		s.changeRefused(w, r, err, func() (int32, any, error) { return s.webhook(r, id) })
-		return
-	}
-	s.writeRecord(w, r, http.StatusOK, id, s.webhook)
-}
-
-func (s *Server) apiWebhookSecret(w http.ResponseWriter, r *http.Request) {
-	id, err := pathID(r, "id")
-	if err != nil {
-		s.apiNotFound(w, r)
-		return
-	}
-	e, err := s.svc.Webhooks.Endpoint(r.Context(), principal(r).TenantID, id)
-	if err != nil {
-		s.apiError(w, r, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, api.WebhookSecret{Secret: e.Secret})
-}
-
-func (s *Server) apiRollWebhookSecret(w http.ResponseWriter, r *http.Request) {
-	id, err := pathID(r, "id")
-	if err != nil {
-		s.apiNotFound(w, r)
-		return
-	}
-	if err := s.svc.Webhooks.RollSecret(r.Context(), principal(r), id, clientInfo(r)); err != nil {
-		s.apiError(w, r, err)
-		return
-	}
-	s.apiWebhookSecret(w, r)
-}
-
-// ofWebhook runs an action on the webhook the path names.
-func (s *Server) ofWebhook(do func(context.Context, *service.Principal, uuid.UUID, service.ClientInfo) error) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		id, err := pathID(r, "id")
-		if err != nil {
-			s.apiNotFound(w, r)
-			return
-		}
-		s.done(w, r, do(r.Context(), principal(r), id, clientInfo(r)))
-	}
-}
-
-func (s *Server) webhookActive(active bool) http.HandlerFunc {
-	return s.ofWebhook(func(ctx context.Context, p *service.Principal, id uuid.UUID, ci service.ClientInfo) error {
-		return s.svc.Webhooks.SetActive(ctx, p, id, active, ci)
-	})
-}
-
-func (s *Server) testWebhook() http.HandlerFunc {
-	return s.ofWebhook(func(ctx context.Context, p *service.Principal, id uuid.UUID, _ service.ClientInfo) error {
-		return s.svc.Webhooks.SendTest(ctx, p, id)
-	})
-}
-
-func (s *Server) apiWebhookDeliveries(w http.ResponseWriter, r *http.Request) {
-	id, err := pathID(r, "id")
-	if err != nil {
-		s.apiNotFound(w, r)
-		return
-	}
-	company := principal(r).TenantID
-	e, err := s.svc.Webhooks.Endpoint(r.Context(), company, id)
-	if err != nil {
-		s.apiError(w, r, err)
-		return
-	}
-	page, perPage := askedPage(r)
-	rows, more, err := s.svc.Webhooks.Deliveries(r.Context(), company, id, page, perPage)
-	if err != nil {
-		s.apiError(w, r, err)
-		return
-	}
-	out := api.WebhookDeliveries{Deliveries: make([]api.WebhookDelivery, len(rows)), Page: page, PerPage: perPage, More: more}
-	for i, d := range rows {
-		out.Deliveries[i] = webhookDeliveryJSON(d, e.Active)
-	}
-	writeJSON(w, http.StatusOK, out)
-}
-
-func webhookDeliveryJSON(d db.ListWebhookDeliveriesRow, active bool) api.WebhookDelivery {
-	state := service.WebhookState(d.Status, d.Attempts, active)
-	out := api.WebhookDelivery{
-		Id: d.ID, MessageId: d.EventID, Event: officeCode(text.KindWebhookEvent, d.EventType), At: d.CreatedAt.UTC(),
-		Status: officeCode(text.KindWebhookState, state), Attempts: int(d.Attempts), ResponseBody: d.ResponseBody, Error: d.LastError,
-		ResponseStatus: intOf(d.ResponseStatus), TookMs: intOf(d.DurationMs), Payload: map[string]any{}, Actions: []string{},
-	}
-	if d.ShipmentID != nil {
-		out.Shipment = &api.ShipmentRef{Id: *d.ShipmentID, TrackingNumber: deref(d.TrackingNumber)}
-	}
-	if state == service.WebhookRetrying {
-		out.NextAttemptAt = utcSet(d.NextAttemptAt)
-	}
-	if state == service.WebhookSent || state == service.WebhookFailed {
-		out.Actions = append(out.Actions, "resend")
-	}
-	_ = json.Unmarshal(d.Payload, &out.Payload) // the app wrote it
-	return out
-}
-
-func (s *Server) apiResendWebhook(w http.ResponseWriter, r *http.Request) {
-	id, err := pathID(r, "id")
-	if err != nil {
-		s.apiNotFound(w, r)
-		return
-	}
-	delivery, err := pathID(r, "delivery")
-	if err != nil {
-		s.apiNotFound(w, r)
-		return
-	}
-	s.done(w, r, s.svc.Webhooks.Resend(r.Context(), principal(r), id, delivery))
 }

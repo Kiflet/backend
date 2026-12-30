@@ -15,7 +15,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/kiflet/backend/internal/service"
+	integrationsdomain "github.com/kiflet/backend/internal/modules/integrations/domain"
 )
 
 // witness watches an app's connections and notes as which company's work each
@@ -133,14 +133,14 @@ func TestBackgroundWorkIsWalledOff(t *testing.T) {
 	neighbour, _, _ := second.addDriver("Dawit Alemu")
 
 	rc := newReceiver(t)
-	hook := office.addWebhook(rc.srv.URL, service.WebhookDelivered)
+	hook := office.addWebhook(rc.srv.URL, integrationsdomain.Delivered)
 	w.forget()
 	office.call(http.StatusOK, "POST", hook+"/test", nil, nil)
-	rc.next(service.WebhookTest)
+	rc.next(integrationsdomain.Test)
 	waitFor(t, "the webhook recorded as delivered", func() bool {
 		return scalar[int64](t, `SELECT count(*) FROM webhook_deliveries WHERE tenant_id = $1 AND status = 'delivered'`, ours) == 1
 	})
-	w.confined(t, "a webhook", []string{ours}, "GetWebhookTarget", "MarkWebhookDelivered")
+	w.confined(t, "a webhook", []string{ours}, "GetTarget", "MarkMessageDelivered")
 
 	token := pushToken()
 	if st := e.signIn(phone, pin).pushTo(token); st != http.StatusOK {
