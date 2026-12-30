@@ -46,11 +46,16 @@ internal/modules/tenancy/app 99.0
 internal/modules/tenancy/domain 99.0
 internal/modules/tenancy/http 94.7
 internal/modules/tenancy/store 95.9
+internal/modules/tracking/app 99.0
+internal/modules/tracking/domain 99.0
+internal/modules/tracking/http 97.6
+internal/modules/tracking/store 86.0
 internal/platform/apperror 95.2
 internal/platform/config 78.2
 internal/platform/database 70.4
 internal/platform/events 94.6
 internal/platform/geo 97.4
+internal/platform/live 99.0
 internal/platform/money 99.0
 internal/platform/phone 92.3
 internal/platform/spreadsheet 99.0
