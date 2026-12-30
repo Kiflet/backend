@@ -102,28 +102,28 @@ func New(cfg *config.Config, raw *pgxpool.Pool, log *slog.Logger, opts Options) 
 	tell := tellLoop(cfg, conns.broker, bus, mods.pushes, component(log, "push"))
 	carrier := newLive(cfg.Queues, conns, hub, component(log, "live"))
 	updates := live.New(carrier, component(log, "live"))
-	trips := newTracking(conns.pool, mods, queues.positions, updates, log)
+	mods.tracking = newTracking(conns.pool, mods, queues.positions, updates, log)
 	deps := mods.forServices()
 	deps.Bus, deps.Pool, deps.Direct, deps.Log, deps.Settings = bus, conns.pool, conns.direct, log, settings(cfg)
-	deps.Live, deps.Positions, deps.Partitions, deps.Work = updates, trips.positions, trips.partitions, handoff
+	deps.Live, deps.Work = updates, handoff
 	deps.Storage, deps.Payments = outside.storage, outside.payments
 	svc := service.New(deps)
-	fleet := newFleet(cfg, conns.pool, mods, trips, svc)
+	fleet := newFleet(cfg, conns.pool, mods, svc)
 	svc.Jobs.CheckPapers = fleet.papers.Check
-	loads := newShipments(cfg, conns.pool, mods, trips, svc, outside.storage, log)
+	loads := newShipments(cfg, conns.pool, mods, svc, outside.storage, log)
 	notify := newNotify(cfg, conns.pool, bus, mods, log)
 	cookies := identityhttp.Cookies{Secure: cfg.SecureCookies()}
 	people := newIdentity(cfg, conns.pool, mods, svc, cookies, log)
 	ops := apihttp.Operations(operations{
 		auditOperations:    newAuditLog(cfg, conns.pool, mods),
-		customerOperations: newCustomers(cfg, conns.pool, mods, trips, log), fleetOperations: fleet.operations,
+		customerOperations: newCustomers(cfg, conns.pool, mods, log), fleetOperations: fleet.operations,
 		identityOperations: people.operations, notifyOperations: notify.operations,
 		proofOperations:     newProofs(cfg, mods, loads),
 		shipmentsOperations: loads.operations, tenancyOperations: newSettings(cfg, mods, notify.wording),
-		trackingOperations: trips.operations(cfg, loads),
+		trackingOperations: mods.tracking.operations(cfg, loads),
 	}, apihttp.NewErrors(log))
 	served := web.Modules{
-		Operations: ops, Board: loads.board, Whereabouts: trips.fleet, Texts: notify.callbacks,
+		Operations: ops, Board: loads.board, Whereabouts: mods.tracking.fleet, Texts: notify.callbacks,
 		Companies: mods.companies, Sessions: mods.sessions, Access: mods.access, Cookies: cookies,
 	}
 	srv, err := web.New(cfg, svc, conns.pool, hub, conns.redis, served, log)
@@ -131,13 +131,13 @@ func New(cfg *config.Config, raw *pgxpool.Pool, log *slog.Logger, opts Options) 
 		return nil, err
 	}
 	w := workers{
-		cfg: cfg, conns: conns, live: carrier, queues: queues, tracking: trips, work: handoff,
+		cfg: cfg, conns: conns, live: carrier, queues: queues, tracking: mods.tracking, work: handoff,
 		tell: tell, texts: mods.texts, emails: mods.emails, svc: svc, noJobs: opts.NoJobs, log: log,
 	}
 	log.Info("roles", slog.String("roles", cfg.Roles.String()))
 	return &App{
 		Services: svc, Dispatch: loads.dispatch, Moves: mods.moves, Proofs: mods.proofs,
-		Vehicles: fleet.vehicles, Drivers: fleet.drivers, Positions: trips.positions, Live: trips.live,
+		Vehicles: fleet.vehicles, Drivers: fleet.drivers, Positions: mods.tracking.positions, Live: mods.tracking.live,
 		Access: mods.access, SignUp: people.signUp, Team: people.team, Work: handoff,
 		web: srv, roles: cfg.Roles, loops: w.loops(), conns: conns,
 	}, nil

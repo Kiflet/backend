@@ -78,7 +78,7 @@ func TestIDs(t *testing.T) {
 	if its("p1", 9) != its("p1", 10) || its("p1", 9) == its("p2", 9) {
 		t.Error("a name that isn't an ID doesn't make one of its own")
 	}
-	if its("", 9) == its("", 10) || its("", 9) != its("", 9) {
+	if first, again := its("", 9), its("", 9); first != again || first == its("", 10) {
 		t.Error("a fix without a name isn't known by its place")
 	}
 }

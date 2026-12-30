@@ -31,7 +31,7 @@ type trackedLoads interface {
 	PublicEvents(ctx context.Context, conn database.Conn, load uuid.UUID) ([]shipments.PublicEvent, error)
 }
 
-// trail is where the trucks have been, which internal/service still has.
+// trail is where the trucks have been (tracking/app.Trips).
 type trail interface {
 	// LastFix is where a load on the road was last seen, nil for never.
 	LastFix(ctx context.Context, load shipments.Shipment) (*shipments.Seen, error)

@@ -57,7 +57,8 @@ func (h *Handler) ListShipmentPositions(
 	}
 	for i, p := range newest {
 		out.Positions[i] = api.TripPosition{
-			At: p.At.UTC(), Lat: p.Lat, Lng: p.Lng, Battery: p.Battery, AccuracyM: tenth(p.Accuracy), SpeedKph: tenth(p.Speed),
+			At: p.At.UTC(), Lat: p.Lat, Lng: p.Lng, Battery: p.Battery,
+			AccuracyM: tenth(p.Accuracy), SpeedKph: tenth(p.Speed),
 		}
 	}
 	return out, nil

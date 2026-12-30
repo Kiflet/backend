@@ -77,10 +77,10 @@ func (m *Map) loads(ctx context.Context, tenantID uuid.UUID, drivers []domain.Dr
 	loads := make([]domain.Load, len(rows))
 	for i, r := range rows {
 		loads[i] = domain.Load{
-			ID: r.ID, TrackingNumber: r.TrackingNumber, Status: r.Status, Priority: r.Priority, Customer: r.CustomerName,
-			From:     domain.Place{Town: database.OrZero(r.OriginCity), Lat: r.OriginLat, Lng: r.OriginLng},
-			To:       domain.Place{Town: database.OrZero(r.DestinationCity), Lat: r.DestinationLat, Lng: r.DestinationLng},
-			Due:      r.EstimatedDelivery,
+			ID: r.ID, TrackingNumber: r.TrackingNumber, Status: r.Status, Priority: r.Priority,
+			Customer: r.CustomerName, Due: r.EstimatedDelivery,
+			From:     placeOf(r.OriginCity, r.OriginLat, r.OriginLng),
+			To:       placeOf(r.DestinationCity, r.DestinationLat, r.DestinationLng),
 			DriverID: r.DriverID, DriverName: database.OrZero(r.DriverName),
 			Progress: shipments.Progress(r.Status,
 				shipments.PinAt(r.OriginLat, r.OriginLng), shipments.PinAt(r.DestinationLat, r.DestinationLng),
@@ -116,5 +116,11 @@ func (m *Map) LastPosition(ctx context.Context, tenantID, driverID uuid.UUID) (*
 	if err != nil {
 		return nil, fmt.Errorf("where a driver is: %w", err)
 	}
-	return &fleet.Position{Lat: row.Latitude, Lng: row.Longitude, SpeedKph: floatOf(row.SpeedKph), At: row.RecordedAt}, nil
+	return &fleet.Position{
+		Lat: row.Latitude, Lng: row.Longitude, SpeedKph: floatOf(row.SpeedKph), At: row.RecordedAt,
+	}, nil
+}
+
+func placeOf(town *string, lat, lng *float64) domain.Place {
+	return domain.Place{Town: database.OrZero(town), Lat: lat, Lng: lng}
 }

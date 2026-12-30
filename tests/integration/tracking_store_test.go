@@ -29,7 +29,7 @@ func TestPositionsOfAnotherCompany(t *testing.T) {
 	driver, load := uuid.MustParse(driverID), uuid.MustParse(id)
 	left := time.Now().Add(-2 * time.Hour)
 	trips := trackingapp.NewTrips(everyRow{pool}, time.Now)
-	where := trackingapp.NewMap(everyRow{pool}, tenancyapp.NewCompanies(tenancyapp.CompaniesDeps{DB: pool}))
+	where := trackingapp.NewMap(everyRow{pool}, tenancyapp.NewCompanies(tenancyapp.CompaniesDeps{DB: everyRow{pool}}))
 	for _, c := range []struct {
 		name    string
 		company uuid.UUID

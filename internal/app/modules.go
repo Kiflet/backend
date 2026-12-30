@@ -56,6 +56,8 @@ type modules struct {
 	pushes     *notifyapp.Pushes
 	texts      *notifyapp.Texts
 	emails     *notifyapp.Emails
+	// tracking needs the queue and the live updates, so New adds it.
+	tracking trackingModule
 }
 
 func newModules(
@@ -115,7 +117,7 @@ func (m modules) forServices() service.Deps {
 		Audit: m.audit, Companies: m.companies, Sessions: m.sessions, Codes: m.codes, Access: m.access, Users: m.users,
 		Fleet: fleetapp.Fleet{}, Shipments: m.shipments, Moves: m.moves, Notes: m.notes,
 		Feed: m.driversync, Devices: m.driversync, Pushes: m.pushes, Texts: m.texts, Emails: m.emails,
-		Proofs: m.proofs, Uploads: m.uploads,
+		Proofs: m.proofs, Uploads: m.uploads, Positions: m.tracking.positions, Partitions: m.tracking.partitions,
 	}
 }
 
@@ -134,9 +136,7 @@ type fleetModule struct {
 
 // newFleet makes the fleet module. It needs alerts, billing and what shipments still
 // has in internal/service, so it is made after them.
-func newFleet(
-	cfg *config.Config, pool *database.Pool, mods modules, trips trackingModule, svc *service.Services,
-) fleetModule {
+func newFleet(cfg *config.Config, pool *database.Pool, mods modules, svc *service.Services) fleetModule {
 	today := func() time.Time { return time.Now().In(cfg.Timezone) }
 	services := svc.ForFleet
 	f := fleetModule{
@@ -145,8 +145,9 @@ func newFleet(
 		}),
 		drivers: fleetapp.NewDrivers(fleetapp.DriversDeps{
 			DB: pool, Accounts: mods.accounts, Access: mods.access, Details: svc.Data, People: mods.users,
-			Companies: mods.companies, Places: services, Work: services, Trail: trips.fleet, Phones: mods.driversync, Alerts: services,
-			Texts: mods.texts, Audit: mods.audit, Site: cfg.PublicURL, Today: today,
+			Companies: mods.companies, Places: services, Work: services, Trail: mods.tracking.fleet,
+			Phones: mods.driversync, Alerts: services, Texts: mods.texts, Audit: mods.audit,
+			Site: cfg.PublicURL, Today: today,
 		}),
 		papers: fleetapp.NewPapers(fleetapp.PapersDeps{
 			DB: pool, Audit: mods.audit, Alerts: services, People: mods.users,
@@ -174,7 +175,7 @@ type shipmentsModule struct {
 // newShipments makes the part of the shipments module that needs billing, which is
 // still in internal/service, so it is made after it.
 func newShipments(
-	cfg *config.Config, pool *database.Pool, mods modules, trips trackingModule, svc *service.Services,
+	cfg *config.Config, pool *database.Pool, mods modules, svc *service.Services,
 	files storage.Storage, log *slog.Logger,
 ) shipmentsModule {
 	d := shipmentsapp.NewDispatch(shipmentsapp.DispatchDeps{
@@ -187,10 +188,10 @@ func newShipments(
 	})
 	page := shipmentsapp.NewPage(shipmentsapp.PageDeps{
 		DB: pool, Companies: mods.companies, People: mods.users, Phones: mods.driversync,
-		Fleet: fleetapp.Fleet{}, Papers: papers, Deliveries: mods.proofs, Trail: trips.trips,
+		Fleet: fleetapp.Fleet{}, Papers: papers, Deliveries: mods.proofs, Trail: mods.tracking.trips,
 	})
 	return shipmentsModule{board: board, dispatch: d, operations: shipmentshttp.New(shipmentshttp.Deps{
-		Board: board, Views: shipmentsapp.NewViews(pool), Positions: trips.fleet,
+		Board: board, Views: shipmentsapp.NewViews(pool), Positions: mods.tracking.fleet,
 		Bookings: d, Imports: d, Assignments: d, Moves: mods.moves, Notes: mods.notes, Papers: papers, Page: page,
 		ReadOnly: readOnly, Site: cfg.PublicURL, Now: time.Now, Zone: cfg.Timezone,
 	})}
@@ -238,11 +239,12 @@ func newProofs(cfg *config.Config, mods modules, loads shipmentsModule) *proofht
 
 // newCustomers makes the customer module's operations.
 func newCustomers(
-	cfg *config.Config, pool *database.Pool, mods modules, trips trackingModule, log *slog.Logger,
+	cfg *config.Config, pool *database.Pool, mods modules, log *slog.Logger,
 ) *customerhttp.Handler {
 	return customerhttp.New(customerhttp.Deps{
 		Tracking: customerapp.NewTracking(customerapp.TrackingDeps{
-			DB: pool, Loads: mods.shipments, Companies: mods.companies, Trail: trips.trips, Now: time.Now, Log: log,
+			DB: pool, Loads: mods.shipments, Companies: mods.companies, Trail: mods.tracking.trips,
+			Now: time.Now, Log: log,
 		}),
 		Lookups: customerapp.NewLookups(customerapp.LookupsDeps{
 			DB: pool, Loads: mods.shipments, Codes: mods.codes, Secret: cfg.Secret, AppName: cfg.AppName, Now: time.Now,

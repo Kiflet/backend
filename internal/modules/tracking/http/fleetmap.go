@@ -13,7 +13,9 @@ import (
 )
 
 // GetFleetMap is where a company's trucks and loads are.
-func (h *Handler) GetFleetMap(ctx context.Context, _ api.GetFleetMapRequestObject) (api.GetFleetMapResponseObject, error) {
+func (h *Handler) GetFleetMap(
+	ctx context.Context, _ api.GetFleetMapRequestObject,
+) (api.GetFleetMapResponseObject, error) {
 	fleet, err := h.fleet.Fleet(ctx, identity.ActorFrom(ctx).TenantID)
 	if err != nil {
 		return nil, err

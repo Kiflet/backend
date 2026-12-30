@@ -858,6 +858,14 @@ What changed in each release, newest first.
   asked in one query that names the company and the load. A picture of a refused
   delivery that can't be deleted is now said in the log, and one that fails
   half-way through is cut off, as a document is. Clients see no difference.
+- **The tracking module has the positions** (`docs/rewrite.md`, step 5): what the
+  phones send, stored in batches and told to the dashboards every five seconds; the
+  trail of a load, the list of its positions and their file; the fleet map; and the
+  tables of the days. What may be a real position, when a truck is standing, which
+  part of a driver's day is a load's trip and where a trail has a gap are rules of
+  their own, apart from the database. What the dashboards are told while they are
+  open is written in one place (`internal/platform/live`). Clients see no
+  difference.
 - **The customer module is rewritten** (`docs/rewrite.md`, step 5), and answers
   its own operations: tracking a load, listing a phone's loads and confirming a
   delivery, with what went wrong in the language of the page. Clients see no

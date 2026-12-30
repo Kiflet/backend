@@ -177,8 +177,8 @@ func TestPositionsFileCutOff(t *testing.T) {
 		p := &played{trail: slices.Repeat([]domain.Position{position(1, 9)}, 1000)}
 		func() {
 			defer func() {
-				if v := recover(); v != http.ErrAbortHandler {
-					t.Errorf("%s: %v, want the connection cut", name, v)
+				if stopped, _ := recover().(error); !errors.Is(stopped, http.ErrAbortHandler) {
+					t.Errorf("%s: %v, want the connection cut", name, stopped)
 				}
 			}()
 			p.ask(&lost{httptest.NewRecorder(), takes}, of("positions.csv"))
@@ -211,7 +211,7 @@ func TestFleetMap(t *testing.T) {
 		t.Fatalf("status %d: %s", res.Code, res.Body)
 	}
 	if d := got.Drivers[0]; d.Id != driver || d.Name != "Abebe Kebede" || *d.Phone != "0911000001" || d.Lat != 8.54 || d.Lng != 39.27 || d.SpeedKph != 61.5 || *d.Battery != 80 ||
-		d.At != now.Add(-time.Minute).UTC() || *d.LastSyncAt != now.UTC() || !d.Paused || !d.PowerSaving || d.Region != "Oromia" || d.Connection != (api.CodeLabel{Code: "live", Label: "Live"}) {
+		d.At != now.Add(-time.Minute).UTC() || *d.LastSyncAt != now.UTC() || !d.Paused || !d.PowerSaving || d.Region != "Oromia" || d.Connection != (api.CodeLabel{Code: "live", Label: "Online now"}) {
 		t.Errorf("the driver is %+v", d)
 	}
 	if d := got.Drivers[1]; d.Phone != nil || d.Battery != nil || d.LastSyncAt != nil || d.Region != "" || d.Connection.Code != "offline" {

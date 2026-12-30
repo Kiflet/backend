@@ -106,28 +106,6 @@ func toInt32Ptr(i int) *int32 {
 	return &v
 }
 
-// numericFloat reads a pgtype.Numeric as a float, with ok false for NULL.
-//
-// The previous helper called Numeric.Scan(&f), which scans *into* the Numeric
-// rather than out of it, so every accuracy, speed and mismatch distance the API
-// returned was zero.
-func numericFloat(n pgtype.Numeric) (float64, bool) {
-	if !n.Valid {
-		return 0, false
-	}
-	f, err := n.Float64Value()
-	if err != nil || !f.Valid {
-		return 0, false
-	}
-	return f.Float64, true
-}
-
-// numericOr reads a pgtype.Numeric as a float, defaulting NULL to zero.
-func numericOr(n pgtype.Numeric) float64 {
-	f, _ := numericFloat(n)
-	return f
-}
-
 func deref[T any](p *T) T {
 	var zero T
 	if p == nil {

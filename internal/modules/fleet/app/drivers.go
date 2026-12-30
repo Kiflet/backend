@@ -121,8 +121,8 @@ type DriversDeps struct {
 func NewDrivers(d DriversDeps) *Drivers {
 	return &Drivers{
 		db: d.DB, accounts: d.Accounts, access: d.Access, details: d.Details, people: d.People, companies: d.Companies,
-		places: d.Places, work: d.Work, trail: d.Trail, phones: d.Phones, alerts: d.Alerts, texts: d.Texts, audit: d.Audit,
-		site: d.Site, today: d.Today,
+		places: d.Places, work: d.Work, trail: d.Trail, phones: d.Phones, alerts: d.Alerts, texts: d.Texts,
+		audit: d.Audit, site: d.Site, today: d.Today,
 	}
 }
 

@@ -79,7 +79,7 @@ func someone() *played {
 
 func (p *played) drivers() *Drivers {
 	return NewDrivers(DriversDeps{
-		DB: p, Accounts: p, Access: p, Details: p, People: p, Companies: p, Places: p, Work: p, Phones: p, Alerts: p,
+		DB: p, Accounts: p, Access: p, Details: p, People: p, Companies: p, Places: p, Work: p, Trail: p, Phones: p, Alerts: p,
 		Texts: p, Audit: p, Site: "https://kiflet.example", Today: func() time.Time { return now },
 	})
 }

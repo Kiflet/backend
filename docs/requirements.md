@@ -41,9 +41,9 @@ end-to-end test names one; unit tests may.
 | FR-025 Offline Map Support (in part not built: Appendix D) | TestPositionsInBatches |  |  |
 | FR-026 App Settings | TestDriverSettingsFollowTheDriver, TestLivePositions, TestPositionsInBatches |  |  |
 | FR-027 Dashboard Overview | TestLivePositions, TestLiveSocketForTheWeb, TestLiveUpdatesByRole, TestOverviewAPI, TestTwoInstances |  |  |
-| FR-028 Live Map View | TestFleetMapAPI, TestFleetMapKeepsTheNewestPosition |  |  |
+| FR-028 Live Map View | TestFleetMapAPI, TestFleetMapKeepsTheNewestPosition, TestPositionsOfAnotherCompany |  |  |
 | FR-029 Shipment List View (Dispatcher) | TestShipmentBoardAPI |  |  |
-| FR-030 Shipment Detail View (Dispatcher) | TestALongTripEndsWhereTheTruckIs, TestSMSLogAPI, TestShipmentMovesAPI, TestShipmentPageAPI |  |  |
+| FR-030 Shipment Detail View (Dispatcher) | TestALongTripEndsWhereTheTruckIs, TestPositionsOfAnotherCompany, TestSMSLogAPI, TestShipmentMovesAPI, TestShipmentPageAPI |  |  |
 | FR-031 Driver Management | TestAmharicNamesFit, TestDeactivatedDriverIsSignedOut, TestDriverLicence, TestPhoneTakenElsewhereIsExplained, TestRosterAPI, TestVehiclesAPI, TestWholeSpreadsheet |  |  |
 | FR-032 Vehicle Management | TestVehicleOnOneTripWithinCapacity, TestVehiclePapers |  |  |
 | FR-033 Notifications & Alerts | TestAlertBadgeIsPerPerson, TestAlertEmails, TestAlertRules, TestAlertsAPI, TestAlertsFromTheRoad, TestDeliveredAlertCanBeTurnedOff, TestDismissedAlertsStayDismissed, TestHeadingAwayFromTheDestination, TestLongStop, TestPhoneHealth, TestPlannedPickup, TestRepeatDelayIsRecorded, TestResolveAndRecipients |  |  |
