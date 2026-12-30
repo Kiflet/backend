@@ -142,6 +142,17 @@ func TestBookImport(t *testing.T) {
 	if !slices.Equal(p.types(), []string{"created", "created"}) || len(p.audited) != 1 || p.audited[0].Action != "shipments_imported" {
 		t.Errorf("recorded: %v, %+v", p.types(), p.audited)
 	}
+	// Every row is written with its company, which is read once for them all
+	// (docs/audit-2026-11-19.md, D9).
+	reads := 0
+	for _, what := range p.ran {
+		if what == "Company" {
+			reads++
+		}
+	}
+	if reads != 1 {
+		t.Errorf("read the company %d times for two rows: %v", reads, p.ran)
+	}
 
 	p = waiting()
 	_, err = p.dispatch().BookImport(t.Context(), p.office(), []byte(file+"Adama,Atlantis,Hana,0922000000\n"))

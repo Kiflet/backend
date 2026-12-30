@@ -84,10 +84,8 @@ the Go release, in CI and the Dockerfile, move by hand.
 ### Where code goes
 
 - A module under `internal/modules` holds the rules of its part of the
-  business, laid out as `docs/architecture.md` (section 4) says. What has
-  not moved yet is in `internal/service`, with its handlers in
-  `internal/web`; `docs/rewrite.md` has the order. New code goes into a
-  module.
+  business, laid out as `docs/architecture.md` (section 4) says. New code
+  goes into a module.
 - `internal/app` builds the app from its settings. `cmd/server` and the
   integration tests both use it, so new wiring goes there, not in `main.go`.
 - `internal/modules/shipments/domain` holds the statuses and the table of
@@ -156,8 +154,9 @@ list when it is rewritten, and none is added.
   came before it are in git history (`git log -- migrations/`).
 - `audit_logs` and `shipment_events` are append-only: a trigger rejects
   UPDATE, DELETE and TRUNCATE. The code that has to remove rows (deleting a
-  company, retention) runs inside `purgeTx` in `internal/service/data.go`,
-  which sets `kiflet.purge` for its transaction only.
+  company, retention) runs inside the data module's `forgetting`
+  (`internal/modules/data/app/app.go`), which sets `kiflet.purge` for its
+  transaction only.
 
 ### The driver app and what people read
 

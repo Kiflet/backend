@@ -263,8 +263,8 @@ migrations run when the app starts.
 **16. Smaller ones.** Shipment search uses `ILIKE '%…%'` without a trigram
 index. The customer's position query has no time bound, so it looks in every
 day's partition. Retention deletes in single large statements.
-`internal/service` still holds 14,009 lines in which any code can reach any
-table.
+`internal/service` still held 14,009 lines in which any code could reach any
+table. (Done on 2026-12-30: every rule and query is in the module it belongs to.)
 
 ## 5. What is sound
 

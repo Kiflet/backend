@@ -639,7 +639,7 @@ Done before the revision: `event_outbox` and `processed_messages`;
 `tracking_events` partitioned by day; Postgres 15 to 17.
 
 The append-only triggers on `shipment_events` and `audit_logs` move with
-their tables and keep working; `purgeTx` stays in the data module.
+their tables and keep working; only the data module may remove append-only rows.
 
 ---
 

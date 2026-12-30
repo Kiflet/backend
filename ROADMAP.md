@@ -17,8 +17,8 @@ repository and run beside it.
 
 ## Where things stand
 
-- One Go application, being reorganised into modules: 49,700 lines of Go
-  (13,100 of them still in `internal/service`), 37 tables from 13
+- One Go application, in seventeen modules (its parts below them are still
+  being rewritten, `docs/rewrite.md`): 37 tables from 13
   migrations, 327 queries; 210 unit tests, 127 integration tests against
   Postgres, RabbitMQ, Redis, Garage and the provider sandbox, and 9
   end-to-end tests on staging. The integration tests cover 76% of the
@@ -196,8 +196,8 @@ the Go code as the modules move (approved 2026-12-28).
 
 - [ ] The PWA, once no driver has used it for 30 days.
 - [x] The pages, with `/app/live` and `/app/api/*`.
-- [ ] `internal/web` becomes `internal/http`; `internal/service`,
-      `internal/model` and `internal/db` are gone.
+- [x] `internal/service`, `internal/model` and `internal/db`.
+- [ ] `internal/web` becomes `internal/http`.
 - [ ] The documents.
 
 ## Finish the rename
@@ -267,7 +267,7 @@ Renaming again costs little while nobody is live. The first rename was
 these commands and no edits by hand, 604 lines in 126 files:
 
 ```bash
-git grep -lzi kiflet -- . ':!internal/db' ':!CHANGELOG.md' ':!ROADMAP.md' |
+git grep -lzi kiflet -- . ':!CHANGELOG.md' ':!ROADMAP.md' |
   xargs -0 sed -i 's/Kiflet/Newname/g; s/kiflet/newname/g; s/KIFLET/NEWNAME/g'
 git mv deployments/grafana/dashboards/kiflet.json \
        deployments/grafana/dashboards/newname.json
