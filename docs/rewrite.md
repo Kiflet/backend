@@ -493,10 +493,10 @@ would carry over. Each is fixed in a pull request of its own, with a test:
    lower case, so it never finds them (`internal/modules/notify/http/callbacks.go`,
    `Received`), and a report counts twice. The delivery reports' callback
    reads both.
-9. **Four audited actions have no words.** Adding and removing a load's
-   document or charge is in the log as "document added" and so on, which is
-   its code, and the operator can't filter by them
-   (`internal/modules/audit/domain/actions.go`).
+9. **Five audited actions have no words** (fixed). Adding and removing a load's
+   document or charge, and reminding a driver of their licence, are in the log
+   as "document added" and so on, which is their code, and the operator can't
+   filter by them (`internal/modules/audit/domain/actions.go`).
 10. **Adding someone to the team without saying their role is an internal
     error** (fixed). No role passes the check, since it is the same as the one
     a new person has, which is none; the database then refuses it. It should be
