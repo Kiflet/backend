@@ -124,9 +124,9 @@ func newModules(
 func (m modules) forServices() service.Deps {
 	return service.Deps{
 		Audit: m.audit, Companies: m.companies, Sessions: m.sessions, Codes: m.codes, Access: m.access, Users: m.users,
-		Fleet: fleetapp.Fleet{}, Shipments: m.shipments, Feed: m.feed, Phones: m.phones, Pushes: m.pushes, Texts: m.texts, Emails: m.emails,
-		Proofs: m.proofs, Uploads: m.uploads, Partitions: m.tracking.partitions,
-		Broadcasts: m.broadcasts,
+		Fleet: fleetapp.Fleet{}, Shipments: m.shipments, Feed: m.feed, Phones: m.phones,
+		Pushes: m.pushes, Texts: m.texts, Emails: m.emails, Proofs: m.proofs, Uploads: m.uploads,
+		Partitions: m.tracking.partitions, Broadcasts: m.broadcasts,
 	}
 }
 

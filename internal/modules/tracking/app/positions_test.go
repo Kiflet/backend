@@ -28,10 +28,10 @@ func fix(ago int, lat float64) tracking.Fix {
 
 // sent is what the driver's phone sends: two fixes that can be, and one of each kind
 // that is passed over.
-func sent() Sent {
+func sent() tracking.Sent {
 	others := fix(1, 9)
 	others.ShipmentID = uuid.New()
-	return Sent{
+	return tracking.Sent{
 		DeviceID: "phone-1", Fixes: []tracking.Fix{fix(2, 9.01), others, fix(-10, 9), fix(1, 9.02)},
 		Carried: map[uuid.UUID]bool{load: true},
 	}

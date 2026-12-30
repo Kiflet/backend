@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	"github.com/kiflet/backend/internal/model"
-	"github.com/kiflet/backend/internal/modules/driversync"
+	driversyncdomain "github.com/kiflet/backend/internal/modules/driversync/domain"
 	fleet "github.com/kiflet/backend/internal/modules/fleet/domain"
 	identity "github.com/kiflet/backend/internal/modules/identity/domain"
 	notifydomain "github.com/kiflet/backend/internal/modules/notify/domain"
@@ -84,8 +84,8 @@ func TestEveryCodeHasWords(t *testing.T) {
 		{text.Office, text.KindSMSState, codesOf(notifydomain.States)},
 		{text.Office, text.KindSMSCode, codesOf(notifydomain.ReportCodes())},
 		{text.Driver, text.KindMove, moves},
-		{text.Driver, text.KindRefusal, driversync.Refusals},
-		{text.Driver, text.KindRemoval, []string{driversync.Reassigned, driversync.Unassigned, driversync.Cancelled}},
+		{text.Driver, text.KindRefusal, driversyncdomain.Refusals},
+		{text.Driver, text.KindRemoval, driversyncdomain.Removals},
 		{text.Office, text.KindPriority, model.Priorities},
 	} {
 		for _, code := range set.codes {

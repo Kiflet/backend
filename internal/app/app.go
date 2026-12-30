@@ -137,7 +137,8 @@ func New(cfg *config.Config, raw *pgxpool.Pool, log *slog.Logger, opts Options) 
 		trackingOperations: mods.tracking.operations(cfg, loads),
 	}, apihttp.NewErrors(log))
 	served := web.Modules{
-		Operations: ops, Noted: phones.operations.Noted, Board: loads.board, Whereabouts: mods.tracking.fleet, Texts: notify.callbacks,
+		Operations: ops, Noted: phones.operations.Noted,
+		Board: loads.board, Whereabouts: mods.tracking.fleet, Texts: notify.callbacks,
 		Companies: mods.companies, Sessions: mods.sessions, Access: mods.access, Cookies: cookies,
 	}
 	srv, err := web.New(cfg, svc, conns.pool, hub, conns.redis, served, log)

@@ -46,7 +46,8 @@ func (p *Phones) report(ctx context.Context, said domain.Device) error {
 		Model: database.OrNull(h.Model), OsVersion: database.OrNull(h.OSVersion),
 		BatteryLevel: column(d.Battery), PowerSaving: d.PowerSaving, TrackingPaused: d.TrackingPaused,
 		Pending: column(d.Pending), StorageKb: column(d.StorageKB), ClockOffsetSeconds: offset,
-		OldestPendingAt: h.OldestWaitingAt, PositionsWaiting: column(h.PositionsWaiting), DataTodayKb: column(h.DataTodayKB),
+		OldestPendingAt: h.OldestWaitingAt, PositionsWaiting: column(h.PositionsWaiting),
+		DataTodayKb:        column(h.DataTodayKB),
 		LocationPermission: database.OrNull(h.Location), LocationPrecise: h.Precise,
 		Notifications: h.Notifications, BatteryExempt: h.BatteryExempt, Recording: h.Recording, LastFixAt: h.LastFixAt,
 	})
@@ -72,12 +73,13 @@ func (p *Phones) List(ctx context.Context, tenantID, driverID uuid.UUID) ([]driv
 func deviceOf(r store.DriverDevice) domain.Device {
 	d := domain.Device{
 		TenantID: r.TenantID, DriverID: r.DriverID, ID: r.DeviceID,
-		App: domain.App{Platform: r.Platform, Version: database.OrZero(r.AppVersion), Build: database.OrZero(r.AppBuild)},
+		App: appOf(r.Platform, r.AppVersion, r.AppBuild),
 		Health: domain.Health{
 			Model: database.OrZero(r.Model), OSVersion: database.OrZero(r.OsVersion),
 			Location: database.OrZero(r.LocationPermission), Precise: r.LocationPrecise,
-			Notifications: r.Notifications, BatteryExempt: r.BatteryExempt, Recording: r.Recording, LastFixAt: r.LastFixAt,
-			PositionsWaiting: number(r.PositionsWaiting), OldestWaitingAt: r.OldestPendingAt, DataTodayKB: number(r.DataTodayKb),
+			Notifications: r.Notifications, BatteryExempt: r.BatteryExempt, Recording: r.Recording,
+			LastFixAt: r.LastFixAt, PositionsWaiting: number(r.PositionsWaiting),
+			OldestWaitingAt: r.OldestPendingAt, DataTodayKB: number(r.DataTodayKb),
 		},
 		Battery: number(r.BatteryLevel), PowerSaving: r.PowerSaving, TrackingPaused: r.TrackingPaused,
 		Pending: number(r.Pending), StorageKB: number(r.StorageKb),
@@ -87,6 +89,10 @@ func deviceOf(r store.DriverDevice) domain.Device {
 		d.ClockOffset = new(time.Duration(*off) * time.Second)
 	}
 	return d
+}
+
+func appOf(platform string, version, build *string) domain.App {
+	return domain.App{Platform: platform, Version: database.OrZero(version), Build: database.OrZero(build)}
 }
 
 // LastSync is when a driver's app was last heard from; zero for one that never was. The
@@ -136,7 +142,7 @@ func (p *Phones) ListDiagnostics(
 	for i, r := range rows {
 		out[i] = domain.Diagnostics{
 			ID: r.ID, DeviceID: r.DeviceID, CreatedAt: r.CreatedAt,
-			App: domain.App{Platform: r.Platform, Version: database.OrZero(r.AppVersion), Build: database.OrZero(r.AppBuild)},
+			App: appOf(r.Platform, r.AppVersion, r.AppBuild),
 		}
 	}
 	return out, nil

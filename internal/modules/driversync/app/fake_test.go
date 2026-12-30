@@ -173,7 +173,7 @@ func (p *played) Recipients(
 
 func (p *played) Take(_ context.Context, by identity.Actor, sent tracking.Sent) int {
 	p.trail = sent
-	_ = p.asked("Take", by) //nolint:errcheck // it answers with no error
+	_ = p.asked("Take", by)
 	return len(sent.Fixes)
 }
 

@@ -74,7 +74,9 @@ func EntriesOf(m shipments.Changed) []Entry {
 	var out []Entry
 	// A note leaves the load as it was.
 	if driver != uuid.Nil && change.Type != "note" && change.Type != "message" {
-		out = append(out, Entry{TenantID: load.TenantID, DriverID: driver, Kind: KindShipment, Ref: load.ID, Op: OpUpsert})
+		out = append(out, Entry{
+			TenantID: load.TenantID, DriverID: driver, Kind: KindShipment, Ref: load.ID, Op: OpUpsert,
+		})
 	}
 	if had := change.PreviousDriverID; had != uuid.Nil && had != driver {
 		out = append(out, Entry{
@@ -83,9 +85,10 @@ func EntriesOf(m shipments.Changed) []Entry {
 		})
 	}
 	// What the office addressed to the driver; never the driver's own.
-	if change.VisibleToDriver && change.DriverID != uuid.Nil && m.EventID != uuid.Nil && m.Actor.UserID != change.DriverID {
+	to := change.DriverID
+	if change.VisibleToDriver && to != uuid.Nil && m.EventID != uuid.Nil && m.Actor.UserID != to {
 		out = append(out, Entry{
-			TenantID: load.TenantID, DriverID: change.DriverID, Kind: KindMessage, Ref: m.EventID, Op: OpUpsert,
+			TenantID: load.TenantID, DriverID: to, Kind: KindMessage, Ref: m.EventID, Op: OpUpsert,
 		})
 	}
 	return out

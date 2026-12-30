@@ -15,7 +15,8 @@ import (
 // the one that the app holds, the app fetches the configuration again.
 func answerOf(a app.Answer, configTag string) api.SyncResponse {
 	out := api.SyncResponse{
-		ServerTime: a.At, Cursor: a.Cursor, Full: a.Full, More: a.More, LocationsStored: a.Stored, ConfigEtag: configTag,
+		ServerTime: a.At, Cursor: a.Cursor, Full: a.Full, More: a.More,
+		LocationsStored: a.Stored, ConfigEtag: configTag,
 		Results:            make([]api.SyncResult, len(a.Results)),
 		Shipments:          make([]api.DriverShipment, len(a.Loads)),
 		Removed:            make([]api.RemovedShipment, len(a.Removed)),
@@ -41,7 +42,8 @@ func answerOf(a app.Answer, configTag string) api.SyncResponse {
 	}
 	for i, m := range a.Messages {
 		out.Messages[i] = api.DriverMessage{
-			Id: m.ID.String(), TrackingNumber: m.Number, Text: m.Text, Kind: m.Did, Note: m.Note, From: m.From, At: m.At,
+			Id: m.ID.String(), TrackingNumber: m.Number, Text: m.Text, Kind: m.Did, Note: m.Note,
+			From: m.From, At: m.At,
 		}
 		if m.Load != uuid.Nil {
 			out.Messages[i].ShipmentId = m.Load.String()
