@@ -132,10 +132,17 @@ func TestRecordHeld(t *testing.T) {
 		"reassigned": {func(p *played) { p.load.DriverID, p.had = new(uuid.New()), true }, "reassigned"},
 		"unassigned": {func(p *played) { p.load.DriverID, p.had = nil, true }, "unassigned"},
 		"proved":     {func(p *played) { p.finds["GetAcceptedDriver"] = []any{driverID{uuid.New()}} }, "duplicate"},
+		"proved by another, said by an app without IDs": {
+			func(p *played) { p.finds["GetAcceptedDriver"] = []any{driverID{uuid.New()}} }, "duplicate",
+		},
 	} {
 		p, driver := onTheWay()
 		c.change(p)
-		err := p.proofs().Record(t.Context(), driver, p.delivery(t))
+		said := p.delivery(t)
+		if strings.HasSuffix(name, "without IDs") {
+			said.ClientID = ""
+		}
+		err := p.proofs().Record(t.Context(), driver, said)
 		if e, ok := apperror.As(err); !ok || e.Kind != apperror.KindConflict || e.Code != "held_for_review" ||
 			e.Message != domain.WhyHeld("driver", c.why) {
 			t.Errorf("%s: the driver is told %v", name, err)
