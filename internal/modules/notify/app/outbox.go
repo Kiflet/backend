@@ -24,8 +24,6 @@ const (
 	// handBackTimeout is how long a worker told to stop has to hand back what
 	// it hasn't begun.
 	handBackTimeout = 5 * time.Second
-	// errorLength is how much of a provider's error is kept.
-	errorLength = 300
 
 	uniqueViolation = "23505"
 )

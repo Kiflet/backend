@@ -6,6 +6,10 @@ cmd/server 0.0
 internal/app 78.9
 internal/db 79.1
 internal/model 93.4
+internal/modules/alerts/app 99.0
+internal/modules/alerts/domain 99.0
+internal/modules/alerts/http 97.9
+internal/modules/alerts/store 87.3
 internal/modules/audit 99.0
 internal/modules/audit/app 94.0
 internal/modules/audit/domain 99.0

@@ -50,6 +50,8 @@ type receiver struct {
 	srv    *httptest.Server
 	got    chan hook
 	answer atomic.Int32
+	// says is the body of its answer, {"seen":true} unless set.
+	says atomic.Value
 }
 
 func newReceiver(t *testing.T) *receiver {
@@ -64,7 +66,11 @@ func newReceiver(t *testing.T) *receiver {
 		h.Type = h.payload.Type
 		rc.got <- h
 		w.WriteHeader(int(rc.answer.Load()))
-		_, _ = w.Write([]byte(`{"seen":true}`))
+		says, ok := rc.says.Load().(string)
+		if !ok {
+			says = `{"seen":true}`
+		}
+		_, _ = w.Write([]byte(says))
 	}))
 	t.Cleanup(rc.srv.Close)
 	return rc
@@ -260,6 +266,26 @@ func TestWebhooks(t *testing.T) {
 	}
 	office.book("Addis Ababa", "Adama", "")
 	rc.quiet()
+}
+
+// TestWebhookAnswersThatArentText (FR-047): what a receiver answers is kept without what
+// the database refuses as text, so that how the message went is known, and one that
+// arrived isn't sent again.
+func TestWebhookAnswersThatArentText(t *testing.T) {
+	e := newEnv(t, privateWebhooks)
+	rc := newReceiver(t)
+	office := e.company("Old System Freight")
+	webhook := office.addWebhook(rc.srv.URL, service.WebhookShipmentCreated)
+	for status, want := range map[int32]string{http.StatusOK: "delivered", http.StatusBadGateway: "retrying"} {
+		rc.answer.Store(status)
+		rc.says.Store("o\x00k\x00\xff")
+		office.call(http.StatusOK, "POST", webhook+"/test", nil, nil)
+		rc.next(service.WebhookTest)
+		waitFor(t, "the answer recorded", func() bool {
+			sent := read[api.WebhookDeliveries](office, webhook+"/deliveries").Deliveries[0]
+			return sent.Status.Code == want && orEmpty(sent.ResponseBody) == "ok"
+		})
+	}
 }
 
 // TestWebhooksStayOnTheInternet (FR-047): in production, a webhook can't
