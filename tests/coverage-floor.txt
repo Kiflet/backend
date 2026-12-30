@@ -11,6 +11,9 @@ internal/modules/audit/app 94.0
 internal/modules/audit/domain 99.0
 internal/modules/audit/http 98.0
 internal/modules/audit/store 83.3
+internal/modules/customer/app 99.0
+internal/modules/customer/domain 99.0
+internal/modules/customer/http 99.0
 internal/modules/driversync 99.0
 internal/modules/driversync/app 93.7
 internal/modules/driversync/store 83.0
