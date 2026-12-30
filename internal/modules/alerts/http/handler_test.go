@@ -303,15 +303,15 @@ func TestRefusedAndFailed(t *testing.T) {
 		body  string
 		steps []string
 	}{
-		"GET /alerts":                    {"", []string{"Page"}},
-		"POST /alerts/read":              {"", []string{"MarkSeen"}},
+		"GET /alerts":                     {"", []string{"Page"}},
+		"POST /alerts/read":               {"", []string{"MarkSeen"}},
 		"POST /alerts/" + id + "/resolve": {"{}", []string{"Resolve"}},
-		"GET /alert-rules":               {"", []string{"Rules"}},
-		"PUT /alert-rules":               {"{}", []string{"SetRules", "Rules"}},
-		"GET /alert-recipients":          {"", []string{"Recipients"}},
-		"PUT /alert-recipients":          {`{"people":[]}`, []string{"SetRecipients", "Recipients"}},
-		"GET /me/alert-emails":           {"", []string{"Emailed"}},
-		"PUT /me/alert-emails":           {`{"codes":[]}`, []string{"SetEmailed"}},
+		"GET /alert-rules":                {"", []string{"Rules"}},
+		"PUT /alert-rules":                {"{}", []string{"SetRules", "Rules"}},
+		"GET /alert-recipients":           {"", []string{"Recipients"}},
+		"PUT /alert-recipients":           {`{"people":[]}`, []string{"SetRecipients", "Recipients"}},
+		"GET /me/alert-emails":            {"", []string{"Emailed"}},
+		"PUT /me/alert-emails":            {`{"codes":[]}`, []string{"SetEmailed"}},
 	} {
 		for _, step := range c.steps {
 			p := &played{fails: map[string]error{step: errDown}}

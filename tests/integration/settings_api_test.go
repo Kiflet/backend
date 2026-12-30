@@ -10,8 +10,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/kiflet/backend/internal/platform/api"
 	alertsdomain "github.com/kiflet/backend/internal/modules/alerts/domain"
+	"github.com/kiflet/backend/internal/platform/api"
 )
 
 // TestAlertsAPI (FR-033): the alerts page through the API: its tabs and

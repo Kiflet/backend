@@ -190,7 +190,9 @@ func TestAnswerTo(t *testing.T) {
 }
 
 // told is a company that has an alert for every delivery.
-func told() tenancy.Company { return tenancy.Company{Settings: tenancy.Settings{AlertOnDelivery: true}} }
+func told() tenancy.Company {
+	return tenancy.Company{Settings: tenancy.Settings{AlertOnDelivery: true}}
+}
 
 // A pin that isn't on the map can't be missed.
 func TestProofOfALoadWithoutAPin(t *testing.T) {

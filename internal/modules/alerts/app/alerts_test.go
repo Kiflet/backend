@@ -153,7 +153,7 @@ func TestFollow(t *testing.T) {
 		"the last delivery to review": {
 			shipments.Change{Type: "pod_accepted"}, 0, []string{"delivered_without_pod", "delivery_held", "delivery_on_cancelled"}, nil,
 		},
-		"another one waits":           {shipments.Change{Type: "pod_accepted"}, 1, []string{"delivered_without_pod"}, nil},
+		"another one waits":            {shipments.Change{Type: "pod_accepted"}, 1, []string{"delivered_without_pod"}, nil},
 		"dismissed, and another waits": {shipments.Change{Type: "pod_dismissed"}, 2, nil, nil},
 	} {
 		p := newPlayed()

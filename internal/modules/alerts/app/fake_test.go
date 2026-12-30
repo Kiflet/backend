@@ -96,7 +96,9 @@ func (p *played) Hold(_ context.Context, _ *database.Tx, id uuid.UUID) (tenancy.
 	return tenancy.Company{ID: id}, p.asked("the company")
 }
 
-func (p *played) Queue(_ context.Context, _ *database.Tx, m notify.Text) { p.texts = append(p.texts, m) }
+func (p *played) Queue(_ context.Context, _ *database.Tx, m notify.Text) {
+	p.texts = append(p.texts, m)
+}
 
 func (p *played) Send(_ context.Context, id uuid.UUID, u live.Update) {
 	if id == company {

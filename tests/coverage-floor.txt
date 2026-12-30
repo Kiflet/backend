@@ -15,8 +15,10 @@ internal/modules/customer/app 99.0
 internal/modules/customer/domain 99.0
 internal/modules/customer/http 99.0
 internal/modules/driversync 99.0
-internal/modules/driversync/app 93.7
-internal/modules/driversync/store 83.0
+internal/modules/driversync/app 98.3
+internal/modules/driversync/domain 98.2
+internal/modules/driversync/http 97.5
+internal/modules/driversync/store 88.8
 internal/modules/fleet 99.0
 internal/modules/fleet/app 95.3
 internal/modules/fleet/domain 99.0
