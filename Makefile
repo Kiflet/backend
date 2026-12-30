@@ -139,9 +139,9 @@ requirements:
 	go test ./tests/ -run TestRequirements -count=1 -update
 
 # Against staging (make staging-up), through Caddy as a browser and the
-# providers reach it.
+# providers reach it. Restoring two backups takes most of the time.
 test-e2e:
-	E2E_CA_FILE=$(CURDIR)/$(STAGING_CA) go test -tags e2e -count=1 -v ./tests/e2e/
+	E2E_CA_FILE=$(CURDIR)/$(STAGING_CA) go test -tags e2e -count=1 -timeout 25m -v ./tests/e2e/
 
 staging-up:
 	$(STAGING) up -d --build --wait --wait-timeout 600
