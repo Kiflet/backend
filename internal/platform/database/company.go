@@ -28,7 +28,8 @@ const companyRole = "kiflet_company"
 // ErrNoCompany is the refusal of a query whose context doesn't say whose work
 // it is: it is a mistake in the code, better refused than answered with
 // nothing or with everything.
-var ErrNoCompany = errors.New("the context doesn't say which company this is for: database.ForCompany or database.ForEveryCompany")
+var ErrNoCompany = errors.New("the context doesn't say which company this is for: " +
+	"database.ForCompany or database.ForEveryCompany")
 
 type scopeKey struct{}
 
@@ -119,8 +120,7 @@ func (p *Pool) Query(ctx context.Context, sql string, args ...any) (pgx.Rows, er
 	rows, err := sent.Query()
 	if err != nil {
 		rows.Close()
-		_ = sent.Close()
-		return nil, err
+		return nil, first(err, sent.Close())
 	}
 	return &sentRows{Rows: rows, sent: sent}, nil
 }
@@ -138,14 +138,15 @@ func (p *Pool) QueryRow(ctx context.Context, sql string, args ...any) pgx.Row {
 // Postgres runs them as one transaction, whose end takes the role off the
 // connection again, and neither waits for the other's answer. A transaction
 // around each query would cost two more round trips.
-func (p *Pool) send(ctx context.Context, on *pgxpool.Pool, s scope, sql string, args []any) (pgx.BatchResults, error) {
+func (p *Pool) send(
+	ctx context.Context, on *pgxpool.Pool, s scope, sql string, args []any,
+) (pgx.BatchResults, error) {
 	b := &pgx.Batch{}
 	b.Queue(enter, s.args()...)
 	b.Queue(sql, args...)
 	sent := on.SendBatch(ctx, b)
 	if _, err := sent.Exec(); err != nil {
-		_ = sent.Close()
-		return nil, err
+		return nil, first(err, sent.Close())
 	}
 	return sent, nil
 }
@@ -216,7 +217,7 @@ func (p *Pool) BeginTx(ctx context.Context, opts pgx.TxOptions) (pgx.Tx, error) 
 	if !s.every {
 		// With the BEGIN, for no round trip more. A UUID in its own format
 		// needs no quoting.
-		opts.BeginQuery = begin(opts) + "; SET LOCAL ROLE " + companyRole + "; SET LOCAL kiflet.company = '" + s.company.String() + "'"
+		opts.BeginQuery = fmt.Sprintf("%s; SET LOCAL ROLE %s; SET LOCAL kiflet.company = '%s'", begin(opts), companyRole, s.company)
 	}
 	t, err := p.beginning(ctx, opts).BeginTx(ctx, opts)
 	if err != nil {
@@ -288,7 +289,9 @@ func (t *confinedTx) QueryRow(ctx context.Context, sql string, args ...any) pgx.
 
 // CopyFrom is for work for every company: Postgres refuses COPY to a role that
 // row-level security holds back.
-func (t *confinedTx) CopyFrom(ctx context.Context, table pgx.Identifier, columns []string, rows pgx.CopyFromSource) (int64, error) {
+func (t *confinedTx) CopyFrom(
+	ctx context.Context, table pgx.Identifier, columns []string, rows pgx.CopyFromSource,
+) (int64, error) {
 	if err := t.enter(ctx); err != nil {
 		return 0, err
 	}
@@ -296,8 +299,7 @@ func (t *confinedTx) CopyFrom(ctx context.Context, table pgx.Identifier, columns
 }
 
 func (t *confinedTx) SendBatch(ctx context.Context, b *pgx.Batch) pgx.BatchResults {
-	// A failure here has ended the transaction, and the batch says so.
-	_ = t.enter(ctx)
+	_ = t.enter(ctx) //nolint:errcheck // a failure has ended the transaction, and the batch says so
 	return t.Tx.SendBatch(ctx, b)
 }
 

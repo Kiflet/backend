@@ -312,7 +312,8 @@ var en = map[string]string{
 
 	"office.role_help.dispatcher":    "Books and assigns shipments, follows them on the map, deals with alerts.",
 	"office.role_help.fleet_manager": "Everything a dispatcher does, plus drivers and vehicles.",
-	"office.role_help.admin":         "Everything, including the team, billing, settings, alert rules and the audit log.",
+	"office.role_help.admin": "Everything, including the team, billing, settings, alert rules " +
+		"and the audit log.",
 
 	"driver.move.in_transit": "Start trip",
 	"driver.move.resume":     "Back on the road",
@@ -321,11 +322,16 @@ var en = map[string]string{
 	"driver.move.issue":      "Report a problem",
 	"driver.move.delivered":  "Record delivery",
 
-	"driver.held.cancelled":  "This shipment was cancelled. Your delivery record was kept and the office will review it.",
-	"driver.held.reassigned": "This shipment was given to another driver. Your delivery record was kept and the office will review it.",
-	"driver.held.unassigned": "This shipment was taken off you. Your delivery record was kept and the office will review it.",
-	"driver.held.duplicate":  "This shipment already has a delivery record. Yours was kept and the office will review it.",
-	"driver.held.changed":    "The office changed this shipment. Your delivery record was kept and the office will review it.",
+	"driver.held.cancelled": "This shipment was cancelled. " +
+		"Your delivery record was kept and the office will review it.",
+	"driver.held.reassigned": "This shipment was given to another driver. " +
+		"Your delivery record was kept and the office will review it.",
+	"driver.held.unassigned": "This shipment was taken off you. " +
+		"Your delivery record was kept and the office will review it.",
+	"driver.held.duplicate": "This shipment already has a delivery record. " +
+		"Yours was kept and the office will review it.",
+	"driver.held.changed": "The office changed this shipment. " +
+		"Your delivery record was kept and the office will review it.",
 
 	"driver.removal.cancelled":  "This shipment was cancelled.",
 	"driver.removal.reassigned": "This shipment was given to another driver.",

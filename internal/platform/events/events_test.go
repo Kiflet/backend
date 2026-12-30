@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -40,7 +41,7 @@ func (committed) Rollback(context.Context) error { return nil }
 // Within subscribers run at once, in order, and their errors come back;
 // After subscribers wait for the commit.
 func TestPublish(t *testing.T) {
-	b := New(false, nil, logger.Discard())
+	b := New(false, time.Now, logger.Discard())
 	var ran []string
 	b.Within("shipment.*", func(_ context.Context, _ *database.Tx, e Event) error {
 		ran = append(ran, "within "+e.Type)
@@ -84,7 +85,7 @@ func TestPublishWithoutTheOutbox(t *testing.T) {
 		"a database that is stopped": map[string]string{"id": "1"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			b := New(true, nil, logger.Discard())
+			b := New(true, time.Now, logger.Discard())
 			heard := false
 			b.Within("shipment.*", func(context.Context, *database.Tx, Event) error {
 				heard = true

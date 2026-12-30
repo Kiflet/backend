@@ -14,7 +14,8 @@ import (
 
 // ErrPooled is the refusal of an address that leads to a connection
 // pooler instead of to Postgres.
-var ErrPooled = errors.New("the direct database address leads to a connection pooler: set DATABASE_DIRECT_URL to Postgres itself")
+var ErrPooled = errors.New("the direct database address leads to a connection pooler: " +
+	"set DATABASE_DIRECT_URL to Postgres itself")
 
 // directTimeout is how long opening a connection may take, so that a
 // database that has gone away is given up on and tried again.
@@ -58,12 +59,12 @@ func (d *Direct) Open(ctx context.Context) (*pgx.Conn, error) {
 	// Postgres tells a client which process serves it as they connect. A
 	// pooler answers for itself, with a number of its own.
 	var serving uint32
-	if err = conn.QueryRow(ctx, "SELECT pg_backend_pid()").Scan(&serving); err == nil && serving != conn.PgConn().PID() {
+	err = conn.QueryRow(ctx, "SELECT pg_backend_pid()").Scan(&serving)
+	if err == nil && serving != conn.PgConn().PID() {
 		err = ErrPooled
 	}
 	if err != nil {
-		_ = conn.Close(context.WithoutCancel(ctx))
-		return nil, err
+		return nil, errors.Join(err, conn.Close(context.WithoutCancel(ctx)))
 	}
 	return conn, nil
 }

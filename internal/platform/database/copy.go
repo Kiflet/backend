@@ -71,8 +71,8 @@ func (d *Direct) Copy(ctx context.Context, main *pgxpool.Pool, log *slog.Logger)
 // Watch keeps asking whether the copy is current, until ctx ends.
 func (c *Copy) Watch(ctx context.Context) {
 	defer c.pool.Close()
-	defer c.set(false)
-	defer c.hangUp()
+	defer c.set(ctx, false)
+	defer c.hangUp(ctx)
 	tick := time.NewTicker(copyCheck)
 	defer tick.Stop()
 	var had string // the main database, at the check before
@@ -82,7 +82,7 @@ func (c *Copy) Watch(ctx context.Context) {
 			return
 		}
 		had = now
-		if c.set(current) {
+		if c.set(ctx, current) {
 			if current {
 				c.log.InfoContext(ctx, "reports and exports read the copy of the database")
 			} else {
@@ -92,7 +92,7 @@ func (c *Copy) Watch(ctx context.Context) {
 		}
 		if err != nil {
 			// To connect to a copy again, wherever it is now.
-			c.hangUp()
+			c.hangUp(ctx)
 			c.pool.Reset()
 		}
 		select {
@@ -104,12 +104,12 @@ func (c *Copy) Watch(ctx context.Context) {
 }
 
 // set says whether the copy is current, and returns whether that is news.
-func (c *Copy) set(current bool) bool {
+func (c *Copy) set(ctx context.Context, current bool) bool {
 	was := c.current.Load()
 	switch {
 	case current && was == nil:
-		ctx, end := context.WithCancel(context.Background())
-		c.current.Store(&spell{ctx, end})
+		lasting, end := context.WithCancel(context.WithoutCancel(ctx))
+		c.current.Store(&spell{lasting, end})
 	case !current && was != nil:
 		c.current.Store(nil)
 		was.end()
@@ -136,20 +136,23 @@ func (c *Copy) check(ctx context.Context, had string) (now string, current bool,
 		}
 	}
 	var copies bool
-	err = c.asked.QueryRow(ctx, "SELECT pg_is_in_recovery(), COALESCE(pg_last_wal_replay_lsn() >= $1::text::pg_lsn, false)", had).Scan(&copies, &current)
+	err = c.asked.QueryRow(ctx, `
+		SELECT pg_is_in_recovery(), COALESCE(pg_last_wal_replay_lsn() >= $1::text::pg_lsn, false)`,
+		had).Scan(&copies, &current)
 	if err == nil && !copies {
 		err = errTookOver
 	}
 	return now, current && copies, err
 }
 
-func (c *Copy) hangUp() {
+// hangUp closes the connection that the checks use, ctx ended or not.
+func (c *Copy) hangUp(ctx context.Context) {
 	if c.asked == nil {
 		return
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Second)
 	defer cancel()
-	_ = c.asked.Close(ctx)
+	_ = c.asked.Close(ctx) //nolint:errcheck // it is lost, or no longer needed
 	c.asked = nil
 }
 
@@ -187,7 +190,7 @@ func (c *Copy) now() *spell {
 func (s *spell) read(ctx context.Context, read func(ctx context.Context) error) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	defer context.AfterFunc(s.ctx, cancel)()
+	defer context.AfterFunc(s.ctx, cancel)() //nolint:contextcheck // the spell's, whose end this waits for
 	return read(context.WithValue(ctx, fromCopyKey{}, true))
 }
 

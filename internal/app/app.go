@@ -120,7 +120,7 @@ func New(cfg *config.Config, raw *pgxpool.Pool, log *slog.Logger, opts Options) 
 
 	// The bus writes every event to the outbox when RabbitMQ is there to
 	// carry it on; without it nothing would read them.
-	bus := events.New(conns.broker != nil, nil, log)
+	bus := events.New(conns.broker != nil, time.Now, log)
 	queues := newQueues(cfg.Queues, conns.broker)
 	handoff := newHandoff(cfg.Roles, queues, conns, log)
 	mods := newModules(cfg, conns.pool, bus, handoff, outside, log)

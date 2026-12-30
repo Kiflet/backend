@@ -49,7 +49,7 @@ func TestShipmentsOfAnotherCompany(t *testing.T) {
 	load := uuid.MustParse(id)
 
 	ctx, q := t.Context(), store.New(pool)
-	loads := shipmentsapp.New(events.New(false, nil, slog.New(slog.DiscardHandler)))
+	loads := shipmentsapp.New(events.New(false, time.Now, slog.New(slog.DiscardHandler)))
 	kept := func() string {
 		return scalar[string](t, `SELECT concat_ws(' ', status, version, driver_id, vehicle_id, customer_name, destination_city)
 			FROM shipments WHERE id = $1`, load)
@@ -227,7 +227,7 @@ func TestBoardOfAnotherCompany(t *testing.T) {
 
 	ctx := t.Context()
 	board := shipmentsapp.NewBoard(shipmentsapp.BoardDeps{
-		DB: everyRow{pool}, Loads: shipmentsapp.New(events.New(false, nil, slog.New(slog.DiscardHandler))), Fleet: fleetapp.Fleet{},
+		DB: everyRow{pool}, Loads: shipmentsapp.New(events.New(false, time.Now, slog.New(slog.DiscardHandler))), Fleet: fleetapp.Fleet{},
 	})
 	for _, f := range []shipmentsapp.Filter{
 		{}, {DriverID: uuid.MustParse(driverID)}, {Search: number}, {Search: "Derartu"}, {Origin: "Addis Ababa", Sort: "driver"},
@@ -304,7 +304,7 @@ func TestPageOfAnotherCompany(t *testing.T) {
 		app.pod(api.SyncPOD{ClientId: clientID(), ShipmentId: id, RecipientName: recipient, Photos: []string{signaturePNG}})
 	}
 
-	users, loads := identityapp.NewUsers(pool), shipmentsapp.New(events.New(false, nil, slog.New(slog.DiscardHandler)))
+	users, loads := identityapp.NewUsers(pool), shipmentsapp.New(events.New(false, time.Now, slog.New(slog.DiscardHandler)))
 	page := shipmentsapp.NewPage(shipmentsapp.PageDeps{
 		DB: everyRow{pool}, People: users, Phones: driversyncapp.NewPhones(everyRow{pool}, time.Now), Fleet: fleetapp.Fleet{},
 		Papers:     shipmentsapp.NewPapers(shipmentsapp.PapersDeps{DB: everyRow{pool}, Loads: loads}),
@@ -350,7 +350,7 @@ func TestPapersOfAnotherCompany(t *testing.T) {
 	}
 	log := slog.New(slog.DiscardHandler)
 	papers := shipmentsapp.NewPapers(shipmentsapp.PapersDeps{
-		DB: everyRow{pool}, Loads: shipmentsapp.New(events.New(false, nil, log)), Standing: paid{},
+		DB: everyRow{pool}, Loads: shipmentsapp.New(events.New(false, time.Now, log)), Standing: paid{},
 		Files: disk, Audit: auditapp.NewLog(log), Log: log,
 	})
 	clerk := identity.Actor{TenantID: them, Name: "Almaz"}
