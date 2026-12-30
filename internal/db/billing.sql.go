@@ -742,7 +742,7 @@ const listAllInvoices = `-- name: ListAllInvoices :many
 SELECT i.id, i.tenant_id, i.number, i.kind, i.plan, i.billing_cycle, i.period_start, i.period_end, i.lines, i.usage, i.subtotal_santim, i.vat_santim, i.total_santim, i.status, i.issued_at, i.due_at, i.paid_at, i.voided_at, i.customer_name, i.customer_tin, i.customer_city, i.created_by, COALESCE(t.name, i.customer_name)::text AS tenant_name
 FROM invoices i LEFT JOIN tenants t ON t.id = i.tenant_id
 WHERE ($1::text = '' OR i.status = $1::text)
-ORDER BY i.issued_at DESC
+ORDER BY i.issued_at DESC, i.id
 LIMIT $2
 `
 
@@ -824,7 +824,7 @@ func (q *Queries) ListAllInvoices(ctx context.Context, arg ListAllInvoicesParams
 const listBillingContacts = `-- name: ListBillingContacts :many
 SELECT full_name, email::text AS email, (email_verified_at IS NOT NULL)::bool AS verified FROM users
 WHERE tenant_id = $1 AND role = 'admin' AND is_active AND email IS NOT NULL
-ORDER BY created_at
+ORDER BY created_at, id
 `
 
 type ListBillingContactsRow struct {
@@ -963,7 +963,7 @@ func (q *Queries) ListOverdueDebts(ctx context.Context, dueAt time.Time) ([]Invo
 }
 
 const listPaymentsByInvoice = `-- name: ListPaymentsByInvoice :many
-SELECT id, tenant_id, invoice_id, provider, reference, provider_ref, payer_phone, amount_santim, status, raw, note, refund_due, refunded_at, refund_reference, recorded_by, created_at, completed_at, checked_at FROM payments WHERE invoice_id = $1 AND tenant_id = $2 ORDER BY created_at DESC
+SELECT id, tenant_id, invoice_id, provider, reference, provider_ref, payer_phone, amount_santim, status, raw, note, refund_due, refunded_at, refund_reference, recorded_by, created_at, completed_at, checked_at FROM payments WHERE invoice_id = $1 AND tenant_id = $2 ORDER BY created_at DESC, id
 `
 
 type ListPaymentsByInvoiceParams struct {
@@ -1015,7 +1015,7 @@ SELECT id, tenant_id, invoice_id, provider, reference, provider_ref, payer_phone
 WHERE status IN ('pending', 'expired') AND provider = ANY($1::text[])
   AND created_at < $2 AND created_at > $3
   AND (checked_at IS NULL OR checked_at < $4)
-ORDER BY created_at
+ORDER BY created_at, id
 LIMIT 50
 `
 
@@ -1079,7 +1079,7 @@ SELECT p.id, p.tenant_id, p.invoice_id, p.provider, p.reference, p.provider_ref,
 FROM payments p
 JOIN invoices i ON i.id = p.invoice_id
 LEFT JOIN tenants t ON t.id = p.tenant_id
-ORDER BY p.created_at DESC
+ORDER BY p.created_at DESC, p.id
 LIMIT $1
 `
 
@@ -1153,7 +1153,7 @@ FROM payments p
 JOIN invoices i ON i.id = p.invoice_id
 LEFT JOIN tenants t ON t.id = p.tenant_id
 WHERE p.refund_due
-ORDER BY p.created_at
+ORDER BY p.created_at, p.id
 `
 
 type ListRefundsDueRow struct {

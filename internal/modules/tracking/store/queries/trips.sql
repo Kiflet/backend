@@ -5,6 +5,7 @@
 -- The newest max_points positions, oldest first, so a long trip still ends
 -- where the truck is now. None is from before the shipment was booked or
 -- on board (not_before), which spares looking in every day's partition.
+-- order: where a truck was at one moment is told as well by either position.
 SELECT latest.* FROM (
     SELECT latitude, longitude, accuracy_meters, speed_kph, battery_level, recorded_at
     FROM tracking_events

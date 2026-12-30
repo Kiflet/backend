@@ -351,7 +351,7 @@ func (q *Queries) IncrementFailedLoginAttempts(ctx context.Context, id uuid.UUID
 const listUsersByTenant = `-- name: ListUsersByTenant :many
 SELECT id, tenant_id, role, full_name, phone, email, password_hash, pin_hash, is_active, created_at, updated_at, failed_login_attempts, locked_until, password_reset_required, vehicle_id, last_login_at, email_verified_at, alert_emails, language, app_battery_saver, app_vibrate, anonymised_at, alerts_seen_at, licence_expires_on, alert_sms, version FROM users
 WHERE tenant_id = $1 AND role <> 'driver'
-ORDER BY is_active DESC, full_name
+ORDER BY is_active DESC, full_name, id
 LIMIT $2 OFFSET $3
 `
 

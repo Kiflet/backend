@@ -31,6 +31,7 @@ RETURNING *;
 
 -- name: DueEmails :many
 -- tenant: none, the outbound queue, which sends every company's mail.
+-- order: any, among those due at one moment: each is sent on its own.
 SELECT id FROM emails
 WHERE status = 'queued' AND next_attempt_at <= NOW()
 ORDER BY next_attempt_at

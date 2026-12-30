@@ -6,7 +6,7 @@ VALUES ($1, $2, $3, $4, $5)
 RETURNING *;
 
 -- name: ListAPIKeys :many
-SELECT * FROM api_keys WHERE tenant_id = $1 ORDER BY revoked_at IS NOT NULL, created_at DESC;
+SELECT * FROM api_keys WHERE tenant_id = $1 ORDER BY revoked_at IS NOT NULL, created_at DESC, id;
 
 -- name: CountActiveAPIKeys :one
 SELECT COUNT(*) FROM api_keys WHERE tenant_id = $1 AND revoked_at IS NULL;

@@ -347,7 +347,7 @@ WHERE p.tenant_id = $1
   AND COALESCE(s.consignee_phone, s.customer_phone) = ANY($2::text[])
   AND p.recorded_at > NOW() - INTERVAL '365 days'
 GROUP BY receiver_phone, p.recipient_name
-ORDER BY receiver_phone, last_at DESC
+ORDER BY receiver_phone, last_at DESC, p.recipient_name
 `
 
 type ListRecentRecipientsParams struct {
@@ -364,6 +364,7 @@ type ListRecentRecipientsRow struct {
 // Who signed for each receiver's deliveries in the last year, newest first,
 // so the driver app can suggest the name (AC-020.4). The receiver is the
 // consignee, or the customer when the shipment names none.
+// order: a row for each phone and name.
 func (q *Queries) ListRecentRecipients(ctx context.Context, arg ListRecentRecipientsParams) ([]ListRecentRecipientsRow, error) {
 	rows, err := q.db.Query(ctx, listRecentRecipients, arg.TenantID, arg.Phones)
 	if err != nil {

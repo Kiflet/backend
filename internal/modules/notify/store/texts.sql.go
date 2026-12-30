@@ -224,6 +224,7 @@ type DueTextsParams struct {
 // tenant: none, the outbound queue, which sends every company's texts.
 // Texts due to be sent, for the sweeper to hand to RabbitMQ: retries whose
 // time has come, and any whose message was lost. codes as in ClaimTexts.
+// order: any, among those due at one moment: each is sent on its own.
 func (q *Queries) DueTexts(ctx context.Context, arg DueTextsParams) ([]uuid.UUID, error) {
 	rows, err := q.db.Query(ctx, dueTexts, arg.Codes, arg.Most)
 	if err != nil {
@@ -270,7 +271,7 @@ SELECT m.id, m.tenant_id, m.shipment_id, m.direction, m.phone, m.body, m.purpose
 FROM sms_messages m
 LEFT JOIN shipments s ON s.id = m.shipment_id AND s.tenant_id = m.tenant_id
 WHERE m.tenant_id = $1
-ORDER BY m.created_at DESC
+ORDER BY m.created_at DESC, m.id
 LIMIT $3 OFFSET $2
 `
 

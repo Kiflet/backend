@@ -2,6 +2,7 @@
 -- The next events to publish, oldest first. Run in a transaction that
 -- marks them sent or failed before it commits; SKIP LOCKED lets a second
 -- relay take others instead of waiting.
+-- order: any, among one change's events: who hears of them can't count on which is first.
 SELECT id, tenant_id, type, version, exchange, routing_key, payload, trace_id, created_at, attempts
 FROM event_outbox
 WHERE sent_at IS NULL AND available_at <= now()

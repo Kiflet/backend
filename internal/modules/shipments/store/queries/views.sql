@@ -1,6 +1,7 @@
 -- The views that people save of the list of loads.
 
 -- name: ListSavedFilters :many
+-- order: no two of a person's views have the same name.
 SELECT * FROM saved_filters
 WHERE tenant_id = $1 AND user_id = $2
 ORDER BY name;

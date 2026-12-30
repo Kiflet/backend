@@ -94,6 +94,12 @@ What changed in each release, newest first.
 
 ### Fixed
 
+- **Lists keep their order** (`docs/rewrite.md`, section 10). The reports' twenty
+  customers and routes, the texts, alerts, invoices, drivers, documents and thirty
+  other lists were sorted by a count, a name or a time alone, so rows that share it
+  could change places from one look to the next, and a row could be on two pages or
+  on none. Each has something last now that settles it, and a test asks it of every
+  query.
 - **A change that fails because of its alerts says why** (`docs/rewrite.md`,
   section 10). When the alerts of a load couldn't be closed, or the deliveries
   still to review counted, the error was dropped and the change failed at its

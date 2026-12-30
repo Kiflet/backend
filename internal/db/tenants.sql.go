@@ -83,7 +83,7 @@ SELECT t.id, t.name, t.slug, t.plan, t.max_drivers, t.is_active, t.created_at, t
         ORDER BY i.due_at LIMIT 1), '')::text AS debt_number
 FROM tenants t
 WHERE ($1::uuid IS NULL OR t.id = $1)
-ORDER BY t.created_at DESC
+ORDER BY t.created_at DESC, t.id
 `
 
 type ListTenantsWithStatsRow struct {

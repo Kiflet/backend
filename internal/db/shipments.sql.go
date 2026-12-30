@@ -26,7 +26,7 @@ WHERE s.status IN ('in_transit', 'delayed', 'arrived', 'issue')
       SELECT 1 FROM alerts a
       WHERE a.tenant_id = s.tenant_id AND a.alert_type = 'eta_exceeded' AND a.shipment_id = s.id
         AND a.episode = floor(extract(epoch FROM s.estimated_delivery))::bigint::text)
-ORDER BY s.estimated_delivery
+ORDER BY s.estimated_delivery, s.id
 LIMIT 1000
 `
 
@@ -87,7 +87,7 @@ WHERE s.status IN ('pending', 'assigned')
       SELECT 1 FROM alerts a
       WHERE a.tenant_id = s.tenant_id AND a.alert_type = 'pickup_overdue' AND a.shipment_id = s.id
         AND a.episode = floor(extract(epoch FROM s.planned_pickup_at))::bigint::text)
-ORDER BY s.planned_pickup_at
+ORDER BY s.planned_pickup_at, s.id
 LIMIT 1000
 `
 
@@ -136,7 +136,7 @@ SELECT s.id, s.tenant_id, s.tracking_number, s.origin_address, s.destination_add
 FROM shipments s
 LEFT JOIN users d ON d.id = s.driver_id
 WHERE s.vehicle_id = $1 AND s.tenant_id = $2
-ORDER BY s.created_at DESC
+ORDER BY s.created_at DESC, s.id
 LIMIT $3
 `
 

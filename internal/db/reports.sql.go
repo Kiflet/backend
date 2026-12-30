@@ -45,6 +45,7 @@ type ReportCancellationsRow struct {
 
 // Why shipments were cancelled, and how many of them after the cargo had
 // left: a refused or returned load cost a trip.
+// order: a row for each reason.
 func (q *Queries) ReportCancellations(ctx context.Context, arg ReportCancellationsParams) ([]ReportCancellationsRow, error) {
 	rows, err := q.db.Query(ctx, reportCancellations,
 		arg.TenantID,
@@ -85,7 +86,7 @@ WHERE tenant_id = $1
   AND ($5::text IS NULL OR lower(origin_city) = lower($5::text))
   AND ($6::text IS NULL OR lower(destination_city) = lower($6::text))
 GROUP BY customer_name, customer_phone
-ORDER BY shipments DESC
+ORDER BY shipments DESC, customer_name, customer_phone
 LIMIT 20
 `
 
@@ -106,6 +107,7 @@ type ReportCustomersRow struct {
 	LastShipmentAt time.Time `db:"last_shipment_at" json:"last_shipment_at"`
 }
 
+// order: a row for each customer.
 func (q *Queries) ReportCustomers(ctx context.Context, arg ReportCustomersParams) ([]ReportCustomersRow, error) {
 	rows, err := q.db.Query(ctx, reportCustomers,
 		arg.TenantID,
@@ -179,6 +181,7 @@ type ReportDeliveriesPerDayRow struct {
 // Every report takes the same optional filters (FR-034 AC-034.5): one
 // driver, and a route given by its origin town, its destination town or
 // both.
+// order: a row for each day.
 func (q *Queries) ReportDeliveriesPerDay(ctx context.Context, arg ReportDeliveriesPerDayParams) ([]ReportDeliveriesPerDayRow, error) {
 	rows, err := q.db.Query(ctx, reportDeliveriesPerDay,
 		arg.Tz,
@@ -235,7 +238,7 @@ WHERE u.tenant_id = $1 AND u.role = 'driver'
 GROUP BY u.id, u.full_name, u.is_active
 HAVING COUNT(s.id) > 0
     OR (u.is_active AND $4::text IS NULL AND $5::text IS NULL)
-ORDER BY delivered DESC, u.full_name
+ORDER BY delivered DESC, u.full_name, u.id
 `
 
 type ReportDriverPerformanceParams struct {
@@ -311,7 +314,7 @@ WHERE tenant_id = $1
   AND ($5::text IS NULL OR lower(origin_city) = lower($5::text))
   AND ($6::text IS NULL OR lower(destination_city) = lower($6::text))
 GROUP BY 1, 2
-ORDER BY delivered DESC
+ORDER BY delivered DESC, origin_city, destination_city
 LIMIT 20
 `
 
@@ -333,6 +336,7 @@ type ReportRoutesRow struct {
 	AvgTransitHours float64 `db:"avg_transit_hours" json:"avg_transit_hours"`
 }
 
+// order: a row for each two towns.
 func (q *Queries) ReportRoutes(ctx context.Context, arg ReportRoutesParams) ([]ReportRoutesRow, error) {
 	rows, err := q.db.Query(ctx, reportRoutes,
 		arg.TenantID,

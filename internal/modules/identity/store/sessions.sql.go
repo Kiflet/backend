@@ -170,7 +170,7 @@ SELECT id, user_id, tenant_id, refresh_token_hash, device_id, user_agent, ip_add
 WHERE user_id = $1
   AND revoked_at IS NULL
   AND expires_at > NOW()
-ORDER BY COALESCE(last_seen_at, created_at) DESC
+ORDER BY COALESCE(last_seen_at, created_at) DESC, id
 `
 
 // tenant: none, the signed-in person's own sessions, by their user ID.

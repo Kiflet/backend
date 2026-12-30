@@ -103,6 +103,7 @@ type ListShipmentRouteRow struct {
 // The newest max_points positions, oldest first, so a long trip still ends
 // where the truck is now. None is from before the shipment was booked or
 // on board (not_before), which spares looking in every day's partition.
+// order: where a truck was at one moment is told as well by either position.
 func (q *Queries) ListShipmentRoute(ctx context.Context, arg ListShipmentRouteParams) ([]ListShipmentRouteRow, error) {
 	rows, err := q.db.Query(ctx, listShipmentRoute,
 		arg.TenantID,

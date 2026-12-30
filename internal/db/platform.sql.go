@@ -255,7 +255,7 @@ SELECT t.id, t.number, t.subject, t.status, t.created_at, t.updated_at, t.closed
 FROM support_tickets t
 LEFT JOIN users u ON u.id = t.opened_by
 WHERE t.tenant_id = $1
-ORDER BY t.status = 'closed', t.updated_at DESC
+ORDER BY t.status = 'closed', t.updated_at DESC, t.id
 LIMIT 200
 `
 
@@ -306,6 +306,7 @@ SELECT name, started_at, duration_ms, error, last_ok_at, runs, failures FROM job
 `
 
 // tenant: none, the platform's own page, for operators.
+// order: a row for each job, by its name.
 func (q *Queries) ListJobRuns(ctx context.Context) ([]JobRun, error) {
 	rows, err := q.db.Query(ctx, listJobRuns)
 	if err != nil {
@@ -337,7 +338,7 @@ func (q *Queries) ListJobRuns(ctx context.Context) ([]JobRun, error) {
 const listPlatformAdmins = `-- name: ListPlatformAdmins :many
 SELECT full_name, email::text AS email FROM users
 WHERE role = 'platform_admin' AND is_active AND email IS NOT NULL
-ORDER BY created_at
+ORDER BY created_at, id
 `
 
 type ListPlatformAdminsRow struct {
@@ -432,7 +433,7 @@ func (q *Queries) ListSupportInbox(ctx context.Context, arg ListSupportInboxPara
 const listTicketMessages = `-- name: ListTicketMessages :many
 SELECT id, ticket_id, tenant_id, author_id, author_name, from_platform, body, created_at FROM support_messages
 WHERE ticket_id = $1 AND tenant_id = $2
-ORDER BY created_at
+ORDER BY created_at, id
 `
 
 type ListTicketMessagesParams struct {
@@ -491,6 +492,7 @@ type OutboxHealthRow struct {
 
 // tenant: none, the platform's own page, for operators.
 // Texts and emails waiting, and those sent or failed in the last day.
+// order: a row for each channel and status.
 func (q *Queries) OutboxHealth(ctx context.Context) ([]OutboxHealthRow, error) {
 	rows, err := q.db.Query(ctx, outboxHealth)
 	if err != nil {
