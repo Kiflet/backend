@@ -35,17 +35,6 @@ const (
 	ChannelMessages = "messages"
 )
 
-// BroadcastSent is the event of a message to every driver on the road, and
-// Broadcast its payload.
-const BroadcastSent = "broadcast.sent"
-
-// Broadcast says whom a message went to; its words stay out of the broker.
-type Broadcast struct {
-	BroadcastID string   `json:"broadcast_id"`
-	SenderID    string   `json:"sender_id"`
-	DriverIDs   []string `json:"driver_ids"`
-}
-
 // Event is a change on the bus, as RabbitMQ carries it.
 type Event struct {
 	Type       string

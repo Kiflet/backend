@@ -105,6 +105,11 @@ What changed in each release, newest first.
   could change places from one look to the next, and a row could be on two pages or
   on none. Each has something last now that settles it, and a test asks it of every
   query.
+- **A dashboard misses nothing in its first instant** (`docs/rewrite.md`, section
+  10). With RabbitMQ, an instance asked for a company's live updates only after the
+  company's first dashboard had connected, so one sent in between went nowhere, and
+  the page showed what was no longer so until the next change. The connection now
+  opens once the updates come, or after three seconds if RabbitMQ is away.
 - **A change that fails because of its alerts says why** (`docs/rewrite.md`,
   section 10). When the alerts of a load couldn't be closed, or the deliveries
   still to review counted, the error was dropped and the change failed at its
@@ -887,6 +892,10 @@ What changed in each release, newest first.
   delivery, with what went wrong in the language of the page. Clients see no
   difference, except that a body that isn't JSON is refused before the link it
   was sent to is looked for.
+- **The messaging module has the messages to every driver** (`docs/rewrite.md`,
+  step 5): who is on the road, what was sent, and sending one. It publishes
+  `broadcast.sent`, and the drivers' feed listens for it like it does for what
+  happens to loads, where sending a message used to write the feed itself.
 - **What the office does with a load is in the shipments module**
   (`docs/rewrite.md`, step 5), the first of its three parts: booking one, from
   a form or a file, changing what was booked, the estimate, giving loads to

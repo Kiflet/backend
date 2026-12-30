@@ -7,10 +7,8 @@
 //
 // Every change a driver's phone must hear of writes an entry, in the
 // transaction of the change: a load that changed or was taken away, a note
-// from the office, a message to every driver. The module writes those for
-// shipment events itself, subscribed to shipment.* on the bus; messages
-// to every driver are added where they are sent (Add), until messaging
-// moves too.
+// from the office, a message to every driver. The module writes them itself,
+// subscribed on the bus to shipment.* and to messaging's broadcast.sent.
 package driversync
 
 import (

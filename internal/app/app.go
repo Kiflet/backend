@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"sync"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -17,6 +18,7 @@ import (
 	fleetapp "github.com/kiflet/backend/internal/modules/fleet/app"
 	identityapp "github.com/kiflet/backend/internal/modules/identity/app"
 	identityhttp "github.com/kiflet/backend/internal/modules/identity/http"
+	messaginghttp "github.com/kiflet/backend/internal/modules/messaging/http"
 	proofapp "github.com/kiflet/backend/internal/modules/proof/app"
 	shipmentsapp "github.com/kiflet/backend/internal/modules/shipments/app"
 	trackingapp "github.com/kiflet/backend/internal/modules/tracking/app"
@@ -118,6 +120,7 @@ func New(cfg *config.Config, raw *pgxpool.Pool, log *slog.Logger, opts Options) 
 		auditOperations:    newAuditLog(cfg, conns.pool, mods),
 		customerOperations: newCustomers(cfg, conns.pool, mods, log), fleetOperations: fleet.operations,
 		identityOperations: people.operations, notifyOperations: notify.operations,
+		messagingOperations: messaginghttp.New(mods.broadcasts, time.Now),
 		proofOperations:     newProofs(cfg, mods, loads),
 		shipmentsOperations: loads.operations, tenancyOperations: newSettings(cfg, mods, notify.wording),
 		trackingOperations: mods.tracking.operations(cfg, loads),

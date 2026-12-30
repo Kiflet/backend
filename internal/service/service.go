@@ -17,6 +17,7 @@ import (
 	"github.com/kiflet/backend/internal/db"
 	"github.com/kiflet/backend/internal/modules/driversync"
 	"github.com/kiflet/backend/internal/modules/identity"
+	"github.com/kiflet/backend/internal/modules/messaging"
 	"github.com/kiflet/backend/internal/modules/shipments"
 	"github.com/kiflet/backend/internal/modules/tenancy"
 	trackingapp "github.com/kiflet/backend/internal/modules/tracking/app"
@@ -67,6 +68,12 @@ type Partitions interface {
 	Drop(ctx context.Context, before time.Time) (int, error)
 }
 
+// Broadcasts are the messages to every driver on the road (messaging/app.Broadcasts).
+type Broadcasts interface {
+	ForDriver(ctx context.Context, conn database.Conn, q messaging.DriverQuery) ([]messaging.Message, error)
+	DeleteOld(ctx context.Context) error
+}
+
 // Deps is everything the services share.
 type Deps struct {
 	Pool *database.Pool
@@ -103,6 +110,8 @@ type Deps struct {
 	// Positions and Partitions are the tracking module's.
 	Positions  Positions
 	Partitions Partitions
+	// Broadcasts are the messaging module's.
+	Broadcasts Broadcasts
 	Log        *slog.Logger
 	// Live tells the companies' dashboards that something changed.
 	Live *live.Updates
@@ -153,7 +162,7 @@ func New(d Deps) *Services {
 		d.Settings.RetainShipments = 365 * 24 * time.Hour
 	}
 	c := &core{pool: d.Pool, direct: d.Direct, q: db.New(d.Pool), log: d.Log, live: d.Live, now: d.Now, cfg: d.Settings, auditLog: d.Audit, companies: d.Companies, sessions: d.Sessions, codes: d.Codes, access: d.Access, users: d.Users, fleet: d.Fleet, shipmentData: d.Shipments, moves: d.Moves, notes: d.Notes, feed: d.Feed, devices: d.Devices, pushes: d.Pushes, texts: d.Texts, emails: d.Emails, proofs: d.Proofs, uploads: d.Uploads,
-		positions: d.Positions, partitions: d.Partitions, bus: d.Bus, work: d.Work}
+		positions: d.Positions, partitions: d.Partitions, broadcasts: d.Broadcasts, bus: d.Bus, work: d.Work}
 
 	s := &Services{}
 	s.Idempotency = idempotency.New(d.Pool, d.Now)
@@ -215,6 +224,7 @@ type core struct {
 	uploads      Uploads
 	positions    Positions
 	partitions   Partitions
+	broadcasts   Broadcasts
 	bus          events.Bus
 	work         *work.Handoff
 }

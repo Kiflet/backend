@@ -1,14 +1,17 @@
 package app
 
 import (
+	"log/slog"
 	"testing"
 
 	"github.com/google/uuid"
 
 	"github.com/kiflet/backend/internal/modules/driversync"
 	"github.com/kiflet/backend/internal/modules/identity"
+	"github.com/kiflet/backend/internal/modules/messaging"
 	"github.com/kiflet/backend/internal/modules/shipments"
 	"github.com/kiflet/backend/internal/platform/database"
+	"github.com/kiflet/backend/internal/platform/events"
 )
 
 func id(b byte) uuid.UUID { return uuid.UUID{b} }
@@ -76,6 +79,17 @@ func TestHonours(t *testing.T) {
 	for seq, want := range map[int64]bool{3: false, 4: true, 10: true, 11: false} {
 		if h.Honours(seq) != want {
 			t.Errorf("Honours(%d) = %v", seq, !want)
+		}
+	}
+}
+
+func TestBroadcastSentToNoOne(t *testing.T) {
+	bus := events.New(false, nil, slog.New(slog.DiscardHandler))
+	New(nil, bus)
+	// Another kind of payload, or no drivers, writes nothing: there is no database here.
+	for _, payload := range []any{"not a broadcast", messaging.Broadcast{ID: id(1)}} {
+		if err := bus.Publish(t.Context(), new(database.Tx), events.Event{Type: messaging.BroadcastSent, Payload: payload}); err != nil {
+			t.Errorf("%v: %v", payload, err)
 		}
 	}
 }

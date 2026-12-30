@@ -85,7 +85,7 @@ the plan, not from those.
   module's transaction takes that transaction as a `database.Conn`
   (`internal/platform/database`; from `internal/service`, `q.Conn()`).
   **Fleet is written the way all of them will be** (`docs/rewrite.md`,
-  section 5), and so are notify, audit, tenancy, identity, tracking and what has moved
+  section 5), and so are notify, audit, tenancy, identity, tracking, messaging and what has moved
   of shipments: the root has types and errors, and whoever calls it declares the
   interface they need (`internal/service/fleet.go`, `identity.go`,
   `messages.go`, `shipments_port.go`). The others still have one interface each
@@ -110,8 +110,9 @@ the plan, not from those.
   uploaded first or not, and the office's review of those held
   (`proof/app.Proofs`, `Uploads`); tracking: the positions that phones send, stored
   in batches (`tracking/app.Positions`) and told to the dashboards every five
-  seconds (`Live`), a load's trail (`Trips`) and the fleet map (`Map`); driversync's
-  feed; notify's texts, email and
+  seconds (`Live`), a load's trail (`Trips`) and the fleet map (`Map`); messaging:
+  the messages to every driver on the road (`messaging/app.Broadcasts`), published
+  as `broadcast.sent`; driversync's feed; notify's texts, email and
   pushes to drivers' phones; and customer: tracking a load by its number, a
   phone's loads, and confirming a delivery (`customer/app.Tracking`, `Lookups`,
   `Confirmations`).

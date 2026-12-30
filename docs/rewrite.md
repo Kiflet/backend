@@ -403,7 +403,7 @@ A module comes after the ones it calls.
 | 4 | **shipments** (done) | 2,388 | 5 | booking, editing, importing, assigning and reopening; then status changes, cancelling and notes; then the list of loads, its file and its saved views; then a load's documents and charges; then its page |
 | 5 | **proof, customer** (done) | 670 | 2 | recording and reviewing a delivery, its pictures and the apps' uploads; then the data of the tracking and confirmation pages |
 | 6 | **tracking** (done) | 624 | 1 | positions, trails, the map |
-| 7 | messaging, driversync | 1,124 | 2 | broadcasts, the driver app's sync |
+| 7 | **messaging** (done), driversync | 1,124 | 2 | messages to every driver on the road; then the driver app's sync |
 | 8 | alerts | 719 | 1 | rules, evaluation, recipients |
 | 9 | integrations | 990 | 1 | API keys, webhooks |
 | 10 | billing | 2,270 | 2 | plans, invoices, payments, the operator's side |

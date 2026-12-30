@@ -34,7 +34,6 @@ type Querier interface {
 	// Likewise a "not collected" alert once the load has left or been rescheduled.
 	AcknowledgeStalePickupAlerts(ctx context.Context) error
 	AddBillingNotice(ctx context.Context, arg AddBillingNoticeParams) (int64, error)
-	AddBroadcastRecipient(ctx context.Context, arg AddBroadcastRecipientParams) error
 	AddSupportMessage(ctx context.Context, arg AddSupportMessageParams) (SupportMessage, error)
 	// tenant: none, a setting for this transaction, not a table.
 	// Lets this transaction change the append-only audit log and shipment
@@ -90,7 +89,6 @@ type Querier interface {
 	// an alert of the same episode was raised before, even if dismissed since:
 	// the unique indexes turn either duplicate into a no-op and no row returns.
 	CreateAlert(ctx context.Context, arg CreateAlertParams) (Alert, error)
-	CreateBroadcast(ctx context.Context, arg CreateBroadcastParams) (Broadcast, error)
 	CreateInvoice(ctx context.Context, arg CreateInvoiceParams) (Invoice, error)
 	CreatePayment(ctx context.Context, arg CreatePaymentParams) (Payment, error)
 	// The people running Kiflet: every company's audit log, support tickets
@@ -105,8 +103,6 @@ type Querier interface {
 	DeleteMessagesToPerson(ctx context.Context, arg DeleteMessagesToPersonParams) error
 	// tenant: none, retention, across every company.
 	DeleteOldAlerts(ctx context.Context, createdAt time.Time) error
-	// tenant: none, retention, across every company.
-	DeleteOldBroadcasts(ctx context.Context, createdAt time.Time) error
 	// tenant: none, retention, across every company.
 	DeleteOldProcessedMessages(ctx context.Context, before time.Time) error
 	// tenant: none, retention, across every company.
@@ -207,17 +203,9 @@ type Querier interface {
 	// The company's active admins with an email address: invoices and billing
 	// notices go to those who confirmed theirs.
 	ListBillingContacts(ctx context.Context, tenantID uuid.UUID) ([]ListBillingContactsRow, error)
-	ListBroadcasts(ctx context.Context, arg ListBroadcastsParams) ([]ListBroadcastsRow, error)
 	ListCompanyTickets(ctx context.Context, tenantID uuid.UUID) ([]ListCompanyTicketsRow, error)
 	// tenant: none, loads the caller has already chosen (one company's, or those past retention), by ID.
 	ListDocumentKeysForShipments(ctx context.Context, ids []uuid.UUID) ([]string, error)
-	// Messages to every driver on the road that reached this driver: those
-	// the driver's feed names (ids), or with none named the newest since a
-	// time, for a full download.
-	ListDriverBroadcasts(ctx context.Context, arg ListDriverBroadcastsParams) ([]ListDriverBroadcastsRow, error)
-	// Active drivers with a shipment assigned or under way: who a message to
-	// "every driver on the road" reaches.
-	ListDriversOnTheRoad(ctx context.Context, tenantID uuid.UUID) ([]ListDriversOnTheRoadRow, error)
 	ListInvoices(ctx context.Context, arg ListInvoicesParams) ([]Invoice, error)
 	// tenant: none, the platform's own page, for operators.
 	// order: a row for each job, by its name.

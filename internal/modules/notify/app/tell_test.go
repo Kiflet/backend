@@ -13,6 +13,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/kiflet/backend/internal/modules/identity"
+	"github.com/kiflet/backend/internal/modules/messaging"
 	"github.com/kiflet/backend/internal/modules/notify"
 	"github.com/kiflet/backend/internal/modules/notify/domain"
 	"github.com/kiflet/backend/internal/modules/notify/store"
@@ -53,11 +54,11 @@ func playedPushes(d *fakeDB, e push.Sender, log *slog.Logger) *Pushes {
 
 func broadcast(t *testing.T, at time.Time, drivers ...string) notify.Event {
 	t.Helper()
-	raw, err := json.Marshal(notify.Broadcast{BroadcastID: "b", DriverIDs: drivers})
+	raw, err := json.Marshal(map[string]any{"broadcast_id": uuid.New(), "driver_ids": drivers})
 	if err != nil {
 		t.Fatal(err)
 	}
-	return notify.Event{Type: notify.BroadcastSent, TenantID: uuid.NewString(), OccurredAt: at, Payload: raw}
+	return notify.Event{Type: messaging.BroadcastSent, TenantID: uuid.NewString(), OccurredAt: at, Payload: raw}
 }
 
 // TestTellWhenDown: only the events that mean something to a driver are tried

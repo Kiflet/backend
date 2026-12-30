@@ -181,7 +181,7 @@ This repository stops serving HTML. Its only HTTP surfaces are `/api/v1/*`
 | `sync.go` (the protocol, the feed, the devices) | driversync: the driver app's sync, calling shipments, proof, messaging and tracking | phase 1 (the feed), phase 3 |
 | `pod.go`, `media.go` | proof | phase 3 (uploads), the rewrite (done) |
 | `tracking.go`, `sync.go` (positions) | tracking | the rewrite (done); the rest with phase 3 |
-| broadcasts and driver messages (`dispatch.go`, `sync.go`; the messages are rows in `shipment_events`) | messaging, writing through shipments | phase 3 |
+| broadcasts and driver messages (`dispatch.go`, `sync.go`; the messages are rows in `shipment_events`) | messaging (done), and shipments for those about a load | phase 3 |
 | `sms.go`, `mail.go`, `notify.go`; push, which is new | notify | phase 3 (push), the rewrite (done) |
 | `shipment.go`, `shipment_status.go`, `shipment_files.go`, `shipment_import.go`, `dispatch.go`, `convert.go` | shipments | phase 3 (moves from the driver), phase 4 (wave 5) |
 | `auth.go`, `accounts.go`, `users.go`, `verification.go` | identity (the rest), fleet (driver profile fields) | phase 3 (the driver's sign-in, devices), phase 4 (waves 2 to 4) |
@@ -358,8 +358,7 @@ with its tests; the IDs are the audit's.
    - a subscriber within the transaction on `shipment.*` writes the
      entries for the load's driver, and a removal for the driver it was
      taken from, and the office's notes for the driver they address;
-     broadcasts write theirs where they are sent, until messaging moves
-     (phase 3); the profile is sent when a digest in the cursor differs;
+     another on `broadcast.sent`, for the messages to every driver; the profile is sent when a digest in the cursor differs;
    - the sync reads the entries after the cursor and sends each changed
      load's current state once, the removals with their reasons, and the
      new messages, with `more` when there are more; a full download

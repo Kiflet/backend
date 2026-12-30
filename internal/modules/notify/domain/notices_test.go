@@ -8,6 +8,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/kiflet/backend/internal/modules/messaging"
 	"github.com/kiflet/backend/internal/modules/notify"
 	"github.com/kiflet/backend/internal/modules/shipments"
 	"github.com/kiflet/backend/internal/platform/text"
@@ -119,11 +120,11 @@ func TestNoticesOf(t *testing.T) {
 }
 
 func TestNoticesOfOtherEvents(t *testing.T) {
-	got, err := NoticesOf(event(t, notify.BroadcastSent, notify.Broadcast{
-		BroadcastID: "b", DriverIDs: []string{abebe.String(), sara.String()},
-	}))
+	sent := messaging.Broadcast{ID: uuid.New(), DriverIDs: []uuid.UUID{abebe, sara}}
+	got, err := NoticesOf(event(t, messaging.BroadcastSent, sent))
 	want := []Notice{
-		{Driver: abebe, Kind: notify.PushMessage, About: "b"}, {Driver: sara, Kind: notify.PushMessage, About: "b"},
+		{Driver: abebe, Kind: notify.PushMessage, About: sent.ID.String()},
+		{Driver: sara, Kind: notify.PushMessage, About: sent.ID.String()},
 	}
 	if err != nil || !slices.Equal(got, want) {
 		t.Errorf("a message to every driver: %+v (%v)", got, err)
@@ -141,8 +142,8 @@ func TestNoticesOfOtherEvents(t *testing.T) {
 		"nor was the one before": event(t, "shipment.unassigned", shipments.Changed{
 			ShipmentID: load, Type: "unassigned", PreviousDriverID: "abebe",
 		}),
-		"a message that isn't one":     event(t, notify.BroadcastSent, []int{}),
-		"a message to who isn't there": event(t, notify.BroadcastSent, notify.Broadcast{DriverIDs: []string{"abebe"}}),
+		"a message that isn't one":     event(t, messaging.BroadcastSent, []int{}),
+		"a message to who isn't there": event(t, messaging.BroadcastSent, map[string]any{"driver_ids": []string{"abebe"}}),
 	} {
 		if got, err := NoticesOf(e); err == nil {
 			t.Errorf("%s: %+v, want an error", name, got)

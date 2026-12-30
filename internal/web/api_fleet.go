@@ -11,7 +11,6 @@ import (
 
 	apihttp "github.com/kiflet/backend/internal/http"
 	"github.com/kiflet/backend/internal/modules/driversync"
-	"github.com/kiflet/backend/internal/modules/shipments/domain"
 	"github.com/kiflet/backend/internal/platform/api"
 	"github.com/kiflet/backend/internal/platform/text"
 	"github.com/kiflet/backend/internal/service"
@@ -32,8 +31,8 @@ func (s *Server) mountFleetAPI(r chi.Router) {
 		r.Get("/drivers/{id}/reports/{report}", s.ops.GetDriverReport)
 		r.With(apihttp.ReadablePages).Get("/vehicles", s.ops.ListVehicles)
 		r.Get("/vehicles/{id}", s.ops.GetVehicle)
-		r.Get("/broadcasts", s.apiBroadcasts)
-		r.Post("/broadcasts", asStaff(s.replays.Once(s.apiSendBroadcast)))
+		r.Get("/broadcasts", s.ops.ListBroadcasts)
+		r.Post("/broadcasts", asStaff(s.replays.Once(s.ops.SendBroadcast)))
 
 		r.Group(func(r chi.Router) {
 			r.Use(s.requireAPIRole((*service.Principal).CanManageFleet))
@@ -163,48 +162,4 @@ func renameFields(err error, names map[string]string) error {
 		out.Fields[name(f)] = m
 	}
 	return &out
-}
-
-// ---------------------------------------------------------------------------
-// Messages to every driver on the road
-// ---------------------------------------------------------------------------
-
-func (s *Server) apiBroadcasts(w http.ResponseWriter, r *http.Request) {
-	p := principal(r)
-	drivers, err := s.svc.Shipments.DriversOnTheRoad(r.Context(), p.TenantID)
-	if err != nil {
-		s.apiError(w, r, err)
-		return
-	}
-	sent, err := s.svc.Shipments.Broadcasts(r.Context(), p.TenantID)
-	if err != nil {
-		s.apiError(w, r, err)
-		return
-	}
-	now := time.Now()
-	out := api.Broadcasts{Recipients: make([]api.BroadcastRecipient, len(drivers)), QuickMessages: domain.QuickMessages, Sent: make([]api.Broadcast, len(sent))}
-	for i, d := range drivers {
-		out.Recipients[i] = api.BroadcastRecipient{
-			Id: d.ID, Name: d.FullName, Connection: connection(d.LastSyncAt), LastSyncAt: apihttp.UTC(d.LastSyncAt),
-			Loads: int(d.Shipments), BySms: service.TextedToo(d, now),
-		}
-	}
-	for i, b := range sent {
-		out.Sent[i] = api.Broadcast{Id: b.ID, Body: b.Body, Sender: b.SenderName, At: b.CreatedAt.UTC(), Drivers: int(b.Recipients), BySms: int(b.BySms)}
-	}
-	writeJSON(w, http.StatusOK, out)
-}
-
-func (s *Server) apiSendBroadcast(w http.ResponseWriter, r *http.Request) {
-	var in api.NewBroadcast
-	if err := decodeJSON(r, &in); err != nil {
-		s.apiError(w, r, err)
-		return
-	}
-	res, err := s.svc.Shipments.Broadcast(r.Context(), actor(r), in.Body)
-	if err != nil {
-		s.apiError(w, r, err)
-		return
-	}
-	writeJSON(w, http.StatusCreated, api.BroadcastSent{Drivers: res.Drivers, BySms: res.BySMS})
 }
