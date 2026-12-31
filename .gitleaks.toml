@@ -27,6 +27,9 @@ regexes = [
   '''const passwordAlphabet = "''',
   # A request ID in a test of the retired API package.
   '''middleware\.RequestIDKey, "paginated-req-789"''',
+  # The example secret of the Standard Webhooks specification, which the
+  # integrations module's tests sign with.
+  '''"whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw"''',
   # Example tokens, cut short, in an old version of the test guide.
   '''"(access|refresh)_token": "eyJhbGciOiJSUzI1NiIs\.\.\."''',
 ]
