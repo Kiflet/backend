@@ -2,10 +2,10 @@
 # integration tests together, in percent: make cover checks it, and CI
 # fails below it. Written by make coverage-floor, which only raises it.
 cmd/sandbox 0.0
-cmd/server 0.0
-internal/app 85.1
+cmd/server 3.6
+internal/app 88.7
 internal/http 98.0
-internal/http/server 89.5
+internal/http/server 92.0
 internal/modules/alerts/app 99.0
 internal/modules/alerts/domain 99.0
 internal/modules/alerts/http 97.9
@@ -53,7 +53,7 @@ internal/modules/notify 99.0
 internal/modules/notify/app 93.5
 internal/modules/notify/domain 99.0
 internal/modules/notify/http 99.0
-internal/modules/notify/store 83.3
+internal/modules/notify/store 87.4
 internal/modules/proof 99.0
 internal/modules/proof/app 99.0
 internal/modules/proof/domain 97.2
@@ -102,6 +102,8 @@ internal/platform/text 99.0
 internal/platform/versions 99.0
 internal/platform/work 99.0
 internal/sandbox 83.0
+internal/tools/apisurface 0.0
+migrations 80.8
 pkg/broker 78.8
 pkg/console 99.0
 pkg/filebackup 91.5
@@ -117,3 +119,4 @@ pkg/storage 94.8
 pkg/storage/garage 83.1
 pkg/tracing 82.0
 pkg/websocket 96.3
+tests/parity 94.1
