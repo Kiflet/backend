@@ -61,7 +61,10 @@ func TestParity(t *testing.T) {
 	for _, a := range []*app{r.old, r.new} {
 		r.kept[a] = map[string]string{
 			"now": now.Format(time.RFC3339), "earlier": now.Add(-10 * time.Minute).Format(time.RFC3339), "before": now.Add(-20 * time.Minute).Format(time.RFC3339),
-			"png": base64.StdEncoding.EncodeToString([]byte(png)), "png_size": strconv.Itoa(len(png)), "png_md5": hex.EncodeToString(digest[:]), "png_md5_64": base64.StdEncoding.EncodeToString(digest[:]),
+			"tomorrow": now.AddDate(0, 0, 1).Format(time.DateOnly), "in_a_week": now.AddDate(0, 0, 7).Format(time.DateOnly),
+			"in_ten_days": now.AddDate(0, 0, 10).Format(time.DateOnly), "in_two_weeks": now.AddDate(0, 0, 14).Format(time.DateOnly),
+			"in_half_a_year": now.AddDate(0, 6, 0).Format(time.DateOnly),
+			"png":            base64.StdEncoding.EncodeToString([]byte(png)), "png_size": strconv.Itoa(len(png)), "png_md5": hex.EncodeToString(digest[:]), "png_md5_64": base64.StdEncoding.EncodeToString(digest[:]),
 		}
 		r.cookies[a] = map[string]map[string]string{}
 	}

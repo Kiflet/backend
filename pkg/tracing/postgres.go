@@ -47,14 +47,17 @@ type asked struct {
 	err  error // the first of a batch's queries to fail
 }
 
+// ask begins the span of a query.
 func ask(ctx context.Context, sql string) context.Context {
 	if !trace.SpanFromContext(ctx).IsRecording() {
 		return ctx
 	}
-	ctx, span := tracer().Start(ctx, "query "+queryName(sql), trace.WithSpanKind(trace.SpanKindClient), trace.WithAttributes(inPostgres))
+	ctx, span := tracer().Start(ctx, "query "+queryName(sql),
+		trace.WithSpanKind(trace.SpanKindClient), trace.WithAttributes(inPostgres))
 	return context.WithValue(ctx, queryKey{}, &asked{span: span})
 }
 
+// answered ends it.
 func answered(ctx context.Context, err error) {
 	q, ok := ctx.Value(queryKey{}).(*asked)
 	if !ok {
@@ -104,10 +107,13 @@ func (Postgres) TraceBatchEnd(ctx context.Context, _ *pgx.Conn, b pgx.TraceBatch
 }
 
 // TraceAcquireStart notes when waiting for a connection began.
-func (Postgres) TraceAcquireStart(ctx context.Context, _ *pgxpool.Pool, _ pgxpool.TraceAcquireStartData) context.Context {
+func (Postgres) TraceAcquireStart(
+	ctx context.Context, _ *pgxpool.Pool, _ pgxpool.TraceAcquireStartData,
+) context.Context {
 	if !trace.SpanFromContext(ctx).IsRecording() {
 		return ctx
 	}
+	//nolint:forbidigo // a span's beginning, as the tracer's own
 	return context.WithValue(ctx, acquireKey{}, time.Now())
 }
 
@@ -117,7 +123,8 @@ func (Postgres) TraceAcquireEnd(ctx context.Context, _ *pgxpool.Pool, a pgxpool.
 	if !ok || (a.Err == nil && time.Since(since) < waitWorthTelling) {
 		return
 	}
-	_, span := tracer().Start(ctx, "wait for a connection", trace.WithTimestamp(since), trace.WithAttributes(inPostgres))
+	_, span := tracer().Start(ctx, "wait for a connection",
+		trace.WithTimestamp(since), trace.WithAttributes(inPostgres))
 	End(span, a.Err)
 }
 

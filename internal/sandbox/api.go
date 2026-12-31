@@ -46,11 +46,12 @@ func (s *Sandbox) api(mux *http.ServeMux) {
 	})
 	mux.HandleFunc("POST /api/held/{id}", s.apiHeld)
 	mux.HandleFunc("GET /api/events", func(w http.ResponseWriter, r *http.Request) {
-		after, _ := strconv.Atoi(r.URL.Query().Get("after"))
+		after, _ := strconv.Atoi(r.URL.Query().Get("after")) //nolint:errcheck // all of them, unless it is a number
 		writeJSON(w, http.StatusOK, s.eventsAfter(after, r.URL.Query().Get("service")))
 	})
 }
 
+// apiError answers with what is wrong, and what else is known of it.
 func apiError(w http.ResponseWriter, status int, msg string, extra map[string]any) {
 	body := map[string]any{"error": msg}
 	for k, v := range extra {
@@ -192,7 +193,8 @@ func (s *Sandbox) apiCBEBirrPay(w http.ResponseWriter, r *http.Request) {
 	}
 	if req.Amount == 0 {
 		if req.Amount, err = parseAmount(bill.Amount); err != nil {
-			apiError(w, http.StatusBadGateway, "the bill's amount can't be read: "+bill.Amount, map[string]any{"bill": bill})
+			apiError(w, http.StatusBadGateway,
+				"the bill's amount can't be read: "+bill.Amount, map[string]any{"bill": bill})
 			return
 		}
 	}

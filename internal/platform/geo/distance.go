@@ -2,10 +2,11 @@ package geo
 
 import (
 	"math"
-	"sort"
+	"slices"
 	"time"
 )
 
+// earthRadiusMeters is the mean radius.
 const earthRadiusMeters = 6371000.0
 
 // DistanceMeters is the great-circle distance between two coordinates.
@@ -60,8 +61,7 @@ const (
 // accounts for the particular road, border and customer.
 func EstimateTransit(fromLat, fromLng, toLat, toLng float64, historyHours []float64) time.Duration {
 	if len(historyHours) >= MinHistorySamples {
-		sorted := append([]float64(nil), historyHours...)
-		sort.Float64s(sorted)
+		sorted := slices.Sorted(slices.Values(historyHours))
 		mid := len(sorted) / 2
 		median := sorted[mid]
 		if len(sorted)%2 == 0 {

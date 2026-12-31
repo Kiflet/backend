@@ -1,6 +1,7 @@
 package broker
 
 import (
+	"errors"
 	"net"
 	"strings"
 	"sync"
@@ -71,7 +72,7 @@ func TestChannelDoesNotWait(t *testing.T) {
 		}
 	}
 	b.Close()
-	if _, err := b.channel(); err != errClosed { // returned as it is
+	if _, err := b.channel(); !errors.Is(err, errClosed) {
 		t.Errorf("closed: %v", err)
 	}
 }

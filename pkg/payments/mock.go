@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"net/http"
 	"strconv"
-	"strings"
 )
 
 // Mock imitates a checkout provider without taking money. Its checkout page
@@ -29,17 +28,23 @@ func NewMock(code, label string, secret []byte, promptURL func(string) string) *
 	return &Mock{code: code, label: label, secret: m.Sum(nil), promptURL: promptURL}
 }
 
-func (m *Mock) Code() string  { return m.code }
-func (m *Mock) Label() string { return m.label }
-func (*Mock) Mock() bool      { return true }
-func (*Mock) Flow() Flow      { return FlowCheckout }
+// Code is Provider's.
+func (m *Mock) Code() string { return m.code }
 
+// Label is Provider's.
+func (m *Mock) Label() string { return m.label }
+
+// Mock is Provider's.
+func (*Mock) Mock() bool { return true }
+
+// Flow is Provider's.
+func (*Mock) Flow() Flow { return FlowCheckout }
+
+// Start is Starter's. Nothing is asked of anyone.
 func (m *Mock) Start(_ context.Context, c Charge) (Checkout, error) {
-	b := make([]byte, 6)
-	if _, err := rand.Read(b); err != nil {
-		return Checkout{}, err
-	}
-	return Checkout{ProviderRef: "MOCK-" + strings.ToUpper(hex.EncodeToString(b)), RedirectURL: m.promptURL(c.Reference)}, nil
+	var id [6]byte
+	rand.Read(id[:])
+	return Checkout{ProviderRef: fmt.Sprintf("MOCK-%X", id), RedirectURL: m.promptURL(c.Reference)}, nil
 }
 
 // Sign returns the signature a notification with these values carries.
@@ -84,8 +89,7 @@ func (m *Mock) Handler(l Ledger, fail ErrorWriter) http.Handler {
 			fail(w, r, err)
 			return
 		}
-		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`{"ok":true}`))
+		writeJSON(w, map[string]bool{"ok": true})
 	})
 	return mux
 }

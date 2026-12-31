@@ -3,7 +3,7 @@
 package geo
 
 import (
-	"sort"
+	"slices"
 	"strings"
 )
 
@@ -149,7 +149,7 @@ func OtherNames(name string) []string {
 		}
 		out = append(out, strings.Join(words, " "))
 	}
-	sort.Strings(out)
+	slices.Sort(out)
 	return out
 }
 
@@ -166,9 +166,8 @@ func Lookup(name string) (Place, bool) {
 
 // Places returns every known place, sorted by name, for pickers.
 func Places() []Place {
-	out := make([]Place, len(places))
-	copy(out, places)
-	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
+	out := slices.Clone(places)
+	slices.SortFunc(out, func(a, b Place) int { return strings.Compare(a.Name, b.Name) })
 	return out
 }
 
@@ -201,7 +200,7 @@ func Regions() []Region {
 		r.South, r.West, r.North, r.East = r.South-regionPad, r.West-regionPad, r.North+regionPad, r.East+regionPad
 		out = append(out, *r)
 	}
-	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
+	slices.SortFunc(out, func(a, b Region) int { return strings.Compare(a.Name, b.Name) })
 	return out
 }
 

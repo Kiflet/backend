@@ -105,7 +105,7 @@ func New(cfg *config.Config, raw *pgxpool.Pool, log *slog.Logger, opts Options) 
 	}
 	out := opts.Console
 	if out == nil {
-		out = console.New(os.Stdout)
+		out = console.New(os.Stdout, time.Now)
 	}
 	outside, err := newProviders(cfg, out, log)
 	if err != nil {
@@ -115,12 +115,12 @@ func New(cfg *config.Config, raw *pgxpool.Pool, log *slog.Logger, opts Options) 
 	if err != nil {
 		return nil, err
 	}
-	hub := websocket.NewHub(component(log, "live"))
+	hub := websocket.NewHub(time.Now, component(log, "live"))
 	go hub.Run()
 
 	// The bus writes every event to the outbox when RabbitMQ is there to
 	// carry it on; without it nothing would read them.
-	bus := events.New(conns.broker != nil, nil, log)
+	bus := events.New(conns.broker != nil, time.Now, log)
 	queues := newQueues(cfg.Queues, conns.broker)
 	handoff := newHandoff(cfg.Roles, queues, conns, log)
 	mods := newModules(cfg, conns.pool, bus, handoff, outside, log)

@@ -7,6 +7,7 @@ import (
 )
 
 const (
+	// first is the wait after a loss, which doubles with each failure up to longest.
 	first   = time.Second
 	longest = 30 * time.Second
 	// held is how long a connection must have lasted for its loss to be news,
@@ -22,7 +23,7 @@ const (
 func Keep(ctx context.Context, run func(context.Context) error, lost func(err error, wait time.Duration)) {
 	wait := first
 	for ctx.Err() == nil {
-		began := time.Now()
+		began := time.Now() //nolint:forbidigo // a measure of time gone by, not a date
 		err := run(ctx)
 		if ctx.Err() != nil {
 			return

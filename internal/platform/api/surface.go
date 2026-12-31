@@ -3,6 +3,7 @@ package api
 import (
 	"encoding/json"
 	"errors"
+	"maps"
 	"slices"
 	"strings"
 
@@ -62,7 +63,10 @@ func keyOnly(sec *openapi3.SecurityRequirements) *openapi3.SecurityRequirements 
 	if sec == nil || len(*sec) < 2 {
 		return sec
 	}
-	kept := slices.DeleteFunc(slices.Clone(*sec), func(r openapi3.SecurityRequirement) bool { _, ok := r["sessionCookie"]; return ok })
+	kept := slices.DeleteFunc(slices.Clone(*sec), func(r openapi3.SecurityRequirement) bool {
+		_, session := r["sessionCookie"]
+		return session
+	})
 	if len(kept) == 1 {
 		return nil
 	}
@@ -72,89 +76,99 @@ func keyOnly(sec *openapi3.SecurityRequirements) *openapi3.SecurityRequirements 
 // prune leaves out the components that nothing left in spec uses, directly
 // or through another component.
 func prune(spec *openapi3.T) error {
-	raw, err := json.Marshal(spec)
-	if err != nil {
-		return err
-	}
-	var doc map[string]any
-	if err := json.Unmarshal(raw, &doc); err != nil {
-		return err
-	}
-	components, _ := doc["components"].(map[string]any)
-	delete(doc, "components")
-
-	// What is used: every $ref from outside the components, then from the
-	// components those name, until there are no more.
-	used := map[string]bool{}
-	var walk func(v any)
-	walk = func(v any) {
-		switch v := v.(type) {
-		case map[string]any:
-			if ref, ok := v["$ref"].(string); ok {
-				name, ok := strings.CutPrefix(ref, "#/components/")
-				if ok && !used[name] {
-					used[name] = true
-					kind, key, _ := strings.Cut(name, "/")
-					if group, ok := components[kind].(map[string]any); ok {
-						walk(group[key])
-					}
-				}
-			}
-			for _, x := range v {
-				walk(x)
-			}
-		case []any:
-			for _, x := range v {
-				walk(x)
-			}
-		}
-	}
-	walk(doc)
-	// Security schemes are named by requirements, not referenced.
-	var requirements []openapi3.SecurityRequirements
-	requirements = append(requirements, spec.Security)
-	for _, item := range spec.Paths.Map() {
-		for _, op := range item.Operations() {
-			if op.Security != nil {
-				requirements = append(requirements, *op.Security)
-			}
-		}
-	}
-	for _, reqs := range requirements {
-		for _, req := range reqs {
-			for name := range req {
-				used["securitySchemes/"+name] = true
-			}
-		}
-	}
-
 	c := spec.Components
 	if c == nil {
 		return nil
 	}
-	keep := func(kind string, names []string, drop func(string)) {
-		for _, n := range names {
-			if !used[kind+"/"+n] {
-				drop(n)
-			}
+	used, err := referenced(spec)
+	if err != nil {
+		return err
+	}
+	// Security schemes are named by requirements, not referenced.
+	for _, requirement := range requirements(spec) {
+		for name := range requirement {
+			used["securitySchemes/"+name] = true
 		}
 	}
-	keep("schemas", keys(c.Schemas), func(n string) { delete(c.Schemas, n) })
-	keep("parameters", keys(c.Parameters), func(n string) { delete(c.Parameters, n) })
-	keep("headers", keys(c.Headers), func(n string) { delete(c.Headers, n) })
-	keep("requestBodies", keys(c.RequestBodies), func(n string) { delete(c.RequestBodies, n) })
-	keep("responses", keys(c.Responses), func(n string) { delete(c.Responses, n) })
-	keep("securitySchemes", keys(c.SecuritySchemes), func(n string) { delete(c.SecuritySchemes, n) })
-	keep("examples", keys(c.Examples), func(n string) { delete(c.Examples, n) })
-	keep("links", keys(c.Links), func(n string) { delete(c.Links, n) })
-	keep("callbacks", keys(c.Callbacks), func(n string) { delete(c.Callbacks, n) })
+	keepUsed(used, "schemas", c.Schemas)
+	keepUsed(used, "parameters", c.Parameters)
+	keepUsed(used, "headers", c.Headers)
+	keepUsed(used, "requestBodies", c.RequestBodies)
+	keepUsed(used, "responses", c.Responses)
+	keepUsed(used, "securitySchemes", c.SecuritySchemes)
+	keepUsed(used, "examples", c.Examples)
+	keepUsed(used, "links", c.Links)
+	keepUsed(used, "callbacks", c.Callbacks)
 	return nil
 }
 
-func keys[V any](m map[string]V) []string {
-	out := make([]string, 0, len(m))
-	for k := range m {
-		out = append(out, k)
+// keepUsed leaves in components of a kind only those that are used.
+func keepUsed[M ~map[string]V, V any](used map[string]bool, kind string, components M) {
+	maps.DeleteFunc(components, func(name string, _ V) bool { return !used[kind+"/"+name] })
+}
+
+// requirements are what callers must show, for the whole of spec and for each operation.
+func requirements(spec *openapi3.T) []openapi3.SecurityRequirement {
+	all := slices.Clone(spec.Security)
+	for _, item := range spec.Paths.Map() {
+		for _, op := range item.Operations() {
+			if op.Security != nil {
+				all = append(all, *op.Security...)
+			}
+		}
 	}
-	return out
+	return all
+}
+
+// referenced are the components that spec's paths and webhooks refer to, and those that these
+// refer to in turn, as "schemas/Shipment".
+func referenced(spec *openapi3.T) (map[string]bool, error) {
+	raw, err := json.Marshal(spec)
+	if err != nil {
+		return nil, err
+	}
+	var doc map[string]any
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		return nil, err
+	}
+	refs := references{used: map[string]bool{}}
+	refs.components, _ = doc["components"].(map[string]any)
+	delete(doc, "components")
+	refs.follow(doc)
+	return refs.used, nil
+}
+
+// references follows the $refs of a specification.
+type references struct {
+	components map[string]any
+	used       map[string]bool
+}
+
+func (r references) follow(v any) {
+	switch v := v.(type) {
+	case map[string]any:
+		if ref, ok := v["$ref"].(string); ok {
+			r.use(ref)
+		}
+		for _, inside := range v {
+			r.follow(inside)
+		}
+	case []any:
+		for _, inside := range v {
+			r.follow(inside)
+		}
+	}
+}
+
+// use notes the component that ref names, and follows what that one refers to.
+func (r references) use(ref string) {
+	name, ok := strings.CutPrefix(ref, "#/components/")
+	if !ok || r.used[name] {
+		return
+	}
+	r.used[name] = true
+	kind, key, _ := strings.Cut(name, "/")
+	if group, ok := r.components[kind].(map[string]any); ok {
+		r.follow(group[key])
+	}
 }

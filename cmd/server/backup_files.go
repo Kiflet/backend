@@ -125,8 +125,8 @@ func readFile[T any](name string, read func(io.Reader) (T, error)) (T, error) {
 }
 
 // backupStore is the app's bucket, as the scripts name it.
-func backupStore() (*storage.S3Storage, error) {
-	return storage.NewS3Storage(storage.S3Config{
+func backupStore() (*storage.S3, error) {
+	return storage.NewS3(storage.S3Config{
 		Bucket:         os.Getenv("STORE_S3_BUCKET"),
 		Region:         os.Getenv("STORE_S3_REGION"),
 		Endpoint:       os.Getenv("STORE_S3_ENDPOINT"),

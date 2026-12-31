@@ -127,7 +127,7 @@ func TestS3Storage(t *testing.T) {
 	ctx := context.Background()
 	s := objectStoreFor(t)
 	cfg := storage.S3Config{Bucket: s.bucket, Region: "garage", Endpoint: s.endpoint, AccessKey: s.access, Secret: s.secret, ForcePathStyle: true}
-	store, err := storage.NewS3Storage(cfg)
+	store, err := storage.NewS3(cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -157,7 +157,7 @@ func TestS3Storage(t *testing.T) {
 
 	wrong := cfg
 	wrong.Secret = randomHex(32)
-	other, err := storage.NewS3Storage(wrong)
+	other, err := storage.NewS3(wrong)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -166,7 +166,7 @@ func TestS3Storage(t *testing.T) {
 	}
 	region := cfg
 	region.Region = "us-east-1"
-	if other, err = storage.NewS3Storage(region); err != nil {
+	if other, err = storage.NewS3(region); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := other.Upload(ctx, "tenant/x.png", strings.NewReader("x"), "image/png"); err == nil {
@@ -180,7 +180,7 @@ func TestS3Storage(t *testing.T) {
 func TestPresignedURLs(t *testing.T) {
 	ctx := context.Background()
 	s := objectStoreFor(t)
-	store, err := storage.NewS3Storage(storage.S3Config{
+	store, err := storage.NewS3(storage.S3Config{
 		Bucket: s.bucket, Region: "garage", Endpoint: s.endpoint, AccessKey: s.access, Secret: s.secret, ForcePathStyle: true,
 	})
 	if err != nil {
@@ -238,7 +238,7 @@ func TestPresignedURLs(t *testing.T) {
 	}
 
 	// The public endpoint is the one URLs are signed for.
-	public, err := storage.NewS3Storage(storage.S3Config{
+	public, err := storage.NewS3(storage.S3Config{
 		Bucket: s.bucket, Region: "garage", Endpoint: s.endpoint, AccessKey: s.access, Secret: s.secret, ForcePathStyle: true,
 		PublicEndpoint: "https://files.example.et",
 	})

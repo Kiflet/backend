@@ -18,7 +18,7 @@ import (
 
 // happen publishes events in one transaction, and commits it.
 func (p *played) happen(ctx context.Context, all ...events.Event) error {
-	bus := events.New(false, nil, slog.New(slog.DiscardHandler))
+	bus := events.New(false, time.Now, slog.New(slog.DiscardHandler))
 	NewFeed(p, bus, p.clock)
 	return database.Run(ctx, p, func(ctx context.Context, tx *database.Tx) error {
 		for _, e := range all {
@@ -79,7 +79,7 @@ func TestFeedOfNothing(t *testing.T) {
 
 func TestDeleteOldEntries(t *testing.T) {
 	p := onDuty()
-	f := NewFeed(p, events.New(false, nil, slog.New(slog.DiscardHandler)), p.clock)
+	f := NewFeed(p, events.New(false, time.Now, slog.New(slog.DiscardHandler)), p.clock)
 	if n, err := f.DeleteOld(t.Context()); err != nil || n != 3 {
 		t.Errorf("deleted %d, %v", n, err)
 	}

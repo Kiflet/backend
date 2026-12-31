@@ -221,7 +221,7 @@ func newEnv(t *testing.T, options ...func(*setup)) *env {
 	if os.Getenv("TEST_LOG") != "" { // the server's log, to see why a request failed
 		log = logger.New(logger.Options{Text: true, Output: os.Stderr})
 	}
-	inbox := console.New(nil)
+	inbox := console.New(nil, time.Now)
 	a, err := app.New(cfg, s.pool, log, app.Options{Console: inbox, NoJobs: !s.jobs})
 	if err != nil {
 		t.Fatal(err)

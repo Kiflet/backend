@@ -1,4 +1,5 @@
-// Package sms is a package that will be used to handle the text messages logic
+// Package sms hands text messages to whoever carries them to phones: a gateway in
+// production, or the terminal in development.
 package sms
 
 import (
@@ -6,92 +7,74 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"strings"
+	"time"
 
 	"github.com/kiflet/backend/pkg/console"
 )
 
-type MessageType string
-
-const (
-	MessageTypeOTP          MessageType = "otp"
-	MessageTypeNotification MessageType = "notification"
-	MessageTypeAlert        MessageType = "alert"
-)
-
-type ProviderType string
-
-const (
-	ProviderEthioTelecom ProviderType = "ethiotelecom"
-	ProviderMock         ProviderType = "mock"
-)
-
 var (
+	// ErrInvalidPhone is a number that can't be an Ethiopian mobile's.
 	ErrInvalidPhone = errors.New("invalid phone number format")
 	// ErrRejected is a message the gateway will never take, such as one to
 	// a number it doesn't serve. Sending it again won't help.
 	ErrRejected = errors.New("the gateway rejected the message")
 )
 
-type SMSProvider interface {
+// Provider carries messages to phones.
+type Provider interface {
+	Name() string
 	// Send hands a message to the gateway and returns the gateway's ID for
 	// it, which its delivery report names. Each call is one attempt.
-	Send(ctx context.Context, to, message string, msgType MessageType) (string, error)
-	Name() string
+	Send(ctx context.Context, to, message string) (string, error)
 }
 
+// Config selects and configures a provider.
 type Config struct {
-	Provider             ProviderType
-	EthioTelecomAPIURL   string
-	EthioTelecomAPIKey   string
-	EthioTelecomSenderID string
-	// Console is where the mock provider prints messages.
+	// Provider is "ethiotelecom" or "mock".
+	Provider     string
+	EthioTelecom EthioTelecomConfig
+	// Console is where the stand-in prints messages.
 	Console *console.Console
+	Now     func() time.Time
 }
 
-// NewProvider returns the configured provider. Opt-outs, pacing and retries
-// across restarts are the caller's: Kiflet's outbox handles them.
-func NewProvider(cfg Config, log *slog.Logger) (SMSProvider, error) {
+// New returns the configured provider. Opt-outs, pacing and retries across
+// restarts are the caller's: Kiflet's outbox handles them.
+func New(cfg Config, log *slog.Logger) (Provider, error) {
 	switch cfg.Provider {
-	case ProviderEthioTelecom:
-		if cfg.EthioTelecomAPIURL == "" || cfg.EthioTelecomAPIKey == "" {
+	case "ethiotelecom":
+		if cfg.EthioTelecom.URL == "" || cfg.EthioTelecom.APIKey == "" {
 			return nil, errors.New("missing Ethio Telecom configuration")
 		}
-		return NewEthioTelecomProvider(cfg.EthioTelecomAPIURL, cfg.EthioTelecomAPIKey, cfg.EthioTelecomSenderID, log), nil
-	case ProviderMock:
-		p := NewMockProvider(log)
-		p.Console = cfg.Console
-		return p, nil
+		return NewEthioTelecom(cfg.EthioTelecom, cfg.Now, log), nil
+	case "mock":
+		return NewMock(cfg.Console), nil
 	default:
 		return nil, fmt.Errorf("unknown SMS provider: %s", cfg.Provider)
 	}
 }
 
-func NormalizeEthiopianPhone(phone string) (string, error) {
-	if len(phone) == 0 {
-		return "", ErrInvalidPhone
-	}
-
-	if len(phone) >= 4 && phone[:4] == "+251" {
-		if len(phone) != 13 {
-			return "", ErrInvalidPhone
+// international is a mobile number as gateways take it (+251…), from any of the forms that
+// people write it in.
+func international(number string) (string, error) {
+	begins := func(prefixes ...string) bool {
+		for _, p := range prefixes {
+			if strings.HasPrefix(number, p) {
+				return true
+			}
 		}
-		return phone, nil
+		return false
 	}
-
-	if len(phone) >= 3 && phone[:3] == "251" {
-		if len(phone) != 12 {
-			return "", ErrInvalidPhone
-		}
-		return "+" + phone, nil
+	switch {
+	case len(number) == 13 && begins("+251"):
+		return number, nil
+	case len(number) == 12 && begins("251"):
+		return "+" + number, nil
+	case len(number) == 10 && begins("09", "07"):
+		return "+251" + number[1:], nil
+	case len(number) == 9 && begins("9", "7"):
+		return "+251" + number, nil
 	}
-
-	if len(phone) == 10 && (phone[:2] == "09" || phone[:2] == "07") {
-		return "+251" + phone[1:], nil
-	}
-
-	if len(phone) == 9 && (phone[0] == '9' || phone[0] == '7') {
-		return "+251" + phone, nil
-	}
-
 	return "", ErrInvalidPhone
 }

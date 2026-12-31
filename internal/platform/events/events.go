@@ -75,24 +75,24 @@ var _ Bus = (*InProcess)(nil)
 
 // New is a bus. With outbox, every event is written to event_outbox.
 func New(outbox bool, now func() time.Time, log *slog.Logger) *InProcess {
-	if now == nil {
-		now = time.Now
-	}
 	return &InProcess{outbox: outbox, now: now, log: log}
 }
 
+// Within is Bus's.
 func (b *InProcess) Within(pattern string, h Handler) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	b.within = append(b.within, sub[Handler]{pattern, h})
 }
 
+// After is Bus's.
 func (b *InProcess) After(pattern string, h func(context.Context, Event)) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	b.after = append(b.after, sub[func(context.Context, Event)]{pattern, h})
 }
 
+// Publish is Bus's.
 func (b *InProcess) Publish(ctx context.Context, tx *database.Tx, e Event) error {
 	var errs []error
 	if b.outbox {

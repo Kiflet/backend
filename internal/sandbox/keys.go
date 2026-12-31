@@ -45,7 +45,8 @@ func WriteKeys(dir string) ([]string, error) {
 			continue
 		}
 		if havePrivate || havePublic {
-			return written, fmt.Errorf("only half of a key pair is in %s: remove %s and %s to make a new pair", dir, pair[0], pair[1])
+			return written, fmt.Errorf("only half of a key pair is in %s: remove %s and %s to make a new pair",
+				dir, pair[0], pair[1])
 		}
 		key, err := rsa.GenerateKey(rand.Reader, 2048)
 		if err != nil {
@@ -63,7 +64,8 @@ func WriteKeys(dir string) ([]string, error) {
 			path, kind string
 			der        []byte
 		}{{private, "PRIVATE KEY", privateDER}, {public, "PUBLIC KEY", publicDER}} {
-			if err := os.WriteFile(f.path, pem.EncodeToMemory(&pem.Block{Type: f.kind, Bytes: f.der}), 0o644); err != nil {
+			block := pem.EncodeToMemory(&pem.Block{Type: f.kind, Bytes: f.der})
+			if err := os.WriteFile(f.path, block, 0o644); err != nil {
 				return written, err
 			}
 			written = append(written, f.path)
@@ -158,7 +160,8 @@ func signedText(fields map[string]string) string {
 // verify where it is checked.
 func sign(key *rsa.PrivateKey, fields map[string]string) string {
 	digest := sha256.Sum256([]byte(signedText(fields)))
-	sig, err := rsa.SignPSS(rand.Reader, key, crypto.SHA256, digest[:], &rsa.PSSOptions{SaltLength: rsa.PSSSaltLengthEqualsHash})
+	salt := &rsa.PSSOptions{SaltLength: rsa.PSSSaltLengthEqualsHash}
+	sig, err := rsa.SignPSS(rand.Reader, key, crypto.SHA256, digest[:], salt)
 	if err != nil {
 		return ""
 	}
@@ -174,5 +177,6 @@ func verify(public *rsa.PublicKey, fields map[string]string, signature string) b
 		return false
 	}
 	digest := sha256.Sum256([]byte(signedText(fields)))
-	return rsa.VerifyPSS(public, crypto.SHA256, digest[:], sig, &rsa.PSSOptions{SaltLength: rsa.PSSSaltLengthAuto}) == nil
+	anySalt := &rsa.PSSOptions{SaltLength: rsa.PSSSaltLengthAuto}
+	return rsa.VerifyPSS(public, crypto.SHA256, digest[:], sig, anySalt) == nil
 }

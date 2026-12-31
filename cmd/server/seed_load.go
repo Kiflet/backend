@@ -6,7 +6,6 @@ import (
 	"errors"
 	"flag"
 	"fmt"
-	"io"
 	"log/slog"
 	"net/url"
 	"os"
@@ -41,7 +40,7 @@ type loadPhone struct {
 }
 
 // The road the load test's trucks are on, Addis Ababa to Adama.
-var loadFrom, loadTo = [2]float64{9.0108, 38.7613}, [2]float64{8.5400, 39.2700}
+var loadFrom, loadTo = point{9.0108, 38.7613}, point{8.5400, 39.2700}
 
 // seedLoad is `server seed-load`.
 func seedLoad(ctx context.Context, cfg *config.Config, log *slog.Logger, args []string) error {
@@ -50,53 +49,90 @@ func seedLoad(ctx context.Context, cfg *config.Config, log *slog.Logger, args []
 	})
 }
 
-// makeLoad makes a load test's companies, drivers and shipments on the
-// road, signs every driver in, and writes their tokens and shipments as
-// JSON to --out for k6 (tests/load). It refuses unless --on names the
+// loadSize is what `server seed-load` was asked for.
+type loadSize struct {
+	companies, drivers int
+	out                string
+}
+
+// loadArgs reads the command's arguments. It refuses unless --on names the
 // host of PUBLIC_URL, so it isn't run against the wrong site by mistake.
-func makeLoad(ctx context.Context, cfg *config.Config, pool *pgxpool.Pool, log *slog.Logger, args []string) error {
+func loadArgs(publicURL string, args []string) (loadSize, error) {
+	var size loadSize
 	fs := flag.NewFlagSet("seed-load", flag.ContinueOnError)
-	companies := fs.Int("companies", 60, "companies to make")
-	perCompany := fs.Int("drivers", 200, "drivers in each company")
-	out := fs.String("out", "-", "where to write the phones, - for standard output")
+	fs.IntVar(&size.companies, "companies", 60, "companies to make")
+	fs.IntVar(&size.drivers, "drivers", 200, "drivers in each company")
+	fs.StringVar(&size.out, "out", "-", "where to write the phones, - for standard output")
 	on := fs.String("on", "", "the host of PUBLIC_URL, to confirm the site")
 	if err := fs.Parse(args); err != nil {
+		return loadSize{}, err
+	}
+	u, err := url.Parse(publicURL)
+	if err != nil {
+		return loadSize{}, fmt.Errorf("seed-load: PUBLIC_URL: %w", err)
+	}
+	if *on == "" || *on != u.Hostname() {
+		return loadSize{}, fmt.Errorf("seed-load adds %d drivers to this site's data: confirm it with --on=%s",
+			size.companies*size.drivers, u.Hostname())
+	}
+	if size.companies < 1 || size.drivers < 1 || size.companies > 9_000 || size.drivers > 999 {
+		return loadSize{}, errors.New("seed-load: from 1 to 9000 companies of 1 to 999 drivers")
+	}
+	return size, nil
+}
+
+// makeLoad makes a load test's companies, drivers and shipments on the
+// road, signs every driver in, and writes their tokens and shipments as
+// JSON to --out for k6 (tests/load).
+func makeLoad(ctx context.Context, cfg *config.Config, pool *pgxpool.Pool, log *slog.Logger, args []string) error {
+	size, err := loadArgs(cfg.PublicURL, args)
+	if err != nil {
 		return err
 	}
-	u, err := url.Parse(cfg.PublicURL)
-	if err != nil || *on == "" || *on != u.Hostname() {
-		return fmt.Errorf("seed-load adds %d drivers to this site's data: confirm it with --on=%s", *companies**perCompany, u.Hostname())
-	}
-	if *companies < 1 || *perCompany < 1 || *companies > 9_000 || *perCompany > 999 {
-		return errors.New("seed-load: from 1 to 9000 companies of 1 to 999 drivers")
-	}
-	var exists bool
-	if err := pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM users WHERE email = 'load-1@kiflet.test')`).Scan(&exists); err != nil {
+	exists, err := hasAccount(ctx, pool, "load-1@kiflet.test")
+	if err != nil {
 		return err
 	}
 	if exists {
 		return errors.New("seed-load: the load test's companies are here already (load-1@kiflet.test)")
 	}
-
 	a, err := app.New(cfg, pool, log, app.Options{NoJobs: true})
 	if err != nil {
 		return err
 	}
 	defer a.Close()
-	pinHash, err := hash.PIN(loadPIN)
+	pin, err := hash.PIN(loadPIN)
 	if err != nil {
 		return err
 	}
-	w := io.Writer(os.Stdout)
-	if *out != "-" {
-		f, err := os.Create(*out)
-		if err != nil {
+	// Made before the companies, so that a place that can't be written to is known first.
+	out := os.Stdout
+	if size.out != "-" {
+		if out, err = os.Create(size.out); err != nil {
 			return err
 		}
-		defer f.Close() //nolint:errcheck // closed after writing, below
-		w = f
 	}
+	phones, err := (&loader{app: a, pool: pool, log: log, pin: pin}).companies(ctx, size)
+	if err == nil {
+		err = json.NewEncoder(out).Encode(phones)
+	}
+	if out != os.Stdout {
+		err = errors.Join(err, out.Close())
+	}
+	return err
+}
 
+// loader makes the load test's companies.
+type loader struct {
+	app  *app.App
+	pool *pgxpool.Pool
+	log  *slog.Logger
+	// pin is every driver's, hashed.
+	pin string
+}
+
+// companies makes them all, eight at a time, and returns their drivers' phones.
+func (l *loader) companies(ctx context.Context, size loadSize) ([]loadPhone, error) {
 	var (
 		mu     sync.Mutex
 		phones []loadPhone
@@ -105,96 +141,93 @@ func makeLoad(ctx context.Context, cfg *config.Config, pool *pgxpool.Pool, log *
 		slots  = make(chan struct{}, 8)
 		start  = time.Now()
 	)
-	for c := 1; c <= *companies; c++ {
+	for n := 1; n <= size.companies && ctx.Err() == nil; n++ {
 		slots <- struct{}{}
 		wg.Go(func() {
 			defer func() { <-slots }()
-			got, err := loadCompany(ctx, a, pool, pinHash, c, *perCompany)
+			made, err := l.company(ctx, n, size.drivers)
 			mu.Lock()
 			defer mu.Unlock()
-			phones = append(phones, got...)
+			phones = append(phones, made...)
 			if err != nil {
-				errs = append(errs, fmt.Errorf("company %d: %w", c, err))
+				errs = append(errs, fmt.Errorf("company %d: %w", n, err))
 			}
-			log.InfoContext(ctx, "load test company",
-				slog.Int("company", c), slog.Int("phones", len(phones)), slog.Duration("took", time.Since(start)))
+			l.log.InfoContext(ctx, "load test company",
+				slog.Int("company", n), slog.Int("phones", len(phones)), slog.Duration("took", time.Since(start)))
 		})
-		if ctx.Err() != nil {
-			break
-		}
 	}
 	wg.Wait()
-	if err := errors.Join(errs...); err != nil {
-		return err
-	}
-	if err := json.NewEncoder(w).Encode(phones); err != nil {
-		return err
-	}
-	if f, ok := w.(*os.File); ok && f != os.Stdout {
-		return f.Close()
-	}
-	return nil
+	return phones, errors.Join(append(errs, ctx.Err())...)
 }
 
-// loadCompany makes one company on the Enterprise plan, with its drivers
-// each on the road and signed in.
-func loadCompany(ctx context.Context, a *app.App, pool *pgxpool.Pool, pinHash string, c, drivers int) ([]loadPhone, error) {
-	ci := identity.ClientInfo{IP: "127.0.0.1", UserAgent: "seed-load"}
-	res, err := a.SignUp.Register(ctx, identitydomain.SignUp{
-		Company: fmt.Sprintf("Load Freight %d", c), City: "Addis Ababa", Password: "load-test-password-1",
+// loadClient is where the load test's people sign in from.
+var loadClient = identity.ClientInfo{IP: "127.0.0.1", UserAgent: "seed-load"}
+
+// company makes one on the Enterprise plan, with its drivers each on the road
+// and signed in.
+func (l *loader) company(ctx context.Context, n, drivers int) ([]loadPhone, error) {
+	res, err := l.app.SignUp.Register(ctx, identitydomain.SignUp{
+		Company: fmt.Sprintf("Load Freight %d", n), City: "Addis Ababa", Password: "load-test-password-1",
 		Admin: identitydomain.Details{
-			Name: "Load Admin", Email: fmt.Sprintf("load-%d@kiflet.test", c), Phone: loadPhoneNumber(c, 0),
+			Name: "Load Admin", Email: fmt.Sprintf("load-%d@kiflet.test", n), Phone: loadPhoneNumber(n, 0),
 		},
-	}, ci)
+	}, loadClient)
 	if err != nil {
 		return nil, err
 	}
-	admin := res.Principal
-	if _, err := pool.Exec(ctx, `UPDATE tenants SET plan = 'enterprise', max_drivers = $2, sms_quota = 1000000, sms_month_quota = 1000000, trial_ends_at = NULL WHERE id = $1`,
-		admin.TenantID, drivers); err != nil {
+	office := res.Principal.Actor(identity.SourceDashboard, loadClient.IP, loadClient.UserAgent)
+	if _, err := l.pool.Exec(ctx, `UPDATE tenants
+		SET plan = 'enterprise', max_drivers = $2, sms_quota = 1000000, sms_month_quota = 1000000, trial_ends_at = NULL
+		WHERE id = $1`, office.TenantID, drivers); err != nil {
 		return nil, err
 	}
-	office := admin.Actor(identity.SourceDashboard, ci.IP, ci.UserAgent)
 	phones := make([]loadPhone, 0, drivers)
 	for d := 1; d <= drivers; d++ {
-		if err := ctx.Err(); err != nil {
-			return phones, err
-		}
-		number := loadPhoneNumber(c, d)
-		acct, err := a.Drivers.Add(ctx, office, fleetapp.DriverDetails{Name: fmt.Sprintf("Load Driver %d-%d", c, d), Phone: number})
+		// Somewhere along the road, so that the trucks spread out.
+		at := loadFrom.between(loadTo, float64(d)/float64(drivers+1))
+		phone, err := l.driver(ctx, office, n, d, at)
 		if err != nil {
 			return phones, fmt.Errorf("driver %d: %w", d, err)
 		}
-		if err := identityapp.NewUsers(pool).SetPIN(ctx, pool, acct.ID, pinHash); err != nil {
-			return phones, err
-		}
-		// Somewhere along the road, so that the trucks spread out.
-		f := float64(d) / float64(drivers+1)
-		lat, lng := loadFrom[0]+(loadTo[0]-loadFrom[0])*f, loadFrom[1]+(loadTo[1]-loadFrom[1])*f
-		sh, err := a.Dispatch.Book(ctx, office, shipmentsdomain.Booking{
-			Origin: shipmentsdomain.Place{
-				Town: "Addis Ababa", Address: "Merkato", Pin: &shipmentsdomain.Pin{Lat: loadFrom[0], Lng: loadFrom[1]},
-			},
-			Destination: shipmentsdomain.Place{
-				Town: "Adama", Address: "Main road", Pin: &shipmentsdomain.Pin{Lat: loadTo[0], Lng: loadTo[1]},
-			},
-			Customer: shipmentsdomain.Party{Name: "Load Customer", Phone: loadPhoneNumber(c, 0)},
-			Cargo:    shipmentsdomain.Cargo{Description: "Teff", WeightKg: 1000},
-		}, shipmentsapp.Crew{DriverID: acct.ID.String()})
-		if err != nil {
-			return phones, fmt.Errorf("shipment %d: %w", d, err)
-		}
-		driver := identity.Actor{UserID: acct.ID, TenantID: admin.TenantID, Name: acct.Name, Role: identitydomain.RoleDriver, Source: identity.SourceApp}
-		if _, err := a.Moves.Change(ctx, driver, sh.ID, nil, shipments.StatusChange{Status: shipmentsdomain.StatusInTransit}); err != nil {
-			return phones, fmt.Errorf("depart %d: %w", d, err)
-		}
-		login, err := a.Access.SignInDriver(ctx, number, loadPIN, ci)
-		if err != nil {
-			return phones, fmt.Errorf("sign in %d: %w", d, err)
-		}
-		phones = append(phones, loadPhone{Token: login.Token, ShipmentID: sh.ID.String(), Lat: lat, Lng: lng})
+		phones = append(phones, phone)
 	}
 	return phones, nil
+}
+
+// driver adds a company's driver with a load on the road, and signs them in.
+func (l *loader) driver(ctx context.Context, office identity.Actor, company, n int, at point) (loadPhone, error) {
+	number := loadPhoneNumber(company, n)
+	added, err := l.app.Drivers.Add(ctx, office, fleetapp.DriverDetails{
+		Name: fmt.Sprintf("Load Driver %d-%d", company, n), Phone: number,
+	})
+	if err != nil {
+		return loadPhone{}, err
+	}
+	if err := identityapp.NewUsers(l.pool).SetPIN(ctx, l.pool, added.ID, l.pin); err != nil {
+		return loadPhone{}, err
+	}
+	load, err := l.app.Dispatch.Book(ctx, office, shipmentsdomain.Booking{
+		Origin: shipmentsdomain.Place{
+			Town: "Addis Ababa", Address: "Merkato", Pin: &shipmentsdomain.Pin{Lat: loadFrom.lat, Lng: loadFrom.lng},
+		},
+		Destination: shipmentsdomain.Place{
+			Town: "Adama", Address: "Main road", Pin: &shipmentsdomain.Pin{Lat: loadTo.lat, Lng: loadTo.lng},
+		},
+		Customer: shipmentsdomain.Party{Name: "Load Customer", Phone: loadPhoneNumber(company, 0)},
+		Cargo:    shipmentsdomain.Cargo{Description: "Teff", WeightKg: 1000},
+	}, shipmentsapp.Crew{DriverID: added.ID.String()})
+	if err != nil {
+		return loadPhone{}, fmt.Errorf("shipment: %w", err)
+	}
+	left := shipments.StatusChange{Status: shipmentsdomain.StatusInTransit}
+	if _, err := l.app.Moves.Change(ctx, onPhone(added.Account, office.TenantID), load.ID, nil, left); err != nil {
+		return loadPhone{}, fmt.Errorf("depart: %w", err)
+	}
+	login, err := l.app.Access.SignInDriver(ctx, number, loadPIN, loadClient)
+	if err != nil {
+		return loadPhone{}, fmt.Errorf("sign in: %w", err)
+	}
+	return loadPhone{Token: login.Token, ShipmentID: load.ID.String(), Lat: at.lat, Lng: at.lng}, nil
 }
 
 // loadPhoneNumber is a load-test number: 098, the company, the driver (0 is

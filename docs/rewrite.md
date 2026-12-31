@@ -453,10 +453,11 @@ The last three settled how a page or a deed of several modules is put together:
 - **The operator's pages of companies are billing's:** what they show and change
   is the plan, the trial, the offer and what is owed.
 
-### Step 6: the rest up to the rules (3)
+### Step 6: the rest up to the rules (3, done)
 
-`pkg`, `internal/platform`, and the sandbox: names, comments, long lines
-and dropped errors. Their design stays.
+`pkg`, `internal/platform`, the sandbox and the demo data: names, comments,
+long lines and dropped errors. Their design stays. Only `internal/web` is still
+excused from the linters.
 
 ### Step 7: the end (1)
 

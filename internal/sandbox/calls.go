@@ -8,11 +8,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net"
 	"net/http"
 	"net/url"
 	"slices"
-	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -38,12 +38,13 @@ type Event struct {
 	Response string `json:"response"`
 }
 
+// keepEvents is how many the log holds.
 const keepEvents = 500
 
 // record adds an event to the log and lists it on the terminal.
 func (s *Sandbox) record(e Event) {
 	if e.At.IsZero() {
-		e.At = time.Now()
+		e.At = s.now()
 	}
 	s.mu.Lock()
 	s.eventSeq++
@@ -70,7 +71,7 @@ func (s *Sandbox) record(e Event) {
 	if e.Error != "" {
 		line += " (" + e.Error + ")"
 	}
-	_, _ = fmt.Fprintln(s.out, line) // a console that can't be written to has no one to tell
+	fmt.Fprintln(s.out, line) //nolint:errcheck // a console that can't be written to has no one to tell
 }
 
 // eventsAfter returns the logged events after an ID, oldest first, of one
@@ -100,19 +101,23 @@ func note(r *http.Request, format string, args ...any) {
 // answered, with the summary the handler gives.
 func (s *Sandbox) provider(service string, h http.HandlerFunc) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		start := time.Now()
-		body, _ := io.ReadAll(io.LimitReader(r.Body, 1<<20))
+		start := s.now()
+		//nolint:errcheck // one that was cut off isn't the JSON expected, and is refused for that
+		body, _ := io.ReadAll(io.LimitReader(r.Body, maxBody))
 		r.Body = io.NopCloser(bytes.NewReader(body))
 		var summary string
 		rec := &recorder{ResponseWriter: w}
 		h(rec, r.WithContext(context.WithValue(r.Context(), noteKey{}, &summary)))
 		s.record(Event{
 			At: start, Service: service, Dir: "in", Method: r.Method, URL: r.URL.Path, Status: rec.status,
-			TookMS: time.Since(start).Milliseconds(), Summary: summary,
+			TookMS: s.now().Sub(start).Milliseconds(), Summary: summary,
 			Request: describe(r.Header, body, r.URL.RawQuery), Response: describe(rec.Header(), rec.body.Bytes(), ""),
 		})
 	})
 }
+
+// maxAnswer is the most of an answer that is read or logged.
+const maxAnswer = 64 << 10
 
 // recorder passes an answer on and keeps the start of it for the log.
 type recorder struct {
@@ -132,7 +137,7 @@ func (r *recorder) Write(b []byte) (int, error) {
 	if r.status == 0 {
 		r.status = http.StatusOK
 	}
-	if room := 64<<10 - r.body.Len(); room > 0 {
+	if room := maxAnswer - r.body.Len(); room > 0 {
 		r.body.Write(b[:min(len(b), room)])
 	}
 	return r.ResponseWriter.Write(b)
@@ -156,7 +161,8 @@ type call struct {
 
 	header http.Header
 	body   []byte
-	tries  int
+	// tries is how many times it is made, until Kiflet takes it.
+	tries int
 	// done learns the answer to each attempt, and whether it is the last.
 	done func(a answer, last bool)
 }
@@ -185,20 +191,32 @@ func describeAnswer(a answer) string {
 	return fmt.Sprintf("Refused: answered %d %s", a.Status, clip(string(a.Body), 120))
 }
 
-// newCall prepares a call to Kiflet, made up to tries times.
-func (s *Sandbox) newCall(service, what, target string, header http.Header, body []byte, tries int, done func(answer, bool)) *call {
+// describeTry is describeAnswer for one attempt of several.
+func describeTry(a answer, last bool) string {
+	if !a.ok() && !last {
+		return "Trying again: " + describeAnswer(a)
+	}
+	return describeAnswer(a)
+}
+
+// newCall gives a call to Kiflet its number.
+func (s *Sandbox) newCall(c call) *call {
 	s.mu.Lock()
+	defer s.mu.Unlock()
 	s.callSeq++
-	id := s.callSeq
-	s.mu.Unlock()
-	return &call{ID: id, Service: service, What: what, URL: target, header: header, body: body, tries: max(tries, 1), done: done}
+	c.ID = s.callSeq
+	return &c
 }
 
 // again is the same call once more, as a provider sends a duplicate.
 func (s *Sandbox) again(c *call) *call {
-	return s.newCall(c.Service, c.What+" (again)", c.URL, c.header, c.body, c.tries, c.done)
+	return s.newCall(call{
+		Service: c.Service, What: c.What + " (again)", URL: c.URL, header: c.header, body: c.body,
+		tries: c.tries, done: c.done,
+	})
 }
 
+// report tells whoever made the call how an attempt went.
 func (c *call) report(a answer, last bool) {
 	if c.done != nil {
 		c.done(a, last)
@@ -207,36 +225,44 @@ func (c *call) report(a answer, last bool) {
 
 // attempt makes a call once and logs it.
 func (s *Sandbox) attempt(ctx context.Context, c *call) answer {
-	start := time.Now()
+	start := s.now()
 	target := s.reach(c.URL)
-	var a answer
-	var resHeader http.Header
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, target, bytes.NewReader(c.body))
-	if err == nil {
-		req.Header = c.header.Clone()
-		var res *http.Response
-		if res, err = s.client.Do(req); err == nil {
-			a.Status, resHeader = res.StatusCode, res.Header
-			a.Body, _ = io.ReadAll(io.LimitReader(res.Body, 64<<10))
-			res.Body.Close()
-		}
-	}
-	var uerr *url.Error
-	if errors.As(err, &uerr) {
-		err = uerr.Err
-	}
-	a.Err = err
+	a, resHeader := s.post(ctx, target, c)
 	e := Event{
 		At: start, Service: c.Service, Dir: "out", Method: http.MethodPost, URL: target, Status: a.Status,
-		TookMS: time.Since(start).Milliseconds(), Summary: c.What,
+		TookMS: s.now().Sub(start).Milliseconds(), Summary: c.What,
 		Request: describe(c.header, c.body, ""), Response: describe(resHeader, a.Body, ""),
 	}
-	if err != nil {
-		e.Error = err.Error()
+	if a.Err != nil {
+		e.Error = a.Err.Error()
 	}
 	s.record(e)
 	return a
 }
+
+// post sends a call to an address, and returns the answer with its header.
+func (s *Sandbox) post(ctx context.Context, target string, c *call) (a answer, header http.Header) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, target, bytes.NewReader(c.body))
+	if err != nil {
+		return answer{Err: err}, nil
+	}
+	req.Header = c.header.Clone()
+	res, err := s.client.Do(req)
+	if err != nil {
+		// Without the address, which the log has.
+		if sending, ok := errors.AsType[*url.Error](err); ok {
+			err = sending.Err
+		}
+		return answer{Err: err}, nil
+	}
+	defer res.Body.Close()
+	a.Status = res.StatusCode
+	a.Body, a.Err = io.ReadAll(io.LimitReader(res.Body, maxAnswer))
+	return a, res.Header
+}
+
+// longestWait is the most between two attempts at a call.
+const longestWait = 5 * time.Minute
 
 // deliver makes a call until Kiflet takes it, with any 2xx answer, waiting
 // Timing.Retry before the second attempt and twice as long before each one
@@ -246,7 +272,7 @@ func (s *Sandbox) attempt(ctx context.Context, c *call) answer {
 // ones, to send again by hand.
 func (s *Sandbox) deliver(c *call) {
 	a := s.attempt(s.ctx, c)
-	if a.ok() || c.tries == 1 {
+	if a.ok() || c.tries <= 1 {
 		s.finish(c, a)
 		return
 	}
@@ -262,7 +288,7 @@ func (s *Sandbox) deliver(c *call) {
 				break
 			}
 			c.report(a, false)
-			wait = min(wait*2, 5*time.Minute)
+			wait = min(wait*2, longestWait)
 		}
 		s.finish(c, a)
 	})
@@ -280,7 +306,7 @@ func (s *Sandbox) finish(c *call, a answer) {
 // hold keeps a call back, until someone sends it or discards it.
 func (s *Sandbox) hold(c *call, why string) {
 	s.mu.Lock()
-	c.Held, c.Why = time.Now(), why
+	c.Held, c.Why = s.now(), why
 	s.held = append(s.held, c)
 	s.mu.Unlock()
 	s.record(Event{
@@ -351,11 +377,7 @@ func (s *Sandbox) background(f func()) {
 	if s.closed {
 		return
 	}
-	s.jobs.Add(1)
-	go func() {
-		defer s.jobs.Done()
-		f()
-	}()
+	s.jobs.Go(f)
 }
 
 // reach is the address to call for one given: localhost becomes HostAlias,
@@ -398,12 +420,7 @@ func describe(h http.Header, body []byte, query string) string {
 	}
 	if q, err := url.ParseQuery(query); err == nil && len(q) > 0 {
 		b.WriteByte('\n')
-		keys := make([]string, 0, len(q))
-		for k := range q {
-			keys = append(keys, k)
-		}
-		sort.Strings(keys)
-		for _, k := range keys {
+		for _, k := range slices.Sorted(maps.Keys(q)) {
 			fmt.Fprintf(&b, "%s=%s\n", k, maskField(k, q.Get(k)))
 		}
 	}
@@ -414,6 +431,7 @@ func describe(h http.Header, body []byte, query string) string {
 	return strings.TrimRight(b.String(), "\n")
 }
 
+// maskHeader hides what a header would let its reader in with.
 func maskHeader(name, v string) string {
 	switch name {
 	case "X-Webhook-Secret":
@@ -455,6 +473,7 @@ func clipSecret(v string) string {
 	return v[:6] + "…"
 }
 
+// maskBody is a body as the log shows it.
 func maskBody(contentType string, body []byte) string {
 	if strings.HasPrefix(contentType, "text/html") {
 		return "(a page)"
@@ -468,7 +487,7 @@ func maskBody(contentType string, body []byte) string {
 			return string(out)
 		}
 	}
-	return clip(string(body), 4000)
+	return clip(string(body), 4_000)
 }
 
 func maskJSON(v any) any {

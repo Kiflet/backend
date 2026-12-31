@@ -97,13 +97,15 @@ func (s *Sandbox) setFaults(f Faults) error {
 func faultsFromForm(form url.Values) Faults {
 	on := func(name string) bool { return form.Get(name) != "" }
 	numbers := func(name string) []string {
-		return strings.FieldsFunc(form.Get(name), func(r rune) bool { return r == ',' || r == ';' || r == ' ' || r == '\n' || r == '\r' || r == '\t' })
+		return strings.FieldsFunc(form.Get(name), func(r rune) bool { return strings.ContainsRune(",; \n\r\t", r) })
 	}
 	return Faults{
-		SMSDown: on("sms_down"), SMSSlow: on("sms_slow"), SMSRefuseTokens: on("sms_refuse_tokens"), DropReports: on("drop_reports"),
-		Barred: numbers("barred"), Unreachable: numbers("unreachable"),
+		SMSDown: on("sms_down"), SMSSlow: on("sms_slow"), SMSRefuseTokens: on("sms_refuse_tokens"),
+		DropReports: on("drop_reports"),
+		Barred:      numbers("barred"), Unreachable: numbers("unreachable"),
 		PreOrderFails: on("preorder_fails"), DropNotifications: on("drop_notifications"),
-		DuplicateNotifications: on("duplicate_notifications"), DelayNotifications: on("delay_notifications"), WrongKey: on("wrong_key"),
+		DuplicateNotifications: on("duplicate_notifications"), DelayNotifications: on("delay_notifications"),
+		WrongKey:          on("wrong_key"),
 		DropConfirmations: on("drop_confirmations"), DuplicateConfirmations: on("duplicate_confirmations"),
 	}
 }
