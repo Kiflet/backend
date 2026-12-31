@@ -10,11 +10,11 @@ import (
 // order is the same from one look to the next.
 var settles = regexp.MustCompile(`(^|\.)(id|driver_id|device_id|client_id|seq|plate_number|number)$`)
 
-// TestEveryListHasAnOrder (docs/rewrite.md, section 10): a list that is sorted ends with
-// a column that no two of its rows share. Without one, rows of the same moment or the
-// same count change places from one look to the next, and a list that is cut off, or
-// read a page at a time, shows one twice and another never. One that is settled some
-// other way, or needn't be, says why above the query:
+// TestEveryListHasAnOrder: a list that is sorted ends with a column that no two of its
+// rows share. Without one, rows of the same moment or the same count change places from
+// one look to the next, and a list that is cut off, or read a page at a time, shows one
+// twice and another never. One that is settled some other way, or needn't be, says why
+// above the query:
 //
 //	-- name: ReportCancellations :many
 //	-- order: a row for each reason.

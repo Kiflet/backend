@@ -4,7 +4,7 @@ import (
 	"log/slog"
 	"time"
 
-	apihttp "github.com/kiflet/backend/internal/http"
+	"github.com/kiflet/backend/internal/http/server"
 	alertsapp "github.com/kiflet/backend/internal/modules/alerts/app"
 	alertshttp "github.com/kiflet/backend/internal/modules/alerts/http"
 	auditapp "github.com/kiflet/backend/internal/modules/audit/app"
@@ -48,7 +48,6 @@ import (
 	"github.com/kiflet/backend/internal/platform/events"
 	"github.com/kiflet/backend/internal/platform/live"
 	"github.com/kiflet/backend/internal/platform/work"
-	"github.com/kiflet/backend/internal/web"
 	"github.com/kiflet/backend/pkg/storage"
 )
 
@@ -147,15 +146,6 @@ func newModules(
 	})
 	m.accounts = identityapp.NewAccounts(pool, m.access)
 	return m
-}
-
-// forWeb is what the web server needs of the modules, but for what is made after them.
-func (m modules) forWeb() web.Modules {
-	return web.Modules{
-		Keys:     m.keys,
-		Payments: m.billing.callbacks, Simulator: m.billing.simulator,
-		Sessions: m.sessions, Access: m.access,
-	}
 }
 
 // integrations are the operations of the API about a company's keys and webhooks.
@@ -443,9 +433,9 @@ func newSettings(cfg *config.Config, mods modules, wording notifydomain.Wording)
 	})
 }
 
-// operations are the API's operations that the modules implement.
+// operations are the API's operations, each of which a module implements.
 type operations struct {
-	apihttp.NotMoved
+	*server.Specification
 	*alertsOperations
 	*auditOperations
 	*billingOperations

@@ -2,10 +2,8 @@
 // once each. A module implements its operations as methods of the interface
 // generated from api/openapi/v1.yaml, with their request and answers as
 // types; this package reads the request, writes the answer, and says what
-// went wrong in the API's shape.
-//
-// The operations not rewritten yet are internal/web's, which mounts both
-// kinds on one router (docs/rewrite.md, section 7).
+// went wrong in the API's shape. Which address each operation has, and who
+// may call it, is internal/http/server's.
 package http
 
 import (
@@ -24,10 +22,9 @@ import (
 	"github.com/kiflet/backend/internal/platform/versions"
 )
 
-// NotMoved stands for the operations that no module implements yet. The type
-// that puts the modules' operations together embeds it to be the whole
-// interface; internal/web serves those itself, and mounts none of these.
-type NotMoved struct{ api.StrictServerInterface }
+// Others stands, in the tests of a module's operations, for those of all the other modules,
+// which its Handler embedded beside it leaves to them.
+type Others struct{ api.StrictServerInterface }
 
 // Operations are the handlers of the operations ops implements, one method
 // for each, for the router to mount.

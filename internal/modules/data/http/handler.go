@@ -1,5 +1,5 @@
 // Package http is the data module's operations of the API: the download of all that a company
-// holds, and the deletion of a company. Who may call each is internal/web's router's to check,
+// holds, and the deletion of a company. Who may call each is internal/http/server's to check,
 // and the use cases' again.
 package http
 

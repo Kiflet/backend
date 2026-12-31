@@ -326,7 +326,8 @@ What changed in each release, newest first.
   the new code follows, a logger on the standard library, how nothing gets
   lost, and the steps. Its first step is in: the rules
   (`CONTRIBUTING.md`, "How the Go is written") and the linters that check
-  them, with the folders not rewritten yet excused by name.
+  them, with the folders not rewritten yet excused by name. The plan is
+  carried out, so the document is gone; `git log -- docs/rewrite.md` has it.
 - **The tests leave the Go pages** (`docs/rewrite.md`, step 2):
   what a test needs of a company (its sign-up, drivers, loads, staff) is
   done through the API, and so is every flow they check, end to end too.
@@ -340,7 +341,8 @@ What changed in each release, newest first.
 - **`make parity`** (`docs/rewrite.md`, section 8): the app beside itself as
   it was before the rewrite, on two copies of the same data. Both are sent
   the same 5,800 requests, and every answer and every stored row is
-  compared. CI runs it on every pull request until the rewrite is done.
+  compared. CI runs it on every pull request, and goes on doing so after the
+  rewrite (`CONTRIBUTING.md`, "Check your change").
 - **Traces** (`docs/deploy.md`, "Traces"): with the `traces` profile, Grafana
   shows where the time of a request went, through its queries and RabbitMQ to
   the worker that sent the text it caused. Every trace that failed or took over
@@ -908,6 +910,13 @@ What changed in each release, newest first.
   that phones hold stay good. An error in closing the alert of a driver not heard
   from, or in reading the driver's company or usual vehicle, is no longer passed
   over in silence. Clients see no difference.
+- **The router is `internal/http/server`** (`docs/rewrite.md`, step 7, the last):
+  `internal/web` is gone. Who may call each address is read in one place, by
+  audience; who is calling, the limits and the live socket are each a file of their
+  own. The compiler now checks that every operation of the specification is
+  implemented, and no folder is excused from the linters any more. Every address,
+  answer and limit is as it was. The driver app's files have moved with it, to
+  `internal/http/server/static/driver`.
 - **What the modules stand on is up to the rules** (`docs/rewrite.md`, step 6):
   `pkg`, `internal/platform`, the provider sandbox and the demo data. Long files and
   functions are split by what they do, the clock and the context are handed in, what

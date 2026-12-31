@@ -1,4 +1,4 @@
-package web
+package server
 
 import (
 	"bytes"
@@ -17,10 +17,6 @@ import (
 // The OpenAPI document describes the public API as it is: every route and
 // no other, and every field the API sends or takes under the name it has.
 func TestOpenAPIMatchesTheAPI(t *testing.T) {
-	raw, err := embedded.ReadFile("static/openapi.json")
-	if err != nil {
-		t.Fatal(err)
-	}
 	var spec struct {
 		Paths      map[string]map[string]json.RawMessage
 		Components struct {
@@ -33,14 +29,14 @@ func TestOpenAPIMatchesTheAPI(t *testing.T) {
 			}
 		}
 	}
-	if err := json.Unmarshal(raw, &spec); err != nil {
+	if err := json.Unmarshal(specification, &spec); err != nil {
 		t.Fatalf("openapi.json: %v", err)
 	}
 
 	// Routes.
 	// The document itself, which needs no key.
 	inCode := map[string]bool{"get /openapi.json": true}
-	for _, r := range publicAPI {
+	for _, r := range (&Server{Deps: Deps{Operations: &api.ServerInterfaceWrapper{}}}).publicAPI() {
 		inCode[strings.ToLower(r.Method)+" "+r.Path] = true
 	}
 	inSpec := map[string]bool{}
@@ -133,11 +129,7 @@ func jsonFields(rt reflect.Type) []string {
 // openapi.json, which the public API serves, is the public part of
 // api/openapi/v1.yaml, as make api writes it.
 func TestOpenAPIIsThePublicPart(t *testing.T) {
-	served, err := embedded.ReadFile("static/openapi.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	spec, err := openapi3.NewLoader().LoadFromFile("../../api/openapi/v1.yaml")
+	spec, err := openapi3.NewLoader().LoadFromFile("../../../api/openapi/v1.yaml")
 	if err != nil {
 		t.Fatalf("api/openapi/v1.yaml: %v", err)
 	}
@@ -145,7 +137,7 @@ func TestOpenAPIIsThePublicPart(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !bytes.Equal(served, want) {
-		t.Error("internal/web/static/openapi.json isn't api/openapi/v1.yaml's public part: run make api")
+	if !bytes.Equal(specification, want) {
+		t.Error("internal/http/server/static/openapi.json isn't api/openapi/v1.yaml's public part: run make api")
 	}
 }

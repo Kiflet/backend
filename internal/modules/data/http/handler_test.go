@@ -79,7 +79,7 @@ func (p *played) handler() *Handler {
 
 func (p *played) operations() http.Handler {
 	h := struct {
-		apihttp.NotMoved
+		apihttp.Others
 		*Handler
 	}{Handler: p.handler()}
 	ops := apihttp.Operations(h, apihttp.NewErrors(slog.New(slog.DiscardHandler)))

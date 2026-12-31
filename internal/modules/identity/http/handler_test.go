@@ -139,7 +139,7 @@ func (p *played) call(t *testing.T, who *identity.Principal, method, path, body 
 		Cookies: Cookies{Secure: true}, Site: "https://kiflet.example",
 	})
 	ops := apihttp.Operations(struct {
-		apihttp.NotMoved
+		apihttp.Others
 		*Handler
 	}{Handler: h}, apihttp.NewErrors(slog.New(slog.DiscardHandler)))
 	mux := http.NewServeMux()

@@ -12,7 +12,7 @@ import (
 )
 
 // Every kind of message the processes send each other, as releases before
-// the rewrite wrote it (docs/rewrite.md, section 8). While a new release
+// the rewrite of December 2026 wrote it. While a new release
 // starts, the old one's processes still run, so each reads the other's: a
 // type may be renamed or moved, but its examples here never change. A new
 // field is one an older process passes over: it gets an example of its own.

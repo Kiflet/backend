@@ -48,7 +48,7 @@ help:
 	@echo "  make run-sandbox        run the app with its providers pointed at the sandbox"
 	@echo "  make test               unit tests"
 	@echo "  make test-integration   end-to-end tests against the database"
-	@echo "  make parity             the app beside itself as it was before the rewrite: every answer and row compared"
+	@echo "  make parity             the app beside itself as an earlier commit had it: every answer and row compared"
 	@echo "  make cover              both, with what they cover of each package, checked against its floor"
 	@echo "  make coverage-floor     raise each package's floor to what make cover measured"
 	@echo "  make requirements       write docs/requirements.md, which tests cover each requirement"
@@ -108,7 +108,7 @@ test:
 test-integration:
 	TEST_DATABASE_URL=$(TEST_DATABASE_URL) go test -tags integration -count=1 ./tests/integration/
 
-# The app beside itself as it was before the rewrite (docs/rewrite.md), on
+# The app beside itself as it was before its rewrite of December 2026, on
 # two copies of the same data: the same requests to both, and every answer
 # and stored row compared. PARITY_BASE names another commit to compare with.
 parity:
@@ -208,8 +208,8 @@ lint:
 	go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(GOLANGCI_LINT_VERSION) run
 	@for f in $$(git ls-files '*.js' ':!:*/vendor/*'); do \
 		case $$f in \
-		internal/web/static/driver/sw.js) node --check "$$f" ;; \
-		internal/web/static/driver/*|tests/load/*) node --input-type=module --check <"$$f" || { echo "in $$f"; false; } ;; \
+		internal/http/server/static/driver/sw.js) node --check "$$f" ;; \
+		internal/http/server/static/driver/*|tests/load/*) node --input-type=module --check <"$$f" || { echo "in $$f"; false; } ;; \
 		*) node --check "$$f" ;; \
 		esac || exit 1; \
 	done
@@ -226,7 +226,7 @@ api:
 	go run github.com/oapi-codegen/oapi-codegen/v2/cmd/oapi-codegen@$(OAPI_CODEGEN_VERSION) \
 		-config internal/platform/api/oapi-codegen.yaml api/openapi/v1.yaml
 	cd api/typescript && npm ci --silent && npm run --silent generate
-	go run ./internal/tools/apisurface -document public api/openapi/v1.yaml > internal/web/static/openapi.json
+	go run ./internal/tools/apisurface -document public api/openapi/v1.yaml > internal/http/server/static/openapi.json
 
 # Breaking changes to the API's specification since BASE (CI: the pull
 # request's base): scripts/api-breaking.sh.

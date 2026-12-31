@@ -1,7 +1,7 @@
 // Package http is the proof module's operations of the API: the office's review of
 // the deliveries held for it, the pictures of a delivery, and the uploads of the
 // drivers' apps. Each reads its request, calls one use case and writes the answer;
-// who may call it is internal/web's router's to check. A driver's app sends the
+// who may call it is internal/http/server's to check. A driver's app sends the
 // deliveries themselves with everything else that it recorded (the driver sync).
 package http
 

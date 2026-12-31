@@ -50,7 +50,7 @@ func (p *played) Search(_ context.Context, _ identity.Actor, f audit.Filter) (ap
 func (p *played) get(t *testing.T, path string, query url.Values, out any) int {
 	t.Helper()
 	ops := apihttp.Operations(struct {
-		apihttp.NotMoved
+		apihttp.Others
 		*Handler
 	}{Handler: New(Deps{Log: p, Zone: addis})}, apihttp.NewErrors(slog.New(slog.DiscardHandler)))
 	mux := http.NewServeMux()

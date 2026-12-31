@@ -1,7 +1,7 @@
 // Package http is the billing module's side of the network: the operations of the API about
 // what companies pay for, the payment providers' own calls, and the pages that play a
 // provider while payments are simulated. Each reads its request, calls one use case and
-// writes the answer; who may call an operation is internal/web's router's to check, and
+// writes the answer; who may call an operation is internal/http/server's to check, and
 // again the use case's.
 package http
 

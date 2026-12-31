@@ -2,7 +2,7 @@
 // loads, a load's own page, booking one, changing it, giving it to a driver, moving
 // it on, writing about it and keeping its papers, for the dashboard and for a
 // company's own systems. Each reads its request, calls one use case and writes the
-// answer; who may call it is internal/web's router's to check. A load's GPS trail is
+// answer; who may call it is internal/http/server's to check. A load's GPS trail is
 // tracking's, and the review of its deliveries is proof's.
 package http
 

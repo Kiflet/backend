@@ -85,36 +85,36 @@ Contents:
 
 ## 2. Where things are today
 
-At `main` on 2026-11-19 (`dcd7225`; the figures are the audit's):
+At `main` on 2026-12-31. The audit's figures from before the migration are in
+`docs/audit-2026-11-19.md`.
 
-- **One Go module** (`github.com/kiflet/backend`), 49,700 lines; one
-  program (`cmd/server`) run in roles (`serve --roles=web,worker,
-  scheduler,relay`), so the web server, the queue workers, the scheduler
-  and the outbox relay run in one container or several.
-- **Every module is written** (since 2026-12-30): `internal/service`,
-  `internal/db` and `internal/model` are gone.
-  `internal/modules/boundaries_test.go` keeps the modules to each other's
+- **One Go module** (`github.com/kiflet/backend`), 58,000 lines and as many
+  again of tests; one program (`cmd/server`) run in roles (`serve
+  --roles=web,worker,scheduler,relay`), so the web server, the queue
+  workers, the scheduler and the outbox relay run in one container or
+  several.
+- **Seventeen modules** (`internal/modules`), which hold every rule and query.
+  `internal/modules/boundaries_test.go` keeps them to each other's
   interfaces.
+- **One API** (`/api/v1`, `api/openapi/v1.yaml`): each operation is
+  implemented by its module, which the compiler checks, and mounted by
+  `internal/http/server`, with the providers' callbacks and the live socket
+  (`/ws`). No page is rendered here: Kiflet/web has them all.
 - **The events bus** (`internal/platform/events`): subscribers run within a
   change's transaction (webhooks, alerts, texts) or after it commits (live
   updates); shipment events are written to `event_outbox`, and with
   RabbitMQ published to `kiflet.events`.
-- **Infrastructure:** RabbitMQ and Redis in every compose file; webhooks,
-  e-mail, SMS, live updates, timed jobs and GPS positions through queues,
-  each with a setting to run in process instead (`WORKER_*`), and the app
-  still working without RabbitMQ; rate limits in Redis; Postgres 17 with
-  PostGIS 3.6; `tracking_events` partitioned by day; Garage for files, on
-  one node; a load test written and run at small scale.
-- **`internal/web`:** about 96 routes render pages (53 templates); JSON for
-  the driver PWA (`/api/v1/driver/*`); the public API (8 operations under
-  `/api/v1`); the providers' callbacks; the live socket (`/app/live`).
-- **The driver app:** a PWA in `internal/web/static/driver`, ES modules
-  with IndexedDB and a service worker; `POST /api/v1/driver/sync` is its
-  only data call.
-- **Tests:** 210 unit, 127 integration, 9 end to end on staging. Of the 484
-  request paths written in the integration tests, 427 are Go pages.
-- **Kiflet/web and Kiflet/mobile:** their plans (architecture, design,
-  migration); no code yet.
+- **Infrastructure:** RabbitMQ, Redis and PgBouncer in every compose file;
+  webhooks, e-mail, SMS, push, live updates, timed jobs and GPS positions
+  through queues, each with a setting to run in process instead
+  (`WORKER_*`), and the app still working without RabbitMQ; rate limits in
+  Redis; Postgres 17 with PostGIS 3.6, row-level security and a copy to
+  switch to; `tracking_events` partitioned by day; Garage for files.
+- **The driver app:** a PWA in `internal/http/server/static/driver`, ES
+  modules with IndexedDB and a service worker, until Kiflet/mobile replaces
+  it.
+- **Tests:** 1,017 unit, 249 integration, 15 end to end on staging, and
+  `make parity`, which compares the app with an earlier commit of itself.
 
 What already fits the target and is kept:
 
@@ -124,8 +124,7 @@ What already fits the target and is kept:
 - The outbox tables and retry schedules for SMS, e-mail and webhooks, now
   fed to RabbitMQ.
 - The provider adapters (`pkg/sms`, `pkg/payments`) and the sandbox.
-- The look, which Kiflet/web set and the Go pages share, the words in
-  `internal/platform/text`, the E2E guide.
+- The words in `internal/platform/text`, the E2E guide.
 
 ---
 
@@ -155,14 +154,14 @@ This repository stops serving HTML. Its only HTTP surfaces are `/api/v1/*`
 | `internal/db` | each module's `internal/modules/*/store` | sqlc with an entry per module (done) |
 | `internal/model` | each module's `domain/` | transitions to `shipments/domain`, roles to `identity/domain` and plans to `billing/domain` (done) |
 | `internal/service/*.go` | `internal/modules/*/app` | file by file (table below; done) |
-| `internal/web/server.go`, middleware | `internal/http`: router, who is calling, the cross-origin check, rate limits, request IDs, idempotency | |
+| `internal/web`: the router, middleware | `internal/http/server`: router, who is calling, the cross-origin check, rate limits, request IDs; `internal/http`: errors, idempotency, versions | done. The router is a package of its own because it knows the modules, whose `http` packages import `internal/http` |
 | `internal/web/api_driver.go` | `internal/modules/*/http`, under `/api/v1/driver` | the rewrite (done) |
 | `internal/web/api_public.go` | `internal/modules/*/http`, under `/api/v1` | its 8 operations take the API's conventions in phase 2 |
 | `internal/web/app_*.go`, `public.go` | the API's operations, in `internal/modules/*/http`; the pages go to Kiflet/web | the HTML handlers are deleted with their pages, not moved |
 | the providers' callbacks (`/api/v1/sms/*`, `/api/v1/payments/*`) | `/api/callbacks/*` | done in phase 2, before any provider was given an address |
-| `internal/web/templates/**` | Kiflet/web `app/**` | deleted here as pages move (phase 4) |
-| `internal/web/static/app.css`, `app.js`, `map.js`, fonts, icons | Kiflet/web (`@kiflet/tokens`, components) | the look is `@kiflet/tokens`', copied into `app.css` |
-| `internal/web/static/driver/**` | Kiflet/mobile, rewritten | frozen; kept until no driver uses it (phase 6) |
+| `internal/web/templates/**` | Kiflet/web `app/**` | deleted here (2026-12-28) |
+| `internal/web/static/app.css`, `app.js`, `map.js`, fonts, icons | Kiflet/web (`@kiflet/tokens`, components) | the look is `@kiflet/tokens`'; deleted here with the pages |
+| `internal/web/static/driver/**` | Kiflet/mobile, rewritten | frozen, in `internal/http/server/static/driver`; kept until no driver uses it (phase 6) |
 | `internal/web/static/openapi.json` | `api/openapi/v1.yaml` | the published document shows the operations API keys reach |
 | `pkg/sms`, `pkg/payments`, `pkg/mail`, `pkg/storage`, `pkg/broker` | stay in `pkg` | adapters, no rules (ROADMAP, "Considered and not planned") |
 | `pkg/websocket` | the `realtime` role | |
@@ -227,9 +226,8 @@ All have moved. This is how, and what it taught.
 
 What moving audit, tenancy, identity, fleet and part of shipments taught:
 
-- **The server-rendered handlers stay in `internal/web`** until their pages
-  are deleted; moving them would be work thrown away. A module's `http/`
-  holds its operations of the API.
+- **A module's `http/` holds its operations of the API.** The server-rendered
+  handlers were not moved: they were deleted with their pages.
 - **One transaction across modules.** A change and what it records in
   another module (an audit row, an alert) commit together: the other
   module's write takes the transaction as a `database.Conn`
@@ -571,18 +569,19 @@ month.
 
 ### Phase 6: removing the old
 
-1. **The Go pages** (done 2026-12-28, `docs/rewrite.md`, step 4): the
+1. **The Go pages** (done 2026-12-28): the
    templates, the HTML handlers, the dashboard's CSS and JavaScript, the
    tests that rendered pages, `/app/live` and `/app/api/*`.
 2. **The PWA,** once no active driver has used it for 30 days:
-   `static/driver`, `internal/web/driver.go`, `TestDriverBuild`, inline
+   `static/driver`, `internal/http/server/driverapp.go`, `TestDriverBuild`, inline
    delivery data in the sync, timestamp cursors.
 3. **What only the old code used:** the
    `LISTEN`/`NOTIFY` relay if nothing else needs it; the columns of
    `sync_metadata` that `driver_devices` replaced.
-4. **`internal/web` becomes `internal/http`:** the router and the
-   middleware, nothing else.
-5. **The documents:** `README.md`, `AGENTS.md`, `CONTRIBUTING.md`,
+4. **`internal/web` becomes `internal/http/server`** (done 2026-12-31): the
+   router and the middleware, nothing else.
+5. **The documents** (done for the pages and the modules; the PWA's part goes
+   with it): `README.md`, `AGENTS.md`, `CONTRIBUTING.md`,
    `docs/deploy.md`, `docs/E2E_TEST_GUIDE.md` (pointing to the clients'
    walkthroughs for their screens), and `CHANGELOG.md`. Delete this
    document's finished phases, as ROADMAP does.

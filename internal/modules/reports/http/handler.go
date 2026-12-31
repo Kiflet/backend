@@ -1,5 +1,5 @@
 // Package http is the reports module's operations of the API. Each reads its request, asks for
-// what it needs and writes the answer; who may call it is internal/web's router's to check.
+// what it needs and writes the answer; who may call it is internal/http/server's to check.
 package http
 
 import (

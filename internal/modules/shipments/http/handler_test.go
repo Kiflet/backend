@@ -204,7 +204,7 @@ func (o *office) call(t *testing.T, method, path, body string, header http.Heade
 func call(t *testing.T, h *Handler, method, path, body string, header http.Header) *httptest.ResponseRecorder {
 	t.Helper()
 	ops := apihttp.Operations(struct {
-		apihttp.NotMoved
+		apihttp.Others
 		*Handler
 	}{Handler: h}, apihttp.NewErrors(slog.New(slog.DiscardHandler)))
 	r := chi.NewRouter()

@@ -1,7 +1,7 @@
 // Package http is the tracking module's operations of the API: where a load's truck has
 // been, for its page and as a file, and the map of a company's trucks and loads. Each
 // reads its request, calls one use case and writes the answer; who may call it is
-// internal/web's router's to check. A driver's app sends its positions with everything
+// internal/http/server's to check. A driver's app sends its positions with everything
 // else that it recorded (the driver sync).
 package http
 

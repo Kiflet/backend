@@ -1,7 +1,7 @@
 // Package http is the driversync module's operations of the API: the driver app's sync,
 // the configuration that it works by, and the reports that drivers send from its Help.
 // Each reads its request, calls one use case and writes the answer; who may call it, and
-// how old an app may be, is internal/web's router's to check.
+// how old an app may be, is internal/http/server's to check.
 package http
 
 import (

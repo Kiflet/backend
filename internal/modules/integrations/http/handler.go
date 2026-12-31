@@ -1,6 +1,6 @@
 // Package http is the integrations module's operations of the API: a company's keys, its
 // webhooks and what these were sent. Each reads its request, calls one use case and writes
-// the answer; who may call it is internal/web's router's to check, and again the use
+// the answer; who may call it is internal/http/server's to check, and again the use
 // case's.
 package http
 

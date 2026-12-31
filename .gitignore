@@ -1,5 +1,5 @@
 # Directory rules start with a slash so they match at the repository root
-# only. A bare vendor/ once matched internal/web/static/vendor too and kept
+# only. A bare vendor/ once matched internal/http/server/static/vendor too and kept
 # the map library out of git.
 
 # Built programs: `make build`, and `go build ./cmd/server` or ./cmd/sandbox

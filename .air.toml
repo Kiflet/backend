@@ -9,7 +9,7 @@ tmp_dir = "tmp"
   delay = 1000
   # Templates and static files are read from disk (DEV_RELOAD), so only Go
   # changes need a rebuild.
-  exclude_dir = ["tmp", "vendor", "testdata", "keys", "uploads", "deployments", "tests", "internal/web/templates", "internal/web/static"]
+  exclude_dir = ["tmp", "vendor", "testdata", "keys", "uploads", "deployments", "tests", "internal/http/server/static"]
   exclude_file = []
   exclude_regex = ["_test.go"]
   exclude_unchanged = false

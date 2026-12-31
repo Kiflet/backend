@@ -101,7 +101,7 @@ func (p *played) get(path string) *httptest.ResponseRecorder {
 		Reports: p, Loads: playedLoads{p}, Crew: playedCrew{p}, Alerts: p, DriverApp: "https://kiflet.example/driver",
 	})
 	ops := apihttp.Operations(struct {
-		apihttp.NotMoved
+		apihttp.Others
 		*Handler
 	}{Handler: h}, apihttp.NewErrors(slog.New(slog.DiscardHandler)))
 	mux := http.NewServeMux()

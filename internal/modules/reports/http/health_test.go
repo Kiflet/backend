@@ -41,7 +41,7 @@ func (w *watched) look(files Files) *httptest.ResponseRecorder {
 		},
 	}})
 	ops := apihttp.Operations(struct {
-		apihttp.NotMoved
+		apihttp.Others
 		*Handler
 	}{Handler: h}, apihttp.NewErrors(slog.New(slog.DiscardHandler)))
 	r, out := httptest.NewRequest(http.MethodGet, "/health", http.NoBody), httptest.NewRecorder()

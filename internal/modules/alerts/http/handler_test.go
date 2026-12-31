@@ -109,7 +109,7 @@ func (p *played) SetEmailed(_ context.Context, by identity.Actor, types []string
 // ask is the answer to a request of someone with this role, "METHOD /path".
 func (p *played) ask(role, request, body string, headers ...string) *httptest.ResponseRecorder {
 	ops := apihttp.Operations(struct {
-		apihttp.NotMoved
+		apihttp.Others
 		*Handler
 	}{Handler: New(p, p)}, apihttp.NewErrors(slog.New(slog.DiscardHandler)))
 	mux := http.NewServeMux()

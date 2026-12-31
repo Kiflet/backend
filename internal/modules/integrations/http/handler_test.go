@@ -157,7 +157,7 @@ func (p *played) ask(request, body string, headers ...string) *httptest.Response
 		Keys: playedKeys{p}, Webhooks: playedWebhooks{p}, Messages: playedMessages{p}, Site: "https://kiflet.example",
 	})
 	ops := apihttp.Operations(struct {
-		apihttp.NotMoved
+		apihttp.Others
 		*Handler
 	}{Handler: h}, apihttp.NewErrors(slog.New(slog.DiscardHandler)))
 	mux := http.NewServeMux()

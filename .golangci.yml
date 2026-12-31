@@ -16,7 +16,6 @@ linters:
     - staticcheck
     - unused
     # How Go is written here (CONTRIBUTING.md, "How the Go is written").
-    # Folders not rewritten yet are excused below, by name.
     - contextcheck
     - errorlint
     - exhaustive
@@ -117,13 +116,6 @@ linters:
         - G115
   exclusions:
     rules:
-      # Not rewritten yet (docs/rewrite.md): a folder leaves both lists, which
-      # are the same, in the pull request that rewrites it. Nothing is added.
-      - path: &old "^internal/web/"
-        linters: [contextcheck, errorlint, exhaustive, forbidigo, funlen, gochecknoinits, gocyclo, interfacebloat, lll, nilerr, noctx, revive, unparam]
-      - path: *old
-        linters: [errcheck]
-        source: '(^|[\t ,])_( *:?=|,.* :?=)'
       # The program is put together here: this is where contexts and clocks
       # come from.
       - path: ^(cmd|internal/app|internal/tools)/
@@ -139,14 +131,6 @@ linters:
       - path: (_test\.go$|^tests/)
         linters: [gosec]
         text: "G(204|304|404|703)"
-      # The server-rendered pages, frozen until Kiflet/web replaces them:
-      # every redirect goes to a path built here or checked by localPath
-      # and safeNext, each cookie's Secure comes from
-      # config.SecureCookies(), and assets come from an embedded FS. The
-      # rules can't follow that; new HTTP code is checked in full.
-      - path: ^internal/web/
-        linters: [gosec]
-        text: "G(124|602|703|710)"
 
 formatters:
   enable: [gci, gofmt]

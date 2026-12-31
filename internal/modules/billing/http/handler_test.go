@@ -188,7 +188,7 @@ func (p *played) ask(request, body string) *httptest.ResponseRecorder {
 		Accounts: playedAccounts{p}, Companies: playedAccounts{p}, Tickets: playedTickets{p},
 	})
 	ops := apihttp.Operations(struct {
-		apihttp.NotMoved
+		apihttp.Others
 		*Handler
 	}{Handler: h}, apihttp.NewErrors(slog.New(slog.DiscardHandler)))
 	mux := http.NewServeMux()

@@ -1,8 +1,12 @@
-// Package parity checks that a rewrite of the backend changed nothing a
-// client can see (docs/rewrite.md, section 8): it runs the app as it was
-// before the rewrite beside the app as it is now, each on its own copy of
-// the same data, sends both the same requests, and compares every answer
-// and then every row they stored.
+// Package parity checks that a change to the code changed nothing a client can
+// see: it runs the app as an earlier commit had it beside the app as it is now,
+// each on its own copy of the same data, sends both the same requests, and
+// compares every answer and then every row they stored.
+//
+// One difference it doesn't look for: the generated server reads a request's body
+// before anyone looks for the record, so a body that isn't JSON, sent about a
+// record that isn't there, is refused for the body (400), where the old app
+// refused it for the record (404).
 //
 //	make parity
 package parity
@@ -289,16 +293,14 @@ var measured = []string{
 }
 
 // onPurpose are the faults of the old app that have been put right since, each
-// in a pull request of its own (docs/rewrite.md, section 10), by the operation
-// and the only difference it makes to what that answers.
+// by itself, by the operation and the only difference it makes to what that answers.
 var onPurpose = map[string]string{
 	// Someone added to the team without a role.
 	"POST /team": `error.fields.role: new, "Choose a role."`,
 }
 
 // refusedNow are the readings that the old app answered as if a parameter that it
-// couldn't read wasn't there, and that are refused since (docs/rewrite.md, section
-// 10): the parameter, and what the refusal says of it.
+// couldn't read wasn't there, and that are refused since: the parameter, and what the refusal says of it.
 var refusedNow = map[string]struct{ field, message string }{
 	"/shipments?driver_id=wrong": {"driver_id", "Write driver_id as the ID of one of your drivers."},
 	"/shipments?priority=wrong":  {"priority", "Choose a priority."},
@@ -306,7 +308,7 @@ var refusedNow = map[string]struct{ field, message string }{
 }
 
 // worded are the audited actions that the old app had no words for: its log gave
-// their codes, and its filter didn't offer them (docs/rewrite.md, section 10).
+// their codes, and its filter didn't offer them.
 var worded = map[string]string{
 	"charge_added":          "Added a charge to a shipment",
 	"charge_removed":        "Removed a charge from a shipment",
@@ -326,8 +328,7 @@ func wordedNow(v any) bool {
 }
 
 // dayOfADriver says whether field is one of a driver's figures that the old app counted
-// from midnight in UTC, and that are counted from midnight in Addis Ababa since
-// (docs/rewrite.md, section 10): which loads are between the two depends on the hour.
+// from midnight in UTC, and that are counted from midnight in Addis Ababa since: which loads are between the two depends on the hour.
 func dayOfADriver(figures map[string]any, field string) bool {
 	_, driver := figures["delivered_in_all"]
 	return driver && (field == "delivered_today" || field == "delivered_this_month")
@@ -357,8 +358,7 @@ type tie struct {
 	by     []string // what tells the items apart
 }
 
-// ties are the reports' lists (docs/rewrite.md, section 10), by where they
-// are in the report's answer.
+// ties are the reports' lists, by where they are in the report's answer.
 var ties = map[string]tie{
 	".customers": {header: "Customer,Phone,Shipments,", column: 2, count: "shipments", by: []string{"name", "phone"}},
 	".routes":    {header: "Origin,Destination,Delivered,", column: 2, count: "delivered", by: []string{"origin", "destination"}},

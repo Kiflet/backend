@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	apihttp "github.com/kiflet/backend/internal/http"
+	"github.com/kiflet/backend/internal/http/server"
 	alertsapp "github.com/kiflet/backend/internal/modules/alerts/app"
 	billingapp "github.com/kiflet/backend/internal/modules/billing/app"
 	dataapp "github.com/kiflet/backend/internal/modules/data/app"
@@ -33,7 +34,6 @@ import (
 	"github.com/kiflet/backend/internal/platform/jobs"
 	"github.com/kiflet/backend/internal/platform/live"
 	"github.com/kiflet/backend/internal/platform/work"
-	"github.com/kiflet/backend/internal/web"
 	"github.com/kiflet/backend/pkg/console"
 	"github.com/kiflet/backend/pkg/storage"
 	"github.com/kiflet/backend/pkg/websocket"
@@ -90,7 +90,7 @@ type App struct {
 	Team   *identityapp.Team
 	// Work gets queued texts, email and webhooks to their senders.
 	Work  *work.Handoff
-	web   *web.Server
+	web   *server.Server
 	roles config.Roles
 	// loops are the background work Run does.
 	loops []loop
@@ -163,7 +163,7 @@ type parts struct {
 // the timed jobs and the web server.
 func (p parts) assemble() (*App, error) {
 	cfg, pool, mods, log := p.cfg, p.conns.pool, p.mods, p.log
-	version, err := web.Version(cfg.HTTP.DevReload)
+	version, err := server.Version(cfg.HTTP.DevReload)
 	if err != nil {
 		return nil, err
 	}
@@ -185,15 +185,14 @@ func (p parts) assemble() (*App, error) {
 	timed := jobs.New(jobs.Deps{
 		List: keep.jobs(), DB: pool, Direct: p.conns.direct, Now: time.Now, Log: keep.log,
 	})
-	server, err := newServer(cfg, mods, version, p.hub.ClientCount)
+	self, err := newServer(cfg, mods, version, p.hub.ClientCount)
 	if err != nil {
 		return nil, err
 	}
-	running := health{server: server, system: reportsapp.NewSystem(reportsapp.SystemDeps{
+	running := health{server: self, system: reportsapp.NewSystem(reportsapp.SystemDeps{
 		DB: pool, Jobs: timed, Events: keep.outbox, Questions: mods.tickets, Now: time.Now,
 	})}
-	served := mods.forWeb()
-	served.Operations = apihttp.Operations(operations{
+	served := apihttp.Operations(operations{
 		alertsOperations: mods.alerts.operations, auditOperations: newAuditLog(cfg, pool, mods),
 		billingOperations: mods.billing.operations, dataOperations: data.operations,
 		driversyncOperations: phones.operations, customerOperations: newCustomers(cfg, pool, mods, log),
@@ -206,9 +205,12 @@ func (p parts) assemble() (*App, error) {
 		tenancyOperations:  newSettings(cfg, mods, notify.wording),
 		trackingOperations: mods.tracking.operations(cfg, loads),
 	}, apihttp.NewErrors(log))
-	served.Noted, served.Cookies, served.Texts = phones.operations.Noted, cookies, notify.callbacks
-	served.Replays = apihttp.NewReplays(keep.keys, log)
-	srv, err := web.New(cfg, pool, p.hub, p.conns.redis, served, log)
+	srv, err := server.New(server.Deps{
+		Config: cfg, Database: pool, Hub: p.hub, Redis: p.conns.redis,
+		Operations: served, Noted: phones.operations.Noted, Replays: apihttp.NewReplays(keep.keys, log),
+		Sessions: mods.sessions, Cookies: cookies, Keys: mods.keys, Texts: notify.callbacks,
+		Payments: mods.billing.callbacks, Simulator: mods.billing.simulator, Now: time.Now, Log: log,
+	})
 	if err != nil {
 		return nil, err
 	}

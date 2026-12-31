@@ -1,6 +1,6 @@
 // Package http is the support module's operations of the API: a company's questions, and the
 // operator's inbox of them all. Each reads its request, calls one use case and writes the
-// answer; who may call it is internal/web's router's to check, and again the use case's.
+// answer; who may call it is internal/http/server's to check, and again the use case's.
 package http
 
 import (

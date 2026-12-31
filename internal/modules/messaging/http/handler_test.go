@@ -63,7 +63,7 @@ func (p *played) Send(_ context.Context, by identity.Actor, written string) (dom
 // ask is the answer to a request of the company's office.
 func (p *played) ask(method, body string) *httptest.ResponseRecorder {
 	ops := apihttp.Operations(struct {
-		apihttp.NotMoved
+		apihttp.Others
 		*Handler
 	}{Handler: New(p, func() time.Time { return now })}, apihttp.NewErrors(slog.New(slog.DiscardHandler)))
 	r := chi.NewRouter()

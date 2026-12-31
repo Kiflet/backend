@@ -3,7 +3,7 @@
 // with or without signal, and never runs the files of two versions together.
 //
 // The server describes the version it serves in /driver/build.json: every
-// file with its SHA-256 (internal/web/driver.go). When the app starts, and
+// file with its SHA-256 (internal/http/server/driverapp.go). When the app starts, and
 // every hour while it runs, the worker compares it with the version it has
 // (check). A new version is downloaded beside the one in use, and kept only
 // once every file matches its sum. An update cut short by a weak signal, or
