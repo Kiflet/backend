@@ -1,6 +1,6 @@
 // Package http is the alerts module's operations of the API: the office's list, when the
 // company is alerted, and who gets a copy. Each reads its request, calls one use case and
-// writes the answer; who may call it is internal/web's router's to check.
+// writes the answer; who may call it is internal/http/server's to check.
 package http
 
 import (

@@ -90,7 +90,7 @@ func request(t *testing.T, d Deps, role, method, path, body string, header http.
 	d.ReadOnly = func(p *identity.Principal) bool { return p.TenantName == "In debt" }
 	h := New(d)
 	ops := apihttp.Operations(struct {
-		apihttp.NotMoved
+		apihttp.Others
 		*Handler
 	}{Handler: h}, apihttp.NewErrors(slog.New(slog.DiscardHandler)))
 	r := chi.NewRouter()

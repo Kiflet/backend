@@ -67,7 +67,7 @@ func (p *played) Fleet(_ context.Context, tenantID uuid.UUID) (domain.Fleet, err
 // ask sends an operation a request of the company's office, to be answered on w.
 func (p *played) ask(w http.ResponseWriter, path string) {
 	ops := apihttp.Operations(struct {
-		apihttp.NotMoved
+		apihttp.Others
 		*Handler
 	}{Handler: New(Deps{
 		Loads: p, Trips: p, Map: p, Now: func() time.Time { return now }, Zone: eat,

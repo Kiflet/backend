@@ -1,6 +1,6 @@
 // Package http is the messaging module's operations of the API: the messages to every
 // driver on the road, and sending one. Each reads its request, calls one use case and
-// writes the answer; who may call it is internal/web's router's to check. A driver's
+// writes the answer; who may call it is internal/http/server's to check. A driver's
 // app gets the messages with everything else that is new (the driver sync).
 package http
 

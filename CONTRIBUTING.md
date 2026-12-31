@@ -173,7 +173,7 @@ list when it is rewritten, and none is added.
   Add the words to `en.go` and `am.go` under one key. A test checks that
   the two files hold the same keys filling in the same values. The words of
   the pages themselves are in Kiflet/web.
-- Every static file the PWA names must be in `internal/web/static`. A test
+- Every static file the PWA names must be in `internal/http/server/static`. A test
   checks.
 - The driver app is ES modules, run as written. `app.js` starts it, and
   each screen is a module in `screens/`. A value that more than one module

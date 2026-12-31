@@ -51,7 +51,7 @@ until Kiflet/mobile replaces it, the driver PWA. The Go module is
 ## Architecture
 
 One Go application. It serves the API (`/api/v1`), the live socket (`/ws`)
-and the driver PWA (`internal/web/static/driver`), and runs the background
+and the driver PWA (`internal/http/server/static/driver`), and runs the background
 jobs.
 A process may run only some of that (`config.Roles`: web, worker,
 scheduler, relay; `internal/app` wires each), so background work must not
@@ -269,7 +269,7 @@ make lint                          # golangci-lint, node --check, gitleaks over 
   checks.
 - The driver app's service worker installs every file under
   `static/driver` as one version, listed in `/driver/build.json`
-  (`internal/web/driver.go`), so a new file needs no list there. A deploy
+  (`internal/http/server/driverapp.go`), so a new file needs no list there. A deploy
   reaches a phone the next time the app starts after downloading it.
 - The app's queries may go through PgBouncer, which gives each transaction
   whichever connection is free. What lasts as long as its session
@@ -281,7 +281,7 @@ make lint                          # golangci-lint, node --check, gitleaks over 
   must be shared in Postgres, not in memory: live updates already cross
   instances through RabbitMQ's `kiflet.live` (`internal/app/queues.go`)
   or, without it, `LISTEN`/`NOTIFY` (`internal/app/live.go`), and the
-  rate limits are counted in Redis (`internal/web/limits.go`) or, without
+  rate limits are counted in Redis (`internal/http/server/limits.go`) or, without
   it, hold because Caddy keeps a client address on one instance.
 - Live updates (`/ws`, `api/asyncapi/live.yaml`) say that something
   changed; Kiflet/web fetches it again. One only some roles may see is sent with

@@ -1,4 +1,4 @@
-package web
+package server
 
 import (
 	"bytes"
@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 	chimw "github.com/go-chi/chi/v5/middleware"
@@ -15,6 +16,7 @@ import (
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 	"go.opentelemetry.io/otel/trace/noop"
 
+	"github.com/kiflet/backend/internal/modules/identity"
 	"github.com/kiflet/backend/internal/platform/config"
 	"github.com/kiflet/backend/pkg/logger"
 	"github.com/kiflet/backend/pkg/tracing"
@@ -38,7 +40,7 @@ func TestClientIPBelievesOnlyTheProxy(t *testing.T) {
 		{"not an address", true, [][2]string{{"X-Forwarded-For", "198.51.100.7, unknown"}}, "192.0.2.1"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			s := &Server{cfg: &config.Config{HTTP: config.HTTP{TrustProxy: c.proxy}}}
+			s := &Server{Deps: Deps{Config: &config.Config{HTTP: config.HTTP{TrustProxy: c.proxy}}}}
 			req := httptest.NewRequest(http.MethodGet, "/", nil)
 			req.RemoteAddr = "192.0.2.1:51234"
 			for _, h := range c.headers {
@@ -46,7 +48,7 @@ func TestClientIPBelievesOnlyTheProxy(t *testing.T) {
 			}
 			var got string
 			s.client(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
-				got = remoteIP(r)
+				got = identity.ClientFrom(r.Context()).IP
 			})).ServeHTTP(httptest.NewRecorder(), req)
 			if got != c.want {
 				t.Errorf("client IP %q, want %q", got, c.want)
@@ -60,7 +62,9 @@ func TestClientIPBelievesOnlyTheProxy(t *testing.T) {
 // they were asked for.
 func TestLinksStayOutOfTheLog(t *testing.T) {
 	var log bytes.Buffer
-	s := &Server{cfg: &config.Config{}, log: logger.New(logger.Options{Output: &log, TraceID: tracing.ID})}
+	s := &Server{Deps: Deps{
+		Config: &config.Config{}, Now: time.Now, Log: logger.New(logger.Options{Output: &log, TraceID: tracing.ID}),
+	}}
 	h := chi.NewRouter()
 	h.Use(s.logRequests, s.recoverer)
 	ok := func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) }
@@ -92,7 +96,9 @@ func TestRequestsAreTraced(t *testing.T) {
 	otel.SetTracerProvider(sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(spans)))
 	defer otel.SetTracerProvider(noop.NewTracerProvider())
 	var log bytes.Buffer
-	s := &Server{cfg: &config.Config{}, log: logger.New(logger.Options{Output: &log, TraceID: tracing.ID})}
+	s := &Server{Deps: Deps{
+		Config: &config.Config{}, Now: time.Now, Log: logger.New(logger.Options{Output: &log, TraceID: tracing.ID}),
+	}}
 	h := chi.NewRouter()
 	h.Use(s.recoverer, s.logRequests) // as routes() has them
 	ok := func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("ok")) }

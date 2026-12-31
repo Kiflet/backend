@@ -19,7 +19,7 @@ const module = "github.com/kiflet/backend/"
 // platform packages (internal/platform, pkg), their own module's packages
 // and other modules' root packages, which are their interfaces, and
 // nothing else of this repository: not another module's app or store, and
-// not what is put together from them (internal/web, internal/app). Nor may it
+// not what is put together from them (internal/http/server, internal/app). Nor may it
 // import pgxpool, whose connections see every company's rows: a module's
 // are a database.Conn, or a database.Pool. Only a module's http package
 // knows of the API: its types, and what its operations share
@@ -91,7 +91,7 @@ func TestAllowed(t *testing.T) {
 	}{
 		{"audit/http", module + "internal/http", true},
 		{"audit/http", module + "internal/platform/api", true},
-		{"audit/http", module + "internal/web", false},
+		{"audit/http", module + "internal/http/server", false},
 		{"audit/app", module + "internal/http", false},
 		{"audit/domain", module + "internal/platform/api", false},
 	} {
@@ -110,7 +110,7 @@ func TestAllowed(t *testing.T) {
 		module + "internal/modules/tenancy":     true,
 		module + "internal/modules/tenancy/app": false,
 		module + "internal/app":                 false,
-		module + "internal/web":                 false,
+		module + "internal/http/server":         false,
 	} {
 		if got := allowed("audit", path); got != want {
 			t.Errorf("audit importing %s: %v, want %v", path, got, want)

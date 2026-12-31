@@ -208,8 +208,8 @@ lint:
 	go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(GOLANGCI_LINT_VERSION) run
 	@for f in $$(git ls-files '*.js' ':!:*/vendor/*'); do \
 		case $$f in \
-		internal/web/static/driver/sw.js) node --check "$$f" ;; \
-		internal/web/static/driver/*|tests/load/*) node --input-type=module --check <"$$f" || { echo "in $$f"; false; } ;; \
+		internal/http/server/static/driver/sw.js) node --check "$$f" ;; \
+		internal/http/server/static/driver/*|tests/load/*) node --input-type=module --check <"$$f" || { echo "in $$f"; false; } ;; \
 		*) node --check "$$f" ;; \
 		esac || exit 1; \
 	done
@@ -226,7 +226,7 @@ api:
 	go run github.com/oapi-codegen/oapi-codegen/v2/cmd/oapi-codegen@$(OAPI_CODEGEN_VERSION) \
 		-config internal/platform/api/oapi-codegen.yaml api/openapi/v1.yaml
 	cd api/typescript && npm ci --silent && npm run --silent generate
-	go run ./internal/tools/apisurface -document public api/openapi/v1.yaml > internal/web/static/openapi.json
+	go run ./internal/tools/apisurface -document public api/openapi/v1.yaml > internal/http/server/static/openapi.json
 
 # Breaking changes to the API's specification since BASE (CI: the pull
 # request's base): scripts/api-breaking.sh.

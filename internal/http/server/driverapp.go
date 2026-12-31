@@ -1,4 +1,4 @@
-package web
+package server
 
 import (
 	"bytes"
@@ -37,7 +37,7 @@ func (s *Server) driverApp(w http.ResponseWriter, r *http.Request) {
 	if name == "sw.js" {
 		w.Header().Set("Service-Worker-Allowed", "/driver/")
 	}
-	http.ServeFileFS(w, r, s.assets, f)
+	http.ServeFileFS(w, r, s.assets, f) //nolint:gosec // G703: an fs.FS opens nothing outside itself
 }
 
 // driverVersion serves the version of the driver app (driverBuild).
@@ -47,7 +47,7 @@ func (s *Server) driverVersion(w http.ResponseWriter, r *http.Request) {
 		// DEV_RELOAD: the files may have changed since the last request.
 		var err error
 		if build, err = driverBuild(s.assets); err != nil {
-			s.log.ErrorContext(r.Context(), "driver app version", logger.Err(err))
+			s.Log.ErrorContext(r.Context(), "driver app version", logger.Err(err))
 			http.Error(w, "the driver app's files are unreadable", http.StatusInternalServerError)
 			return
 		}

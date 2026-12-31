@@ -73,7 +73,7 @@ func call(t *testing.T, p *played, path, body string, headers map[string]string)
 	t.Helper()
 	h := handler(t, p, setup)
 	ops := apihttp.Operations(struct {
-		apihttp.NotMoved
+		apihttp.Others
 		*Handler
 	}{Handler: h}, apihttp.NewErrors(slog.New(slog.DiscardHandler)))
 	method, do := http.MethodPost, h.Noted(ops.DriverSync)

@@ -118,7 +118,7 @@ are in [`docs/architecture.md`](docs/architecture.md) and
 - **One API** (`/api/v1`, specified in `api/openapi/v1.yaml`) for the pages,
   the driver apps and companies' own systems. When something changes, a
   WebSocket tells the pages open on it, which ask again.
-- **Driver app as a PWA** (`internal/web/static/driver`), in ES modules
+- **Driver app as a PWA** (`internal/http/server/static/driver`), in ES modules
   that run as written: `app.js` starts it, and each screen has its own
   module in `screens/`. A service worker keeps the app's files, one version
   whole: a new version is downloaded beside the old, each file checked

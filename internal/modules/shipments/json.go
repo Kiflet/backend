@@ -13,7 +13,7 @@ import (
 
 // JSON is a shipment as the API sends it and webhooks with it, so that an
 // integration reads the same fields from both. api/openapi/v1.yaml describes
-// it, and a test in internal/web holds the two together.
+// it, and a test in internal/http/server holds the two together.
 type JSON struct {
 	ID             uuid.UUID `json:"id"`
 	TrackingNumber string    `json:"tracking_number"`

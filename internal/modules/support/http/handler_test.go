@@ -83,7 +83,7 @@ var contact = api.Support{Phone: "0911000000", Hours: "Mon to Sat", DriverAppUrl
 func ask(t *testing.T, p *played, op func(*api.ServerInterfaceWrapper) http.HandlerFunc, query, body string) *httptest.ResponseRecorder {
 	t.Helper()
 	ops := apihttp.Operations(struct {
-		apihttp.NotMoved
+		apihttp.Others
 		*Handler
 	}{Handler: New(p, contact)}, apihttp.NewErrors(slog.New(slog.DiscardHandler)))
 	r := httptest.NewRequest(http.MethodPost, "/?"+query, strings.NewReader(body))

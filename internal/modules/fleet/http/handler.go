@@ -1,6 +1,6 @@
 // Package http is the fleet module's operations of the API: the vehicles and the
 // drivers. Each reads its request, calls one
-// use case and writes the answer; who may call it is internal/web's router's
+// use case and writes the answer; who may call it is internal/http/server's
 // to check, and again the use case's.
 package http
 
