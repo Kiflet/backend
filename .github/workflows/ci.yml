@@ -142,8 +142,8 @@ jobs:
           name: coverage
           path: coverage.out
           retention-days: 30
-      # The app answers and stores as it did before the rewrite
-      # (docs/rewrite.md, section 8).
+      # The app answers and stores as an earlier commit of it did
+      # (CONTRIBUTING.md, "Check your change").
       - run: make parity
         if: ${{ !cancelled() }}
         env:

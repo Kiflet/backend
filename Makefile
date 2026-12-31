@@ -48,7 +48,7 @@ help:
 	@echo "  make run-sandbox        run the app with its providers pointed at the sandbox"
 	@echo "  make test               unit tests"
 	@echo "  make test-integration   end-to-end tests against the database"
-	@echo "  make parity             the app beside itself as it was before the rewrite: every answer and row compared"
+	@echo "  make parity             the app beside itself as an earlier commit had it: every answer and row compared"
 	@echo "  make cover              both, with what they cover of each package, checked against its floor"
 	@echo "  make coverage-floor     raise each package's floor to what make cover measured"
 	@echo "  make requirements       write docs/requirements.md, which tests cover each requirement"
@@ -108,7 +108,7 @@ test:
 test-integration:
 	TEST_DATABASE_URL=$(TEST_DATABASE_URL) go test -tags integration -count=1 ./tests/integration/
 
-# The app beside itself as it was before the rewrite (docs/rewrite.md), on
+# The app beside itself as it was before its rewrite of December 2026, on
 # two copies of the same data: the same requests to both, and every answer
 # and stored row compared. PARITY_BASE names another commit to compare with.
 parity:

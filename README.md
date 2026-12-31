@@ -108,7 +108,7 @@ are in [`docs/architecture.md`](docs/architecture.md) and
         │  pages                      │  JSON sync              │  API, callbacks
   ┌─────▼──────┐ API, WebSocket ┌─────▼─────────────────────────▼────────────┐
   │ Kiflet/web ├───────────────▶│  kiflet (cmd/server)                       │
-  │ (Next.js)  │                │  internal/web      the API, live updates   │
+  │ (Next.js)  │                │  internal/http     the API, live updates   │
   └────────────┘                │  internal/modules  business rules          │
                                 │  jobs: outboxes, alerts, billing, cleanup  │
                                 └─────────────────────┬──────────────────────┘
@@ -157,8 +157,9 @@ with the screen off needs a native wrapper with background location.
 ```
 cmd/server/          main: serve, migrate, seed
 cmd/sandbox/         the provider sandbox: serve, keys
-internal/app/        builds the app from its settings: providers, services, web, workers
-internal/web/        HTTP: routes, middleware, the API's handlers, the driver app (static/driver)
+internal/app/        builds the app from its settings: providers, modules, web server, workers
+internal/http/       what every operation of the API shares; server/ is the router: routes, who may
+                     call them, rate limits, live updates, the driver app (static/driver)
 internal/modules/    the modules (docs/architecture.md, section 4), each with its rules (domain),
                      use cases (app), queries (store) and operations of the API (http)
 internal/platform/   no business rules: config (the settings), database, events (the bus), jobs

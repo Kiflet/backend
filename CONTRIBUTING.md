@@ -29,7 +29,7 @@ make vet
 make lint                          # golangci-lint, the JavaScript parsed, a secret scan
 make test                          # unit tests
 make test-integration              # over HTTP, against PostGIS
-make parity                        # beside the app as it was before the rewrite
+make parity                        # beside the app as an earlier commit had it
 make staging-up && make test-e2e   # production's images and compose file, over HTTPS
 make staging-down
 ```
@@ -46,6 +46,15 @@ profile made on your machine won't do unless your Go release is CI's:
 another release counts statements differently. A package that loses statements to a move
 (code going into a module) may fall below its floor; lower that line by
 hand, in the same pull request, and say why.
+
+`make parity` runs the app beside itself as it was at an earlier commit
+(`before`, in `tests/parity/apps_test.go`), sends both the same 5,800
+requests, and fails on any difference in an answer or in a row they stored. So
+a change that only moves code shows that it changed nothing: keep it apart
+from one that changes behaviour. A difference made on purpose is listed in
+`tests/parity/compare.go`; when the list grows long, or the old release can't
+run on the new schema any more, move `before` on to a newer commit and empty
+it.
 
 Each integration and end-to-end test names in its doc comment the
 requirement it covers, `// TestDeliveryNotes (FR-023, AC-023.4): ...`,
@@ -95,9 +104,7 @@ the Go release, in CI and the Dockerfile, move by hand.
 
 ### How the Go is written
 
-`make lint` checks the rules marked ●. Folders that `docs/rewrite.md` has
-not reached yet are excused by name in `.golangci.yml`; a folder leaves that
-list when it is rewritten, and none is added.
+`make lint` checks the rules marked ●, in every folder: none is excused.
 
 - A function does one thing: at most 80 lines and a complexity of 15 ●. It
   takes at most 6 parameters ●, then a struct, with `context.Context`

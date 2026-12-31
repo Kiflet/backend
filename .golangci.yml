@@ -16,7 +16,6 @@ linters:
     - staticcheck
     - unused
     # How Go is written here (CONTRIBUTING.md, "How the Go is written").
-    # Folders not rewritten yet are excused below, by name.
     - contextcheck
     - errorlint
     - exhaustive

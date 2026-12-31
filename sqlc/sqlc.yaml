@@ -258,7 +258,7 @@ sql:
         emit_pointers_for_null_types: true
         omit_unused_structs: true
 
-# Plain types for every package (docs/rewrite.md, section 5): an ID is a
+# Plain types for every package: an ID is a
 # uuid.UUID and a time a time.Time, and one that may be missing is a pointer.
 # Decimals stay pgtype's.
 overrides:

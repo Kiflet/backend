@@ -35,15 +35,10 @@ until Kiflet/mobile replaces it, the driver PWA. The Go module is
   contract (phase 2), the driver's part of it with Kiflet/mobile (phase 3),
   the web's with Kiflet/web (phase 4). Until a phase is done, the
   Architecture section below describes what is running.
-- `docs/rewrite.md`: the plan for rewriting the Go code module by module,
-  with the same architecture, folders and API (approved 2026-12-28). New
-  and rewritten code follows `CONTRIBUTING.md`, "How the Go is written";
-  a pull request of the rewrite never changes the specification, and either
-  moves code or changes behaviour, never both
 - `architecture/`: the audit of 25 December 2026 (whether it scales, measured,
   and the order to continue in), with diagrams of how every part
   communicates. A change to what talks to what changes its diagram
-- `CONTRIBUTING.md`: these rules at full length
+- `CONTRIBUTING.md`: these rules at full length, with how the Go is written
 - `ROADMAP.md`: what comes next, in order. Delete a section once it is done.
 - `CHANGELOG.md`: what changed in each release. It is the only file that
   may name what the product was called before; CI checks.
@@ -68,12 +63,18 @@ the plan, not from those.
 - `internal/app`: builds the app from its settings (providers, services, web
   server, background workers). `cmd/server` and the integration tests both
   use it, so new wiring goes here, not in `main.go`.
-- `internal/web`: routes (`server.go`, `api_*.go`), middleware, and the PWA's
-  files
 - `internal/http`: what every operation of the API shares: the generated
   server's settings, the shape of answers and errors, `Idempotency-Key`,
   `ETag` and `If-Match`. A module's operations implement the generated
-  interface in its own `http` package; `internal/web` mounts them
+  interface in its own `http` package, and the compiler checks that every
+  operation of the specification has its implementation
+  (`internal/app/modules.go`, `operations`)
+- `internal/http/server`: the router. Every address and who may call it
+  (`routes.go`, `routes_public.go`, `routes_office.go`), who is calling
+  (`callers.go`), the rate limits (`limits.go`), what goes before every
+  request (`requests.go`), the live socket (`live.go`), and the PWA's files
+  (`driverapp.go`, `static/`). It is a package of its own because it knows the
+  modules, which import `internal/http`
 - `internal/modules/<name>`: the modules of `docs/architecture.md`
   (section 4), which hold all the business rules. A module owns its tables: `<name>.go`
   is what others may use of it, `domain/` its rules, `app/` its use
@@ -81,8 +82,8 @@ the plan, not from those.
   each in `sqlc/sqlc.yaml`) and `http/` its operations of the API.
   Others call it only through an interface, and a write within another
   module's transaction takes that transaction as a `database.Conn`
-  (`internal/platform/database`). All are written the same way
-  (`docs/rewrite.md`, section 5): the root has types and errors, and
+  (`internal/platform/database`). All are written the same way:
+  the root has types and errors, and
   whoever calls it declares the interface they need. A company is a
   `tenancy.Company`; what it pays for is billing's (`billing/domain.Account`).
   `internal/modules/boundaries_test.go` checks what each imports: the
@@ -164,7 +165,7 @@ Run commands from the repository root.
 make db && make seed && make run   # http://localhost:8080, demo logins in README
 make test                          # unit tests
 make test-integration              # HTTP-level tests against PostGIS
-make parity                        # the app answers and stores as before the rewrite
+make parity                        # the app answers and stores as an earlier commit of it did
 make staging-up && make test-e2e   # production's images and compose file, over HTTPS
 make vet
 make lint                          # golangci-lint, node --check, gitleaks over the history
@@ -248,7 +249,7 @@ make lint                          # golangci-lint, node --check, gitleaks over 
   CI fails if they differ from it, and on a breaking change to a `public`
   or `driver` operation (`make api-breaking`). One to an `app` operation
   needs the pull request's `api-break` label.
-- The public API (`api_public.go`) acts as its key's `identity.Actor`
+- The public API (`routes_public.go`) acts as its key's `identity.Actor`
   through the same modules as the dashboard; it has no rules of its own.
   `static/openapi.json`, which it serves, is `api/openapi/v1.yaml`'s
   public part, written by `make api` (never by hand), and

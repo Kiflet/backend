@@ -5,6 +5,7 @@ cmd/sandbox 0.0
 cmd/server 0.0
 internal/app 85.1
 internal/http 98.0
+internal/http/server 89.5
 internal/modules/alerts/app 99.0
 internal/modules/alerts/domain 99.0
 internal/modules/alerts/http 97.9
@@ -101,7 +102,6 @@ internal/platform/text 99.0
 internal/platform/versions 99.0
 internal/platform/work 99.0
 internal/sandbox 83.0
-internal/web 89.5
 pkg/broker 78.8
 pkg/console 99.0
 pkg/filebackup 91.5

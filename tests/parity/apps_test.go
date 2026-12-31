@@ -23,7 +23,9 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// before is the last commit of the app as it was before the rewrite.
+// before is the commit that the app is compared with: the last one before its Go code
+// was rewritten, in December 2026. Move it on when the differences made on purpose
+// since (compare.go) become many, or it can't run on the schema any more.
 // PARITY_BASE names another.
 const before = "0eb050b4fe5afa1d5208f53b38e9353d61113a07"
 

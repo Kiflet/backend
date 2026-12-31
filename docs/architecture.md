@@ -601,7 +601,7 @@ flowchart LR
 ## 7. Redis
 
 Redis counts what every instance must count together: requests, against the
-rate limits (`internal/web/limits.go`), by address and by account. It holds
+rate limits (`internal/http/server/limits.go`), by address and by account. It holds
 nothing else. Without it each instance counts by itself, and nothing is lost,
 so one node is enough.
 
