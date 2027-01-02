@@ -35,9 +35,9 @@ until Kiflet/mobile replaces it, the driver PWA. The Go module is
   contract (phase 2), the driver's part of it with Kiflet/mobile (phase 3),
   the web's with Kiflet/web (phase 4). Until a phase is done, the
   Architecture section below describes what is running.
-- `architecture/`: the audit of 25 December 2026 (whether it scales, measured,
-  and the order to continue in), with diagrams of how every part
-  communicates. A change to what talks to what changes its diagram
+- `architecture/`: how every part communicates, in diagrams, how far it
+  scales, measured, and what is still ahead. It describes the system as it
+  is: a change to what talks to what, or to a number there, changes it
 - `CONTRIBUTING.md`: these rules at full length, with how the Go is written
 - `ROADMAP.md`: what comes next, in order. Delete a section once it is done.
 - `CHANGELOG.md`: what changed in each release. It is the only file that

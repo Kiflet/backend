@@ -4,7 +4,7 @@
 <defs><marker id="e-sync" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#121a15"/></marker><marker id="s-sync" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M10 0 L0 5 L10 10 z" fill="#121a15"/></marker><marker id="e-async" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#1f5a99"/></marker><marker id="s-async" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M10 0 L0 5 L10 10 z" fill="#1f5a99"/></marker><marker id="e-plan" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#7b897f"/></marker><marker id="s-plan" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M10 0 L0 5 L10 10 z" fill="#7b897f"/></marker><marker id="e-bad" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#c3231a"/></marker><marker id="s-bad" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M10 0 L0 5 L10 10 z" fill="#c3231a"/></marker><marker id="e-green" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#00663a"/></marker><marker id="s-green" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M10 0 L0 5 L10 10 z" fill="#00663a"/></marker></defs>
 <rect width="1280" height="1130" fill="#edf1ed"/>
 <text x="40" y="50" font-size="26" fill="#121a15" font-weight="700" text-anchor="start">Where it is going: 20,000 drivers</text>
-<text x="40" y="76" font-size="15" fill="#526058" font-weight="400" text-anchor="start">The same code and the same parts as today, split into roles and spread over machines. New or changed parts are marked.</text>
+<text x="40" y="76" font-size="15" fill="#526058" font-weight="400" text-anchor="start">The same code and the same parts as today, spread over machines. Each part says whether it is built.</text>
 <rect x="40" y="100" width="285" height="60" rx="8" fill="#ffffff" stroke="#7b897f" stroke-width="1.5"/>
 <text x="54" y="124.8" font-size="15" fill="#121a15" font-weight="700" text-anchor="start" data-in="40,100,285,60">Browsers</text>
 <text x="54" y="144.8" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="40,100,285,60">office, customers</text>
@@ -22,8 +22,8 @@
 <text x="969" y="144.8" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="955,100,285,60">SMS, telebirr, CBE Birr</text>
 <path d="M1097 162 L1097 206" fill="none" stroke="#121a15" stroke-width="1.8" marker-end="url(#e-sync)"/>
 <rect x="40" y="208" width="1200" height="64" rx="8" fill="#e3e9e4" stroke="#7b897f" stroke-width="1.5"/>
-<text x="54" y="233.5" font-size="16" fill="#121a15" font-weight="700" text-anchor="start" data-in="40,208,1200,64">Caddy, two of them</text>
-<text x="54" y="253.5" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="40,208,1200,64">TLS; health checks; least busy process, not the client&#x27;s address; files.kiflet.et goes to Garage, /tiles/ to the tile server</text>
+<text x="54" y="233.5" font-size="16" fill="#121a15" font-weight="700" text-anchor="start" data-in="40,208,1200,64">Caddy, one on each app machine</text>
+<text x="54" y="253.5" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="40,208,1200,64">TLS; health checks; the least busy process; files.DOMAIN goes to Garage, /tiles/ to the tile server</text>
 <rect x="40" y="316" width="1200" height="300" rx="12" fill="none" stroke="#cfd8d1" stroke-width="1.5"/>
 <text x="54" y="338" font-size="13" fill="#526058" font-weight="700" text-anchor="start"></text>
 <text x="212" y="338" font-size="13" fill="#526058" font-weight="700" text-anchor="start">THE APP&#x27;S ROLES, as many as needed</text>
@@ -40,112 +40,125 @@
 <path d="M489 274 L489 348" fill="none" stroke="#121a15" stroke-width="1.8" marker-end="url(#e-sync)"/>
 <rect x="646" y="350" width="273" height="104" rx="8" fill="#00663a" stroke="#00482a" stroke-width="1.5"/>
 <text x="660" y="376.2" font-size="17" fill="#ffffff" font-weight="700" text-anchor="start" data-in="646,350,273,104">realtime</text>
-<text x="660" y="396.2" font-size="13" fill="#ffffff" font-weight="400" text-anchor="start" data-in="646,350,273,104">WebSockets only;</text>
-<text x="660" y="414.2" font-size="13" fill="#ffffff" font-weight="400" text-anchor="start" data-in="646,350,273,104">its own companies&#x27;</text>
-<text x="660" y="432.2" font-size="13" fill="#ffffff" font-weight="400" text-anchor="start" data-in="646,350,273,104">updates</text>
+<text x="660" y="396.2" font-size="13" fill="#ffffff" font-weight="400" text-anchor="start" data-in="646,350,273,104">WebSockets only; today</text>
+<text x="660" y="414.2" font-size="13" fill="#ffffff" font-weight="400" text-anchor="start" data-in="646,350,273,104">part of the API&#x27;s</text>
+<text x="660" y="432.2" font-size="13" fill="#ffffff" font-weight="400" text-anchor="start" data-in="646,350,273,104">processes</text>
 <path d="M782 274 L782 348" fill="none" stroke="#121a15" stroke-width="1.8" marker-end="url(#e-sync)"/>
 <rect x="939" y="350" width="273" height="104" rx="8" fill="#dcece2" stroke="#00663a" stroke-width="1.5"/>
 <text x="953" y="376.2" font-size="17" fill="#121a15" font-weight="700" text-anchor="start" data-in="939,350,273,104">tiles</text>
 <text x="953" y="396.2" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="939,350,273,104">map of Ethiopia and</text>
 <text x="953" y="414.2" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="939,350,273,104">the Djibouti road</text>
 <path d="M1075 274 L1075 348" fill="none" stroke="#121a15" stroke-width="1.8" marker-end="url(#e-sync)"/>
-<rect x="60" y="490" width="218" height="104" rx="8" fill="#00663a" stroke="#00482a" stroke-width="1.5"/>
-<text x="74" y="515.5" font-size="16" fill="#ffffff" font-weight="700" text-anchor="start" data-in="60,490,218,104">tracking worker</text>
-<text x="74" y="535.5" font-size="13" fill="#ffffff" font-weight="400" text-anchor="start" data-in="60,490,218,104">batches with COPY; stops</text>
-<text x="74" y="553.5" font-size="13" fill="#ffffff" font-weight="400" text-anchor="start" data-in="60,490,218,104">and routes, as they come</text>
-<rect x="294" y="490" width="218" height="104" rx="8" fill="#00663a" stroke="#00482a" stroke-width="1.5"/>
-<text x="308" y="515.5" font-size="16" fill="#ffffff" font-weight="700" text-anchor="start" data-in="294,490,218,104">notify worker</text>
-<text x="308" y="535.5" font-size="13" fill="#ffffff" font-weight="400" text-anchor="start" data-in="294,490,218,104">SMS, email, push;</text>
-<text x="308" y="553.5" font-size="13" fill="#ffffff" font-weight="400" text-anchor="start" data-in="294,490,218,104">codes before the rest</text>
-<rect x="528" y="490" width="218" height="104" rx="8" fill="#00663a" stroke="#00482a" stroke-width="1.5"/>
-<text x="542" y="515.5" font-size="16" fill="#ffffff" font-weight="700" text-anchor="start" data-in="528,490,218,104">integrations worker</text>
-<text x="542" y="535.5" font-size="13" fill="#ffffff" font-weight="400" text-anchor="start" data-in="528,490,218,104">webhooks, from events</text>
-<rect x="762" y="490" width="218" height="104" rx="8" fill="#00663a" stroke="#00482a" stroke-width="1.5"/>
-<text x="776" y="515.5" font-size="16" fill="#ffffff" font-weight="700" text-anchor="start" data-in="762,490,218,104">jobs worker</text>
-<text x="776" y="535.5" font-size="13" fill="#ffffff" font-weight="400" text-anchor="start" data-in="762,490,218,104">alerts, audit, billing,</text>
-<text x="776" y="553.5" font-size="13" fill="#ffffff" font-weight="400" text-anchor="start" data-in="762,490,218,104">retention</text>
-<rect x="996" y="490" width="218" height="104" rx="8" fill="#00663a" stroke="#00482a" stroke-width="1.5"/>
-<text x="1010" y="515.5" font-size="16" fill="#ffffff" font-weight="700" text-anchor="start" data-in="996,490,218,104">scheduler, relay</text>
-<text x="1010" y="535.5" font-size="13" fill="#ffffff" font-weight="400" text-anchor="start" data-in="996,490,218,104">one leader, others</text>
-<text x="1010" y="553.5" font-size="13" fill="#ffffff" font-weight="400" text-anchor="start" data-in="996,490,218,104">standing by</text>
+<rect x="60" y="490" width="218" height="96" rx="8" fill="#00663a" stroke="#00482a" stroke-width="1.5"/>
+<text x="74" y="515.5" font-size="16" fill="#ffffff" font-weight="700" text-anchor="start" data-in="60,490,218,96">tracking</text>
+<text x="74" y="535.5" font-size="13" fill="#ffffff" font-weight="400" text-anchor="start" data-in="60,490,218,96">500 syncs in a batch;</text>
+<text x="74" y="553.5" font-size="13" fill="#ffffff" font-weight="400" text-anchor="start" data-in="60,490,218,96">stops and routes as</text>
+<text x="74" y="571.5" font-size="13" fill="#ffffff" font-weight="400" text-anchor="start" data-in="60,490,218,96">positions come</text>
+<rect x="294" y="490" width="218" height="96" rx="8" fill="#00663a" stroke="#00482a" stroke-width="1.5"/>
+<text x="308" y="515.5" font-size="16" fill="#ffffff" font-weight="700" text-anchor="start" data-in="294,490,218,96">notify</text>
+<text x="308" y="535.5" font-size="13" fill="#ffffff" font-weight="400" text-anchor="start" data-in="294,490,218,96">SMS, email, push;</text>
+<text x="308" y="553.5" font-size="13" fill="#ffffff" font-weight="400" text-anchor="start" data-in="294,490,218,96">codes before the rest</text>
+<rect x="528" y="490" width="218" height="96" rx="8" fill="#00663a" stroke="#00482a" stroke-width="1.5"/>
+<text x="542" y="515.5" font-size="16" fill="#ffffff" font-weight="700" text-anchor="start" data-in="528,490,218,96">integrations</text>
+<text x="542" y="535.5" font-size="13" fill="#ffffff" font-weight="400" text-anchor="start" data-in="528,490,218,96">webhooks</text>
+<rect x="762" y="490" width="218" height="96" rx="8" fill="#00663a" stroke="#00482a" stroke-width="1.5"/>
+<text x="776" y="515.5" font-size="16" fill="#ffffff" font-weight="700" text-anchor="start" data-in="762,490,218,96">timed jobs</text>
+<text x="776" y="535.5" font-size="13" fill="#ffffff" font-weight="400" text-anchor="start" data-in="762,490,218,96">alerts, billing,</text>
+<text x="776" y="553.5" font-size="13" fill="#ffffff" font-weight="400" text-anchor="start" data-in="762,490,218,96">retention</text>
+<rect x="996" y="490" width="218" height="96" rx="8" fill="#00663a" stroke="#00482a" stroke-width="1.5"/>
+<text x="1010" y="515.5" font-size="16" fill="#ffffff" font-weight="700" text-anchor="start" data-in="996,490,218,96">scheduler, relay</text>
+<text x="1010" y="535.5" font-size="13" fill="#ffffff" font-weight="400" text-anchor="start" data-in="996,490,218,96">one leader, others</text>
+<text x="1010" y="553.5" font-size="13" fill="#ffffff" font-weight="400" text-anchor="start" data-in="996,490,218,96">standing by</text>
+<text x="60" y="606" font-size="12.5" fill="#526058" font-weight="400" text-anchor="start">All five are one worker process today, run as many times as needed. A role for each kind of work is to come, when one kind needs more than the others.</text>
 <rect x="40" y="690" width="285" height="180" rx="8" fill="#ffffff" stroke="#1f5a99" stroke-width="1.5"/>
 <text x="54" y="715.5" font-size="16" fill="#121a15" font-weight="700" text-anchor="start" data-in="40,690,285,180">RabbitMQ, three nodes</text>
-<text x="54" y="735.5" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="40,690,285,180">work queues, live updates,</text>
-<text x="54" y="753.5" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="40,690,285,180">and events with consumers:</text>
-<text x="54" y="771.5" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="40,690,285,180">alerts, webhooks, audit, push</text>
-<text x="54" y="789.5" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="40,690,285,180"></text>
-<text x="54" y="807.5" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="40,690,285,180">a queue lives on all three</text>
+<text x="54" y="735.5" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="40,690,285,180">work queues, live updates, and</text>
+<text x="54" y="753.5" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="40,690,285,180">events, which the pushes read</text>
+<text x="54" y="771.5" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="40,690,285,180"></text>
+<text x="54" y="789.5" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="40,690,285,180">a queue lives on all three</text>
+<text x="54" y="807.5" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="40,690,285,180"></text>
+<text x="54" y="825.5" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="40,690,285,180">to come: alerts and audit from events</text>
 <rect x="345" y="690" width="285" height="180" rx="8" fill="#e2ecf7" stroke="#1f5a99" stroke-width="1.5"/>
 <text x="359" y="715.5" font-size="16" fill="#121a15" font-weight="700" text-anchor="start" data-in="345,690,285,180">Redis</text>
 <text x="359" y="735.5" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="345,690,285,180">counts for rate limits only</text>
-<text x="359" y="753.5" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="345,690,285,180">nothing that can&#x27;t be rebuilt</text>
+<text x="359" y="753.5" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="345,690,285,180">nothing that can&#x27;t be rebuilt,</text>
+<text x="359" y="771.5" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="345,690,285,180">so one is enough</text>
 <rect x="650" y="690" width="285" height="180" rx="8" fill="#e2ecf7" stroke="#1f5a99" stroke-width="1.5"/>
-<text x="664" y="715.5" font-size="16" fill="#121a15" font-weight="700" text-anchor="start" data-in="650,690,285,180">Postgres, two nodes</text>
-<text x="664" y="735.5" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="650,690,285,180">primary, and a streaming</text>
-<text x="664" y="753.5" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="650,690,285,180">copy for reports and failover</text>
-<text x="664" y="771.5" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="650,690,285,180"></text>
-<text x="664" y="789.5" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="650,690,285,180">PgBouncer for queries; a direct</text>
-<text x="664" y="807.5" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="650,690,285,180">address for locks and LISTEN</text>
+<text x="664" y="715.5" font-size="16" fill="#121a15" font-weight="700" text-anchor="start" data-in="650,690,285,180">Postgres, two machines</text>
+<text x="664" y="735.5" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="650,690,285,180">the main one, and a copy that</text>
+<text x="664" y="753.5" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="650,690,285,180">answers reports and exports and</text>
+<text x="664" y="771.5" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="650,690,285,180">takes over with one command</text>
+<text x="664" y="789.5" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="650,690,285,180"></text>
+<text x="664" y="807.5" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="650,690,285,180">PgBouncer for queries; a direct</text>
+<text x="664" y="825.5" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="650,690,285,180">address for locks and LISTEN</text>
 <rect x="955" y="690" width="285" height="180" rx="8" fill="#e2ecf7" stroke="#1f5a99" stroke-width="1.5"/>
 <text x="969" y="715.5" font-size="16" fill="#121a15" font-weight="700" text-anchor="start" data-in="955,690,285,180">Garage, three nodes</text>
 <text x="969" y="735.5" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="955,690,285,180">every file on all three</text>
 <text x="969" y="753.5" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="955,690,285,180"></text>
 <text x="969" y="771.5" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="955,690,285,180">phones upload straight to it</text>
-<text x="969" y="789.5" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="955,690,285,180">at files.kiflet.et</text>
+<text x="969" y="789.5" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="955,690,285,180">at files.DOMAIN</text>
 <path d="M182 618 L182 688" fill="none" stroke="#1f5a99" stroke-width="1.8" stroke-dasharray="7 4" marker-end="url(#e-async)" marker-start="url(#s-async)"/>
 <path d="M487 618 L487 688" fill="none" stroke="#121a15" stroke-width="1.8" marker-end="url(#e-sync)" marker-start="url(#s-sync)"/>
 <path d="M792 618 L792 688" fill="none" stroke="#121a15" stroke-width="1.8" marker-end="url(#e-sync)" marker-start="url(#s-sync)"/>
 <path d="M1097 618 L1097 688" fill="none" stroke="#121a15" stroke-width="1.8" marker-end="url(#e-sync)" marker-start="url(#s-sync)"/>
-<rect x="345" y="930" width="285" height="84" rx="8" fill="#e3e9e4" stroke="#7b897f" stroke-width="1.5"/>
-<text x="359" y="955.5" font-size="16" fill="#121a15" font-weight="700" text-anchor="start" data-in="345,930,285,84">Monitoring machine</text>
-<text x="359" y="975.5" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="345,930,285,84">metrics, logs, traces, alerts for</text>
-<text x="359" y="993.5" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="345,930,285,84">queues, Postgres and backups</text>
-<rect x="800" y="930" width="440" height="84" rx="8" fill="#e2ecf7" stroke="#1f5a99" stroke-width="1.5"/>
-<text x="814" y="955.5" font-size="16" fill="#121a15" font-weight="700" text-anchor="start" data-in="800,930,440,84">Off-site bucket, another provider</text>
-<text x="814" y="975.5" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="800,930,440,84">Postgres: every change as it happens, a base copy nightly</text>
-<text x="814" y="993.5" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="800,930,440,84">Garage: new files nightly. Encrypted before leaving.</text>
-<path d="M862 872 L862 928" fill="none" stroke="#1f5a99" stroke-width="1.8" stroke-dasharray="7 4" marker-end="url(#e-async)"/>
-<path d="M1097 872 L1097 928" fill="none" stroke="#1f5a99" stroke-width="1.8" stroke-dasharray="7 4" marker-end="url(#e-async)"/>
 <rect x="40" y="930" width="285" height="84" rx="8" fill="#e3e9e4" stroke="#7b897f" stroke-width="1.5"/>
 <text x="54" y="955.5" font-size="16" fill="#121a15" font-weight="700" text-anchor="start" data-in="40,930,285,84">Deploys</text>
 <text x="54" y="975.5" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="40,930,285,84">migrate once, then replace the</text>
 <text x="54" y="993.5" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="40,930,285,84">processes a machine at a time</text>
-<text x="40" y="1056" font-size="14" fill="#121a15" font-weight="400" text-anchor="start">Up to about 2,000 drivers this fits on three machines with the same files: app and edge, data, monitoring. Parts move to their own machines as load grows.</text>
+<rect x="345" y="930" width="285" height="84" rx="8" fill="#e3e9e4" stroke="#7b897f" stroke-width="1.5"/>
+<text x="359" y="955.5" font-size="16" fill="#121a15" font-weight="700" text-anchor="start" data-in="345,930,285,84">Monitoring</text>
+<text x="359" y="975.5" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="345,930,285,84">one Prometheus reads every machine;</text>
+<text x="359" y="993.5" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="345,930,285,84">traces. To come: logs in one place</text>
+<rect x="800" y="930" width="440" height="84" rx="8" fill="none" stroke="#7b897f" stroke-width="1.5" stroke-dasharray="6 5"/>
+<text x="814" y="955.5" font-size="16" fill="#526058" font-weight="700" text-anchor="start" data-in="800,930,440,84">Off-site bucket, another provider</text>
+<text x="814" y="975.5" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="800,930,440,84">Postgres: every change as it happens, a base copy nightly</text>
+<text x="814" y="993.5" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="800,930,440,84">Garage: new files nightly. Encrypted before leaving.</text>
+<path d="M862 872 L862 928" fill="none" stroke="#7b897f" stroke-width="1.8" stroke-dasharray="3 5" marker-end="url(#e-plan)"/>
+<path d="M1097 872 L1097 928" fill="none" stroke="#7b897f" stroke-width="1.8" stroke-dasharray="3 5" marker-end="url(#e-plan)"/>
+<text x="40" y="1056" font-size="14" fill="#121a15" font-weight="400" text-anchor="start">Up to about 2,000 drivers this fits on three machines with the same files. Parts move to their own machines as load grows.</text>
 <path d="M40 1096 L78 1096" stroke="#121a15" stroke-width="1.8" marker-end="url(#e-sync)"/>
 <text x="90" y="1100" font-size="13" fill="#526058" font-weight="400" text-anchor="start">asked and answered at once</text>
 <path d="M297.4 1096 L335.4 1096" stroke="#1f5a99" stroke-width="1.8" stroke-dasharray="7 4" marker-end="url(#e-async)"/>
-<text x="347.4" y="1100" font-size="13" fill="#526058" font-weight="400" text-anchor="start">queued or copied in the background</text>
-<rect x="1160" y="218" width="63" height="20" rx="10" fill="#fff2c7" stroke="#c79a1c"/>
-<text x="1191.5" y="232.5" font-size="12" fill="#6e4b00" font-weight="700" text-anchor="middle">changed</text>
-<rect x="288" y="360" width="35" height="20" rx="10" fill="#fff2c7" stroke="#c79a1c"/>
-<text x="305.5" y="374.5" font-size="12" fill="#6e4b00" font-weight="700" text-anchor="middle">new</text>
-<rect x="860" y="360" width="49" height="20" rx="10" fill="#fff2c7" stroke="#c79a1c"/>
-<text x="884.5" y="374.5" font-size="12" fill="#6e4b00" font-weight="700" text-anchor="middle">split</text>
-<rect x="1167" y="360" width="35" height="20" rx="10" fill="#fff2c7" stroke="#c79a1c"/>
-<text x="1184.5" y="374.5" font-size="12" fill="#6e4b00" font-weight="700" text-anchor="middle">new</text>
-<rect x="207" y="566" width="63" height="20" rx="10" fill="#fff2c7" stroke="#c79a1c"/>
-<text x="238.5" y="580.5" font-size="12" fill="#6e4b00" font-weight="700" text-anchor="middle">changed</text>
-<rect x="441" y="566" width="63" height="20" rx="10" fill="#fff2c7" stroke="#c79a1c"/>
-<text x="472.5" y="580.5" font-size="12" fill="#6e4b00" font-weight="700" text-anchor="middle">changed</text>
-<rect x="689" y="566" width="49" height="20" rx="10" fill="#fff2c7" stroke="#c79a1c"/>
-<text x="713.5" y="580.5" font-size="12" fill="#6e4b00" font-weight="700" text-anchor="middle">split</text>
-<rect x="923" y="566" width="49" height="20" rx="10" fill="#fff2c7" stroke="#c79a1c"/>
-<text x="947.5" y="580.5" font-size="12" fill="#6e4b00" font-weight="700" text-anchor="middle">split</text>
-<rect x="246" y="838" width="63" height="20" rx="10" fill="#fff2c7" stroke="#c79a1c"/>
-<text x="277.5" y="852.5" font-size="12" fill="#6e4b00" font-weight="700" text-anchor="middle">changed</text>
-<rect x="856" y="838" width="63" height="20" rx="10" fill="#fff2c7" stroke="#c79a1c"/>
-<text x="887.5" y="852.5" font-size="12" fill="#6e4b00" font-weight="700" text-anchor="middle">changed</text>
-<rect x="1161" y="838" width="63" height="20" rx="10" fill="#fff2c7" stroke="#c79a1c"/>
-<text x="1192.5" y="852.5" font-size="12" fill="#6e4b00" font-weight="700" text-anchor="middle">changed</text>
+<text x="347.4" y="1100" font-size="13" fill="#526058" font-weight="400" text-anchor="start">through a queue</text>
+<path d="M478.9 1096 L516.9 1096" stroke="#7b897f" stroke-width="1.8" stroke-dasharray="3 5" marker-end="url(#e-plan)"/>
+<text x="528.9" y="1100" font-size="13" fill="#526058" font-weight="400" text-anchor="start">to come: the scripts are ready, and need a provider</text>
+<rect x="1175" y="218" width="51" height="20" rx="10" fill="#dcece2" stroke="#00663a"/>
+<text x="1200.5" y="232.5" font-size="12" fill="#00482a" font-weight="700" text-anchor="middle">built</text>
+<rect x="272" y="360" width="51" height="20" rx="10" fill="#dcece2" stroke="#00663a"/>
+<text x="297.5" y="374.5" font-size="12" fill="#00482a" font-weight="700" text-anchor="middle">built</text>
+<rect x="565" y="360" width="51" height="20" rx="10" fill="#dcece2" stroke="#00663a"/>
+<text x="590.5" y="374.5" font-size="12" fill="#00482a" font-weight="700" text-anchor="middle">built</text>
+<rect x="844" y="360" width="65" height="20" rx="10" fill="#fff2c7" stroke="#c79a1c"/>
+<text x="876.5" y="374.5" font-size="12" fill="#6e4b00" font-weight="700" text-anchor="middle">to come</text>
+<rect x="1151" y="360" width="51" height="20" rx="10" fill="#dcece2" stroke="#00663a"/>
+<text x="1176.5" y="374.5" font-size="12" fill="#00482a" font-weight="700" text-anchor="middle">built</text>
+<rect x="219" y="560" width="51" height="20" rx="10" fill="#dcece2" stroke="#00663a"/>
+<text x="244.5" y="574.5" font-size="12" fill="#00482a" font-weight="700" text-anchor="middle">built</text>
+<rect x="453" y="560" width="51" height="20" rx="10" fill="#dcece2" stroke="#00663a"/>
+<text x="478.5" y="574.5" font-size="12" fill="#00482a" font-weight="700" text-anchor="middle">built</text>
+<rect x="687" y="560" width="51" height="20" rx="10" fill="#dcece2" stroke="#00663a"/>
+<text x="712.5" y="574.5" font-size="12" fill="#00482a" font-weight="700" text-anchor="middle">built</text>
+<rect x="921" y="560" width="51" height="20" rx="10" fill="#dcece2" stroke="#00663a"/>
+<text x="946.5" y="574.5" font-size="12" fill="#00482a" font-weight="700" text-anchor="middle">built</text>
+<rect x="1155" y="560" width="51" height="20" rx="10" fill="#dcece2" stroke="#00663a"/>
+<text x="1180.5" y="574.5" font-size="12" fill="#00482a" font-weight="700" text-anchor="middle">built</text>
+<rect x="264" y="840" width="51" height="20" rx="10" fill="#dcece2" stroke="#00663a"/>
+<text x="289.5" y="854.5" font-size="12" fill="#00482a" font-weight="700" text-anchor="middle">built</text>
+<rect x="569" y="840" width="51" height="20" rx="10" fill="#dcece2" stroke="#00663a"/>
+<text x="594.5" y="854.5" font-size="12" fill="#00482a" font-weight="700" text-anchor="middle">built</text>
+<rect x="874" y="840" width="51" height="20" rx="10" fill="#dcece2" stroke="#00663a"/>
+<text x="899.5" y="854.5" font-size="12" fill="#00482a" font-weight="700" text-anchor="middle">built</text>
+<rect x="1179" y="840" width="51" height="20" rx="10" fill="#dcece2" stroke="#00663a"/>
+<text x="1204.5" y="854.5" font-size="12" fill="#00482a" font-weight="700" text-anchor="middle">built</text>
 <text x="182" y="646.0" font-size="12.5" fill="#1f5a99" text-anchor="middle" stroke="#edf1ed" stroke-width="6" stroke-linejoin="round" paint-order="stroke">commands, events,</text>
 <text x="182" y="661.5" font-size="12.5" fill="#1f5a99" text-anchor="middle" stroke="#edf1ed" stroke-width="6" stroke-linejoin="round" paint-order="stroke">live updates</text>
 <text x="487" y="646.0" font-size="12.5" fill="#121a15" text-anchor="middle" stroke="#edf1ed" stroke-width="6" stroke-linejoin="round" paint-order="stroke">counters</text>
 <text x="792" y="646.0" font-size="12.5" fill="#121a15" text-anchor="middle" stroke="#edf1ed" stroke-width="6" stroke-linejoin="round" paint-order="stroke">SQL</text>
 <text x="1097" y="646.0" font-size="12.5" fill="#121a15" text-anchor="middle" stroke="#edf1ed" stroke-width="6" stroke-linejoin="round" paint-order="stroke">files (S3 API)</text>
-<rect x="546" y="940" width="63" height="20" rx="10" fill="#fff2c7" stroke="#c79a1c"/>
-<text x="577.5" y="954.5" font-size="12" fill="#6e4b00" font-weight="700" text-anchor="middle">changed</text>
-<rect x="1184" y="940" width="35" height="20" rx="10" fill="#fff2c7" stroke="#c79a1c"/>
-<text x="1201.5" y="954.5" font-size="12" fill="#6e4b00" font-weight="700" text-anchor="middle">new</text>
-<rect x="269" y="940" width="35" height="20" rx="10" fill="#fff2c7" stroke="#c79a1c"/>
-<text x="286.5" y="954.5" font-size="12" fill="#6e4b00" font-weight="700" text-anchor="middle">new</text>
+<rect x="264" y="940" width="51" height="20" rx="10" fill="#dcece2" stroke="#00663a"/>
+<text x="289.5" y="954.5" font-size="12" fill="#00482a" font-weight="700" text-anchor="middle">built</text>
+<rect x="569" y="940" width="51" height="20" rx="10" fill="#dcece2" stroke="#00663a"/>
+<text x="594.5" y="954.5" font-size="12" fill="#00482a" font-weight="700" text-anchor="middle">built</text>
+<rect x="1165" y="940" width="65" height="20" rx="10" fill="#fff2c7" stroke="#c79a1c"/>
+<text x="1197.5" y="954.5" font-size="12" fill="#6e4b00" font-weight="700" text-anchor="middle">to come</text>
 </svg>
