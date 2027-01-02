@@ -32,7 +32,7 @@ type CreateAuditLogParams struct {
 }
 
 // The audit module's own table, audit_logs: append-only, except for a
-// company's deletion (data's purgeTx).
+// company's deletion (the data module's forgetting).
 func (q *Queries) CreateAuditLog(ctx context.Context, arg CreateAuditLogParams) error {
 	_, err := q.db.Exec(ctx, createAuditLog,
 		arg.TenantID,
@@ -52,7 +52,7 @@ const deleteTenantAuditLogs = `-- name: DeleteTenantAuditLogs :exec
 DELETE FROM audit_logs WHERE tenant_id = $1
 `
 
-// A deleted company's rows; only within purgeTx, which lets the
+// A deleted company's rows; only within the data module's forgetting, which lets the
 // append-only trigger allow it.
 func (q *Queries) DeleteTenantAuditLogs(ctx context.Context, tenantID *uuid.UUID) error {
 	_, err := q.db.Exec(ctx, deleteTenantAuditLogs, tenantID)

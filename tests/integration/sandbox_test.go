@@ -11,6 +11,7 @@ package integration
 
 import (
 	"bytes"
+	"context"
 	"crypto/rsa"
 	"encoding/json"
 	"fmt"
@@ -27,11 +28,11 @@ import (
 	"testing"
 	"time"
 
+	billing "github.com/kiflet/backend/internal/modules/billing/domain"
 	"github.com/kiflet/backend/internal/modules/shipments"
 	"github.com/kiflet/backend/internal/platform/api"
 	"github.com/kiflet/backend/internal/platform/config"
 	"github.com/kiflet/backend/internal/sandbox"
-	"github.com/kiflet/backend/internal/service"
 	"github.com/kiflet/backend/pkg/console"
 	"github.com/kiflet/backend/pkg/payments"
 )
@@ -115,11 +116,12 @@ func sandboxed(t *testing.T, change ...func(*sandbox.Config)) (*env, *providers)
 			},
 			CBEBirr: sandbox.CBEBirrConfig{MerchantID: cbeMerchant, Username: cbeUser, Password: cbePassword},
 			Timing:  sandbox.Timing{Report: 20 * time.Millisecond, Retry: 50 * time.Millisecond, Delay: 300 * time.Millisecond},
+			Now:     time.Now,
 		}
 		for _, c := range change {
 			c(&cfg)
 		}
-		sb, err := sandbox.New(cfg)
+		sb, err := sandbox.New(context.Background(), cfg)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -602,7 +604,7 @@ func TestTelebirrNotificationFaults(t *testing.T) {
 	// about payments a minute old.
 	office, invoiceID, _ = paid("Gone Payer Freight")
 	exec(t, `UPDATE payments SET created_at = NOW() - INTERVAL '2 minutes' WHERE invoice_id = $1`, invoiceID)
-	if err := e.svc.Billing.Run(everyone); err != nil {
+	if err := e.app.Billing.Run(everyone); err != nil {
 		t.Fatal(err)
 	}
 	if st := invoice(invoiceID); st != "paid" {
@@ -649,7 +651,7 @@ func TestPayingByReferenceThroughCBEBirr(t *testing.T) {
 	invoiceID := office.choose("starter", "monthly")
 	number := scalar[string](t, `SELECT number FROM invoices WHERE id = $1`, invoiceID)
 	total := scalar[int64](t, `SELECT total_santim FROM invoices WHERE id = $1`, invoiceID)
-	ref := service.PayReference(number)
+	ref := billing.PayReference(number)
 	office.confirmEmail()
 
 	// The invoice says what to key in, and links to the sandbox's phone.
@@ -691,7 +693,7 @@ func TestPayingByReferenceThroughCBEBirr(t *testing.T) {
 	// invoice once.
 	late := e.company("Late Confirmation Freight")
 	lateInvoice := late.choose("starter", "monthly")
-	lateRef := service.PayReference(scalar[string](t, `SELECT number FROM invoices WHERE id = $1`, lateInvoice))
+	lateRef := billing.PayReference(scalar[string](t, `SELECT number FROM invoices WHERE id = $1`, lateInvoice))
 	p.faults(map[string]any{"drop_confirmations": true})
 	if res := p.payCBE(late.phone, lateRef); res.status != http.StatusOK {
 		t.Fatalf("paying with the confirmation held back: %+v", res)
@@ -711,7 +713,7 @@ func TestPayingByReferenceThroughCBEBirr(t *testing.T) {
 	// Confirmed twice: one payment.
 	twice := e.company("Twice Confirmed Freight")
 	twiceInvoice := twice.choose("starter", "monthly")
-	twiceRef := service.PayReference(scalar[string](t, `SELECT number FROM invoices WHERE id = $1`, twiceInvoice))
+	twiceRef := billing.PayReference(scalar[string](t, `SELECT number FROM invoices WHERE id = $1`, twiceInvoice))
 	p.faults(map[string]any{"drop_confirmations": false, "duplicate_confirmations": true})
 	before := len(p.calls("/api/callbacks/payments/cbebirr/confirmation"))
 	if res := p.payCBE(twice.phone, twiceRef); res.status != http.StatusOK {
@@ -759,7 +761,7 @@ func TestProvidersWithOtherSettings(t *testing.T) {
 
 	// CBE Birr can't log in to look the reference up.
 	invoiceID := office.choose("starter", "monthly")
-	ref := service.PayReference(scalar[string](t, `SELECT number FROM invoices WHERE id = $1`, invoiceID))
+	ref := billing.PayReference(scalar[string](t, `SELECT number FROM invoices WHERE id = $1`, invoiceID))
 	if res := p.payCBE(office.phone, ref); res.status != http.StatusUnprocessableEntity || !strings.Contains(res.Error, "answered 401") {
 		t.Errorf("CBE Birr with the wrong login: %+v", res)
 	}

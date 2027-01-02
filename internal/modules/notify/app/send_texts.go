@@ -65,7 +65,7 @@ func (t *Texts) Deliver(ctx context.Context, ids []uuid.UUID) error {
 }
 
 func (t *Texts) sendDue(ctx context.Context, codes bool) {
-	err := sendDue(ctx, func(ctx context.Context) ([]store.SmsMessage, error) {
+	err := work.SendDue(ctx, func(ctx context.Context) ([]store.SmsMessage, error) {
 		return t.q.ClaimTexts(ctx, store.ClaimTextsParams{Codes: codes, Most: claimBatch})
 	}, t.sendAll)
 	if err != nil {
@@ -120,7 +120,7 @@ func (t *Texts) handBack(ctx context.Context, texts []store.SmsMessage) {
 	for i, m := range texts {
 		ids[i] = m.ID
 	}
-	if err := handBack(ctx, t.q.ReleaseTexts, ids); err != nil {
+	if err := work.HandBack(ctx, t.q.ReleaseTexts, ids); err != nil {
 		t.log.WarnContext(ctx, "hand back claimed texts", logger.Err(err), slog.Int("texts", len(ids)))
 	}
 }
@@ -158,7 +158,7 @@ func (t *Texts) send(ctx context.Context, m store.SmsMessage) {
 		t.end(ctx, m, outcomeFailed, "the code would expire before another try: "+why)
 	default:
 		t.count(outcomeRetry)
-		why = domain.Cut(why, errorLength)
+		why = domain.Reason(why)
 		t.saved(ctx, m, t.q.RetryText(ctx, store.RetryTextParams{ID: m.ID, LastError: &why, NextAttemptAt: next}))
 	}
 }
@@ -187,7 +187,7 @@ func (t *Texts) hand(ctx context.Context, m store.SmsMessage) (id string, err er
 	defer cancel()
 	ctx, span := tracing.Start(ctx, "send a text")
 	defer func() { tracing.End(span, err) }()
-	return t.provider.Send(ctx, m.Phone, m.Body, sms.MessageTypeNotification)
+	return t.provider.Send(ctx, m.Phone, m.Body)
 }
 
 // sent records that the provider took a text, and by which name.
@@ -214,7 +214,7 @@ func (t *Texts) sent(ctx context.Context, m store.SmsMessage, messageID string) 
 // end records that a text won't be sent.
 func (t *Texts) end(ctx context.Context, m store.SmsMessage, outcome, why string) {
 	t.count(outcome)
-	why = domain.Cut(why, errorLength)
+	why = domain.Reason(why)
 	t.saved(ctx, m, t.q.EndText(ctx, store.EndTextParams{ID: m.ID, Status: outcome, LastError: &why}))
 }
 

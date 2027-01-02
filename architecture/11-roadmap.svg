@@ -102,9 +102,6 @@
 <text x="1042" y="236" font-size="13" fill="#121a15" font-weight="400" text-anchor="start" data-in="1012,190,228,290">last driver</text>
 <rect x="1026" y="254" width="7" height="7" rx="2" fill="#00663a"/>
 <text x="1042" y="263" font-size="13" fill="#121a15" font-weight="400" text-anchor="start" data-in="1012,190,228,290">Old cursors and columns</text>
-<rect x="1026" y="281" width="7" height="7" rx="2" fill="#00663a"/>
-<text x="1042" y="290" font-size="13" fill="#121a15" font-weight="400" text-anchor="start" data-in="1012,190,228,290">internal/web becomes</text>
-<text x="1042" y="308" font-size="13" fill="#121a15" font-weight="400" text-anchor="start" data-in="1012,190,228,290">internal/http</text>
 <rect x="1012" y="500" width="228" height="84" rx="8" fill="#dcece2" stroke="#00663a" stroke-width="1.5"/>
 <text x="1026" y="524.1" font-size="14" fill="#121a15" font-weight="700" text-anchor="start" data-in="1012,500,228,84">Done when</text>
 <text x="1026" y="544.1" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="1012,500,228,84">One way to do</text>

@@ -228,6 +228,7 @@ type ListDriverMessagesRow struct {
 // Notes and messages a dispatcher addressed to this driver, not the
 // driver's own: those the driver's feed names (ids), or with none named
 // the newest since a time, for a full download.
+// order: events are only added, so those of one moment stay as they were written.
 func (q *Queries) ListDriverMessages(ctx context.Context, arg ListDriverMessagesParams) ([]ListDriverMessagesRow, error) {
 	rows, err := q.db.Query(ctx, listDriverMessages,
 		arg.TenantID,
@@ -263,6 +264,71 @@ func (q *Queries) ListDriverMessages(ctx context.Context, arg ListDriverMessages
 	return items, nil
 }
 
+const listLatestEvents = `-- name: ListLatestEvents :many
+SELECT e.id, e.tenant_id, e.shipment_id, e.event_type, e.from_status, e.to_status, e.driver_id, e.previous_driver_id, e.actor_id, e.actor_name, e.source, e.note, e.reason, e.latitude, e.longitude, e.visible_to_driver, e.public, e.details, e.client_id, e.occurred_at, e.created_at, s.tracking_number
+FROM shipment_events e
+JOIN shipments s ON s.id = e.shipment_id
+WHERE e.tenant_id = $1
+ORDER BY e.created_at DESC, e.occurred_at DESC
+LIMIT $2
+`
+
+type ListLatestEventsParams struct {
+	TenantID uuid.UUID `db:"tenant_id" json:"tenant_id"`
+	Limit    int32     `db:"limit" json:"limit"`
+}
+
+type ListLatestEventsRow struct {
+	ShipmentEvent  ShipmentEvent `db:"shipment_event" json:"shipment_event"`
+	TrackingNumber string        `db:"tracking_number" json:"tracking_number"`
+}
+
+// What was saved last comes first; of one change's own events, saved at the
+// same moment, the one that happened last.
+// order: events are only added, so those of one moment stay as they were written.
+func (q *Queries) ListLatestEvents(ctx context.Context, arg ListLatestEventsParams) ([]ListLatestEventsRow, error) {
+	rows, err := q.db.Query(ctx, listLatestEvents, arg.TenantID, arg.Limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListLatestEventsRow{}
+	for rows.Next() {
+		var i ListLatestEventsRow
+		if err := rows.Scan(
+			&i.ShipmentEvent.ID,
+			&i.ShipmentEvent.TenantID,
+			&i.ShipmentEvent.ShipmentID,
+			&i.ShipmentEvent.EventType,
+			&i.ShipmentEvent.FromStatus,
+			&i.ShipmentEvent.ToStatus,
+			&i.ShipmentEvent.DriverID,
+			&i.ShipmentEvent.PreviousDriverID,
+			&i.ShipmentEvent.ActorID,
+			&i.ShipmentEvent.ActorName,
+			&i.ShipmentEvent.Source,
+			&i.ShipmentEvent.Note,
+			&i.ShipmentEvent.Reason,
+			&i.ShipmentEvent.Latitude,
+			&i.ShipmentEvent.Longitude,
+			&i.ShipmentEvent.VisibleToDriver,
+			&i.ShipmentEvent.Public,
+			&i.ShipmentEvent.Details,
+			&i.ShipmentEvent.ClientID,
+			&i.ShipmentEvent.OccurredAt,
+			&i.ShipmentEvent.CreatedAt,
+			&i.TrackingNumber,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listPublicShipmentEvents = `-- name: ListPublicShipmentEvents :many
 SELECT event_type, to_status, reason, occurred_at, latitude, longitude
 FROM shipment_events e
@@ -286,6 +352,7 @@ type ListPublicShipmentEventsRow struct {
 // tenant: none, the public tracking page: a load found by its tracking number.
 // A move told by SMS is shown once its time is known as the app dated it,
 // not as the text arrived.
+// order: events are only added, so those of one moment stay as they were written.
 func (q *Queries) ListPublicShipmentEvents(ctx context.Context, shipmentID uuid.UUID) ([]ListPublicShipmentEventsRow, error) {
 	rows, err := q.db.Query(ctx, listPublicShipmentEvents, shipmentID)
 	if err != nil {
@@ -324,6 +391,7 @@ type ListShipmentEventsParams struct {
 	TenantID   uuid.UUID `db:"tenant_id" json:"tenant_id"`
 }
 
+// order: events are only added, so those of one moment stay as they were written.
 func (q *Queries) ListShipmentEvents(ctx context.Context, arg ListShipmentEventsParams) ([]ShipmentEvent, error) {
 	rows, err := q.db.Query(ctx, listShipmentEvents, arg.ShipmentID, arg.TenantID)
 	if err != nil {
@@ -397,90 +465,6 @@ func (q *Queries) ListShipmentsUnassignedFromDriverSince(ctx context.Context, ar
 			return nil, err
 		}
 		items = append(items, shipment_id)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const listTenantActivity = `-- name: ListTenantActivity :many
-SELECT e.id, e.tenant_id, e.shipment_id, e.event_type, e.from_status, e.to_status, e.driver_id, e.previous_driver_id, e.actor_id, e.actor_name, e.source, e.note, e.reason, e.latitude, e.longitude, e.visible_to_driver, e.public, e.details, e.client_id, e.occurred_at, e.created_at, s.tracking_number
-FROM shipment_events e
-JOIN shipments s ON s.id = e.shipment_id
-WHERE e.tenant_id = $1
-ORDER BY e.created_at DESC, e.occurred_at DESC
-LIMIT $2
-`
-
-type ListTenantActivityParams struct {
-	TenantID uuid.UUID `db:"tenant_id" json:"tenant_id"`
-	Limit    int32     `db:"limit" json:"limit"`
-}
-
-type ListTenantActivityRow struct {
-	ID               uuid.UUID  `db:"id" json:"id"`
-	TenantID         uuid.UUID  `db:"tenant_id" json:"tenant_id"`
-	ShipmentID       uuid.UUID  `db:"shipment_id" json:"shipment_id"`
-	EventType        string     `db:"event_type" json:"event_type"`
-	FromStatus       *string    `db:"from_status" json:"from_status"`
-	ToStatus         *string    `db:"to_status" json:"to_status"`
-	DriverID         *uuid.UUID `db:"driver_id" json:"driver_id"`
-	PreviousDriverID *uuid.UUID `db:"previous_driver_id" json:"previous_driver_id"`
-	ActorID          *uuid.UUID `db:"actor_id" json:"actor_id"`
-	ActorName        string     `db:"actor_name" json:"actor_name"`
-	Source           string     `db:"source" json:"source"`
-	Note             *string    `db:"note" json:"note"`
-	Reason           *string    `db:"reason" json:"reason"`
-	Latitude         *float64   `db:"latitude" json:"latitude"`
-	Longitude        *float64   `db:"longitude" json:"longitude"`
-	VisibleToDriver  bool       `db:"visible_to_driver" json:"visible_to_driver"`
-	Public           bool       `db:"public" json:"public"`
-	Details          []byte     `db:"details" json:"details"`
-	ClientID         *string    `db:"client_id" json:"client_id"`
-	OccurredAt       time.Time  `db:"occurred_at" json:"occurred_at"`
-	CreatedAt        time.Time  `db:"created_at" json:"created_at"`
-	TrackingNumber   string     `db:"tracking_number" json:"tracking_number"`
-}
-
-// What was saved last comes first; of one change's own events, saved at the
-// same moment, the one that happened last.
-func (q *Queries) ListTenantActivity(ctx context.Context, arg ListTenantActivityParams) ([]ListTenantActivityRow, error) {
-	rows, err := q.db.Query(ctx, listTenantActivity, arg.TenantID, arg.Limit)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []ListTenantActivityRow{}
-	for rows.Next() {
-		var i ListTenantActivityRow
-		if err := rows.Scan(
-			&i.ID,
-			&i.TenantID,
-			&i.ShipmentID,
-			&i.EventType,
-			&i.FromStatus,
-			&i.ToStatus,
-			&i.DriverID,
-			&i.PreviousDriverID,
-			&i.ActorID,
-			&i.ActorName,
-			&i.Source,
-			&i.Note,
-			&i.Reason,
-			&i.Latitude,
-			&i.Longitude,
-			&i.VisibleToDriver,
-			&i.Public,
-			&i.Details,
-			&i.ClientID,
-			&i.OccurredAt,
-			&i.CreatedAt,
-			&i.TrackingNumber,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

@@ -5,14 +5,14 @@ import (
 	"encoding/json"
 	"testing"
 
-	"github.com/kiflet/backend/internal/modules/notify"
+	"github.com/kiflet/backend/internal/modules/messaging"
 	"github.com/kiflet/backend/internal/modules/shipments"
-	"github.com/kiflet/backend/internal/service"
+	"github.com/kiflet/backend/internal/modules/tracking"
 	"github.com/kiflet/backend/pkg/broker"
 )
 
 // Every kind of message the processes send each other, as releases before
-// the rewrite wrote it (docs/rewrite.md, section 8). While a new release
+// the rewrite of December 2026 wrote it. While a new release
 // starts, the old one's processes still run, so each reads the other's: a
 // type may be renamed or moved, but its examples here never change. A new
 // field is one an older process passes over: it gets an example of its own.
@@ -29,7 +29,7 @@ func TestMessagesStayTheSame(t *testing.T) {
 		{"an envelope that names no company or trace", new(broker.Envelope), `{
 			"id": "5b0c4f0e-6d5a-4c1b-9d53-0d7f0a2f4c11", "type": "jobs.scheduled", "version": 1,
 			"occurred_at": "2026-12-27T08:15:30Z", "payload": {"job": "alerts"}}`},
-		{"tracking.positions", new(service.PositionBatch), `{
+		{"tracking.positions", new(tracking.Batch), `{
 			"tenant_id": "8f14e45f-ceea-467f-a5b5-2f2f3b1a7c10", "driver_id": "c9f0f895-fb98-4b91-99f5-1fd0297e236d",
 			"driver_name": "Abebe Kebede", "device_id": "phone-1", "pings": [
 				{"client_id": "p1", "shipment_id": "45c48cce-2e2d-4fbd-aa1a-fc51c7c6ad26", "lat": 9.0054, "lng": 38.7636,
@@ -49,7 +49,7 @@ func TestMessagesStayTheSame(t *testing.T) {
 			"status": "assigned", "type": "edited", "source": "dashboard", "occurred_at": "2026-12-27T08:15:00Z",
 			"load_driver_id": "c9f0f895-fb98-4b91-99f5-1fd0297e236d", "previous_driver_id": "d3d94468-02a4-4259-b55d-38e6d163e820",
 			"new_driver": true, "visible_to_driver": true, "fields": ["destination_city", "eta"]}`},
-		{"broadcast.sent", new(notify.Broadcast), `{
+		{"broadcast.sent", new(messaging.Broadcast), `{
 			"broadcast_id": "6512bd43-d9ca-46e0-a990-0a82652dca04", "sender_id": "8f14e45f-ceea-467f-a5b5-2f2f3b1a7c10",
 			"driver_ids": ["c9f0f895-fb98-4b91-99f5-1fd0297e236d"]}`},
 		{"a live update, through Postgres", new(liveNote), `{

@@ -18,7 +18,6 @@ import (
 	"time"
 
 	"github.com/kiflet/backend/internal/platform/api"
-	"github.com/kiflet/backend/internal/service"
 )
 
 // TestHistoryIsAppendOnly: the audit log and the shipment timeline can't be
@@ -63,12 +62,16 @@ func TestExportHoldsEverything(t *testing.T) {
 	driverID, phone, pin := office.addDriver("Hirut Assefa")
 	id, tracking := office.book("Addis Ababa", "Adama", driverID)
 	d := e.signIn(phone, pin)
-	if r := d.status(clientID(), id, "in_transit"); !r.OK {
+	if r := d.status(clientID(), id, "in_transit"); !r.Ok {
 		t.Fatalf("depart: %+v", r)
 	}
-	if r := d.pod(service.SyncPOD{ShipmentID: id, RecipientName: "Almaz Kebede", Photos: []string{photoJPEG(t)}}); !r.OK {
+	if r := d.pod(api.SyncPOD{ShipmentId: id, RecipientName: "Almaz Kebede", Photos: []string{photoJPEG(t)}}); !r.Ok {
 		t.Fatalf("POD: %+v", r)
 	}
+
+	office.call(http.StatusCreated, "POST", "/api/v1/vehicles", fields{
+		"plate": "3-B21456 AA", "type": "light_truck", "capacity_kg": 5000, "inspection_due_on": "2027-03-01",
+	}, nil)
 
 	files := office.export()
 	for _, name := range []string{"README.txt", "shipments.csv", "events.csv", "deliveries.csv", "people.csv", "vehicles.csv",
@@ -99,6 +102,9 @@ func TestExportHoldsEverything(t *testing.T) {
 	if !bytes.Contains(files["people.csv"], []byte("Hirut Assefa")) {
 		t.Error("people.csv doesn't list the driver")
 	}
+	if v := readCSV(t, files["vehicles.csv"]); len(v) != 2 || !slices.Equal(v[1][:6], []string{"3-B21456 AA", "Light truck (up to 7 t)", "5000", "yes", "", "2027-03-01"}) {
+		t.Errorf("vehicles.csv: %v", v)
+	}
 }
 
 // TestRetentionRemovesOldCustomerDetails: a year after a shipment finished,
@@ -112,11 +118,11 @@ func TestRetentionRemovesOldCustomerDetails(t *testing.T) {
 	recentID, _ := office.book("Addis Ababa", "Adama", driverID)
 	d := e.signIn(phone, pin)
 	for _, id := range []string{oldID, recentID} {
-		if r := d.status(clientID(), id, "in_transit"); !r.OK {
+		if r := d.status(clientID(), id, "in_transit"); !r.Ok {
 			t.Fatalf("depart: %+v", r)
 		}
-		if r := d.pod(service.SyncPOD{ShipmentID: id, RecipientName: "Almaz Kebede", RecipientPhone: "0911223344",
-			Notes: "Left with the guard", Photos: []string{photoJPEG(t)}}); !r.OK {
+		if r := d.pod(api.SyncPOD{ShipmentId: id, RecipientName: "Almaz Kebede", RecipientPhone: "0911223344",
+			Notes: "Left with the guard", Photos: []string{photoJPEG(t)}}); !r.Ok {
 			t.Fatalf("POD: %+v", r)
 		}
 	}
@@ -126,7 +132,7 @@ func TestRetentionRemovesOldCustomerDetails(t *testing.T) {
 	exec(t, `UPDATE shipments SET actual_delivery = NOW() - INTERVAL '400 days', status_changed_at = NOW() - INTERVAL '400 days',
 		updated_at = NOW() - INTERVAL '400 days' WHERE id = $1`, oldID)
 
-	if err := e.svc.Jobs.Retention(everyone); err != nil {
+	if err := e.job(everyone, "retention"); err != nil {
 		t.Fatal(err)
 	}
 	if got := scalar[string](t, `SELECT customer_name || '|' || customer_phone || '|' || destination_address || '|' || destination_city || '|' || status
@@ -153,7 +159,7 @@ func TestRetentionRemovesOldCustomerDetails(t *testing.T) {
 	if o := office.overview(oldID); o.DetailsRemovedAt == nil || o.Shipment.Customer.Name != "Former customer" {
 		t.Errorf("the old shipment: removed %v, for %+v", o.DetailsRemovedAt, o.Shipment.Customer)
 	}
-	if n, err := e.svc.Data.AnonymiseFinished(everyone, time.Now().Add(-365*24*time.Hour)); err != nil || n != 0 {
+	if n, err := e.app.Keeping.ForgetCustomers(everyone, time.Now().Add(-365*24*time.Hour)); err != nil || n != 0 {
 		t.Errorf("second run: %d shipments, %v; want nothing left to do", n, err)
 	}
 }
@@ -166,10 +172,10 @@ func TestRemovePersonDetails(t *testing.T) {
 	driverID, phone, pin := office.addDriver("Getachew Lemma")
 	id, _ := office.book("Addis Ababa", "Adama", driverID)
 	d := e.signIn(phone, pin)
-	if r := d.status(clientID(), id, "in_transit"); !r.OK {
+	if r := d.status(clientID(), id, "in_transit"); !r.Ok {
 		t.Fatalf("depart: %+v", r)
 	}
-	if r := d.pod(service.SyncPOD{ShipmentID: id, RecipientName: "Almaz Kebede"}); !r.OK {
+	if r := d.pod(api.SyncPOD{ShipmentId: id, RecipientName: "Almaz Kebede"}); !r.Ok {
 		t.Fatalf("POD: %+v", r)
 	}
 	driver := "/api/v1/drivers/" + driverID
@@ -217,12 +223,13 @@ func TestDeleteCompany(t *testing.T) {
 	driverID, phone, pin := gone.addDriver("Abebe Kebede")
 	id, _ := gone.book("Addis Ababa", "Adama", driverID)
 	d := e.signIn(phone, pin)
-	if r := d.status(clientID(), id, "in_transit"); !r.OK {
+	if r := d.status(clientID(), id, "in_transit"); !r.Ok {
 		t.Fatalf("depart: %+v", r)
 	}
-	if r := d.pod(service.SyncPOD{ShipmentID: id, RecipientName: "Almaz Kebede", Photos: []string{photoJPEG(t)}}); !r.OK {
+	if r := d.pod(api.SyncPOD{ShipmentId: id, RecipientName: "Almaz Kebede", Photos: []string{photoJPEG(t)}}); !r.Ok {
 		t.Fatalf("POD: %+v", r)
 	}
+	gone.uploadDocument(id, "Waybill.pdf", "waybill", pdf)
 	// A photo uploaded for a delivery not yet sent.
 	photo, _ := uploadFiles(t)
 	var prepared tickets
@@ -286,7 +293,7 @@ func TestDeleteCompany(t *testing.T) {
 		time.Sleep(20 * time.Millisecond)
 	}
 	if files := storedFiles(t, e.files); len(files) != 0 {
-		t.Errorf("photos left behind, uploads among them: %v", files)
+		t.Errorf("files left behind, uploads and documents among them: %v", files)
 	}
 	if !stays.lists("", kept) {
 		t.Error("the other company lost its shipment")

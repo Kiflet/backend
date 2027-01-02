@@ -35,15 +35,10 @@ until Kiflet/mobile replaces it, the driver PWA. The Go module is
   contract (phase 2), the driver's part of it with Kiflet/mobile (phase 3),
   the web's with Kiflet/web (phase 4). Until a phase is done, the
   Architecture section below describes what is running.
-- `docs/rewrite.md`: the plan for rewriting the Go code module by module,
-  with the same architecture, folders and API (approved 2026-12-28). New
-  and rewritten code follows `CONTRIBUTING.md`, "How the Go is written";
-  a pull request of the rewrite never changes the specification, and either
-  moves code or changes behaviour, never both
 - `architecture/`: the audit of 25 December 2026 (whether it scales, measured,
   and the order to continue in), with diagrams of how every part
   communicates. A change to what talks to what changes its diagram
-- `CONTRIBUTING.md`: these rules at full length
+- `CONTRIBUTING.md`: these rules at full length, with how the Go is written
 - `ROADMAP.md`: what comes next, in order. Delete a section once it is done.
 - `CHANGELOG.md`: what changed in each release. It is the only file that
   may name what the product was called before; CI checks.
@@ -51,7 +46,7 @@ until Kiflet/mobile replaces it, the driver PWA. The Go module is
 ## Architecture
 
 One Go application. It serves the API (`/api/v1`), the live socket (`/ws`)
-and the driver PWA (`internal/web/static/driver`), and runs the background
+and the driver PWA (`internal/http/server/static/driver`), and runs the background
 jobs.
 A process may run only some of that (`config.Roles`: web, worker,
 scheduler, relay; `internal/app` wires each), so background work must not
@@ -68,37 +63,35 @@ the plan, not from those.
 - `internal/app`: builds the app from its settings (providers, services, web
   server, background workers). `cmd/server` and the integration tests both
   use it, so new wiring goes here, not in `main.go`.
-- `internal/web`: routes (`server.go`), middleware, the API's handlers
-  (`api_*.go`) and what they share, the PWA's files, and the pages that play
-  a payment provider while payments are simulated (`dev_payments.go`)
 - `internal/http`: what every operation of the API shares: the generated
   server's settings, the shape of answers and errors, `Idempotency-Key`,
   `ETag` and `If-Match`. A module's operations implement the generated
-  interface in its own `http` package; `internal/web` mounts them
+  interface in its own `http` package, and the compiler checks that every
+  operation of the specification has its implementation
+  (`internal/app/modules.go`, `operations`)
+- `internal/http/server`: the router. Every address and who may call it
+  (`routes.go`, `routes_public.go`, `routes_office.go`), who is calling
+  (`callers.go`), the rate limits (`limits.go`), what goes before every
+  request (`requests.go`), the live socket (`live.go`), and the PWA's files
+  (`driverapp.go`, `static/`). It is a package of its own because it knows the
+  modules, which import `internal/http`
 - `internal/modules/<name>`: the modules of `docs/architecture.md`
-  (section 4), moving out of `internal/service` one at a time, each as its
-  part of the API is built (`docs/migration.md`, section 5). A module owns its tables: `<name>.go`
+  (section 4), which hold all the business rules. A module owns its tables: `<name>.go`
   is what others may use of it, `domain/` its rules, `app/` its use
   cases, `store/` its sqlc package (queries in `store/queries/`, an entry
   each in `sqlc/sqlc.yaml`) and `http/` its operations of the API.
   Others call it only through an interface, and a write within another
   module's transaction takes that transaction as a `database.Conn`
-  (`internal/platform/database`; from `internal/service`, `q.Conn()`).
-  **Fleet is written the way all of them will be** (`docs/rewrite.md`,
-  section 5), and so are notify, audit, tenancy, identity and what has moved of
-  shipments: the root has types and errors, and whoever calls it declares the
-  interface they need (`internal/service/fleet.go`, `identity.go`,
-  `messages.go`, `shipments_port.go`). The others still have one interface each
-  in `<name>.go`. A company is a
-  `tenancy.Company`; what it pays for is billing's, and only
-  `internal/service` reads it (`core.tenant`).
+  (`internal/platform/database`). All are written the same way:
+  the root has types and errors, and
+  whoever calls it declares the interface they need. A company is a
+  `tenancy.Company`; what it pays for is billing's (`billing/domain.Account`).
   `internal/modules/boundaries_test.go` checks what each imports: the
   platform packages, `pkg/`, its own packages and other modules' root
-  packages, never `internal/service`, `db` or `model`; and `internal/http`
+  packages; and `internal/http`
   and `internal/platform/api` only from an `http` package. Errors a person
-  can act on are `internal/platform/apperror`'s (`service.Error` is the
-  same type). Moved so far: audit, tenancy, identity, fleet, and of
-  shipments all but the GPS trail and the overview's figures: its tables, rules,
+  can act on are `internal/platform/apperror`'s. Where to look: audit,
+  tenancy, identity and fleet; shipments: its tables, rules,
   documents and charges, what the office does with a load
   (`shipments/app.Dispatch`: booking, importing, editing, assigning,
   reopening), how it gets on (`Moves`: status changes from the office, the
@@ -108,23 +101,40 @@ the plan, not from those.
   `shipments/app.Service.Record` writes and publishes on the bus as
   `shipment.<type>`; proof: the deliveries that drivers record, their pictures,
   uploaded first or not, and the office's review of those held
-  (`proof/app.Proofs`, `Uploads`); driversync's feed; notify's texts, email and
-  pushes to drivers' phones; and customer: tracking a load by its number, a
+  (`proof/app.Proofs`, `Uploads`); tracking: the positions that phones send, stored
+  in batches (`tracking/app.Positions`) and told to the dashboards every five
+  seconds (`Live`), a load's trail (`Trips`) and the fleet map (`Map`); messaging:
+  the messages to every driver on the road (`messaging/app.Broadcasts`), published
+  as `broadcast.sent`; driversync: the driver app's round trip
+  (`driversync/app.Sync`), which calls the modules that its items are for, the feed
+  of what each phone must hear of (`Feed`, written from the bus), the phones and
+  their reports (`Phones`), and the app's configuration (its `http`); notify's
+  texts, email and pushes to drivers' phones; alerts: what a company's office is told
+  of (`alerts/app.Alerts`), from the bus, from the modules that raise their own and from
+  the scheduler's checks (`Checks`), its list (`Inbox`), and the rules and who gets a
+  copy (`Settings`); integrations: a company's API keys (`integrations/app.Keys`), its
+  webhooks and what they were sent (`Webhooks`); billing: what each plan allows
+  (`billing/app.Accounts`, `Usage`), choosing one (`Plans`), invoices and paying them
+  (`Invoices`), what the providers report (`Ledger`), what falls due (`Jobs`), the
+  platform operator's side (`Operator`), and the pages that play a provider while
+  payments are simulated (its `http`); customer: tracking a load by its number, a
   phone's loads, and confirming a delivery (`customer/app.Tracking`, `Lookups`,
-  `Confirmations`).
-- `internal/service`: the business rules not yet in a module. Handlers
-  stay thin.
-- `internal/model`: plans and prices, and aliases of what moved to the
-  modules' `domain` packages (statuses, transitions and reasons to
-  `shipments/domain`, roles to `identity/domain`)
+  `Confirmations`); support: a company's questions and the operator's answers
+  (`support/app.Tickets`); reports: the figures (`reports/app.Reports`), the overview,
+  whose parts each module's `http` fills in (`reports/http`), and how the system runs
+  (`System`); and data, which owns no table: a company's download (`data/app.Exports`),
+  removing people's and customers' details (`People`, `Keeping`), and deleting a company
+  (`Companies`). Each module removes its own part (its `app/forget.go`).
 - `internal/platform`: packages without business rules: `config`, `geo`,
   `phone`, `database`, `apperror`, `work` (gets queued texts, email
-  and webhooks to their senders), `spreadsheet` (the CSV files people download),
+  and webhooks to their senders), `live` (what the dashboards are told while they
+  are open), `jobs` (runs what is on time, one process at a time, and says how each
+  went; the list is `internal/app/jobs.go`), `idempotency` (the answers to keyed
+  requests), `disk`, `spreadsheet` (the CSV files people download),
   and `text`, the words customers read, in English
   (`en.go`) and Amharic (`am.go`)
-- `internal/db` and each module's `store/`: generated by sqlc from
-  `sqlc/queries` and the modules' `store/queries`. Don't edit by hand
-  (`internal/db/conn.go` is the one file that isn't generated); run
+- `store/`, in each module and in the platform packages that keep something:
+  generated by sqlc from its `queries`. Don't edit by hand; run
   `make sqlc`. sqlc leaves the output of a queries file that has gone:
   delete it too (CI checks).
 - `internal/sandbox`, `cmd/sandbox`: the provider sandbox, a separate service
@@ -155,7 +165,7 @@ Run commands from the repository root.
 make db && make seed && make run   # http://localhost:8080, demo logins in README
 make test                          # unit tests
 make test-integration              # HTTP-level tests against PostGIS
-make parity                        # the app answers and stores as before the rewrite
+make parity                        # the app answers and stores as an earlier commit of it did
 make staging-up && make test-e2e   # production's images and compose file, over HTTPS
 make vet
 make lint                          # golangci-lint, node --check, gitleaks over the history
@@ -171,6 +181,11 @@ make lint                          # golangci-lint, node --check, gitleaks over 
   (tenant_id, id)`, and a `SET NULL` names its column.
   `TestReferencesCarryTheTenant` checks every reference; the few an
   operator makes across companies are listed there with the reason.
+- A list that is sorted ends with a column that no two of its rows share
+  (`ORDER BY created_at DESC, id`), or its rows change places from one look to the
+  next. One that something else settles says what above the query
+  (`-- order: <reason>`); `TestEveryListHasAnOrder` (`sqlc/`) checks. A load's
+  events have no such column on purpose: an ID would shuffle those of one moment.
 - A column that may be NULL is a pointer in Go, and `database.OrNull` and
   `OrZero` turn "no ID" or "no time" into one and back. sqlc can't tell that
   an expression may be NULL and types it as if it never were, so reading a
@@ -219,8 +234,8 @@ make lint                          # golangci-lint, node --check, gitleaks over 
   it: `context.Background()` loses the trace.
 - `audit_logs` and `shipment_events` are append-only: a trigger rejects
   UPDATE, DELETE and TRUNCATE. Code that must remove them (company deletion,
-  retention) runs inside `purgeTx` in `internal/service/data.go`, which sets
-  `kiflet.purge` for its transaction only.
+  retention) runs inside the data module's `forgetting` (`data/app/app.go`), which
+  sets `kiflet.purge` for its transaction only.
 - `api/openapi/v1.yaml` is the contract of everything under `/api/v1`
   but the providers' callbacks, each operation tagged `app`, `public` or
   `driver`: change it with the route. `TestSpecificationMatchesTheAPI`
@@ -234,16 +249,17 @@ make lint                          # golangci-lint, node --check, gitleaks over 
   CI fails if they differ from it, and on a breaking change to a `public`
   or `driver` operation (`make api-breaking`). One to an `app` operation
   needs the pull request's `api-break` label.
-- The public API (`api_public.go`) acts as its key's `service.Actor`
-  through the same services as the dashboard; it has no rules of its own.
+- The public API (`routes_public.go`) acts as its key's `identity.Actor`
+  through the same modules as the dashboard; it has no rules of its own.
   `static/openapi.json`, which it serves, is `api/openapi/v1.yaml`'s
   public part, written by `make api` (never by hand), and
   `TestOpenAPIMatchesTheAPI` checks that it has the code's routes and
   fields.
 - Webhooks subscribe to `shipment.*` on the bus and are written with the
   shipment's history: a new kind of event reaches them by adding it to
-  `webhookTypes` in `internal/service/webhooks.go`. Their payload is the
-  API's `shipments.JSON` and `EventJSON` (`internal/modules/shipments/json.go`).
+  `Events` and `EventsOf` in `internal/modules/integrations/domain/webhooks.go`.
+  Their payload is the API's `shipments.JSON` and `EventJSON`
+  (`internal/modules/shipments/json.go`).
 - The driver app's status rules come from `/api/v1/driver/config`, which is
   derived from `AllowedTransitions` in `internal/modules/shipments/domain`.
   Change the rules there, not in JS.
@@ -254,7 +270,7 @@ make lint                          # golangci-lint, node --check, gitleaks over 
   checks.
 - The driver app's service worker installs every file under
   `static/driver` as one version, listed in `/driver/build.json`
-  (`internal/web/driver.go`), so a new file needs no list there. A deploy
+  (`internal/http/server/driverapp.go`), so a new file needs no list there. A deploy
   reaches a phone the next time the app starts after downloading it.
 - The app's queries may go through PgBouncer, which gives each transaction
   whichever connection is free. What lasts as long as its session
@@ -266,12 +282,12 @@ make lint                          # golangci-lint, node --check, gitleaks over 
   must be shared in Postgres, not in memory: live updates already cross
   instances through RabbitMQ's `kiflet.live` (`internal/app/queues.go`)
   or, without it, `LISTEN`/`NOTIFY` (`internal/app/live.go`), and the
-  rate limits are counted in Redis (`internal/web/limits.go`) or, without
+  rate limits are counted in Redis (`internal/http/server/limits.go`) or, without
   it, hold because Caddy keeps a client address on one instance.
 - Live updates (`/ws`, `api/asyncapi/live.yaml`) say that something
   changed; Kiflet/web fetches it again. One only some roles may see is sent with
-  `publishTo` and those roles (billing's go to `model.CompanyRoles`); the
-  hub gives it to no one else.
+  `Roles` (`internal/platform/live.Update`; billing's go to `identity.CompanyRoles`);
+  the hub gives it to no one else.
 - The look is Kiflet/web's (its `docs/design.md`, section 16). The driver PWA
   keeps its own older one (`static/driver/app.css`).
 - The sandbox imports only the standard library and `pkg/console` (a test

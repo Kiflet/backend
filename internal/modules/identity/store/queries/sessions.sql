@@ -50,7 +50,7 @@ SELECT * FROM sessions
 WHERE user_id = $1
   AND revoked_at IS NULL
   AND expires_at > NOW()
-ORDER BY COALESCE(last_seen_at, created_at) DESC;
+ORDER BY COALESCE(last_seen_at, created_at) DESC, id;
 
 -- name: RevokeSession :exec
 -- tenant: none, a session the caller already holds, by its ID.

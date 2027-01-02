@@ -42,6 +42,7 @@ type ListSavedFiltersParams struct {
 }
 
 // The views that people save of the list of loads.
+// order: no two of a person's views have the same name.
 func (q *Queries) ListSavedFilters(ctx context.Context, arg ListSavedFiltersParams) ([]SavedFilter, error) {
 	rows, err := q.db.Query(ctx, listSavedFilters, arg.TenantID, arg.UserID)
 	if err != nil {

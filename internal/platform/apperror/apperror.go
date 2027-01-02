@@ -54,11 +54,17 @@ func (e *Error) FieldMessages() map[string]string {
 type Kind int
 
 const (
+	// KindInvalid is input that can't be taken as it is.
 	KindInvalid Kind = iota
+	// KindNotFound is a record that isn't there, or isn't the caller's.
 	KindNotFound
+	// KindConflict is a change that the record's state doesn't allow.
 	KindConflict
+	// KindForbidden is what the caller may not do.
 	KindForbidden
+	// KindUnauthorized is a caller who hasn't said, or shown, who they are.
 	KindUnauthorized
+	// KindLimit is a plan's limit reached.
 	KindLimit
 	// KindPrecondition is a change made from a copy that is no longer
 	// current (If-Match).

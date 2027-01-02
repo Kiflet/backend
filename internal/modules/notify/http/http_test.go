@@ -70,7 +70,7 @@ func quiet() *slog.Logger { return slog.New(slog.DiscardHandler) }
 func (p *played) call(t *testing.T, standIn bool, method, path, body string) *httptest.ResponseRecorder {
 	t.Helper()
 	ops := apihttp.Operations(struct {
-		apihttp.NotMoved
+		apihttp.Others
 		*Handler
 	}{Handler: New(Deps{Log: p, Inbox: p, Phones: p, Number: "6060", StandIn: standIn})}, apihttp.NewErrors(quiet()))
 	r := chi.NewRouter()

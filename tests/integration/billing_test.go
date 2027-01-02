@@ -15,9 +15,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kiflet/backend/internal/model"
+	billing "github.com/kiflet/backend/internal/modules/billing/domain"
 	"github.com/kiflet/backend/internal/platform/api"
-	"github.com/kiflet/backend/internal/service"
 	"github.com/kiflet/backend/pkg/payments"
 )
 
@@ -31,7 +30,7 @@ func TestTrialEndMakesTheAccountReadOnly(t *testing.T) {
 	onRoad, _ := office.book("Addis Ababa", "Adama", driverID)
 	waiting, _ := office.book("Addis Ababa", "Dire Dawa", "")
 	d := e.signIn(phone, pin)
-	if r := d.status(clientID(), onRoad, "in_transit"); !r.OK {
+	if r := d.status(clientID(), onRoad, "in_transit"); !r.Ok {
 		t.Fatalf("depart: %+v", r)
 	}
 
@@ -48,10 +47,10 @@ func TestTrialEndMakesTheAccountReadOnly(t *testing.T) {
 	}
 
 	// The load on the road is delivered as usual.
-	if r := d.status(clientID(), onRoad, "arrived"); !r.OK {
+	if r := d.status(clientID(), onRoad, "arrived"); !r.Ok {
 		t.Fatalf("arrive: %+v", r)
 	}
-	if r := d.pod(service.SyncPOD{ShipmentID: onRoad, RecipientName: "Meseret Tadesse"}); !r.OK {
+	if r := d.pod(api.SyncPOD{ShipmentId: onRoad, RecipientName: "Meseret Tadesse"}); !r.Ok {
 		t.Fatalf("proof of delivery after the trial: %+v", r)
 	}
 	if st := scalar[string](t, `SELECT status FROM shipments WHERE id = $1`, onRoad); st != "delivered" {
@@ -108,7 +107,7 @@ func TestPayingForAPlan(t *testing.T) {
 	if code := e.notify("telebirr", unknown, e.sign("telebirr", unknown)); code != http.StatusNotFound {
 		t.Errorf("a notification for an unknown payment: status %d, want 404", code)
 	}
-	if err := e.svc.Billing.Settle(everyone, "cbebirr", n); err == nil {
+	if err := e.app.Ledger.Settle(everyone, "cbebirr", n); err == nil {
 		t.Error("another provider's report on the payment was accepted")
 	}
 	if st := scalar[string](t, `SELECT status FROM payments WHERE reference = $1`, reference); st != "pending" {
@@ -161,7 +160,7 @@ func TestPayingByReference(t *testing.T) {
 	// The invoice says what to key in.
 	inv := office.invoice(invoiceID)
 	number, total, way := inv.Number, int64(inv.TotalSantim), inv.Pay.ByPhone[0]
-	ref := service.PayReference(number)
+	ref := billing.PayReference(number)
 	if way.MerchantId != cbeMerchant || way.Reference != ref || !strings.Contains(orEmpty(way.SimulatorUrl), "/dev/cbebirr?") {
 		t.Errorf("how to pay by phone: %+v", way)
 	}
@@ -281,7 +280,7 @@ func TestRenewalOverdueAndBankTransfer(t *testing.T) {
 
 	exec(t, `UPDATE tenants SET period_start = NOW() - INTERVAL '1 month' - INTERVAL '1 minute', period_end = NOW() - INTERVAL '1 minute' WHERE id = $1`, tenant)
 	for range 2 {
-		if err := e.svc.Billing.Run(ctx); err != nil {
+		if err := e.app.Billing.Run(ctx); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -308,7 +307,7 @@ func TestRenewalOverdueAndBankTransfer(t *testing.T) {
 
 	// Overdue: a reminder, and a warning, but nothing is blocked yet.
 	exec(t, `UPDATE invoices SET due_at = NOW() - INTERVAL '1 day' WHERE id = $1`, renewal)
-	if err := e.svc.Billing.Run(ctx); err != nil {
+	if err := e.app.Billing.Run(ctx); err != nil {
 		t.Fatal(err)
 	}
 	e.received("email", office.email, "Invoice "+number+" is overdue")
@@ -319,7 +318,7 @@ func TestRenewalOverdueAndBankTransfer(t *testing.T) {
 	// A week later the account is read-only.
 	exec(t, `UPDATE invoices SET due_at = NOW() - INTERVAL '8 days' WHERE id = $1`, renewal)
 	for range 2 {
-		if err := e.svc.Billing.Run(ctx); err != nil {
+		if err := e.app.Billing.Run(ctx); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -372,14 +371,14 @@ func TestRenewalAfterSuspension(t *testing.T) {
 	office := e.subscribed("Suspended Lines", "starter", operator)
 	tenant := office.tenant()
 	exec(t, `UPDATE tenants SET is_active = false, period_start = NOW() - INTERVAL '3 months', period_end = NOW() - INTERVAL '2 months' WHERE id = $1`, tenant)
-	if err := e.svc.Billing.Run(everyone); err != nil {
+	if err := e.app.Billing.Run(everyone); err != nil {
 		t.Fatal(err)
 	}
 	if c := scalar[int64](t, `SELECT COUNT(*) FROM invoices WHERE tenant_id = $1 AND kind = 'renewal'`, tenant); c != 0 {
 		t.Fatalf("a suspended company was invoiced")
 	}
 	operator.call(http.StatusOK, "POST", platformPath+"/companies/"+tenant+"/restore", nil, nil)
-	if err := e.svc.Billing.Run(everyone); err != nil {
+	if err := e.app.Billing.Run(everyone); err != nil {
 		t.Fatal(err)
 	}
 	if !scalar[bool](t, `SELECT period_start > NOW() - INTERVAL '1 minute' AND period_end > NOW() + INTERVAL '27 days' FROM invoices WHERE tenant_id = $1 AND kind = 'renewal'`, tenant) {
@@ -448,7 +447,7 @@ func TestDowngradeWaitsForTheEndOfThePeriod(t *testing.T) {
 	endPeriod := func() {
 		t.Helper()
 		exec(t, `UPDATE tenants SET period_start = period_start - (period_end - NOW()) - INTERVAL '1 minute', period_end = NOW() - INTERVAL '1 minute' WHERE id = $1`, tenant)
-		if err := e.svc.Billing.Run(ctx); err != nil {
+		if err := e.app.Billing.Run(ctx); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -496,7 +495,7 @@ func TestTextOverageIsInvoiced(t *testing.T) {
 		SELECT $1, 'outbound', '0911000000', 'x', 'customer_status', s, $2::timestamptz FROM unnest(ARRAY['failed', 'sent']) s`, tenant, thisMonth.Add(time.Minute))
 
 	for range 2 {
-		if err := e.svc.Billing.BillUsage(ctx); err != nil {
+		if err := e.app.Billing.BillTexts(ctx); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -535,7 +534,7 @@ func TestUsageAlerts(t *testing.T) {
 		return scalar[int64](t, `SELECT COUNT(*) FROM alerts WHERE tenant_id = $1 AND alert_type = $2`, tenant, kind)
 	}
 	for range 2 {
-		if err := e.svc.Billing.CheckUsage(ctx); err != nil {
+		if err := e.app.Billing.CheckUsage(ctx); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -543,7 +542,7 @@ func TestUsageAlerts(t *testing.T) {
 		t.Fatalf("%d driver and %d text alerts, want one each", count("driver_limit_near"), count("sms_quota_near"))
 	}
 	exec(t, `UPDATE alerts SET acknowledged_at = NOW() WHERE tenant_id = $1`, tenant)
-	if err := e.svc.Billing.CheckUsage(ctx); err != nil {
+	if err := e.app.Billing.CheckUsage(ctx); err != nil {
 		t.Fatal(err)
 	}
 	if count("driver_limit_near") != 1 || count("sms_quota_near") != 1 {
@@ -567,7 +566,7 @@ func TestTrialNotices(t *testing.T) {
 		t.Helper()
 		exec(t, `UPDATE tenants SET trial_ends_at = NOW() + $2::interval WHERE id = $1`, tenant, trialEnds)
 		for range 2 {
-			if err := e.svc.Billing.Remind(ctx); err != nil {
+			if err := e.app.Billing.Remind(ctx); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -770,7 +769,7 @@ func (b *browser) markPaid(invoiceID, reference string) {
 // sign signs a notification as the (simulated) provider does.
 func (e *env) sign(provider string, n payments.Notification) string {
 	e.t.Helper()
-	p, ok := e.svc.Billing.Provider(provider)
+	p, ok := e.app.Providers.Find(provider)
 	mock, isMock := p.(*payments.Mock)
 	if !ok || !isMock {
 		e.t.Fatalf("no stand-in provider %s", provider)
@@ -808,11 +807,11 @@ func TestRenewalKeepsTheBillingDay(t *testing.T) {
 	// a short month.
 	exec(t, `UPDATE tenants SET billing_anchor_day = 31, period_start = NOW() - INTERVAL '1 month', period_end = NOW() - INTERVAL '1 minute' WHERE id = $1`, tenant)
 	start := scalar[time.Time](t, `SELECT period_end FROM tenants WHERE id = $1`, tenant)
-	if err := e.svc.Billing.Run(everyone); err != nil {
+	if err := e.app.Billing.Run(everyone); err != nil {
 		t.Fatal(err)
 	}
 	end := scalar[time.Time](t, `SELECT period_end FROM tenants WHERE id = $1`, tenant)
-	if want := model.PeriodEnd(start.In(addis), model.CycleMonthly, 31); !end.Equal(want) {
+	if want := billing.PeriodEnd(start.In(addis), billing.Monthly, 31); !end.Equal(want) {
 		t.Errorf("renewed to %s, want %s", end.In(addis).Format("2 Jan 2006 15:04"), want.Format("2 Jan 2006 15:04"))
 	}
 	if day := scalar[int32](t, `SELECT billing_anchor_day FROM tenants WHERE id = $1`, tenant); day != 31 {
@@ -849,7 +848,7 @@ func TestCancelSubscription(t *testing.T) {
 	// read-only.
 	office.renewal("cancel")
 	exec(t, `UPDATE tenants SET period_end = NOW() - INTERVAL '1 minute' WHERE id = $1`, tenant)
-	if err := e.svc.Billing.Run(ctx); err != nil {
+	if err := e.app.Billing.Run(ctx); err != nil {
 		t.Fatal(err)
 	}
 	if n := scalar[int64](t, `SELECT COUNT(*) FROM invoices WHERE tenant_id = $1 AND kind = 'renewal'`, tenant); n != 0 {
@@ -882,7 +881,7 @@ func TestCancelWithRenewalUnpaid(t *testing.T) {
 	tenant := office.tenant()
 	exec(t, `UPDATE tenants SET period_end = NOW() - INTERVAL '1 minute' WHERE id = $1`, tenant)
 	paidUntil := scalar[time.Time](t, `SELECT period_end FROM tenants WHERE id = $1`, tenant)
-	if err := e.svc.Billing.Run(everyone); err != nil {
+	if err := e.app.Billing.Run(everyone); err != nil {
 		t.Fatal(err)
 	}
 	renewal := scalar[string](t, `SELECT number FROM invoices WHERE tenant_id = $1 AND kind = 'renewal' AND status = 'open'`, tenant)

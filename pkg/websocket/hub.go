@@ -1,11 +1,13 @@
 package websocket
 
 import (
+	"context"
 	"encoding/json"
 	"log/slog"
 	"maps"
 	"slices"
 	"sync"
+	"time"
 
 	"github.com/kiflet/backend/pkg/metrics"
 )
@@ -13,55 +15,57 @@ import (
 // Hub sends each company's live updates to that company's open dashboards,
 // and to nobody else's.
 type Hub struct {
-	Register   chan *Client
-	Unregister chan *Client
-
+	now       func() time.Time
+	log       *slog.Logger
 	broadcast chan tenantMessage
 	changed   chan struct{}
-	mutex     sync.RWMutex
-	tenants   map[string]map[*Client]bool // each company's clients, by tenant ID
-	log       *slog.Logger
+
+	mutex   sync.RWMutex
+	tenants map[string]map[*Client]bool // each company's clients, by tenant ID
+	// heard are the companies whose updates come here, nil while every company's do.
+	heard map[string]bool
+	// hears is closed, and made anew, each time there is another of them.
+	hears chan struct{}
 }
 
+// hubBuffer is how many messages wait to be handed to the clients.
+const hubBuffer = 512
+
+// tenantMessage is a message for a company's dashboards.
 type tenantMessage struct {
 	tenantID string
 	message  []byte
 }
 
-func NewHub(log *slog.Logger) *Hub {
+// NewHub makes a hub with no dashboard open. Run has it send.
+func NewHub(now func() time.Time, log *slog.Logger) *Hub {
 	return &Hub{
-		Register:   make(chan *Client),
-		Unregister: make(chan *Client),
-		broadcast:  make(chan tenantMessage, 512),
-		changed:    make(chan struct{}, 1),
-		tenants:    make(map[string]map[*Client]bool),
-		log:        log,
+		now:       now,
+		log:       log,
+		broadcast: make(chan tenantMessage, hubBuffer),
+		changed:   make(chan struct{}, 1),
+		tenants:   make(map[string]map[*Client]bool),
+		hears:     make(chan struct{}),
 	}
 }
 
+// Run sends what BroadcastToTenant is given, for as long as the program runs.
 func (h *Hub) Run() {
-	for {
-		select {
-		case client := <-h.Register:
-			h.registerClient(client)
-
-		case client := <-h.Unregister:
-			h.unregisterClient(client)
-
-		case msg := <-h.broadcast:
-			h.send(msg)
-		}
+	for msg := range h.broadcast {
+		h.send(msg)
 	}
 }
 
-func (h *Hub) registerClient(client *Client) {
+// Join has a client sent its company's updates from now on. What comes before its
+// connection is open waits for it.
+func (h *Hub) Join(client *Client) {
 	h.mutex.Lock()
 	defer h.mutex.Unlock()
 
-	clients := h.tenants[client.TenantID]
+	clients := h.tenants[client.company]
 	if clients == nil {
 		clients = make(map[*Client]bool)
-		h.tenants[client.TenantID] = clients
+		h.tenants[client.company] = clients
 		h.signal()
 	}
 	if clients[client] {
@@ -71,27 +75,28 @@ func (h *Hub) registerClient(client *Client) {
 	metrics.WebSocketConnections.Inc()
 
 	h.log.Info("WebSocket client connected",
-		slog.String("user_id", client.UserID), slog.String("tenant_id", client.TenantID))
+		slog.String("user_id", client.user), slog.String("tenant_id", client.company))
 }
 
-func (h *Hub) unregisterClient(client *Client) {
+// Leave ends what Join began. A client that has left already may leave again.
+func (h *Hub) Leave(client *Client) {
 	h.mutex.Lock()
 	defer h.mutex.Unlock()
 
-	clients := h.tenants[client.TenantID]
+	clients := h.tenants[client.company]
 	if !clients[client] {
 		return
 	}
 	delete(clients, client)
 	if len(clients) == 0 {
-		delete(h.tenants, client.TenantID)
+		delete(h.tenants, client.company)
 		h.signal()
 	}
-	close(client.Send)
+	close(client.send)
 	metrics.WebSocketConnections.Dec()
 
 	h.log.Info("WebSocket client disconnected",
-		slog.String("user_id", client.UserID), slog.String("tenant_id", client.TenantID))
+		slog.String("user_id", client.user), slog.String("tenant_id", client.company))
 }
 
 // signal says that the companies connected have changed; one is enough
@@ -100,6 +105,57 @@ func (h *Hub) signal() {
 	select {
 	case h.changed <- struct{}{}:
 	default:
+	}
+}
+
+// Lost says that no company's updates come here until Heard says so, one company at a
+// time: through RabbitMQ an instance asks for those of the companies it needs. A hub
+// that was never told so counts on hearing everything, as through Postgres.
+func (h *Hub) Lost() {
+	h.mutex.Lock()
+	defer h.mutex.Unlock()
+	h.heard = map[string]bool{}
+}
+
+// Heard says that a company's updates come here from now on.
+func (h *Hub) Heard(tenantID string) {
+	h.mutex.Lock()
+	defer h.mutex.Unlock()
+	if h.heard == nil || h.heard[tenantID] {
+		return
+	}
+	h.heard[tenantID] = true
+	close(h.hears)
+	h.hears = make(chan struct{})
+}
+
+// Drop asks whether a company's updates may stop coming here: not while it has a
+// dashboard open. After a yes the next dashboard waits for Heard again.
+func (h *Hub) Drop(tenantID string) bool {
+	h.mutex.Lock()
+	defer h.mutex.Unlock()
+	if len(h.tenants[tenantID]) > 0 {
+		return false
+	}
+	delete(h.heard, tenantID)
+	return true
+}
+
+// Await waits until a company's updates come here, or ctx ends. A client joins first:
+// that is what has them asked for.
+func (h *Hub) Await(ctx context.Context, tenantID string) error {
+	for {
+		h.mutex.RLock()
+		heard, more := h.heard == nil || h.heard[tenantID], h.hears
+		h.mutex.RUnlock()
+		if heard {
+			return nil
+		}
+		select {
+		case <-more:
+		case <-ctx.Done():
+			return ctx.Err()
+		}
 	}
 }
 
@@ -127,13 +183,13 @@ func (h *Hub) send(msg tenantMessage) {
 	}
 	roles := rolesOf(msg.message)
 	for client := range clients {
-		if roles != nil && !slices.Contains(roles, client.Role) {
+		if roles != nil && !slices.Contains(roles, client.role) {
 			continue
 		}
 		select {
-		case client.Send <- msg.message:
+		case client.send <- msg.message:
 		default:
-			h.log.Warn("Client send buffer full, skipping message", slog.String("user_id", client.UserID))
+			h.log.Warn("Client send buffer full, skipping message", slog.String("user_id", client.user))
 		}
 	}
 }

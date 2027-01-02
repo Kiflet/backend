@@ -197,6 +197,11 @@ func TestPlatformTicketsAPI(t *testing.T) {
 	if find("open") != nil || find("answered") == nil || find("all") == nil {
 		t.Error("an answered question is in the wrong tabs")
 	}
+	e.received("email", office.email, "The one on your invoice.")
+	// Once the one who asked has gone, the company's admins hear of it.
+	exec(t, `UPDATE support_tickets SET opened_by = NULL WHERE id = $1`, asked.Id)
+	op.call(http.StatusOK, "POST", "/api/v1/tickets/"+asked.Id.String()+"/reply", map[string]any{"body": "Did it arrive?"}, nil)
+	e.received("email", office.email, "Did it arrive?")
 	op.refused("a tab there isn't", http.StatusBadRequest, "validation_error", "GET", platformPath+"/tickets?tab=lost", nil, nil)
 }
 
@@ -258,7 +263,7 @@ func TestPlatformHealthAPI(t *testing.T) {
 	started := time.Now()
 	ctx, stop := context.WithCancel(everyone)
 	defer stop()
-	go e.svc.Jobs.Run(ctx)
+	go e.app.Jobs.Run(ctx)
 	waitFor(t, "every job to run", func() bool {
 		return scalar[int64](t, `SELECT COUNT(*) FROM job_runs WHERE started_at >= $1 AND name = 'retention'`, started) > 0
 	})

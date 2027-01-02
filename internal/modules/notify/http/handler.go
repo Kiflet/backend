@@ -1,7 +1,7 @@
 // Package http is the notify module's side of the network: the operations of
 // the API about texts and pushes, and the SMS provider's own calls. Each reads its
 // request, calls one use case and writes the answer; who may call an operation
-// is internal/web's router's to check.
+// is internal/http/server's to check.
 package http
 
 import (

@@ -1,7 +1,6 @@
-// Package app assembles Kiflet from its settings: the providers, the business
-// services, the web server and the background workers. The server command
-// and the integration tests both build it here, so the tests run the wiring
-// that production runs.
+// Package app assembles Kiflet from its settings: the providers, the modules, the web
+// server and the background workers. The server command and the integration tests both
+// build it here, so the tests run the wiring that production runs.
 package app
 
 import (
@@ -10,22 +9,33 @@ import (
 	"net/http"
 	"os"
 	"sync"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	apihttp "github.com/kiflet/backend/internal/http"
+	"github.com/kiflet/backend/internal/http/server"
+	alertsapp "github.com/kiflet/backend/internal/modules/alerts/app"
+	billingapp "github.com/kiflet/backend/internal/modules/billing/app"
+	dataapp "github.com/kiflet/backend/internal/modules/data/app"
+	driversyncapp "github.com/kiflet/backend/internal/modules/driversync/app"
 	fleetapp "github.com/kiflet/backend/internal/modules/fleet/app"
 	identityapp "github.com/kiflet/backend/internal/modules/identity/app"
 	identityhttp "github.com/kiflet/backend/internal/modules/identity/http"
+	messaginghttp "github.com/kiflet/backend/internal/modules/messaging/http"
 	proofapp "github.com/kiflet/backend/internal/modules/proof/app"
+	reportsapp "github.com/kiflet/backend/internal/modules/reports/app"
 	shipmentsapp "github.com/kiflet/backend/internal/modules/shipments/app"
+	trackingapp "github.com/kiflet/backend/internal/modules/tracking/app"
 	"github.com/kiflet/backend/internal/platform/config"
 	"github.com/kiflet/backend/internal/platform/database"
 	"github.com/kiflet/backend/internal/platform/events"
+	"github.com/kiflet/backend/internal/platform/idempotency"
+	"github.com/kiflet/backend/internal/platform/jobs"
+	"github.com/kiflet/backend/internal/platform/live"
 	"github.com/kiflet/backend/internal/platform/work"
-	"github.com/kiflet/backend/internal/service"
-	"github.com/kiflet/backend/internal/web"
 	"github.com/kiflet/backend/pkg/console"
+	"github.com/kiflet/backend/pkg/storage"
 	"github.com/kiflet/backend/pkg/websocket"
 )
 
@@ -42,7 +52,12 @@ type Options struct {
 
 // App is Kiflet, assembled: the roles its settings name (config.Roles).
 type App struct {
-	Services *service.Services
+	// Jobs are what runs on time, for the tests, and Keeping and Replays what they do and
+	// the API relies on: ending the keeping of customers' details, and remembering the
+	// answers to keyed requests.
+	Jobs    *jobs.Jobs
+	Keeping *dataapp.Keeping
+	Replays *idempotency.Keys
 	// Dispatch books loads and gives them to drivers, for the demo data and the
 	// load test's.
 	Dispatch *shipmentsapp.Dispatch
@@ -53,6 +68,21 @@ type App struct {
 	// Vehicles and Drivers are the fleet module's, for the demo data.
 	Vehicles *fleetapp.Vehicles
 	Drivers  *fleetapp.Drivers
+	// Positions and Live are the tracking module's, for the tests.
+	Positions *trackingapp.Positions
+	Live      *trackingapp.Live
+	// Alerts and Checks are the alerts module's, for the tests.
+	Alerts *alertsapp.Alerts
+	Checks *alertsapp.Checks
+	// Plans, Operator, Ledger, Providers and Billing, which is what falls due, are the billing
+	// module's, for the demo data and the tests.
+	Plans     *billingapp.Plans
+	Operator  *billingapp.Operator
+	Ledger    *billingapp.Ledger
+	Providers billingapp.Providers
+	Billing   *billingapp.Jobs
+	// DriverSync is the driversync module's, for the demo data and the tests.
+	DriverSync *driversyncapp.Sync
 	// Access, SignUp and Team are the identity module's: for the load test's
 	// phones, and for the demo data's companies and people.
 	Access *identityapp.Access
@@ -60,7 +90,7 @@ type App struct {
 	Team   *identityapp.Team
 	// Work gets queued texts, email and webhooks to their senders.
 	Work  *work.Handoff
-	web   *web.Server
+	web   *server.Server
 	roles config.Roles
 	// loops are the background work Run does.
 	loops []loop
@@ -75,7 +105,7 @@ func New(cfg *config.Config, raw *pgxpool.Pool, log *slog.Logger, opts Options) 
 	}
 	out := opts.Console
 	if out == nil {
-		out = console.New(os.Stdout)
+		out = console.New(os.Stdout, time.Now)
 	}
 	outside, err := newProviders(cfg, out, log)
 	if err != nil {
@@ -85,53 +115,115 @@ func New(cfg *config.Config, raw *pgxpool.Pool, log *slog.Logger, opts Options) 
 	if err != nil {
 		return nil, err
 	}
-	hub := websocket.NewHub(component(log, "live"))
+	hub := websocket.NewHub(time.Now, component(log, "live"))
 	go hub.Run()
 
 	// The bus writes every event to the outbox when RabbitMQ is there to
 	// carry it on; without it nothing would read them.
-	bus := events.New(conns.broker != nil, nil, log)
+	bus := events.New(conns.broker != nil, time.Now, log)
 	queues := newQueues(cfg.Queues, conns.broker)
 	handoff := newHandoff(cfg.Roles, queues, conns, log)
 	mods := newModules(cfg, conns.pool, bus, handoff, outside, log)
 	tell := tellLoop(cfg, conns.broker, bus, mods.pushes, component(log, "push"))
-	live := newLive(cfg.Queues, conns, hub, component(log, "live"))
-	deps := mods.forServices()
-	deps.Bus, deps.Pool, deps.Direct, deps.Log, deps.Settings = bus, conns.pool, conns.direct, log, settings(cfg)
-	deps.Publisher, deps.Positions, deps.Work = live, queues.positions, handoff
-	deps.Storage, deps.Payments = outside.storage, outside.payments
-	svc := service.New(deps)
-	fleet := newFleet(cfg, conns.pool, mods, svc)
-	svc.Jobs.CheckPapers = fleet.papers.Check
-	loads := newShipments(cfg, conns.pool, mods, svc, outside.storage, log)
-	notify := newNotify(cfg, conns.pool, bus, mods, log)
-	cookies := identityhttp.Cookies{Secure: cfg.SecureCookies()}
-	people := newIdentity(cfg, conns.pool, mods, svc, cookies, log)
-	ops := apihttp.Operations(operations{
-		auditOperations:    newAuditLog(cfg, conns.pool, mods),
-		customerOperations: newCustomers(cfg, conns.pool, mods, svc, log), fleetOperations: fleet.operations,
-		identityOperations: people.operations, notifyOperations: notify.operations,
-		proofOperations:     newProofs(cfg, mods, loads),
-		shipmentsOperations: loads.operations, tenancyOperations: newSettings(cfg, mods, notify.wording),
-	}, apihttp.NewErrors(log))
-	served := web.Modules{
-		Operations: ops, Board: loads.board, Texts: notify.callbacks,
-		Companies: mods.companies, Sessions: mods.sessions, Access: mods.access, Cookies: cookies,
-	}
-	srv, err := web.New(cfg, svc, conns.pool, hub, conns.redis, served, log)
+	carrier := newLive(cfg.Queues, conns, hub, component(log, "live"))
+	updates := live.New(carrier, component(log, "live"))
+	bus.After("shipment.*", shipmentsapp.NewLive(updates).Changed)
+	mods.tracking = newTracking(conns.pool, mods, queues.positions, updates, log)
+	mods.alerts = newAlerts(cfg, conns.pool, bus, mods, updates)
+	mods.billing = newBilling(cfg, conns.pool, mods, updates, outside.payments, log)
+	a, err := parts{
+		cfg: cfg, conns: conns, bus: bus, hub: hub, mods: mods, files: outside.storage, log: log,
+	}.assemble()
 	if err != nil {
 		return nil, err
 	}
+	a.Work = handoff
 	w := workers{
-		cfg: cfg, conns: conns, live: live, queues: queues, work: handoff,
-		tell: tell, texts: mods.texts, emails: mods.emails, svc: svc, noJobs: opts.NoJobs, log: log,
+		cfg: cfg, conns: conns, live: carrier, queues: queues, tracking: mods.tracking, work: handoff,
+		tell: tell, texts: mods.texts, emails: mods.emails, webhooks: mods.webhooks, jobs: a.Jobs,
+		noJobs: opts.NoJobs, log: log,
 	}
+	a.loops = w.loops()
 	log.Info("roles", slog.String("roles", cfg.Roles.String()))
+	return a, nil
+}
+
+// parts are what the app is put together from, once the modules are there.
+type parts struct {
+	cfg   *config.Config
+	conns *connections
+	bus   events.Bus
+	hub   *websocket.Hub
+	mods  modules
+	files storage.Storage
+	log   *slog.Logger
+}
+
+// assemble makes what calls the modules but that no module calls: the operations of the API,
+// the timed jobs and the web server.
+func (p parts) assemble() (*App, error) {
+	cfg, pool, mods, log := p.cfg, p.conns.pool, p.mods, p.log
+	version, err := server.Version(cfg.HTTP.DevReload)
+	if err != nil {
+		return nil, err
+	}
+	data := newData(cfg, pool, mods, p.files, log)
+	fleet := newFleet(cfg, pool, mods, data)
+	loads := newShipments(cfg, pool, mods, p.files, log)
+	notify := newNotify(cfg, pool, p.bus, mods, log)
+	cookies := identityhttp.Cookies{Secure: cfg.SecureCookies()}
+	people := newIdentity(cfg, pool, mods, data, cookies, log)
+	phones, err := newDriverSync(cfg, pool, mods, version, log)
+	if err != nil {
+		return nil, err
+	}
+	keep := upkeep{
+		mods: mods, papers: fleet.papers, keeping: data.keeping, outbox: events.NewOutbox(pool),
+		keys: idempotency.New(pool, time.Now), conns: p.conns,
+		keepCustomers: time.Duration(cfg.RetainShipmentDays) * day, now: time.Now, log: component(log, "jobs"),
+	}
+	timed := jobs.New(jobs.Deps{
+		List: keep.jobs(), DB: pool, Direct: p.conns.direct, Now: time.Now, Log: keep.log,
+	})
+	self, err := newServer(cfg, mods, version, p.hub.ClientCount)
+	if err != nil {
+		return nil, err
+	}
+	running := health{server: self, system: reportsapp.NewSystem(reportsapp.SystemDeps{
+		DB: pool, Jobs: timed, Events: keep.outbox, Questions: mods.tickets, Now: time.Now,
+	})}
+	served := apihttp.Operations(operations{
+		alertsOperations: mods.alerts.operations, auditOperations: newAuditLog(cfg, pool, mods),
+		billingOperations: mods.billing.operations, dataOperations: data.operations,
+		driversyncOperations: phones.operations, customerOperations: newCustomers(cfg, pool, mods, log),
+		fleetOperations: fleet.operations, identityOperations: people.operations, notifyOperations: notify.operations,
+		integrationsOperations: mods.integrations(cfg.PublicURL),
+		messagingOperations:    messaginghttp.New(mods.broadcasts, time.Now),
+		proofOperations:        newProofs(cfg, mods, loads),
+		reportsOperations:      newReports(cfg, pool, mods, loads, fleet, running),
+		shipmentsOperations:    loads.operations, supportOperations: newSupport(cfg, mods),
+		tenancyOperations:  newSettings(cfg, mods, notify.wording),
+		trackingOperations: mods.tracking.operations(cfg, loads),
+	}, apihttp.NewErrors(log))
+	srv, err := server.New(server.Deps{
+		Config: cfg, Database: pool, Hub: p.hub, Redis: p.conns.redis,
+		Operations: served, Noted: phones.operations.Noted, Replays: apihttp.NewReplays(keep.keys, log),
+		Sessions: mods.sessions, Cookies: cookies, Keys: mods.keys, Texts: notify.callbacks,
+		Payments: mods.billing.callbacks, Simulator: mods.billing.simulator, Now: time.Now, Log: log,
+	})
+	if err != nil {
+		return nil, err
+	}
+	watchDisk(cfg)
 	return &App{
-		Services: svc, Dispatch: loads.dispatch, Moves: mods.moves, Proofs: mods.proofs,
-		Vehicles: fleet.vehicles, Drivers: fleet.drivers,
-		Access: mods.access, SignUp: people.signUp, Team: people.team, Work: handoff,
-		web: srv, roles: cfg.Roles, loops: w.loops(), conns: conns,
+		Jobs: timed, Keeping: data.keeping, Replays: keep.keys,
+		Dispatch: loads.dispatch, Moves: mods.moves, Proofs: mods.proofs,
+		Vehicles: fleet.vehicles, Drivers: fleet.drivers, Positions: mods.tracking.positions, Live: mods.tracking.live,
+		Alerts: mods.alerts.alerts, Checks: mods.alerts.checks,
+		Plans: mods.billing.plans, Operator: mods.billing.operator, Ledger: mods.billing.ledger,
+		Providers: mods.billing.providers, Billing: mods.billing.jobs,
+		DriverSync: phones.sync, Access: mods.access, SignUp: people.signUp, Team: people.team,
+		web: srv, roles: cfg.Roles, conns: p.conns,
 	}, nil
 }
 

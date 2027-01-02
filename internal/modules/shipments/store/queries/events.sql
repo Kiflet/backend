@@ -12,6 +12,7 @@ ON CONFLICT (shipment_id, client_id) WHERE client_id IS NOT NULL DO NOTHING
 RETURNING *;
 
 -- name: ListShipmentEvents :many
+-- order: events are only added, so those of one moment stay as they were written.
 SELECT * FROM shipment_events
 WHERE shipment_id = $1 AND tenant_id = $2
 ORDER BY occurred_at ASC, created_at ASC;
@@ -20,6 +21,7 @@ ORDER BY occurred_at ASC, created_at ASC;
 -- tenant: none, the public tracking page: a load found by its tracking number.
 -- A move told by SMS is shown once its time is known as the app dated it,
 -- not as the text arrived.
+-- order: events are only added, so those of one moment stay as they were written.
 SELECT event_type, to_status, reason, occurred_at, latitude, longitude
 FROM shipment_events e
 WHERE e.shipment_id = $1 AND e.public
@@ -29,10 +31,11 @@ WHERE e.shipment_id = $1 AND e.public
         AND d.details->>'dates' = e.id::text)
 ORDER BY e.occurred_at ASC, e.created_at ASC;
 
--- name: ListTenantActivity :many
+-- name: ListLatestEvents :many
 -- What was saved last comes first; of one change's own events, saved at the
 -- same moment, the one that happened last.
-SELECT e.*, s.tracking_number
+-- order: events are only added, so those of one moment stay as they were written.
+SELECT sqlc.embed(e), s.tracking_number
 FROM shipment_events e
 JOIN shipments s ON s.id = e.shipment_id
 WHERE e.tenant_id = $1
@@ -43,6 +46,7 @@ LIMIT $2;
 -- Notes and messages a dispatcher addressed to this driver, not the
 -- driver's own: those the driver's feed names (ids), or with none named
 -- the newest since a time, for a full download.
+-- order: events are only added, so those of one moment stay as they were written.
 SELECT e.id, e.shipment_id, e.event_type, e.to_status, e.note, e.actor_name, e.created_at, s.tracking_number
 FROM shipment_events e
 JOIN shipments s ON s.id = e.shipment_id AND s.tenant_id = e.tenant_id

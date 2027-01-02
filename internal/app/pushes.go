@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/kiflet/backend/internal/modules/messaging"
 	"github.com/kiflet/backend/internal/modules/notify"
 	"github.com/kiflet/backend/internal/platform/config"
 	"github.com/kiflet/backend/internal/platform/events"
@@ -44,7 +45,7 @@ func tellLoop(cfg *config.Config, b *broker.Broker, bus events.Bus, p teller, lo
 	}
 	local := newLocalPushes(p, log)
 	bus.After("shipment.*", local.add)
-	bus.After(notify.BroadcastSent, local.add)
+	bus.After(messaging.BroadcastSent, local.add)
 	return local.Run
 }
 

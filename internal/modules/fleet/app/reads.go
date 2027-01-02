@@ -86,6 +86,11 @@ func (Fleet) Drivers(
 	})
 }
 
+// Find are a company's drivers, narrowed, as its own systems ask for them (FR-046).
+func (d *Drivers) Find(ctx context.Context, tenantID uuid.UUID, f DriverFilter) ([]domain.ListedDriver, error) {
+	return d.fleet.Drivers(ctx, d.db, tenantID, f)
+}
+
 // Driver is one of them, or fleet.ErrNoDriver.
 func (Fleet) Driver(ctx context.Context, conn database.Conn, tenantID, id uuid.UUID) (domain.ListedDriver, error) {
 	found, err := drivers(ctx, conn, store.ListDriversParams{TenantID: tenantID, DriverID: &id})
@@ -169,14 +174,14 @@ func (Fleet) Plates(
 
 // DriverNames are a company's drivers by name, those who have left as well: the
 // active ones first.
-func (f Fleet) DriverNames(ctx context.Context, conn database.Conn, tenantID uuid.UUID) ([]fleet.DriverName, error) {
-	drivers, err := f.Drivers(ctx, conn, tenantID, DriverFilter{})
+func (Fleet) DriverNames(ctx context.Context, conn database.Conn, tenantID uuid.UUID) ([]fleet.DriverName, error) {
+	rows, err := store.New(conn).ListDriverNames(ctx, tenantID)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("list the drivers' names: %w", err)
 	}
-	names := make([]fleet.DriverName, len(drivers))
-	for i, d := range drivers {
-		names[i] = fleet.DriverName{ID: d.ID, Name: d.Name, Active: d.Active}
+	names := make([]fleet.DriverName, len(rows))
+	for i, r := range rows {
+		names[i] = fleet.DriverName{ID: r.ID, Name: r.FullName, Active: r.IsActive}
 	}
 	return names, nil
 }

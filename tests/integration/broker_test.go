@@ -27,9 +27,11 @@ import (
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 	"go.opentelemetry.io/otel/trace/noop"
 
+	integrationsdomain "github.com/kiflet/backend/internal/modules/integrations/domain"
 	"github.com/kiflet/backend/internal/modules/shipments"
+	"github.com/kiflet/backend/internal/platform/api"
 	"github.com/kiflet/backend/internal/platform/config"
-	"github.com/kiflet/backend/internal/service"
+	"github.com/kiflet/backend/internal/platform/jobs"
 	"github.com/kiflet/backend/pkg/broker"
 	"github.com/kiflet/backend/pkg/console"
 	"github.com/kiflet/backend/pkg/logger"
@@ -122,7 +124,7 @@ func TestRabbitMQ(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer conn.Close() //nolint:errcheck // closing
+	defer conn.Close()
 	ch, err := conn.Channel()
 	if err != nil {
 		t.Fatal(err)
@@ -166,13 +168,13 @@ func TestRabbitMQ(t *testing.T) {
 
 	t.Run("webhooks through webhook.deliver, retried by the sweeper", func(t *testing.T) {
 		rc := newReceiver(t)
-		webhook := office.addWebhook(rc.srv.URL, service.WebhookShipmentCreated)
+		webhook := office.addWebhook(rc.srv.URL, integrationsdomain.ShipmentCreated)
 		office.call(http.StatusOK, "POST", webhook+"/test", nil, nil)
-		rc.next(service.WebhookTest)
+		rc.next(integrationsdomain.Test)
 
 		rc.answer.Store(http.StatusServiceUnavailable)
 		id, _ := office.on(second).book("Addis Ababa", "Adama", "")
-		if h := rc.next(service.WebhookShipmentCreated); h.payload.Data.Shipment.ID != id {
+		if h := rc.next(integrationsdomain.ShipmentCreated); h.payload.Data.Shipment.ID != id {
 			t.Fatalf("created: %s", h.Body)
 		}
 		eventually(t, "the failed message waiting for its retry", func() bool {
@@ -182,7 +184,7 @@ func TestRabbitMQ(t *testing.T) {
 		// to RabbitMQ.
 		rc.answer.Store(http.StatusOK)
 		exec(t, `UPDATE webhook_deliveries SET next_attempt_at = NOW() WHERE shipment_id = $1`, id)
-		if h := rc.next(service.WebhookShipmentCreated); h.payload.Data.Shipment.ID != id {
+		if h := rc.next(integrationsdomain.ShipmentCreated); h.payload.Data.Shipment.ID != id {
 			t.Fatalf("retried: %s", h.Body)
 		}
 		eventually(t, "the message delivered", func() bool {
@@ -243,20 +245,20 @@ func TestRabbitMQ(t *testing.T) {
 
 	t.Run("positions through tracking.ingest", func(t *testing.T) {
 		d := first.signIn(phone, pin)
-		if r := d.status(clientID(), shipmentID, "in_transit"); !r.OK {
+		if r := d.status(clientID(), shipmentID, "in_transit"); !r.Ok {
 			t.Fatalf("depart: %+v", r)
 		}
 		now := time.Now()
-		var locs []service.SyncLocation
+		var locs []api.SyncLocation
 		for i := range 30 {
-			locs = append(locs, service.SyncLocation{
-				ClientID: clientID(), ShipmentID: shipmentID, Lat: 9.0 + float64(i)*0.001, Lng: 38.75,
+			locs = append(locs, api.SyncLocation{
+				ClientId: clientID(), ShipmentId: shipmentID, Lat: 9.0 + float64(i)*0.001, Lng: 38.75,
 				RecordedAt: now.Add(time.Duration(i-30) * time.Minute),
 			})
 		}
 		// One that can't be real, refused before the queue.
-		locs = append(locs, service.SyncLocation{ClientID: clientID(), ShipmentID: shipmentID, Lat: 51.5, Lng: -0.1, RecordedAt: now})
-		resp, code := d.sync(service.SyncRequest{Locations: locs})
+		locs = append(locs, api.SyncLocation{ClientId: clientID(), ShipmentId: shipmentID, Lat: 51.5, Lng: -0.1, RecordedAt: now})
+		resp, code := d.sync(api.SyncRequest{Locations: locs})
 		if code != 200 || resp.LocationsStored != 30 {
 			t.Fatalf("sync: %d, %d stored, want 30", code, resp.LocationsStored)
 		}
@@ -267,7 +269,7 @@ func TestRabbitMQ(t *testing.T) {
 			return scalar[bool](t, `SELECT EXISTS (SELECT 1 FROM driver_positions WHERE driver_id = $1 AND round(ST_Y(coordinates::geometry)::numeric, 3) = 9.029)`, driverID)
 		})
 		// The phone sends them again, not having heard back: nothing doubles.
-		if _, code := d.sync(service.SyncRequest{Locations: locs[:30]}); code != 200 {
+		if _, code := d.sync(api.SyncRequest{Locations: locs[:30]}); code != 200 {
 			t.Fatalf("sync again: %d", code)
 		}
 		time.Sleep(time.Second)
@@ -317,8 +319,8 @@ func TestBrokerRetries(t *testing.T) {
 		return nil
 	})
 
-	good, _ := broker.NewEnvelope("test.flaky", "", map[string]bool{"Fail": false})
-	bad, _ := broker.NewEnvelope("test.flaky", "", map[string]bool{"Fail": true})
+	good, _ := broker.NewEnvelope("test.flaky", "", time.Now(), map[string]bool{"Fail": false})
+	bad, _ := broker.NewEnvelope("test.flaky", "", time.Now(), map[string]bool{"Fail": true})
 	if err := b.Publish(ctx, broker.Message{Exchange: broker.Commands, RoutingKey: "test.flaky", Envelope: good}); err != nil {
 		t.Fatal(err)
 	}
@@ -331,7 +333,7 @@ func TestBrokerRetries(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer conn.Close() //nolint:errcheck // closing
+	defer conn.Close()
 	ch, err := conn.Channel()
 	if err != nil {
 		t.Fatal(err)
@@ -368,6 +370,7 @@ type watched struct {
 	mu      sync.Mutex
 	tenants []string
 	changed chan struct{}
+	heard   chan string
 }
 
 func (w *watched) Tenants() []string {
@@ -377,6 +380,12 @@ func (w *watched) Tenants() []string {
 }
 
 func (w *watched) Changed() <-chan struct{} { return w.changed }
+
+func (w *watched) Heard(tenantID string) { w.heard <- tenantID }
+
+func (w *watched) Drop(tenantID string) bool { return !slices.Contains(w.Tenants(), tenantID) }
+
+func (w *watched) Lost() {}
 
 func (w *watched) set(tenants ...string) {
 	w.mu.Lock()
@@ -397,7 +406,7 @@ func TestLiveSubscriptions(t *testing.T) {
 	}
 	defer b.Close()
 	here, later, never := clientID(), clientID(), clientID()
-	w := &watched{tenants: []string{here}, changed: make(chan struct{}, 1)}
+	w := &watched{tenants: []string{here}, changed: make(chan struct{}, 1), heard: make(chan string, 2)}
 	var mu sync.Mutex
 	got := map[string]int{}
 	go b.SubscribeLive(ctx, w, func(tenantID string, _ []byte) {
@@ -424,11 +433,22 @@ func TestLiveSubscriptions(t *testing.T) {
 	if count(later) != 0 {
 		t.Error("sent the updates of a company with no dashboard open")
 	}
+	if got := <-w.heard; got != here {
+		t.Errorf("told of %s's updates, want %s's", got, here)
+	}
+
+	// Once it is told so, each of them comes: the first is not lost.
 	w.set(here, later)
-	eventually(t, "the updates of a company that opened a dashboard", func() bool {
-		publish(never, later)
-		return count(later) > 0
-	})
+	select {
+	case got := <-w.heard:
+		if got != later {
+			t.Errorf("told of %s's updates, want %s's", got, later)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("not told that the updates come")
+	}
+	publish(never, later)
+	eventually(t, "the first update of a company that opened a dashboard", func() bool { return count(later) > 0 })
 	if count(never) != 0 {
 		t.Error("sent the updates of a company with no dashboard open")
 	}
@@ -452,7 +472,7 @@ func TestBrokerErrors(t *testing.T) {
 	defer b.Close()
 	envs := make([]broker.Envelope, 6)
 	for i := range envs {
-		envs[i], _ = broker.NewEnvelope("test.each", "", i)
+		envs[i], _ = broker.NewEnvelope("test.each", "", time.Now(), i)
 		if err := b.Publish(ctx, broker.Message{Exchange: broker.Commands, RoutingKey: "test.each", Envelope: envs[i]}); err != nil {
 			t.Fatal(err)
 		}
@@ -520,7 +540,7 @@ func TestParkedMessages(t *testing.T) {
 	})
 	var ids []string
 	for _, hopeless := range []bool{false, false, true} {
-		env, _ := broker.NewEnvelope("test.parked", "", map[string]bool{"Hopeless": hopeless})
+		env, _ := broker.NewEnvelope("test.parked", "", time.Now(), map[string]bool{"Hopeless": hopeless})
 		if err := b.Publish(ctx, broker.Message{Exchange: broker.Commands, RoutingKey: "test.parked", Envelope: env}); err != nil {
 			t.Fatal(err)
 		}
@@ -558,23 +578,14 @@ func TestParkedMessages(t *testing.T) {
 func TestScheduledJobs(t *testing.T) {
 	amqpURL := rabbitURL(t)
 	runs := func() map[string]int64 {
-		got := map[string]int64{}
-		for _, name := range service.JobNames() {
-			got[name] = scalar[int64](t, `SELECT COALESCE((SELECT runs FROM job_runs WHERE name = $1), 0)`, name)
-		}
-		return got
+		return scalar[map[string]int64](t, `SELECT COALESCE(jsonb_object_agg(name, runs), '{}') FROM job_runs`)
 	}
 	before := runs()
 	first, second := newEnv(t, withRabbitMQ(amqpURL), withJobs), newEnv(t, withRabbitMQ(amqpURL), withJobs)
 
 	within(t, 30*time.Second, "every job run", func() bool {
 		now := runs()
-		for name := range now {
-			if now[name] == before[name] {
-				return false
-			}
-		}
-		return true
+		return !slices.ContainsFunc(first.app.Jobs.List, func(j jobs.Job) bool { return now[j.Name] == before[j.Name] })
 	})
 	// Until the next minute, nothing runs again.
 	time.Sleep(2 * time.Second)

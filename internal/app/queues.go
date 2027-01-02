@@ -11,9 +11,11 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/kiflet/backend/internal/modules/tracking"
+	trackingapp "github.com/kiflet/backend/internal/modules/tracking/app"
 	"github.com/kiflet/backend/internal/platform/config"
+	"github.com/kiflet/backend/internal/platform/jobs"
 	"github.com/kiflet/backend/internal/platform/work"
-	"github.com/kiflet/backend/internal/service"
 	"github.com/kiflet/backend/pkg/broker"
 	"github.com/kiflet/backend/pkg/logger"
 )
@@ -22,7 +24,7 @@ import (
 // keep in process goes through Postgres: its queue is nil, or its sender
 // false.
 type queues struct {
-	positions service.PositionQueue
+	positions trackingapp.Queue
 	work      work.Queue
 	senders   map[work.Kind]bool
 }
@@ -65,8 +67,8 @@ const trackingPrefetch = 500
 // confirmed it holds them.
 type brokerPositions struct{ b *broker.Broker }
 
-func (p brokerPositions) Enqueue(ctx context.Context, b service.PositionBatch) error {
-	env, err := broker.NewEnvelope("tracking.positions", b.TenantID.String(), b)
+func (p brokerPositions) Enqueue(ctx context.Context, b tracking.Batch) error {
+	env, err := broker.NewEnvelope("tracking.positions", b.TenantID.String(), time.Now(), b)
 	if err != nil {
 		return err
 	}
@@ -77,18 +79,18 @@ func (p brokerPositions) Enqueue(ctx context.Context, b service.PositionBatch) e
 
 // storePositions is the tracking worker: it writes the syncs it is given
 // together, and those that fail are tried again.
-func storePositions(t *service.TrackingService) broker.Handler {
+func storePositions(p *trackingapp.Positions) broker.Handler {
 	return func(ctx context.Context, batch []broker.Delivery) error {
 		errs := make(broker.Errors, len(batch))
-		syncs := make([]service.PositionBatch, 0, len(batch))
+		syncs := make([]tracking.Batch, 0, len(batch))
 		at := make([]int, 0, len(batch)) // where each sync is in the batch
 		for i, d := range batch {
-			var b service.PositionBatch
+			var b tracking.Batch
 			if errs[i] = json.Unmarshal(d.Envelope.Payload, &b); errs[i] == nil {
 				syncs, at = append(syncs, b), append(at, i)
 			}
 		}
-		for i, err := range t.StorePositions(ctx, syncs) {
+		for i, err := range p.Store(ctx, syncs) {
 			errs[at[i]] = err
 		}
 		return errs.Err()
@@ -161,7 +163,7 @@ func (w brokerWork) Publish(ctx context.Context, kind work.Kind, ids []uuid.UUID
 	queue := senderQueues[kind]
 	var msgs []broker.Message
 	for chunk := range slices.Chunk(ids, workChunk) {
-		env, err := broker.NewEnvelope(queue, "", workMessage{IDs: chunk})
+		env, err := broker.NewEnvelope(queue, "", time.Now(), workMessage{IDs: chunk})
 		if err != nil {
 			return err
 		}
@@ -205,21 +207,20 @@ type jobMessage struct {
 	Job string `json:"job"`
 }
 
-func (j brokerJobs) Publish(ctx context.Context, name string) error {
-	env, err := broker.NewEnvelope("jobs.scheduled", "", jobMessage{Job: name})
+func (j brokerJobs) Publish(ctx context.Context, job jobs.Job) error {
+	env, err := broker.NewEnvelope("jobs.scheduled", "", time.Now(), jobMessage{Job: job.Name})
 	if err != nil {
 		return err
 	}
 	// A job not taken before its next turn would only run twice in a row.
-	every, _ := service.JobEvery(name)
 	return j.b.Publish(ctx, broker.Message{
-		Exchange: broker.Jobs, RoutingKey: "jobs.scheduled", Envelope: env, Expires: every,
+		Exchange: broker.Jobs, RoutingKey: "jobs.scheduled", Envelope: env, Expires: job.Every,
 	})
 }
 
 // runJobs is the consumer of jobs.scheduled: the jobs in a batch run side
 // by side.
-func runJobs(jobs *service.Jobs) broker.Handler {
+func runJobs(all *jobs.Jobs) broker.Handler {
 	return func(ctx context.Context, batch []broker.Delivery) error {
 		errs := make([]error, len(batch))
 		var wg sync.WaitGroup
@@ -227,7 +228,7 @@ func runJobs(jobs *service.Jobs) broker.Handler {
 			wg.Go(func() {
 				var m jobMessage
 				if errs[i] = json.Unmarshal(d.Envelope.Payload, &m); errs[i] == nil {
-					errs[i] = jobs.RunJob(ctx, m.Job)
+					errs[i] = all.Do(ctx, m.Job)
 				}
 			})
 		}

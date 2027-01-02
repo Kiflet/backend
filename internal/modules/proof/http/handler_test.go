@@ -95,7 +95,7 @@ func (p *played) Receive(_ context.Context, sent app.Sent) error {
 func (p *played) call(t *testing.T, method, path, body string, out any) *http.Response {
 	t.Helper()
 	ops := apihttp.Operations(struct {
-		apihttp.NotMoved
+		apihttp.Others
 		*Handler
 	}{Handler: New(Deps{Loads: p, Proofs: p, Uploads: p, Site: "https://kiflet.example"})}, apihttp.NewErrors(slog.New(slog.DiscardHandler)))
 	r := chi.NewRouter()

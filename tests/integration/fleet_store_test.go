@@ -121,7 +121,7 @@ func TestVehicleOutOfService(t *testing.T) {
 	second, _, _ := office.addDriver("Kenenisa Bekele")
 	office.call(http.StatusOK, "PATCH", "/api/v1/drivers/"+first, fields{"vehicle_id": old.Id}, nil)
 	office.call(http.StatusOK, "PATCH", "/api/v1/drivers/"+second, fields{"vehicle_id": kept.Id}, nil)
-	if err := e.svc.Jobs.CheckPapers(everyone); err != nil {
+	if err := e.job(everyone, "papers_check"); err != nil {
 		t.Fatal(err)
 	}
 	open := func(v uuid.UUID) int {

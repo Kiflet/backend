@@ -85,37 +85,36 @@ Contents:
 
 ## 2. Where things are today
 
-At `main` on 2026-11-19 (`dcd7225`; the figures are the audit's):
+At `main` on 2026-12-31. The audit's figures from before the migration are in
+`docs/audit-2026-11-19.md`.
 
-- **One Go module** (`github.com/kiflet/backend`), 49,700 lines; one
-  program (`cmd/server`) run in roles (`serve --roles=web,worker,
-  scheduler,relay`), so the web server, the queue workers, the scheduler
-  and the outbox relay run in one container or several.
-- **Modules moved:** audit, tenancy, identity and fleet; shipments in part
-  (all but the GPS trail and the overview's figures). 13,100 lines of rules are still in
-  `internal/service`, with `internal/db` (sqlc) and `internal/model`.
-  `internal/modules/boundaries_test.go` keeps the moved modules from
-  reaching back.
+- **One Go module** (`github.com/kiflet/backend`), 58,000 lines and as many
+  again of tests; one program (`cmd/server`) run in roles (`serve
+  --roles=web,worker,scheduler,relay`), so the web server, the queue
+  workers, the scheduler and the outbox relay run in one container or
+  several.
+- **Seventeen modules** (`internal/modules`), which hold every rule and query.
+  `internal/modules/boundaries_test.go` keeps them to each other's
+  interfaces.
+- **One API** (`/api/v1`, `api/openapi/v1.yaml`): each operation is
+  implemented by its module, which the compiler checks, and mounted by
+  `internal/http/server`, with the providers' callbacks and the live socket
+  (`/ws`). No page is rendered here: Kiflet/web has them all.
 - **The events bus** (`internal/platform/events`): subscribers run within a
   change's transaction (webhooks, alerts, texts) or after it commits (live
   updates); shipment events are written to `event_outbox`, and with
   RabbitMQ published to `kiflet.events`.
-- **Infrastructure:** RabbitMQ and Redis in every compose file; webhooks,
-  e-mail, SMS, live updates, timed jobs and GPS positions through queues,
-  each with a setting to run in process instead (`WORKER_*`), and the app
-  still working without RabbitMQ; rate limits in Redis; Postgres 17 with
-  PostGIS 3.6; `tracking_events` partitioned by day; Garage for files, on
-  one node; a load test written and run at small scale.
-- **`internal/web`:** about 96 routes render pages (53 templates); JSON for
-  the driver PWA (`/api/v1/driver/*`); the public API (8 operations under
-  `/api/v1`); the providers' callbacks; the live socket (`/app/live`).
-- **The driver app:** a PWA in `internal/web/static/driver`, ES modules
-  with IndexedDB and a service worker; `POST /api/v1/driver/sync` is its
-  only data call.
-- **Tests:** 210 unit, 127 integration, 9 end to end on staging. Of the 484
-  request paths written in the integration tests, 427 are Go pages.
-- **Kiflet/web and Kiflet/mobile:** their plans (architecture, design,
-  migration); no code yet.
+- **Infrastructure:** RabbitMQ, Redis and PgBouncer in every compose file;
+  webhooks, e-mail, SMS, push, live updates, timed jobs and GPS positions
+  through queues, each with a setting to run in process instead
+  (`WORKER_*`), and the app still working without RabbitMQ; rate limits in
+  Redis; Postgres 17 with PostGIS 3.6, row-level security and a copy to
+  switch to; `tracking_events` partitioned by day; Garage for files.
+- **The driver app:** a PWA in `internal/http/server/static/driver`, ES
+  modules with IndexedDB and a service worker, until Kiflet/mobile replaces
+  it.
+- **Tests:** 1,017 unit, 249 integration, 15 end to end on staging, and
+  `make parity`, which compares the app with an earlier commit of itself.
 
 What already fits the target and is kept:
 
@@ -125,8 +124,7 @@ What already fits the target and is kept:
 - The outbox tables and retry schedules for SMS, e-mail and webhooks, now
   fed to RabbitMQ.
 - The provider adapters (`pkg/sms`, `pkg/payments`) and the sandbox.
-- The look, which Kiflet/web set and the Go pages share, the words in
-  `internal/platform/text`, the E2E guide.
+- The words in `internal/platform/text`, the E2E guide.
 
 ---
 
@@ -153,17 +151,17 @@ This repository stops serving HTML. Its only HTTP surfaces are `/api/v1/*`
 | `cmd/server` | stays, run in roles | the roles are done |
 | `cmd/sandbox`, `internal/sandbox` | stay | |
 | `internal/app` | stays | builds each role from its settings, as now |
-| `internal/db` | each module's `internal/modules/*/store` | sqlc with an entry per module |
-| `internal/model` | each module's `domain/` | transitions to `shipments/domain` and roles to `identity/domain` (done), plans to `billing/domain` |
-| `internal/service/*.go` | `internal/modules/*/app` | file by file (table below), each when its part of the API is built |
-| `internal/web/server.go`, middleware | `internal/http`: router, who is calling, the cross-origin check, rate limits, request IDs, idempotency | |
-| `internal/web/api_driver.go` | `internal/modules/*/http`, under `/api/v1/driver` | |
+| `internal/db` | each module's `internal/modules/*/store` | sqlc with an entry per module (done) |
+| `internal/model` | each module's `domain/` | transitions to `shipments/domain`, roles to `identity/domain` and plans to `billing/domain` (done) |
+| `internal/service/*.go` | `internal/modules/*/app` | file by file (table below; done) |
+| `internal/web`: the router, middleware | `internal/http/server`: router, who is calling, the cross-origin check, rate limits, request IDs; `internal/http`: errors, idempotency, versions | done. The router is a package of its own because it knows the modules, whose `http` packages import `internal/http` |
+| `internal/web/api_driver.go` | `internal/modules/*/http`, under `/api/v1/driver` | the rewrite (done) |
 | `internal/web/api_public.go` | `internal/modules/*/http`, under `/api/v1` | its 8 operations take the API's conventions in phase 2 |
 | `internal/web/app_*.go`, `public.go` | the API's operations, in `internal/modules/*/http`; the pages go to Kiflet/web | the HTML handlers are deleted with their pages, not moved |
 | the providers' callbacks (`/api/v1/sms/*`, `/api/v1/payments/*`) | `/api/callbacks/*` | done in phase 2, before any provider was given an address |
-| `internal/web/templates/**` | Kiflet/web `app/**` | deleted here as pages move (phase 4) |
-| `internal/web/static/app.css`, `app.js`, `map.js`, fonts, icons | Kiflet/web (`@kiflet/tokens`, components) | the look is `@kiflet/tokens`', copied into `app.css` |
-| `internal/web/static/driver/**` | Kiflet/mobile, rewritten | frozen; kept until no driver uses it (phase 6) |
+| `internal/web/templates/**` | Kiflet/web `app/**` | deleted here (2026-12-28) |
+| `internal/web/static/app.css`, `app.js`, `map.js`, fonts, icons | Kiflet/web (`@kiflet/tokens`, components) | the look is `@kiflet/tokens`'; deleted here with the pages |
+| `internal/web/static/driver/**` | Kiflet/mobile, rewritten | frozen, in `internal/http/server/static/driver`; kept until no driver uses it (phase 6) |
 | `internal/web/static/openapi.json` | `api/openapi/v1.yaml` | the published document shows the operations API keys reach |
 | `pkg/sms`, `pkg/payments`, `pkg/mail`, `pkg/storage`, `pkg/broker` | stay in `pkg` | adapters, no rules (ROADMAP, "Considered and not planned") |
 | `pkg/websocket` | the `realtime` role | |
@@ -178,28 +176,25 @@ This repository stops serving HTML. Its only HTTP surfaces are `/api/v1/*`
 
 | `internal/service` file(s) | Module | Moves in |
 |---|---|---|
-| `sync.go` (the protocol, the feed, the devices) | driversync: the driver app's sync, calling shipments, proof, messaging and tracking | phase 1 (the feed), phase 3 |
+| `sync.go` (the protocol, the feed, the devices) | driversync: the driver app's sync, calling shipments, proof, messaging and tracking | phase 1 (the feed), the rewrite (done) |
 | `pod.go`, `media.go` | proof | phase 3 (uploads), the rewrite (done) |
-| `tracking.go`, `sync.go` (positions) | tracking | phase 3 |
-| broadcasts and driver messages (`dispatch.go`, `sync.go`; the messages are rows in `shipment_events`) | messaging, writing through shipments | phase 3 |
+| `tracking.go`, `sync.go` (positions) | tracking | the rewrite (done); the rest with phase 3 |
+| broadcasts and driver messages (`dispatch.go`, `sync.go`; the messages are rows in `shipment_events`) | messaging (done), and shipments for those about a load | phase 3 |
 | `sms.go`, `mail.go`, `notify.go`; push, which is new | notify | phase 3 (push), the rewrite (done) |
 | `shipment.go`, `shipment_status.go`, `shipment_files.go`, `shipment_import.go`, `dispatch.go`, `convert.go` | shipments | phase 3 (moves from the driver), phase 4 (wave 5) |
 | `auth.go`, `accounts.go`, `users.go`, `verification.go` | identity (the rest), fleet (driver profile fields) | phase 3 (the driver's sign-in, devices), phase 4 (waves 2 to 4) |
-| `shipment_public.go`, `customer.go` (but for where the truck was last seen, which goes with tracking) | customer | phase 4, wave 1, and the rewrite (done) |
-| `reports.go`, and the read models in `sqlc/queries` | reports | phase 4, waves 3 and 6 |
-| `support.go` | support | phase 4, wave 3 |
-| `alerts.go`, `alert_rules.go`, the checks in `jobs.go` | alerts | phase 4, wave 7 |
-| `api.go`, `api_json.go`, `webhooks.go` | integrations | phase 4, wave 7 |
-| `billing*.go` | billing | phase 4, wave 7 |
-| `tenants.go`, the settings parts of `notify.go` | tenancy (settings, suspending: done), identity (signing up) | the rewrite |
-| `data.go`, retention in `jobs.go` | data | phase 4, wave 7 |
-| `health.go` | platform (the operator's) | phase 4, wave 8 |
-| `jobs.go` | the scheduler and each module's job handlers | with each module |
+| `shipment_public.go`, `customer.go` | customer | phase 4, wave 1, and the rewrite (done) |
+| `reports.go`, and the read models in `sqlc/queries` | reports, and the modules whose pages they were | phase 4, waves 3 and 6, and the rewrite (done) |
+| `support.go` | support | phase 4, wave 3, and the rewrite (done) |
+| `alerts.go`, `alert_rules.go`, the checks in `jobs.go` | alerts | phase 4, wave 7, and the rewrite (done) |
+| `api.go`, `api_json.go`, `webhooks.go` | integrations | phase 4, wave 7, and the rewrite (done) |
+| `billing*.go` | billing | phase 4, wave 7, and the rewrite (done) |
+| `tenants.go`, the settings parts of `notify.go` | tenancy (settings, suspending: done), identity (signing up) | the rewrite (done) |
+| `data.go`, retention in `jobs.go` | data | phase 4, wave 7, and the rewrite (done) |
+| `health.go` | reports (`System`) | phase 4, wave 8, and the rewrite (done) |
+| `jobs.go` | `internal/platform/jobs`, `internal/app/jobs.go` and each module's own jobs | the rewrite (done) |
 
-Moved already: audit, tenancy, identity, fleet, proof, customer, and of shipments its
-tables, history, rules, documents and charges, and booking, importing, editing,
-assigning, reopening, moving on, delivering and cancelling a load, writing
-about it, the list of them with its saved views, and a load's own page.
+All of them have moved (2026-12-30).
 
 ### Pages and the driver app's modules
 
@@ -212,8 +207,7 @@ Where each module of the driver PWA goes is in
 
 ## 5. How a module moves
 
-What is left to move, in what order and to what rules, is in
-`docs/rewrite.md`.
+All have moved. This is how, and what it taught.
 
 1. Create `internal/modules/<name>/` with `<name>.go` (its interface),
    `app/`, `domain/`, `store/`, and `http/` when it serves part of the API.
@@ -232,32 +226,22 @@ What is left to move, in what order and to what rules, is in
 
 What moving audit, tenancy, identity, fleet and part of shipments taught:
 
-- **The server-rendered handlers stay in `internal/web`** until their pages
-  are deleted; moving them would be work thrown away. A module's `http/`
-  holds its operations of the API.
+- **A module's `http/` holds its operations of the API.** The server-rendered
+  handlers were not moved: they were deleted with their pages.
 - **One transaction across modules.** A change and what it records in
   another module (an audit row, an alert) commit together: the other
   module's write takes the transaction as a `database.Conn`
-  (`internal/platform/database`), and `internal/service` hands it over with
-  `q.Conn()`.
+  (`internal/platform/database`).
 - **No joins into other modules' tables.** The platform's audit page read
   company and user names by joining `tenants` and `users`; it now looks
   them up through the tenancy and identity services.
 - **Empty layers are left out:** a module without rules of its own has no
   `domain/`.
-- **Errors** a person can act on are `internal/platform/apperror`'s;
-  `service.Error` is an alias of it, so the pages show a module's errors as
-  they did the service's.
-- **A module's row type was its store's,** and the code still in
-  `internal/service` converts it to the `db` type, both being generated from
-  the same table. The rewrite gives each module a type of its own, with only
-  what is its business (`docs/rewrite.md`, section 5): a `tenancy.Company`
+- **Errors** a person can act on are `internal/platform/apperror`'s.
+- **A module's types have only what is its business:** a `tenancy.Company`
   has none of billing's columns.
 - **A module may move in more than one pull request** when it is large:
-  identity moved its sessions first. Types other code names everywhere
-  (`Principal`, `Actor`, the roles) stay reachable under their old names as
-  aliases (`service.Principal`, `model.RoleAdmin`), so callers change when
-  their own code moves, not all at once.
+  identity moved its sessions first.
 - **Reads kept across modules on purpose:** the session look-up
   (`GetSessionPrincipal`) joins `users`, `tenants` and `invoices`, as every
   request runs it; it stays one query, and is not cached (architecture,
@@ -267,25 +251,13 @@ What moving audit, tenancy, identity, fleet and part of shipments taught:
   which are notify's, as the small interface it declares (`CodesDeps.Texts`).
 - **A table may have columns of two modules:** `users` is identity's, but
   its driver profile columns (`vehicle_id`, `licence_expires_on`, the app
-  settings) are fleet's, and fleet's store has their queries.
-- **Pages that gather from several modules are read models:** the
-  platform's companies (`tenants.sql`), the drivers page
-  (`drivers.sql`), the map and the
-  overdue checks (`shipments.sql`) stay in `sqlc/queries` until reports
-  moves; the modules own the tables. A module's own list may read them in its
-  one query too, since it is searched and sorted by them: the vehicles page
-  (fleet's), the list of loads (shipments').
-- **A module's types replace the `db` ones** when no query outside it
-  returns them: `shipments.Shipment` and `shipments.Event` are used across
-  `internal/service` and `internal/web`, and a read model that embeds
-  `db.Shipment` converts with `shipments.Shipment(row.Shipment)`.
-- **What still reaches into moved modules' tables**, to go through their
-  interfaces when that code moves: `tenants` (billing's plan, trial and SMS
-  allowance updates, the company's deletion, and joins in the billing,
-  dashboard, shipments, platform, sessions, accounts and api queries);
-  `users` (joins for names and drivers in the alerts, billing, dashboard,
-  pod, reports, shipments, tracking, platform and driver queries, and fleet's,
-  and anonymising people).
+  settings) are fleet's, and fleet's store has their queries. `tenants` is
+  tenancy's, but its plan, trial and allowances are billing's.
+- **A page that gathers from several modules** is put together from each
+  one's part (the overview: `internal/modules/reports/http`). A module's own
+  list may read others' tables in its one query, since it is searched and
+  sorted by them: the vehicles page (fleet's), the list of loads
+  (shipments'), the operator's companies (billing's).
 - **The events bus** has two kinds of subscriber: `Within` runs in the
   publisher's transaction, for what must commit with the change (a webhook
   to deliver, a text to send, an alert), and `After` runs once it has
@@ -358,8 +330,7 @@ with its tests; the IDs are the audit's.
    - a subscriber within the transaction on `shipment.*` writes the
      entries for the load's driver, and a removal for the driver it was
      taken from, and the office's notes for the driver they address;
-     broadcasts write theirs where they are sent, until messaging moves
-     (phase 3); the profile is sent when a digest in the cursor differs;
+     another on `broadcast.sent`, for the messages to every driver; the profile is sent when a digest in the cursor differs;
    - the sync reads the entries after the cursor and sends each changed
      load's current state once, the removals with their reasons, and the
      new messages, with `more` when there are more; a full download
@@ -543,7 +514,7 @@ What else this repository does in phase 4:
    through the API (section 8).
 
 Done when: Caddy sends every page to Kiflet/web; the Go app serves no HTML;
-`internal/service`, `internal/model` and `internal/db` are gone.
+`internal/service`, `internal/model` and `internal/db` are gone (done).
 
 Roll back: the release before, `scripts/deploy.sh` with its `KIFLET_TAG`.
 
@@ -598,18 +569,19 @@ month.
 
 ### Phase 6: removing the old
 
-1. **The Go pages** (done 2026-12-28, `docs/rewrite.md`, step 4): the
+1. **The Go pages** (done 2026-12-28): the
    templates, the HTML handlers, the dashboard's CSS and JavaScript, the
    tests that rendered pages, `/app/live` and `/app/api/*`.
 2. **The PWA,** once no active driver has used it for 30 days:
-   `static/driver`, `internal/web/driver.go`, `TestDriverBuild`, inline
+   `static/driver`, `internal/http/server/driverapp.go`, `TestDriverBuild`, inline
    delivery data in the sync, timestamp cursors.
 3. **What only the old code used:** the
    `LISTEN`/`NOTIFY` relay if nothing else needs it; the columns of
    `sync_metadata` that `driver_devices` replaced.
-4. **`internal/web` becomes `internal/http`:** the router and the
-   middleware, nothing else.
-5. **The documents:** `README.md`, `AGENTS.md`, `CONTRIBUTING.md`,
+4. **`internal/web` becomes `internal/http/server`** (done 2026-12-31): the
+   router and the middleware, nothing else.
+5. **The documents** (done for the pages and the modules; the PWA's part goes
+   with it): `README.md`, `AGENTS.md`, `CONTRIBUTING.md`,
    `docs/deploy.md`, `docs/E2E_TEST_GUIDE.md` (pointing to the clients'
    walkthroughs for their screens), and `CHANGELOG.md`. Delete this
    document's finished phases, as ROADMAP does.
@@ -640,7 +612,7 @@ Done before the revision: `event_outbox` and `processed_messages`;
 `tracking_events` partitioned by day; Postgres 15 to 17.
 
 The append-only triggers on `shipment_events` and `audit_logs` move with
-their tables and keep working; `purgeTx` stays in the data module.
+their tables and keep working; only the data module may remove append-only rows.
 
 ---
 

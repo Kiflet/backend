@@ -1,6 +1,7 @@
 package storage
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -11,133 +12,91 @@ import (
 	"strings"
 )
 
-type LocalStorage struct {
-	basePath string
-	baseURL  string
+// folderMode is what others may do with the folders made here: nothing.
+const folderMode = 0o750
+
+// Local keeps files in a folder.
+type Local struct {
 	// root opens every file, so no name, link or race can reach outside
-	// basePath. It stays open for the life of the process.
+	// the folder. It stays open for the life of the process.
 	root *os.Root
 }
 
-func NewLocalStorage(basePath string) (*LocalStorage, error) {
-	if basePath == "" {
-		basePath = "./uploads"
-	}
-
-	absPath, err := filepath.Abs(basePath)
+// NewLocal makes a store in a folder (./uploads when empty), which it makes if it isn't there.
+func NewLocal(folder string) (*Local, error) {
+	folder, err := filepath.Abs(cmp.Or(folder, "uploads"))
 	if err != nil {
-		return nil, fmt.Errorf("failed to get absolute path: %w", err)
+		return nil, fmt.Errorf("the storage folder: %w", err)
 	}
-
-	if err := os.MkdirAll(absPath, 0o750); err != nil {
-		return nil, fmt.Errorf("failed to create storage directory: %w", err)
+	if err := os.MkdirAll(folder, folderMode); err != nil {
+		return nil, fmt.Errorf("make the storage folder: %w", err)
 	}
-	root, err := os.OpenRoot(absPath)
+	root, err := os.OpenRoot(folder)
 	if err != nil {
-		return nil, fmt.Errorf("failed to open storage directory: %w", err)
+		return nil, fmt.Errorf("open the storage folder: %w", err)
 	}
-
-	return &LocalStorage{
-		basePath: absPath,
-		baseURL:  "/uploads",
-		root:     root,
-	}, nil
+	return &Local{root: root}, nil
 }
 
-func (l *LocalStorage) Upload(ctx context.Context, path string, reader io.Reader, contentType string) (string, error) {
-	name, err := l.name(path)
+// Upload is Storage's.
+func (l *Local) Upload(_ context.Context, path string, r io.Reader, _ string) (string, error) {
+	name, err := nameOf(path)
 	if err != nil {
 		return "", err
 	}
-	if err := l.root.MkdirAll(filepath.Dir(name), 0o750); err != nil {
-		return "", fmt.Errorf("failed to create directory: %w", err)
+	if err := l.root.MkdirAll(filepath.Dir(name), folderMode); err != nil {
+		return "", fmt.Errorf("make the file's folder: %w", err)
 	}
-
-	file, err := l.root.Create(name)
+	f, err := l.root.Create(name)
 	if err != nil {
-		return "", fmt.Errorf("failed to create file: %w", err)
+		return "", fmt.Errorf("make the file: %w", err)
 	}
 	// Closing a written file can fail too, when what was buffered can't be
 	// written out: the file is then incomplete.
-	_, err = io.Copy(file, reader)
-	if cerr := file.Close(); err == nil {
-		err = cerr
+	_, err = io.Copy(f, r)
+	if err = errors.Join(err, f.Close()); err != nil {
+		return "", fmt.Errorf("write the file: %w", errors.Join(err, l.root.Remove(name)))
 	}
-	if err != nil {
-		_ = l.root.Remove(name) // the error above is the one to report
-		return "", fmt.Errorf("failed to write file: %w", err)
-	}
-
 	return path, nil
 }
 
-func (l *LocalStorage) Download(ctx context.Context, path string) (io.ReadCloser, error) {
-	name, err := l.name(path)
+// Download is Storage's.
+func (l *Local) Download(_ context.Context, path string) (io.ReadCloser, error) {
+	name, err := nameOf(path)
 	if err != nil {
 		return nil, err
 	}
-
-	file, err := l.root.Open(name)
+	f, err := l.root.Open(name)
 	if err != nil {
-		if errors.Is(err, fs.ErrNotExist) {
-			return nil, ErrFileNotFound
-		}
-		return nil, fmt.Errorf("failed to open file: %w", err)
+		return nil, missing("open the file", err)
 	}
-
-	return file, nil
+	return f, nil
 }
 
-func (l *LocalStorage) Delete(ctx context.Context, path string) error {
-	name, err := l.name(path)
+// Delete is Storage's.
+func (l *Local) Delete(_ context.Context, path string) error {
+	name, err := nameOf(path)
 	if err != nil {
 		return err
 	}
-
 	if err := l.root.Remove(name); err != nil {
-		if errors.Is(err, fs.ErrNotExist) {
-			return ErrFileNotFound
-		}
-		return fmt.Errorf("failed to delete file: %w", err)
+		return missing("delete the file", err)
 	}
-
 	return nil
 }
 
-func (l *LocalStorage) GetURL(ctx context.Context, path string) (string, error) {
-	if err := l.validatePath(path); err != nil {
-		return "", err
+// missing is ErrFileNotFound when that is what err, from doing something, says.
+func missing(doing string, err error) error {
+	if errors.Is(err, fs.ErrNotExist) {
+		return ErrFileNotFound
 	}
-
-	return l.baseURL + "/" + strings.TrimPrefix(path, "/"), nil
+	return fmt.Errorf("%s: %w", doing, err)
 }
 
-func (l *LocalStorage) validatePath(path string) error {
+// nameOf is a path as a name inside the folder: checked, cleaned and relative.
+func nameOf(path string) (string, error) {
 	if path == "" || strings.Contains(path, "..") {
-		return ErrInvalidPath
-	}
-
-	cleanPath := filepath.Clean(path)
-	if strings.HasPrefix(cleanPath, "/") || strings.HasPrefix(cleanPath, "\\") {
-		cleanPath = cleanPath[1:]
-	}
-
-	fullPath := filepath.Join(l.basePath, cleanPath)
-	if !strings.HasPrefix(fullPath, l.basePath) {
-		return ErrInvalidPath
-	}
-
-	return nil
-}
-
-// name is path as a name inside the root: checked, cleaned and relative.
-func (l *LocalStorage) name(path string) (string, error) {
-	if err := l.validatePath(path); err != nil {
-		return "", err
+		return "", ErrInvalidPath
 	}
 	return strings.TrimLeft(filepath.Clean(path), `/\`), nil
-}
-
-func (l *LocalStorage) GetBasePath() string {
-	return l.basePath
 }

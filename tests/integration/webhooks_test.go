@@ -13,8 +13,8 @@ import (
 	"testing"
 	"time"
 
+	integrationsdomain "github.com/kiflet/backend/internal/modules/integrations/domain"
 	"github.com/kiflet/backend/internal/platform/api"
-	"github.com/kiflet/backend/internal/service"
 )
 
 // hook is one message a receiver was sent.
@@ -50,6 +50,8 @@ type receiver struct {
 	srv    *httptest.Server
 	got    chan hook
 	answer atomic.Int32
+	// says is the body of its answer, {"seen":true} unless set.
+	says atomic.Value
 }
 
 func newReceiver(t *testing.T) *receiver {
@@ -64,7 +66,11 @@ func newReceiver(t *testing.T) *receiver {
 		h.Type = h.payload.Type
 		rc.got <- h
 		w.WriteHeader(int(rc.answer.Load()))
-		_, _ = w.Write([]byte(`{"seen":true}`))
+		says, ok := rc.says.Load().(string)
+		if !ok {
+			says = `{"seen":true}`
+		}
+		_, _ = w.Write([]byte(says))
 	}))
 	t.Cleanup(rc.srv.Close)
 	return rc
@@ -102,7 +108,7 @@ func (h hook) verify(t *testing.T, secret string) {
 	if err != nil || time.Since(time.Unix(sec, 0)) > time.Minute {
 		t.Errorf("webhook-timestamp %q", h.Timestamp)
 	}
-	if want := service.SignWebhook(secret, h.ID, time.Unix(sec, 0), h.Body); h.Signature != want {
+	if want := integrationsdomain.Sign(secret, h.ID, time.Unix(sec, 0), h.Body); h.Signature != want {
 		t.Errorf("webhook-signature %q, want %q", h.Signature, want)
 	}
 }
@@ -129,7 +135,7 @@ func TestWebhooks(t *testing.T) {
 	driverID, driverPhone, pin := office.addDriver("Hana Girma")
 
 	office.invalid("a webhook without events", "events", "POST", webhooksPath, fields{"url": rc.srv.URL, "events": []string{}})
-	webhook := office.addWebhook(rc.srv.URL+"/hooks", service.WebhookShipmentCreated, service.WebhookStatusChanged, service.WebhookDelivered, service.WebhookIssueReported)
+	webhook := office.addWebhook(rc.srv.URL+"/hooks", integrationsdomain.ShipmentCreated, integrationsdomain.StatusChanged, integrationsdomain.Delivered, integrationsdomain.IssueReported)
 	do := func(b *browser, action string) {
 		t.Helper()
 		b.call(http.StatusOK, "POST", webhook+action, nil, nil)
@@ -138,11 +144,11 @@ func TestWebhooks(t *testing.T) {
 
 	// A test, on request.
 	do(office, "/test")
-	rc.next(service.WebhookTest).verify(t, secret)
+	rc.next(integrationsdomain.Test).verify(t, secret)
 
 	// Booked: created, with the shipment as the API sends it.
 	id, tracking := office.book("Addis Ababa", "Hawassa", driverID)
-	h := rc.next(service.WebhookShipmentCreated)
+	h := rc.next(integrationsdomain.ShipmentCreated)
 	h.verify(t, secret)
 	if s := h.payload.Data.Shipment; s.ID != id || s.TrackingNumber != tracking || s.Status.Code != "assigned" {
 		t.Errorf("created: %s", h.Body)
@@ -153,10 +159,10 @@ func TestWebhooks(t *testing.T) {
 
 	// On the road: a status change. The driver's app is the source.
 	d := e.signIn(driverPhone, pin)
-	if r := d.status(clientID(), id, "in_transit"); !r.OK {
+	if r := d.status(clientID(), id, "in_transit"); !r.Ok {
 		t.Fatalf("depart: %+v", r)
 	}
-	h = rc.next(service.WebhookStatusChanged)
+	h = rc.next(integrationsdomain.StatusChanged)
 	if ev := h.payload.Data.Event; code(ev.From) != "assigned" || code(ev.To) != "in_transit" || ev.Source != "app" || ev.Actor != "Hana Girma" {
 		t.Errorf("departed: %s", h.Body)
 	}
@@ -164,10 +170,10 @@ func TestWebhooks(t *testing.T) {
 	// The receiver is down: the message waits to be tried again, and what
 	// happened shows on the page.
 	rc.answer.Store(http.StatusServiceUnavailable)
-	if r := d.status(clientID(), id, "arrived"); !r.OK {
+	if r := d.status(clientID(), id, "arrived"); !r.Ok {
 		t.Fatalf("arrive: %+v", r)
 	}
-	first := rc.next(service.WebhookStatusChanged)
+	first := rc.next(integrationsdomain.StatusChanged)
 	waitFor(t, "the failed attempt recorded", func() bool {
 		return scalar[int64](t, `SELECT count(*) FROM webhook_deliveries WHERE event_id = $1 AND status = 'queued' AND attempts = 1 AND response_status = 503`, first.ID) == 1
 	})
@@ -180,7 +186,7 @@ func TestWebhooks(t *testing.T) {
 
 	// Delivered: a status change and a delivery. The retry goes out with
 	// them, under the same webhook-id and a fresh signature.
-	if r := d.pod(service.SyncPOD{ShipmentID: id, RecipientName: "Meron"}); !r.OK {
+	if r := d.pod(api.SyncPOD{ShipmentId: id, RecipientName: "Meron"}); !r.Ok {
 		t.Fatalf("proof: %+v", r)
 	}
 	seen := map[string]hook{}
@@ -210,7 +216,7 @@ func TestWebhooks(t *testing.T) {
 	}
 	asked := e.received("sms", customer, "Confirm receipt").Body
 	e.browser().call(http.StatusOK, "POST", confirmPath(t, asked), fields{"answer": "problem", "note": "Two bags torn"}, nil)
-	h = rc.next(service.WebhookIssueReported)
+	h = rc.next(integrationsdomain.IssueReported)
 	if ev := h.payload.Data.Event; ev.Type != "customer_issue" || ev.Note != "Two bags torn" || ev.Source != "customer" {
 		t.Errorf("issue: %s", h.Body)
 	}
@@ -220,14 +226,14 @@ func TestWebhooks(t *testing.T) {
 	_, other := office.book("Addis Ababa", "Adama", "")
 	rc.quiet()
 	do(office, "/resume")
-	if h := rc.next(service.WebhookShipmentCreated); h.payload.Data.Shipment.TrackingNumber != other {
+	if h := rc.next(integrationsdomain.ShipmentCreated); h.payload.Data.Shipment.TrackingNumber != other {
 		t.Errorf("after resuming: %s", h.Body)
 	}
 
 	// Sent again on request, under the same webhook-id.
 	delivered := scalar[string](t, `SELECT id::text FROM webhook_deliveries WHERE event_id = $1`, first.ID)
 	do(office, "/deliveries/"+delivered+"/resend")
-	if h := rc.next(service.WebhookStatusChanged); h.ID != first.ID {
+	if h := rc.next(integrationsdomain.StatusChanged); h.ID != first.ID {
 		t.Errorf("resent with webhook-id %s, want %s", h.ID, first.ID)
 	}
 
@@ -238,10 +244,10 @@ func TestWebhooks(t *testing.T) {
 		t.Fatal("the secret should change")
 	}
 	do(office, "/test")
-	rc.next(service.WebhookTest).verify(t, newSecret)
+	rc.next(integrationsdomain.Test).verify(t, newSecret)
 
 	// Only the events asked for.
-	office.call(http.StatusOK, "PATCH", webhook, fields{"events": []string{service.WebhookDelivered}}, nil)
+	office.call(http.StatusOK, "PATCH", webhook, fields{"events": []string{integrationsdomain.Delivered}}, nil)
 	office.book("Addis Ababa", "Adama", "")
 	rc.quiet()
 
@@ -262,6 +268,26 @@ func TestWebhooks(t *testing.T) {
 	rc.quiet()
 }
 
+// TestWebhookAnswersThatArentText (FR-047): what a receiver answers is kept without what
+// the database refuses as text, so that how the message went is known, and one that
+// arrived isn't sent again.
+func TestWebhookAnswersThatArentText(t *testing.T) {
+	e := newEnv(t, privateWebhooks)
+	rc := newReceiver(t)
+	office := e.company("Old System Freight")
+	webhook := office.addWebhook(rc.srv.URL, integrationsdomain.ShipmentCreated)
+	for status, want := range map[int32]string{http.StatusOK: "delivered", http.StatusBadGateway: "retrying"} {
+		rc.answer.Store(status)
+		rc.says.Store("o\x00k\x00\xff")
+		office.call(http.StatusOK, "POST", webhook+"/test", nil, nil)
+		rc.next(integrationsdomain.Test)
+		waitFor(t, "the answer recorded", func() bool {
+			sent := read[api.WebhookDeliveries](office, webhook+"/deliveries").Deliveries[0]
+			return sent.Status.Code == want && orEmpty(sent.ResponseBody) == "ok"
+		})
+	}
+}
+
 // TestWebhooksStayOnTheInternet (FR-047): in production, a webhook can't
 // point at the server's own network, by address or by a name that leads
 // there.
@@ -269,7 +295,7 @@ func TestWebhooksStayOnTheInternet(t *testing.T) {
 	e := newEnv(t)
 	office := e.company("Curious Freight")
 	for _, u := range []string{"http://example.com/hooks", "https://127.0.0.1/hooks", "https://localhost:5434/", "https://169.254.169.254/latest/meta-data"} {
-		office.invalid(u, "url", "POST", webhooksPath, fields{"url": u, "events": []string{service.WebhookShipmentCreated}})
+		office.invalid(u, "url", "POST", webhooksPath, fields{"url": u, "events": []string{integrationsdomain.ShipmentCreated}})
 	}
 }
 

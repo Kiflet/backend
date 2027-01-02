@@ -62,6 +62,39 @@ func (q *Queries) HoldDriver(ctx context.Context, arg HoldDriverParams) (HoldDri
 	return i, err
 }
 
+const listDriverNames = `-- name: ListDriverNames :many
+SELECT id, full_name, is_active FROM users
+WHERE tenant_id = $1 AND role = 'driver'
+ORDER BY is_active DESC, full_name, id
+`
+
+type ListDriverNamesRow struct {
+	ID       uuid.UUID `db:"id" json:"id"`
+	FullName string    `db:"full_name" json:"full_name"`
+	IsActive bool      `db:"is_active" json:"is_active"`
+}
+
+// Those who have left too, in the order of ListDrivers.
+func (q *Queries) ListDriverNames(ctx context.Context, tenantID uuid.UUID) ([]ListDriverNamesRow, error) {
+	rows, err := q.db.Query(ctx, listDriverNames, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListDriverNamesRow{}
+	for rows.Next() {
+		var i ListDriverNamesRow
+		if err := rows.Scan(&i.ID, &i.FullName, &i.IsActive); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listDrivers = `-- name: ListDrivers :many
 
 SELECT u.id, u.full_name, u.phone, u.is_active, u.language, u.licence_expires_on,
@@ -110,7 +143,7 @@ WHERE u.tenant_id = $1
   AND ($4::text IS NULL
        OR u.full_name ILIKE '%' || $4::text || '%'
        OR u.phone ILIKE '%' || $4::text || '%')
-ORDER BY u.is_active DESC, u.full_name
+ORDER BY u.is_active DESC, u.full_name, u.id
 `
 
 type ListDriversParams struct {

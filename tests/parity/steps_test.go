@@ -4,7 +4,8 @@ package parity
 
 // step is one thing someone does, sent to both apps. {name} in its path,
 // its body and its headers is what an earlier step kept under that name,
-// which each app has a value of its own for.
+// which each app has a value of its own for, or one of the days and moments that
+// TestParity counts from now, so that what is to come stays so.
 type step struct {
 	by     string // who: the name they signed in under, or nobody
 	do     string // the method and the path; /api/v1 goes before it unless it starts with /dev or /api
@@ -59,14 +60,14 @@ var steps = []step{
 	{link: "rahel@rival.example", do: "POST /email/verify/{link}", want: ok},
 
 	// The fleet.
-	{by: "admin", do: "POST /vehicles", body: `{"plate":"3-A54321 AA","type":"medium_truck","capacity_kg":5000,"insurance_expires_on":"2027-01-10","inspection_due_on":"2027-06-01"}`, want: 201, keep: "truck=id"},
+	{by: "admin", do: "POST /vehicles", body: `{"plate":"3-A54321 AA","type":"medium_truck","capacity_kg":5000,"insurance_expires_on":"{in_two_weeks}","inspection_due_on":"{in_half_a_year}"}`, want: 201, keep: "truck=id"},
 	{by: "admin", do: "PATCH /vehicles/{truck}", body: `{"capacity_kg":5500,"inspection_due_on":null}`, header: map[string]string{"If-Match": `"1"`}, want: ok},
 	{by: "admin", do: "PATCH /vehicles/{truck}", body: `{"capacity_kg":6000}`, header: map[string]string{"If-Match": `"1"`}, want: 412},
 	{by: "admin", do: "POST /vehicles", body: `{"plate":"3-A54321 AA"}`, want: 400},
-	{by: "admin", do: "POST /drivers", body: `{"full_name":"Parity Driver","phone":"0920000011","vehicle_id":"{truck}","licence_expires_on":"2027-01-05"}`, want: 201, keep: "driver=id pin=credential.value"},
+	{by: "admin", do: "POST /drivers", body: `{"full_name":"Parity Driver","phone":"0920000011","vehicle_id":"{truck}","licence_expires_on":"{in_a_week}"}`, want: 201, keep: "driver=id pin=credential.value"},
 	{by: "admin", do: "POST /drivers", body: `{"full_name":"Second Driver","phone":"0920000012"}`, want: 201, keep: "second=id second_pin=credential.value"},
 	{by: "admin", do: "POST /drivers", body: `{"full_name":"Third Driver","phone":"0920000013"}`, want: 201, keep: "third=id"},
-	{by: "admin", do: "PATCH /drivers/{second}", body: `{"full_name":"Second Driver Renamed","licence_expires_on":"2027-01-08"}`, want: ok},
+	{by: "admin", do: "PATCH /drivers/{second}", body: `{"full_name":"Second Driver Renamed","licence_expires_on":"{in_ten_days}"}`, want: ok},
 	{by: "admin", do: "POST /drivers/{driver}/licence-reminder", want: ok},
 	{by: "admin", do: "POST /drivers/{third}/reset", want: ok},
 	{by: "admin", do: "POST /drivers/{third}/active", body: `{"active":false}`, want: ok},
@@ -103,7 +104,7 @@ var steps = []step{
 
 	// Booking: by the office, by a program (and again, with its key), and
 	// from a file.
-	{by: "dispatcher", do: "POST /shipments", body: booking + `,"driver_id":"{driver}","planned_pickup":"2026-12-29T06:00:00Z","estimated_delivery":"2026-12-29T14:00:00Z"}`, want: 201, keep: "load=id tracking=tracking_number"},
+	{by: "dispatcher", do: "POST /shipments", body: booking + `,"driver_id":"{driver}","planned_pickup":"{tomorrow}T06:00:00Z","estimated_delivery":"{tomorrow}T14:00:00Z"}`, want: 201, keep: "load=id tracking=tracking_number"},
 	{by: "key", do: "POST /shipments", body: booking + `}`, header: map[string]string{"Idempotency-Key": "parity-1"}, want: 201, keep: "keyed=id"},
 	{by: "key", do: "POST /shipments", body: booking + `}`, header: map[string]string{"Idempotency-Key": "parity-1"}, want: 201},
 	{by: "key", do: "POST /shipments", body: booking + `,"driver_id":"{driver}"}`, header: map[string]string{"Idempotency-Key": "parity-1"}, want: 422},

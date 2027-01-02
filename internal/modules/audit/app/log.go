@@ -56,7 +56,7 @@ func (l *Log) kept(ctx context.Context, a audit.Action, v any) []byte {
 }
 
 // DeleteTenant removes a deleted company's rows, in the transaction that
-// deletes it, which must allow it (purgeTx in internal/service/data.go).
+// deletes it, which must allow it (the data module's forgetting).
 func (l *Log) DeleteTenant(ctx context.Context, conn database.Conn, tenantID uuid.UUID) error {
 	if err := store.New(conn).DeleteTenantAuditLogs(ctx, &tenantID); err != nil {
 		return fmt.Errorf("delete a company's audit log: %w", err)

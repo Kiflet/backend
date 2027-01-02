@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kiflet/backend/internal/service"
+	"github.com/kiflet/backend/internal/platform/api"
 )
 
 // The driver sync's change feed (docs/architecture.md, section 11, "The
@@ -45,10 +45,10 @@ func notesToDriver(t *testing.T, shipmentID string, n int) {
 	FROM ev, head`, shipmentID, n)
 }
 
-func shipmentIDs(resp service.SyncResponse) map[string]service.DriverShipment {
-	out := map[string]service.DriverShipment{}
+func shipmentIDs(resp api.SyncResponse) map[string]api.DriverShipment {
+	out := map[string]api.DriverShipment{}
 	for _, sh := range resp.Shipments {
-		out[sh.ID] = sh
+		out[sh.Id] = sh
 	}
 	return out
 }
@@ -63,7 +63,7 @@ func TestFeedDeliversLateCommits(t *testing.T) {
 	driverID, phone, pin := office.addDriver("Hana Girma")
 	first, _ := office.book("Addis Ababa", "Adama", driverID)
 	d := e.signIn(phone, pin)
-	resp, _ := d.sync(service.SyncRequest{})
+	resp, _ := d.sync(api.SyncRequest{})
 	if !resp.Full || len(resp.Shipments) != 1 || resp.Driver == nil {
 		t.Fatalf("first sync: full %v, %d loads, driver %v; want a full download of one load", resp.Full, len(resp.Shipments), resp.Driver)
 	}
@@ -98,7 +98,7 @@ func TestFeedDeliversLateCommits(t *testing.T) {
 	}
 
 	// A sync now sees neither, and isn't held up.
-	mid, code := d.sync(service.SyncRequest{Since: cursor})
+	mid, code := d.sync(api.SyncRequest{Since: cursor})
 	if code != http.StatusOK || mid.Full || len(mid.Shipments) != 0 {
 		t.Fatalf("sync during the transaction: status %d, full %v, %d loads; want no change", code, mid.Full, len(mid.Shipments))
 	}
@@ -110,7 +110,7 @@ func TestFeedDeliversLateCommits(t *testing.T) {
 	}
 	second := <-booked
 
-	last, _ := d.sync(service.SyncRequest{Since: mid.Cursor})
+	last, _ := d.sync(api.SyncRequest{Since: mid.Cursor})
 	got := shipmentIDs(last)
 	if sh, ok := got[first]; !ok || sh.Instructions != "Gate 4" {
 		t.Errorf("the late change didn't arrive: %+v", got)
@@ -136,23 +136,23 @@ func TestFeedRemovesWithReasons(t *testing.T) {
 	kept, _ := office.book("Addis Ababa", "Bahir Dar", abebeID)
 	abebe := e.signIn(abebePhone, abebePIN)
 	selam := e.signIn(selamPhone, selamPIN)
-	a, _ := abebe.sync(service.SyncRequest{})
-	s, _ := selam.sync(service.SyncRequest{})
+	a, _ := abebe.sync(api.SyncRequest{})
+	s, _ := selam.sync(api.SyncRequest{})
 
 	office.assign(handed, selamID)
 	office.unassign(taken)
 	office.tell(kept, "Call before arriving")
 
-	a, _ = abebe.sync(service.SyncRequest{Since: a.Cursor})
+	a, _ = abebe.sync(api.SyncRequest{Since: a.Cursor})
 	reasons := map[string]string{}
 	for _, r := range a.Removed {
-		reasons[r.ID] = r.Reason
+		reasons[r.Id] = r.Reason
 	}
 	if reasons[handed] != "reassigned" || reasons[taken] != "unassigned" || len(reasons) != 2 {
 		t.Errorf("removed %+v, want %s reassigned and %s unassigned", a.Removed, handed, taken)
 	}
-	if len(a.RemovedShipmentIDs) != 2 {
-		t.Errorf("removed_shipment_ids %v, want both", a.RemovedShipmentIDs)
+	if len(a.RemovedShipmentIds) != 2 {
+		t.Errorf("removed_shipment_ids %v, want both", a.RemovedShipmentIds)
 	}
 	if len(a.Shipments) != 0 {
 		t.Errorf("a note sent the load again: %+v", a.Shipments)
@@ -160,14 +160,14 @@ func TestFeedRemovesWithReasons(t *testing.T) {
 	if len(a.Messages) != 1 || a.Messages[0].Text != "Call before arriving" {
 		t.Errorf("messages %+v, want the note", a.Messages)
 	}
-	s, _ = selam.sync(service.SyncRequest{Since: s.Cursor})
+	s, _ = selam.sync(api.SyncRequest{Since: s.Cursor})
 	if _, ok := shipmentIDs(s)[handed]; !ok || len(s.Removed) != 0 {
 		t.Errorf("the new driver got %+v, removed %+v; want the load handed over", s.Shipments, s.Removed)
 	}
 
 	// The same request again (the answer was lost) brings the same.
-	again, _ := selam.sync(service.SyncRequest{Since: s.Cursor})
-	replay, _ := selam.sync(service.SyncRequest{Since: s.Cursor})
+	again, _ := selam.sync(api.SyncRequest{Since: s.Cursor})
+	replay, _ := selam.sync(api.SyncRequest{Since: s.Cursor})
 	if len(again.Shipments) != len(replay.Shipments) || again.Cursor != replay.Cursor {
 		t.Errorf("a replayed request: %d loads and cursor %q, then %d and %q", len(again.Shipments), again.Cursor, len(replay.Shipments), replay.Cursor)
 	}
@@ -184,10 +184,10 @@ func TestFeedFullDownloads(t *testing.T) {
 	load, _ := office.book("Addis Ababa", "Adama", driverID)
 	d := e.signIn(phone, pin)
 	other := e.signIn(otherPhone, otherPIN)
-	mine, _ := d.sync(service.SyncRequest{})
-	theirs, _ := other.sync(service.SyncRequest{})
+	mine, _ := d.sync(api.SyncRequest{})
+	theirs, _ := other.sync(api.SyncRequest{})
 
-	full := func(name string, resp service.SyncResponse) {
+	full := func(name string, resp api.SyncResponse) {
 		t.Helper()
 		if !resp.Full || resp.Driver == nil {
 			t.Errorf("%s: full %v, driver %v; want a full download", name, resp.Full, resp.Driver)
@@ -196,32 +196,32 @@ func TestFeedFullDownloads(t *testing.T) {
 			t.Errorf("%s: the driver's load is missing", name)
 		}
 	}
-	resp, _ := d.sync(service.SyncRequest{Since: theirs.Cursor})
+	resp, _ := d.sync(api.SyncRequest{Since: theirs.Cursor})
 	full("another driver's cursor", resp)
 
 	// The retention job deleted entries after the cursor.
 	office.tell(load, "Gate 4")
 	exec(t, `UPDATE driver_feed SET created_at = NOW() - INTERVAL '31 days' WHERE driver_id = $1`, driverID)
-	if err := e.svc.Jobs.Retention(everyone); err != nil {
+	if err := e.job(everyone, "retention"); err != nil {
 		t.Fatal(err)
 	}
 	if n := scalar[int64](t, `SELECT count(*) FROM driver_feed WHERE driver_id = $1`, driverID); n != 0 {
 		t.Errorf("%d entries older than the feed keeps are left", n)
 	}
-	resp, _ = d.sync(service.SyncRequest{Since: mine.Cursor})
+	resp, _ = d.sync(api.SyncRequest{Since: mine.Cursor})
 	full("a cursor from before the retention", resp)
 
 	// A PWA loaded before the feed sends the time it last synced, and
 	// reads the loads taken from it since in removed_shipment_ids.
 	before := time.Now().Add(-time.Minute).Format(time.RFC3339Nano)
 	office.assign(load, otherID)
-	resp, code := d.sync(service.SyncRequest{Since: before})
-	if code != http.StatusOK || !resp.Full || len(resp.RemovedShipmentIDs) != 1 || resp.RemovedShipmentIDs[0] != load {
-		t.Errorf("a timestamp cursor: status %d, full %v, removed %v; want a full download removing the load", code, resp.Full, resp.RemovedShipmentIDs)
+	resp, code := d.sync(api.SyncRequest{Since: before})
+	if code != http.StatusOK || !resp.Full || len(resp.RemovedShipmentIds) != 1 || resp.RemovedShipmentIds[0] != load {
+		t.Errorf("a timestamp cursor: status %d, full %v, removed %v; want a full download removing the load", code, resp.Full, resp.RemovedShipmentIds)
 	}
 
 	// And a full download gives a cursor that is carried on from.
-	resp, _ = d.sync(service.SyncRequest{Since: resp.Cursor})
+	resp, _ = d.sync(api.SyncRequest{Since: resp.Cursor})
 	if resp.Full || len(resp.Shipments) != 0 {
 		t.Errorf("after a full download: full %v, %d loads; want no change", resp.Full, len(resp.Shipments))
 	}
@@ -235,14 +235,14 @@ func TestFeedPageOfExactlyTheLimit(t *testing.T) {
 	driverID, phone, pin := office.addDriver("Liya Haile")
 	load, _ := office.book("Addis Ababa", "Adama", driverID)
 	d := e.signIn(phone, pin)
-	resp, _ := d.sync(service.SyncRequest{})
+	resp, _ := d.sync(api.SyncRequest{})
 	notesToDriver(t, load, 500)
 
-	resp, _ = d.sync(service.SyncRequest{Since: resp.Cursor})
+	resp, _ = d.sync(api.SyncRequest{Since: resp.Cursor})
 	if len(resp.Messages) != 500 || !resp.More {
 		t.Fatalf("%d messages, more %v; want 500 and more", len(resp.Messages), resp.More)
 	}
-	resp, _ = d.sync(service.SyncRequest{Since: resp.Cursor})
+	resp, _ = d.sync(api.SyncRequest{Since: resp.Cursor})
 	if len(resp.Messages) != 0 || resp.More || resp.Full {
 		t.Errorf("then %d messages, more %v, full %v; want nothing more", len(resp.Messages), resp.More, resp.Full)
 	}
@@ -256,14 +256,14 @@ func TestFeedBroadcasts(t *testing.T) {
 	driverID, phone, pin := office.addDriver("Mulu Getachew")
 	office.book("Addis Ababa", "Adama", driverID)
 	d := e.signIn(phone, pin)
-	resp, _ := d.sync(service.SyncRequest{})
+	resp, _ := d.sync(api.SyncRequest{})
 
 	office.tellEveryone("Checkpoint delays reported ahead. Drive carefully.")
-	resp, _ = d.sync(service.SyncRequest{Since: resp.Cursor})
-	if len(resp.Messages) != 1 || resp.Messages[0].ShipmentID != "" {
+	resp, _ = d.sync(api.SyncRequest{Since: resp.Cursor})
+	if len(resp.Messages) != 1 || resp.Messages[0].ShipmentId != "" {
 		t.Fatalf("messages %+v, want the broadcast", resp.Messages)
 	}
-	resp, _ = d.sync(service.SyncRequest{Since: resp.Cursor})
+	resp, _ = d.sync(api.SyncRequest{Since: resp.Cursor})
 	if len(resp.Messages) != 0 {
 		t.Errorf("the broadcast came again: %+v", resp.Messages)
 	}

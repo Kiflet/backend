@@ -1,6 +1,6 @@
 -- The identity module's people: who they are, their role and how they
 -- sign in. The driver profile columns (vehicle_id, licence_expires_on and
--- the app settings) are fleet's: sqlc/queries/drivers.sql until it moves.
+-- the app settings) are fleet's.
 
 -- name: GetUserByID :one
 SELECT * FROM users
@@ -26,7 +26,7 @@ WHERE lower(email) = lower(sqlc.arg(email));
 -- name: ListUsersByTenant :many
 SELECT * FROM users
 WHERE tenant_id = $1 AND role <> 'driver'
-ORDER BY is_active DESC, full_name
+ORDER BY is_active DESC, full_name, id
 LIMIT $2 OFFSET $3;
 
 -- name: CountStaffByTenant :one
@@ -112,3 +112,11 @@ SET password_hash = $3, password_reset_required = false,
     failed_login_attempts = 0, locked_until = NULL,
     email_verified_at = COALESCE(email_verified_at, NOW()), updated_at = NOW()
 WHERE id = $1 AND tenant_id = $2;
+
+-- name: ForgetUser :execrows
+-- A person who has left: what identifies them goes, their history stays (AC-041.6).
+UPDATE users
+SET full_name = sqlc.arg(full_name), phone = NULL, email = NULL, password_hash = NULL, pin_hash = NULL,
+    email_verified_at = NULL, alert_emails = '{}', alert_sms = '{}', language = NULL, vehicle_id = NULL,
+    licence_expires_on = NULL, anonymised_at = NOW(), updated_at = NOW()
+WHERE id = sqlc.arg(id) AND tenant_id = sqlc.arg(tenant_id) AND NOT is_active AND anonymised_at IS NULL;

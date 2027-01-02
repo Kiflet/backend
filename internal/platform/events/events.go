@@ -25,6 +25,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/kiflet/backend/internal/platform/database"
+	"github.com/kiflet/backend/internal/platform/events/store"
 	"github.com/kiflet/backend/pkg/tracing"
 )
 
@@ -74,24 +75,24 @@ var _ Bus = (*InProcess)(nil)
 
 // New is a bus. With outbox, every event is written to event_outbox.
 func New(outbox bool, now func() time.Time, log *slog.Logger) *InProcess {
-	if now == nil {
-		now = time.Now
-	}
 	return &InProcess{outbox: outbox, now: now, log: log}
 }
 
+// Within is Bus's.
 func (b *InProcess) Within(pattern string, h Handler) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	b.within = append(b.within, sub[Handler]{pattern, h})
 }
 
+// After is Bus's.
 func (b *InProcess) After(pattern string, h func(context.Context, Event)) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	b.after = append(b.after, sub[func(context.Context, Event)]{pattern, h})
 }
 
+// Publish is Bus's.
 func (b *InProcess) Publish(ctx context.Context, tx *database.Tx, e Event) error {
 	var errs []error
 	if b.outbox {
@@ -147,9 +148,10 @@ func (b *InProcess) write(ctx context.Context, conn database.Conn, e Event) erro
 	if err != nil {
 		return fmt.Errorf("event %s: %w", e.Type, err)
 	}
-	_, err = conn.Exec(ctx, `INSERT INTO event_outbox (id, tenant_id, type, version, exchange, routing_key, payload, created_at, trace_id)
-		VALUES ($1, $2, $3, 1, 'kiflet.events', $3, $4, $5, NULLIF($6, ''))`,
-		uuid.New(), database.OrNull(e.TenantID), e.Type, raw, b.now(), tracing.Carrier(ctx))
+	err = store.New(conn).WriteEvent(ctx, store.WriteEventParams{
+		ID: uuid.New(), TenantID: database.OrNull(e.TenantID), Type: e.Type, Payload: raw,
+		CreatedAt: b.now(), TraceID: database.OrNull(tracing.Carrier(ctx)),
+	})
 	if err != nil {
 		return fmt.Errorf("write event %s to the outbox: %w", e.Type, err)
 	}

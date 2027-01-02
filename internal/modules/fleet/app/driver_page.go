@@ -46,7 +46,7 @@ func (d *Drivers) Page(ctx context.Context, tenantID, id uuid.UUID) (DriverPage,
 	if page.Record, err = d.work.DriverRecord(ctx, tenantID, id, d.today().Add(-lately)); err != nil {
 		return DriverPage{}, fmt.Errorf("a driver's record: %w", err)
 	}
-	if page.Position, err = d.work.LastPosition(ctx, tenantID, id); err != nil {
+	if page.Position, err = d.trail.LastPosition(ctx, tenantID, id); err != nil {
 		return DriverPage{}, fmt.Errorf("a driver's last position: %w", err)
 	}
 	if page.Loads, err = d.work.DriverLoads(ctx, tenantID, id, recentLoads); err != nil {

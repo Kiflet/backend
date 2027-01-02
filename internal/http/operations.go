@@ -2,13 +2,12 @@
 // once each. A module implements its operations as methods of the interface
 // generated from api/openapi/v1.yaml, with their request and answers as
 // types; this package reads the request, writes the answer, and says what
-// went wrong in the API's shape.
-//
-// The operations not rewritten yet are internal/web's, which mounts both
-// kinds on one router (docs/rewrite.md, section 7).
+// went wrong in the API's shape. Which address each operation has, and who
+// may call it, is internal/http/server's.
 package http
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"net/http"
@@ -23,10 +22,9 @@ import (
 	"github.com/kiflet/backend/internal/platform/versions"
 )
 
-// NotMoved stands for the operations that no module implements yet. The type
-// that puts the modules' operations together embeds it to be the whole
-// interface; internal/web serves those itself, and mounts none of these.
-type NotMoved struct{ api.StrictServerInterface }
+// Others stands, in the tests of a module's operations, for those of all the other modules,
+// which its Handler embedded beside it leaves to them.
+type Others struct{ api.StrictServerInterface }
 
 // Operations are the handlers of the operations ops implements, one method
 // for each, for the router to mount.
@@ -79,19 +77,30 @@ func Language(ctx context.Context) string {
 // paramError is what a caller is told about a parameter that can't be read.
 // One in the path names a record there can't be.
 func paramError(r *http.Request, err error) error {
+	own, _ := r.Context().Value(refusalsKey{}).(map[string]error)
 	if e, ok := errors.AsType[*api.InvalidParamFormatError](err); ok {
 		if chi.URLParam(r, e.ParamName) != "" {
 			return apperror.NotFound("Not found.")
 		}
-		return apperror.Invalid(e.ParamName, "This isn't a value it can have.")
+		return cmp.Or(own[e.ParamName], apperror.Invalid(e.ParamName, "This isn't a value it can have."))
 	}
 	if e, ok := errors.AsType[*api.RequiredParamError](err); ok {
-		return apperror.Invalid(e.ParamName, "This is needed.")
+		return cmp.Or(own[e.ParamName], apperror.Invalid(e.ParamName, "This is needed."))
 	}
 	if e, ok := errors.AsType[*api.TooManyValuesForParamError](err); ok {
 		return apperror.Invalid(e.ParamName, "Send this once.")
 	}
 	return apperror.Invalid("", "The request could not be read.")
+}
+
+type refusalsKey struct{}
+
+// Refusing answers for the parameters that are missing or can't be read with an operation's
+// own errors, by the parameter's name, in place of the words for any.
+func Refusing(with map[string]error, next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), refusalsKey{}, with)))
+	})
 }
 
 const (
@@ -135,6 +144,20 @@ func ReadablePages(next http.Handler) http.Handler {
 	})
 }
 
+// ReadableFlag passes over a parameter that is neither true nor false, instead of refusing
+// the request for it, as the operation always has.
+func ReadableFlag(name string, next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		q := r.URL.Query()
+		if asked := q.Get(name); q.Has(name) && asked != "true" && asked != "false" {
+			q.Del(name)
+			r = r.Clone(r.Context())
+			r.URL.RawQuery = q.Encode()
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
 // Mismatch is the error of a change made from a copy that is no longer
 // current, which is answered with the record as it is now.
 func Mismatch(ctx context.Context) api.Error {
@@ -144,4 +167,18 @@ func Mismatch(ctx context.Context) api.Error {
 		out.Error.RequestId = &id
 	}
 	return out
+}
+
+// WithoutEmpty passes over a parameter that was sent with nothing in it, as a form sends the
+// choice that no one made, instead of refusing it for not being an ID.
+func WithoutEmpty(name string, next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		q := r.URL.Query()
+		if q.Has(name) && q.Get(name) == "" {
+			q.Del(name)
+			r = r.Clone(r.Context())
+			r.URL.RawQuery = q.Encode()
+		}
+		next.ServeHTTP(w, r)
+	})
 }

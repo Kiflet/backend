@@ -15,7 +15,6 @@ import (
 	"time"
 
 	"github.com/kiflet/backend/internal/platform/api"
-	"github.com/kiflet/backend/internal/service"
 )
 
 // TestDriverSettingsFollowTheDriver: what the driver sets on one phone is
@@ -27,12 +26,12 @@ func TestDriverSettingsFollowTheDriver(t *testing.T) {
 	driverID, phone, pin := office.addDriver("Hirut Bekele")
 	first := e.signIn(phone, pin)
 
-	resp, _ := first.sync(service.SyncRequest{})
+	resp, _ := first.sync(api.SyncRequest{})
 	if got := resp.Driver.Settings; got.Language != "" || got.BatterySaver || !got.Vibrate {
 		t.Fatalf("a new driver's settings %+v, want no language yet, battery saver off, vibrate on", got)
 	}
-	am, on, off, fr := "am", true, false, "fr"
-	resp, _ = first.sync(service.SyncRequest{Settings: &service.SettingsChange{Language: &am, BatterySaver: &on}})
+	am, on, off, fr := api.SettingsChangeLanguage("am"), true, false, api.SettingsChangeLanguage("fr")
+	resp, _ = first.sync(api.SyncRequest{Settings: &api.SettingsChange{Language: &am, BatterySaver: &on}})
 	if got := resp.Driver.Settings; got.Language != "am" || !got.BatterySaver || !got.Vibrate {
 		t.Fatalf("after choosing Amharic and battery saver: %+v", got)
 	}
@@ -46,17 +45,17 @@ func TestDriverSettingsFollowTheDriver(t *testing.T) {
 		t.Fatalf("sign in on the second phone: %d", code)
 	}
 	second := &driverApp{e: e, token: login.Token, device: "second-phone"}
-	resp, _ = second.sync(service.SyncRequest{})
+	resp, _ = second.sync(api.SyncRequest{})
 	if got := resp.Driver.Settings; got.Language != "am" || !got.BatterySaver {
 		t.Fatalf("the new phone got %+v, want the first phone's choices", got)
 	}
-	resp, _ = second.sync(service.SyncRequest{Settings: &service.SettingsChange{Vibrate: &off, Language: &fr}})
+	resp, _ = second.sync(api.SyncRequest{Settings: &api.SettingsChange{Vibrate: &off, Language: &fr}})
 	if got := resp.Driver.Settings; got.Language != "am" || !got.BatterySaver || got.Vibrate {
 		t.Fatalf("after turning vibrate off: %+v, want the others unchanged", got)
 	}
 
 	kb := 48 * 1024
-	if _, code := second.sync(service.SyncRequest{PowerSaving: true, StorageKB: &kb}); code != http.StatusOK {
+	if _, code := second.sync(api.SyncRequest{PowerSaving: true, StorageKb: &kb}); code != http.StatusOK {
 		t.Fatalf("sync: %d", code)
 	}
 	if app := read[api.DriverDetail](office, "/api/v1/drivers/"+driverID).App; app == nil || !app.PowerSaving || orEmpty(app.Language) != "am" || app.StorageKb == nil || *app.StorageKb != kb {
@@ -72,16 +71,16 @@ func TestDeliveryAwayFromTheDestination(t *testing.T) {
 	driverID, phone, pin := office.addDriver("Dawit Mekonnen")
 	shipmentID, _ := office.book("Addis Ababa", "Adama", driverID)
 	d := e.signIn(phone, pin)
-	resp, _ := d.sync(service.SyncRequest{})
+	resp, _ := d.sync(api.SyncRequest{})
 	if len(resp.Shipments) != 1 || resp.Shipments[0].ToleranceM != 15000 {
 		t.Fatalf("shipments %+v, want one with the city-wide tolerance", resp.Shipments)
 	}
-	if r := d.status(clientID(), shipmentID, "in_transit"); !r.OK {
+	if r := d.status(clientID(), shipmentID, "in_transit"); !r.Ok {
 		t.Fatalf("depart: %+v", r)
 	}
 	// In Addis Ababa, some 75 km from Adama.
 	lat, lng := 9.03, 38.74
-	if r := d.pod(service.SyncPOD{ShipmentID: shipmentID, RecipientName: "Tigist Alemu", Lat: &lat, Lng: &lng, LocationReason: "met_elsewhere"}); !r.OK {
+	if r := d.pod(api.SyncPOD{ShipmentId: shipmentID, RecipientName: "Tigist Alemu", Lat: &lat, Lng: &lng, LocationReason: "met_elsewhere"}); !r.Ok {
 		t.Fatalf("POD: %+v", r)
 	}
 	if got := scalar[string](t, `SELECT location_reason || ' ' || location_verified::text FROM proof_of_deliveries WHERE shipment_id = $1`, shipmentID); got != "met_elsewhere false" {
@@ -106,10 +105,10 @@ func TestRecentRecipientsAreSuggested(t *testing.T) {
 	customer := phoneNumber()
 	firstID, _ := office.bookFor("Addis Ababa", "Adama", driverID, customer)
 	d := e.signIn(phone, pin)
-	if r := d.status(clientID(), firstID, "in_transit"); !r.OK {
+	if r := d.status(clientID(), firstID, "in_transit"); !r.Ok {
 		t.Fatalf("depart: %+v", r)
 	}
-	if r := d.pod(service.SyncPOD{ShipmentID: firstID, RecipientName: "Tigist Alemu"}); !r.OK {
+	if r := d.pod(api.SyncPOD{ShipmentId: firstID, RecipientName: "Tigist Alemu"}); !r.Ok {
 		t.Fatalf("POD: %+v", r)
 	}
 	againID, _ := office.bookFor("Addis Ababa", "Adama", driverID, customer)
@@ -120,10 +119,10 @@ func TestRecentRecipientsAreSuggested(t *testing.T) {
 	rivalDriver, rivalPhone, rivalPIN := rival.addDriver("Yonas Girma")
 	rivalShipment, _ := rival.bookFor("Addis Ababa", "Adama", rivalDriver, customer)
 
-	resp, _ := d.sync(service.SyncRequest{})
+	resp, _ := d.sync(api.SyncRequest{})
 	got := map[string][]string{}
 	for _, sh := range resp.Shipments {
-		got[sh.ID] = sh.RecentRecipients
+		got[sh.Id] = sh.RecentRecipients
 	}
 	if !slices.Equal(got[againID], []string{"Tigist Alemu"}) {
 		t.Errorf("repeat customer: suggestions %v, want Tigist Alemu", got[againID])
@@ -131,9 +130,9 @@ func TestRecentRecipientsAreSuggested(t *testing.T) {
 	if other, ok := got[otherID]; !ok || other == nil || len(other) != 0 {
 		t.Errorf("new customer: suggestions %#v, want an empty list", other)
 	}
-	resp, _ = e.signIn(rivalPhone, rivalPIN).sync(service.SyncRequest{})
+	resp, _ = e.signIn(rivalPhone, rivalPIN).sync(api.SyncRequest{})
 	for _, sh := range resp.Shipments {
-		if sh.ID == rivalShipment && len(sh.RecentRecipients) != 0 {
+		if sh.Id == rivalShipment && len(sh.RecentRecipients) != 0 {
 			t.Errorf("another company's driver was offered %v", sh.RecentRecipients)
 		}
 	}
@@ -148,7 +147,7 @@ func TestDeliveredStraightFromAssigned(t *testing.T) {
 	driverID, phone, pin := office.addDriver("Bereket Tadesse")
 	shipmentID, _ := office.book("Addis Ababa", "Adama", driverID)
 	d := e.signIn(phone, pin)
-	if r := d.pod(service.SyncPOD{ShipmentID: shipmentID, RecipientName: "Almaz Desta"}); !r.OK {
+	if r := d.pod(api.SyncPOD{ShipmentId: shipmentID, RecipientName: "Almaz Desta"}); !r.Ok {
 		t.Fatalf("deliver: %+v", r)
 	}
 	if !scalar[bool](t, `SELECT status = 'delivered' AND picked_up_at IS NOT NULL AND picked_up_at <= actual_delivery FROM shipments WHERE id = $1`, shipmentID) {
@@ -168,19 +167,19 @@ func TestHeldPODAfterReassignment(t *testing.T) {
 	shipmentID, _ := office.book("Addis Ababa", "Adama", firstID)
 	first := e.signIn(firstPhone, firstPIN)
 	second := e.signIn(secondPhone, secondPIN)
-	if r := first.status(clientID(), shipmentID, "in_transit"); !r.OK {
+	if r := first.status(clientID(), shipmentID, "in_transit"); !r.Ok {
 		t.Fatalf("depart: %+v", r)
 	}
-	resp, _ := second.sync(service.SyncRequest{})
+	resp, _ := second.sync(api.SyncRequest{})
 	cursor := resp.Cursor
 
 	delivered := time.Now().Add(-30 * time.Minute)
 	office.assign(shipmentID, secondID)
 
-	pod := service.SyncPOD{ClientID: clientID(), ShipmentID: shipmentID, RecipientName: "Almaz Desta", RecordedAt: delivered}
+	pod := api.SyncPOD{ClientId: clientID(), ShipmentId: shipmentID, RecipientName: "Almaz Desta", RecordedAt: delivered}
 	for i := range 2 { // the second time is a replay
 		r := first.pod(pod)
-		if r.OK || r.Retry || r.Code != "held_for_review" || !strings.Contains(r.Message, "given to another driver") {
+		if r.Ok || r.Retry || r.Code != "held_for_review" || !strings.Contains(r.Message, "given to another driver") {
 			t.Fatalf("attempt %d: %+v, want a final conflict about the handover", i+1, r)
 		}
 	}
@@ -218,9 +217,9 @@ func TestHeldPODAfterReassignment(t *testing.T) {
 	office.refused("accepting twice", http.StatusConflict, "conflict", "POST", accept, nil, nil)
 
 	// The second driver's phone lets go of the shipment.
-	resp, _ = second.sync(service.SyncRequest{Since: cursor})
-	if len(resp.RemovedShipmentIDs) != 1 || resp.RemovedShipmentIDs[0] != shipmentID {
-		t.Errorf("second driver's removed shipments %v, want the delivered one", resp.RemovedShipmentIDs)
+	resp, _ = second.sync(api.SyncRequest{Since: cursor})
+	if len(resp.RemovedShipmentIds) != 1 || resp.RemovedShipmentIds[0] != shipmentID {
+		t.Errorf("second driver's removed shipments %v, want the delivered one", resp.RemovedShipmentIds)
 	}
 	if len(resp.Removed) != 1 || resp.Removed[0].Reason != "reassigned" {
 		t.Errorf("second driver's removals %+v, want the delivered one, reassigned", resp.Removed)
@@ -235,13 +234,13 @@ func TestHeldPODOnCancelledShipment(t *testing.T) {
 	driverID, phone, pin := office.addDriver("Yonas Kebede")
 	shipmentID, _ := office.book("Addis Ababa", "Mekelle", driverID)
 	d := e.signIn(phone, pin)
-	if r := d.status(clientID(), shipmentID, "in_transit"); !r.OK {
+	if r := d.status(clientID(), shipmentID, "in_transit"); !r.Ok {
 		t.Fatalf("depart: %+v", r)
 	}
 	office.cancel(shipmentID, "returned_to_origin")
 
-	r := d.pod(service.SyncPOD{ShipmentID: shipmentID, RecipientName: "Gebre Hailu"})
-	if r.OK || r.Code != "held_for_review" || !strings.Contains(r.Message, "cancelled") {
+	r := d.pod(api.SyncPOD{ShipmentId: shipmentID, RecipientName: "Gebre Hailu"})
+	if r.Ok || r.Code != "held_for_review" || !strings.Contains(r.Message, "cancelled") {
 		t.Fatalf("proof on a cancelled shipment: %+v", r)
 	}
 	podID := scalar[string](t, `SELECT id::text FROM proof_of_deliveries WHERE shipment_id = $1 AND status = 'held' AND held_reason = 'cancelled'`, shipmentID)
@@ -271,20 +270,20 @@ func TestRefusedPODLeavesNoFiles(t *testing.T) {
 	shipmentID, _ := office.book("Addis Ababa", "Adama", driverID)
 	d := e.signIn(phone, pin)
 	stranger := e.signIn(strangerPhone, strangerPIN)
-	if r := d.status(clientID(), shipmentID, "in_transit"); !r.OK {
+	if r := d.status(clientID(), shipmentID, "in_transit"); !r.Ok {
 		t.Fatalf("depart: %+v", r)
 	}
 
-	for name, try := range map[string]func() service.SyncResult{
-		"no recipient": func() service.SyncResult { return d.pod(service.SyncPOD{ShipmentID: shipmentID, RecipientName: " "}) },
-		"bad photo": func() service.SyncResult {
-			return d.pod(service.SyncPOD{ShipmentID: shipmentID, RecipientName: "A", Photos: []string{"data:image/jpeg;base64,!!"}})
+	for name, try := range map[string]func() api.SyncResult{
+		"no recipient": func() api.SyncResult { return d.pod(api.SyncPOD{ShipmentId: shipmentID, RecipientName: " "}) },
+		"bad photo": func() api.SyncResult {
+			return d.pod(api.SyncPOD{ShipmentId: shipmentID, RecipientName: "A", Photos: []string{"data:image/jpeg;base64,!!"}})
 		},
-		"never theirs": func() service.SyncResult {
-			return stranger.pod(service.SyncPOD{ShipmentID: shipmentID, RecipientName: "A"})
+		"never theirs": func() api.SyncResult {
+			return stranger.pod(api.SyncPOD{ShipmentId: shipmentID, RecipientName: "A"})
 		},
 	} {
-		if r := try(); r.OK || r.Retry {
+		if r := try(); r.Ok || r.Retry {
 			t.Errorf("%s: %+v, want a final refusal", name, r)
 		}
 	}
@@ -295,7 +294,7 @@ func TestRefusedPODLeavesNoFiles(t *testing.T) {
 		t.Errorf("%d proofs stored, want 0", n)
 	}
 
-	if r := d.pod(service.SyncPOD{ShipmentID: shipmentID, RecipientName: "Meron Abebe"}); !r.OK {
+	if r := d.pod(api.SyncPOD{ShipmentId: shipmentID, RecipientName: "Meron Abebe"}); !r.Ok {
 		t.Fatalf("valid proof: %+v", r)
 	}
 	if files := storedFiles(t, e.files); len(files) != 1 {
@@ -311,10 +310,10 @@ func TestDeliveryWithUnreadablePhoneKept(t *testing.T) {
 	driverID, phone, pin := office.addDriver("Dawit Lemma")
 	id, _ := office.book("Addis Ababa", "Adama", driverID)
 	d := e.signIn(phone, pin)
-	if r := d.status(clientID(), id, "in_transit"); !r.OK {
+	if r := d.status(clientID(), id, "in_transit"); !r.Ok {
 		t.Fatalf("depart: %+v", r)
 	}
-	if r := d.pod(service.SyncPOD{ShipmentID: id, RecipientName: "Almaz Kebede", RecipientPhone: "0911 22"}); !r.OK {
+	if r := d.pod(api.SyncPOD{ShipmentId: id, RecipientName: "Almaz Kebede", RecipientPhone: "0911 22"}); !r.Ok {
 		t.Fatalf("a delivery with a mistyped phone: %+v, want it kept", r)
 	}
 	if got := scalar[string](t, `SELECT status FROM shipments WHERE id = $1`, id); got != "delivered" {
@@ -337,16 +336,16 @@ func TestHugePhotoRefused(t *testing.T) {
 	driverID, phone, pin := office.addDriver("Lulit Kebede")
 	shipmentID, _ := office.book("Addis Ababa", "Adama", driverID)
 	d := e.signIn(phone, pin)
-	if r := d.status(clientID(), shipmentID, "in_transit"); !r.OK {
+	if r := d.status(clientID(), shipmentID, "in_transit"); !r.Ok {
 		t.Fatalf("depart: %+v", r)
 	}
 
-	r := d.pod(service.SyncPOD{ShipmentID: shipmentID, RecipientName: "Almaz Desta", Photos: []string{blankPNG(8000, 8000)}})
-	if r.OK || r.Retry || !strings.Contains(r.Message, "too large") {
+	r := d.pod(api.SyncPOD{ShipmentId: shipmentID, RecipientName: "Almaz Desta", Photos: []string{blankPNG(8000, 8000)}})
+	if r.Ok || r.Retry || !strings.Contains(r.Message, "too large") {
 		t.Errorf("huge photo: %+v, want refused for good as too large", r)
 	}
 	svg := "data:image/svg+xml;base64," + base64.StdEncoding.EncodeToString([]byte(`<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>`))
-	if r := d.pod(service.SyncPOD{ShipmentID: shipmentID, RecipientName: "Almaz Desta", Signature: svg}); r.OK || r.Retry {
+	if r := d.pod(api.SyncPOD{ShipmentId: shipmentID, RecipientName: "Almaz Desta", Signature: svg}); r.Ok || r.Retry {
 		t.Errorf("SVG signature: %+v, want refused for good", r)
 	}
 	if n := scalar[int64](t, `SELECT count(*) FROM proof_of_deliveries WHERE shipment_id = $1`, shipmentID); n != 0 {
@@ -393,11 +392,11 @@ func TestDeliveryNotes(t *testing.T) {
 	driverID, phone, pin := office.addDriver("Bekele Girma")
 	id, _ := office.book("Addis Ababa", "Adama", driverID)
 	d := e.signIn(phone, pin)
-	if r := d.status(clientID(), id, "in_transit"); !r.OK {
+	if r := d.status(clientID(), id, "in_transit"); !r.Ok {
 		t.Fatalf("depart: %+v", r)
 	}
 	const note = "Left with the guard at the side gate"
-	if r := d.pod(service.SyncPOD{ShipmentID: id, RecipientName: "Almaz Kebede", Notes: "  " + note + "\n"}); !r.OK {
+	if r := d.pod(api.SyncPOD{ShipmentId: id, RecipientName: "Almaz Kebede", Notes: "  " + note + "\n"}); !r.Ok {
 		t.Fatalf("POD: %+v", r)
 	}
 	if got := scalar[string](t, `SELECT delivery_notes FROM proof_of_deliveries WHERE shipment_id = $1`, id); got != note {

@@ -10,6 +10,7 @@ package garage
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -63,6 +64,16 @@ type Grant struct {
 	Read, Write, Owner bool
 }
 
+const (
+	callTimeout   = 30 * time.Second
+	healthTimeout = 10 * time.Second
+	peerTimeout   = 5 * time.Second
+	// maxAnswer is the most of an answer that is read.
+	maxAnswer = 1 << 20
+	// unknownDisk is what a node that doesn't say how big its disk is counts as.
+	unknownDisk = 1 << 40
+)
+
 var (
 	keyIDPattern  = regexp.MustCompile(`^GK[0-9a-f]{24}$`)
 	secretPattern = regexp.MustCompile(`^[0-9a-f]{64}$`)
@@ -79,10 +90,12 @@ func (p Plan) Validate() error {
 	keys := map[string]bool{}
 	for _, k := range p.Keys {
 		if !keyIDPattern.MatchString(k.ID) {
-			errs = append(errs, fmt.Errorf("access key %q: Garage's are GK and 24 hexadecimal characters (GK$(openssl rand -hex 12))", k.ID))
+			errs = append(errs, fmt.Errorf("access key %q: "+
+				"Garage's are GK and 24 hexadecimal characters (GK$(openssl rand -hex 12))", k.ID))
 		}
 		if !secretPattern.MatchString(k.Secret) {
-			errs = append(errs, fmt.Errorf("the secret of %q: Garage's are 64 hexadecimal characters (openssl rand -hex 32)", k.ID))
+			errs = append(errs, fmt.Errorf("the secret of %q: "+
+				"Garage's are 64 hexadecimal characters (openssl rand -hex 32)", k.ID))
 		}
 		keys[k.ID] = true
 	}
@@ -124,6 +137,7 @@ func (c *Client) logf(format string, args ...any) {
 	}
 }
 
+// call asks the admin API for something, and reads its answer into out unless that is nil.
 func (c *Client) call(ctx context.Context, method, path string, query url.Values, body, out any) error {
 	var rd io.Reader
 	if body != nil {
@@ -147,21 +161,23 @@ func (c *Client) call(ctx context.Context, method, path string, query url.Values
 	}
 	hc := c.HTTP
 	if hc == nil {
-		hc = &http.Client{Timeout: 30 * time.Second}
+		hc = &http.Client{Timeout: callTimeout}
 	}
 	resp, err := hc.Do(req)
 	if err != nil {
 		return err
 	}
 	defer resp.Body.Close()
-	raw, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, maxAnswer))
 	switch {
 	case resp.StatusCode == http.StatusNotFound:
 		return fmt.Errorf("%s %s: %w", method, path, ErrNotFound)
 	case resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden:
 		return fmt.Errorf("%s %s: %w", method, path, ErrUnauthorized)
-	case resp.StatusCode >= 300:
+	case resp.StatusCode >= http.StatusMultipleChoices:
 		return fmt.Errorf("%s %s: %s: %s", method, path, resp.Status, strings.TrimSpace(string(raw)))
+	case err != nil:
+		return fmt.Errorf("%s %s: %w", method, path, err)
 	}
 	if out != nil {
 		if err := json.Unmarshal(raw, out); err != nil {
@@ -171,6 +187,7 @@ func (c *Client) call(ctx context.Context, method, path string, query url.Values
 	return nil
 }
 
+// node is one of the cluster's, as the admin API describes it.
 type node struct {
 	ID            string  `json:"id"`
 	Hostname      *string `json:"hostname"`
@@ -181,11 +198,13 @@ type node struct {
 	} `json:"dataPartition"`
 }
 
+// clusterStatus is which nodes there are.
 type clusterStatus struct {
 	LayoutVersion int64  `json:"layoutVersion"`
 	Nodes         []node `json:"nodes"`
 }
 
+// layout is which of them keep files.
 type layout struct {
 	Version int64 `json:"version"`
 	Roles   []struct {
@@ -193,6 +212,7 @@ type layout struct {
 	} `json:"roles"`
 }
 
+// roleChange gives a node a place in the layout.
 type roleChange struct {
 	ID       string   `json:"id"`
 	Zone     string   `json:"zone"`
@@ -209,7 +229,7 @@ func (c *Client) Healthy(ctx context.Context) bool {
 	}
 	hc := c.HTTP
 	if hc == nil {
-		hc = &http.Client{Timeout: 10 * time.Second}
+		hc = &http.Client{Timeout: healthTimeout}
 	}
 	resp, err := hc.Do(req)
 	if err != nil {
@@ -255,37 +275,46 @@ func (c *Client) ensureLayout(ctx context.Context, want int, peers []string) err
 		// Nodes that have met find each other again by themselves, so one
 		// that is away is no reason to stop.
 		c.join(ctx, peers)
-		var l layout
-		if err := c.call(ctx, http.MethodGet, "/v2/GetClusterLayout", nil, nil, &l); err != nil {
-			if ctx.Err() != nil || errors.Is(err, ErrUnauthorized) {
-				return err
-			}
-			c.logf("waiting for Garage's admin API: %v", err)
-		} else if len(l.Roles) > 0 {
-			c.logf("layout version %d has %d node(s): left as it is", l.Version, len(l.Roles))
-			return nil
-		} else {
-			var st clusterStatus
-			if err := c.call(ctx, http.MethodGet, "/v2/GetClusterStatus", nil, nil, &st); err != nil {
-				return err
-			}
-			var up []node
-			for _, n := range st.Nodes {
-				// A node that has just joined takes a moment to say how big
-				// its disk is, which the layout records.
-				if n.IsUp && (want == 1 || n.DataPartition != nil) {
-					up = append(up, n)
-				}
-			}
-			if len(up) >= want {
-				return c.makeLayout(ctx, l.Version, up)
-			}
-			c.logf("%d of %d node(s) up; waiting", len(up), want)
+		if done, err := c.tryLayout(ctx, want); done || err != nil {
+			return err
 		}
 		if err := sleep(ctx, 2*time.Second); err != nil {
 			return err
 		}
 	}
+}
+
+// tryLayout makes the layout if it can be made, and says whether there is one now.
+func (c *Client) tryLayout(ctx context.Context, want int) (bool, error) {
+	var now layout
+	if err := c.call(ctx, http.MethodGet, "/v2/GetClusterLayout", nil, nil, &now); err != nil {
+		if ctx.Err() != nil || errors.Is(err, ErrUnauthorized) {
+			return false, err
+		}
+		c.logf("waiting for Garage's admin API: %v", err)
+		return false, nil
+	}
+	if len(now.Roles) > 0 {
+		c.logf("layout version %d has %d node(s): left as it is", now.Version, len(now.Roles))
+		return true, nil
+	}
+	var cluster clusterStatus
+	if err := c.call(ctx, http.MethodGet, "/v2/GetClusterStatus", nil, nil, &cluster); err != nil {
+		return false, err
+	}
+	var up []node
+	for _, n := range cluster.Nodes {
+		// A node that has just joined takes a moment to say how big
+		// its disk is, which the layout records.
+		if n.IsUp && (want == 1 || n.DataPartition != nil) {
+			up = append(up, n)
+		}
+	}
+	if len(up) < want {
+		c.logf("%d of %d node(s) up; waiting", len(up), want)
+		return false, nil
+	}
+	return true, c.makeLayout(ctx, now.Version, up)
 }
 
 // The ports of a node's admin API and of the nodes' own talk, the same on
@@ -300,31 +329,41 @@ func (c *Client) join(ctx context.Context, addresses []string) {
 	for _, a := range addresses {
 		peer := *c
 		peer.URL = "http://" + net.JoinHostPort(a, adminPort)
-		peer.HTTP = &http.Client{Timeout: 5 * time.Second, Transport: c.peerTransport}
+		peer.HTTP = &http.Client{Timeout: peerTimeout, Transport: c.peerTransport}
 		var self struct {
 			Success map[string]json.RawMessage `json:"success"`
 		}
-		if err := peer.call(ctx, http.MethodGet, "/v2/GetNodeInfo", url.Values{"node": {"self"}}, nil, &self); err != nil {
+		err := peer.call(ctx, http.MethodGet, "/v2/GetNodeInfo", url.Values{"node": {"self"}}, nil, &self)
+		if err != nil {
 			c.logf("the node at %s doesn't answer yet: %v", a, err)
 			continue
 		}
 		for id := range self.Success {
-			var results []struct {
-				Success bool    `json:"success"`
-				Error   *string `json:"error"`
-			}
-			err := c.call(ctx, http.MethodPost, "/v2/ConnectClusterNodes", nil, []string{id + "@" + net.JoinHostPort(a, rpcPort)}, &results)
-			if err != nil {
+			if err := c.meet(ctx, id+"@"+net.JoinHostPort(a, rpcPort)); err != nil {
 				c.logf("the node at %s: %v", a, err)
-			} else if len(results) == 1 && !results[0].Success && results[0].Error != nil {
-				c.logf("the node at %s: %s", a, *results[0].Error)
 			}
 		}
 	}
 }
 
+// meet tells the node set up here of another.
+func (c *Client) meet(ctx context.Context, other string) error {
+	var results []struct {
+		Success bool    `json:"success"`
+		Error   *string `json:"error"`
+	}
+	if err := c.call(ctx, http.MethodPost, "/v2/ConnectClusterNodes", nil, []string{other}, &results); err != nil {
+		return err
+	}
+	if len(results) == 1 && !results[0].Success && results[0].Error != nil {
+		return errors.New(*results[0].Error)
+	}
+	return nil
+}
+
+// makeLayout gives these nodes their roles.
 func (c *Client) makeLayout(ctx context.Context, version int64, nodes []node) error {
-	var roles []roleChange
+	roles := make([]roleChange, len(nodes))
 	for i, n := range nodes {
 		zone := fmt.Sprintf("zone%d", i+1)
 		if n.Hostname != nil && *n.Hostname != "" {
@@ -337,22 +376,26 @@ func (c *Client) makeLayout(ctx context.Context, version int64, nodes []node) er
 			}
 		}
 		// The disk's size: Garage spreads data in proportion to it.
-		capacity := int64(1) << 40
+		capacity := int64(unknownDisk)
 		if n.DataPartition != nil && n.DataPartition.Total > 0 {
 			capacity = n.DataPartition.Total
 		}
-		roles = append(roles, roleChange{ID: n.ID, Zone: zone, Capacity: capacity, Tags: []string{}})
+		roles[i] = roleChange{ID: n.ID, Zone: zone, Capacity: capacity, Tags: []string{}}
 	}
-	if err := c.call(ctx, http.MethodPost, "/v2/UpdateClusterLayout", nil, map[string]any{"roles": roles}, nil); err != nil {
+	change := map[string]any{"roles": roles}
+	if err := c.call(ctx, http.MethodPost, "/v2/UpdateClusterLayout", nil, change, nil); err != nil {
 		return err
 	}
-	if err := c.call(ctx, http.MethodPost, "/v2/ApplyClusterLayout", nil, map[string]any{"version": version + 1}, nil); err != nil {
+	version++
+	change = map[string]any{"version": version}
+	if err := c.call(ctx, http.MethodPost, "/v2/ApplyClusterLayout", nil, change, nil); err != nil {
 		return err
 	}
-	c.logf("layout version %d: %d node(s)", version+1, len(roles))
+	c.logf("layout version %d: %d node(s)", version, len(roles))
 	return nil
 }
 
+// ensureKey imports a key that the cluster doesn't have.
 func (c *Client) ensureKey(ctx context.Context, k Key) error {
 	err := c.call(ctx, http.MethodGet, "/v2/GetKeyInfo", url.Values{"id": {k.ID}}, nil, nil)
 	if err == nil {
@@ -361,10 +404,7 @@ func (c *Client) ensureKey(ctx context.Context, k Key) error {
 	if !errors.Is(err, ErrNotFound) {
 		return err
 	}
-	name := k.Name
-	if name == "" {
-		name = k.ID
-	}
+	name := cmp.Or(k.Name, k.ID)
 	if err := c.call(ctx, http.MethodPost, "/v2/ImportKey", nil,
 		map[string]any{"accessKeyId": k.ID, "secretAccessKey": k.Secret, "name": name}, nil); err != nil {
 		return err
@@ -373,6 +413,7 @@ func (c *Client) ensureKey(ctx context.Context, k Key) error {
 	return nil
 }
 
+// ensureBucket makes a bucket if there is none, and sets its grants and rules.
 func (c *Client) ensureBucket(ctx context.Context, b Bucket) error {
 	var info struct {
 		ID string `json:"id"`
@@ -396,33 +437,43 @@ func (c *Client) ensureBucket(ctx context.Context, b Bucket) error {
 		}
 	}
 	// The rules are replaced whole, so a rule taken out of the plan goes.
-	cors := []map[string]any{}
-	if len(b.CORSOrigins) > 0 {
-		cors = append(cors, map[string]any{
-			"AllowedOrigin": b.CORSOrigins,
-			"AllowedMethod": []string{"GET", "HEAD", "PUT"},
-			"AllowedHeader": []string{"*"},
-			"ExposeHeader":  []string{"ETag"},
-			"MaxAgeSeconds": 3600,
-		})
+	return c.call(ctx, http.MethodPost, "/v2/UpdateBucket", url.Values{"id": {info.ID}},
+		map[string]any{"corsRules": b.cors(), "lifecycleRules": b.lifecycle()}, nil)
+}
+
+// cors is which pages may use the bucket's presigned URLs, as Garage takes it.
+func (b Bucket) cors() []map[string]any {
+	if len(b.CORSOrigins) == 0 {
+		return []map[string]any{}
 	}
-	lifecycle := []map[string]any{}
+	return []map[string]any{{
+		"AllowedOrigin": b.CORSOrigins,
+		"AllowedMethod": []string{"GET", "HEAD", "PUT"},
+		"AllowedHeader": []string{"*"},
+		"ExposeHeader":  []string{"ETag"},
+		"MaxAgeSeconds": 3600,
+	}}
+}
+
+// lifecycle is what the bucket deletes by itself, as Garage takes it.
+func (b Bucket) lifecycle() []map[string]any {
+	rules := []map[string]any{}
 	if b.ExpireDays > 0 {
-		lifecycle = append(lifecycle, map[string]any{
+		rules = append(rules, map[string]any{
 			"ID": "expire", "Status": "Enabled", "Filter": map[string]any{"Prefix": ""},
 			"Expiration": map[string]any{"Days": b.ExpireDays},
 		})
 	}
 	if b.AbortUploadsDays > 0 {
-		lifecycle = append(lifecycle, map[string]any{
+		rules = append(rules, map[string]any{
 			"ID": "abort-uploads", "Status": "Enabled", "Filter": map[string]any{"Prefix": ""},
 			"AbortIncompleteMultipartUpload": map[string]any{"DaysAfterInitiation": b.AbortUploadsDays},
 		})
 	}
-	return c.call(ctx, http.MethodPost, "/v2/UpdateBucket", url.Values{"id": {info.ID}},
-		map[string]any{"corsRules": cors, "lifecycleRules": lifecycle}, nil)
+	return rules
 }
 
+// sleep waits for d, unless ctx ends first.
 func sleep(ctx context.Context, d time.Duration) error {
 	select {
 	case <-ctx.Done():

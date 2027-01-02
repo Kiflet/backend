@@ -75,8 +75,10 @@ type Mock struct{ c *console.Console }
 // NewMock returns a sender that prints to c.
 func NewMock(c *console.Console) *Mock { return &Mock{c: c} }
 
+// Name is Sender's.
 func (*Mock) Name() string { return "mock" }
 
+// Send prints the messages.
 func (m *Mock) Send(_ context.Context, msgs []Message) ([]Ticket, error) {
 	tickets := make([]Ticket, len(msgs))
 	for _, msg := range msgs {
@@ -89,7 +91,10 @@ func (m *Mock) Send(_ context.Context, msgs []Message) ([]Ticket, error) {
 	return tickets, nil
 }
 
-func (*Mock) Receipts(context.Context, []string) (map[string]error, error) { return nil, nil }
+// Receipts has none to give: nobody carried what was printed.
+func (*Mock) Receipts(context.Context, []string) (map[string]error, error) {
+	return map[string]error{}, nil
+}
 
 // ExpoURL is Expo's push service.
 const ExpoURL = "https://exp.host/--/api/v2/push"
@@ -109,9 +114,13 @@ func NewExpo(url, accessToken string) *Expo {
 	if url == "" {
 		url = ExpoURL
 	}
-	return &Expo{url: strings.TrimRight(url, "/"), token: accessToken, client: &http.Client{Timeout: 20 * time.Second, Transport: tracing.Transport("expo", nil)}}
+	return &Expo{
+		url: strings.TrimRight(url, "/"), token: accessToken,
+		client: &http.Client{Timeout: 20 * time.Second, Transport: tracing.Transport("expo", nil)},
+	}
 }
 
+// Name is Sender's.
 func (*Expo) Name() string { return "expo" }
 
 // expoMessage has no collapseId: Google holds only four of those for a phone
@@ -151,6 +160,7 @@ func (r expoResult) err() error {
 	return errors.New("expo: refused, without a reason")
 }
 
+// Send is Sender's.
 func (e *Expo) Send(ctx context.Context, msgs []Message) ([]Ticket, error) {
 	if len(msgs) == 0 {
 		return nil, nil
@@ -177,6 +187,7 @@ func (e *Expo) Send(ctx context.Context, msgs []Message) ([]Ticket, error) {
 	return tickets, nil
 }
 
+// Receipts is Sender's.
 func (e *Expo) Receipts(ctx context.Context, ids []string) (map[string]error, error) {
 	if len(ids) == 0 {
 		return nil, nil

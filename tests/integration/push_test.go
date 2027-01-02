@@ -15,7 +15,6 @@ import (
 
 	"github.com/kiflet/backend/internal/platform/api"
 	"github.com/kiflet/backend/internal/platform/text"
-	"github.com/kiflet/backend/internal/service"
 )
 
 // pushToken is a phone's token, as Expo would give it.
@@ -55,8 +54,8 @@ func TestPushes(t *testing.T) {
 	if st := sara.pushTo(s); st != http.StatusOK {
 		t.Fatalf("register: status %d", st)
 	}
-	am := "am"
-	sara.sync(service.SyncRequest{Settings: &service.SettingsChange{Language: &am}})
+	am := api.SettingsChangeLanguage("am")
+	sara.sync(api.SyncRequest{Settings: &api.SettingsChange{Language: &am}})
 
 	load, tracking := office.book("Addis Ababa", "Adama", abebeID)
 	ref := tracking[len(tracking)-4:]
@@ -92,7 +91,7 @@ func TestPushes(t *testing.T) {
 	// What the driver does is no news to them, and a phone they signed out
 	// on hears no more.
 	before := e.pushesTo(a)
-	if r := abebe.status(clientID(), second, "in_transit"); !r.OK {
+	if r := abebe.status(clientID(), second, "in_transit"); !r.Ok {
 		t.Fatalf("departed: %+v", r)
 	}
 	if st := e.api(http.MethodPost, "/api/v1/driver/logout", abebe.token, nil, nil); st != http.StatusOK {
@@ -229,7 +228,7 @@ func TestPushesThroughExpo(t *testing.T) {
 	// Not asked about at once: Expo doesn't know yet.
 	check := func() {
 		t.Helper()
-		if err := e.svc.Jobs.RunJob(everyone, "push_receipts"); err != nil {
+		if err := e.app.Jobs.Do(everyone, "push_receipts"); err != nil {
 			t.Fatal(err)
 		}
 	}

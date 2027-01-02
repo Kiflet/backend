@@ -13,8 +13,10 @@ package sandbox
 // with status "rejected"; a gateway in trouble, 503. The gateway calls
 // Kiflet back, with the shared secret in X-Webhook-Secret:
 //
-//	POST {Kiflet}/api/callbacks/sms/status   {"message_id", "status": "delivered" or "undelivered", "error", "done_at"}
-//	POST {Kiflet}/api/callbacks/sms/inbound  {"message_id", "from": "+2519…", "to": <short code>, "message", "received_at"}
+//	POST {Kiflet}/api/callbacks/sms/status   {"message_id", "status": "delivered" or "undelivered",
+//	                                          "error", "done_at"}
+//	POST {Kiflet}/api/callbacks/sms/inbound  {"message_id", "from": "+2519…", "to": <short code>,
+//	                                          "message", "received_at"}
 
 import (
 	"encoding/json"
@@ -55,10 +57,15 @@ type text struct {
 }
 
 const (
+	// keepTexts is how many a phone remembers.
 	keepTexts = 200
 	// startingBalance is what a new phone's wallets hold: 200,000 birr.
 	startingBalance = 200_000_00
 	smsTokenLife    = 10 * time.Minute
+	// mostParts is how long a text the gateway takes.
+	mostParts = 10
+	// reportTries is how many times Kiflet is told what became of a text.
+	reportTries = 4
 )
 
 // phoneLocked returns a phone, adding it with full wallets the first time.
@@ -85,6 +92,7 @@ func (s *Sandbox) phoneCopy(number string) phone {
 	return phone{Number: number, Telebirr: startingBalance, CBEBirr: startingBalance}
 }
 
+// add puts a text on the phone.
 func (p *phone) add(t text) {
 	p.Texts = append(p.Texts, t)
 	if len(p.Texts) > keepTexts {
@@ -106,7 +114,7 @@ func (s *Sandbox) updateText(number, id string, change func(*text)) {
 // receive puts a text from a provider, such as a receipt, on a phone.
 // s.mu must be held.
 func (s *Sandbox) receive(p *phone, from, body string) {
-	p.add(text{ID: "R" + random(upperChars, 12), At: time.Now(), From: from, Body: body, State: "Delivered"})
+	p.add(text{ID: "R" + random(upperChars, 12), At: s.now(), From: from, Body: body, State: "Delivered"})
 }
 
 // parts is roughly how many messages a text goes as: 160 characters in one,
@@ -150,10 +158,36 @@ func (s *Sandbox) smsToken(w http.ResponseWriter, r *http.Request) {
 
 func (s *Sandbox) smsSend(w http.ResponseWriter, r *http.Request) {
 	f := s.currentFaults()
+	if !s.gatewayOpen(w, r, f) {
+		return
+	}
+	var req smsRequest
+	if !readJSON(w, r, &req) {
+		return
+	}
+	number, problem := s.checkText(req, f)
+	if problem != "" {
+		note(r, "rejected: %s", problem)
+		gatewayError(w, http.StatusBadRequest, "rejected", problem)
+		return
+	}
+	id := "ET" + random(upperChars, 14)
+	s.mu.Lock()
+	s.phoneLocked(number).add(text{ID: id, At: s.now(), From: req.From, Body: req.Message, State: "Arriving"})
+	s.mu.Unlock()
+	s.terminal.Print(console.Item{Kind: "sms", To: number, Body: req.Message})
+	note(r, "text to %s accepted as %s", number, id)
+	writeJSON(w, http.StatusOK, map[string]string{"message_id": id, "status": "accepted"})
+	s.later(s.cfg.Timing.Report, func() { s.deliveryReport(number, id) })
+}
+
+// gatewayOpen says whether the gateway hears a call: as the faults say, and
+// if it comes with a token. It answers one that it doesn't.
+func (s *Sandbox) gatewayOpen(w http.ResponseWriter, r *http.Request, f Faults) bool {
 	if f.SMSDown {
 		note(r, "refused: the gateway is down (fault)")
 		gatewayError(w, http.StatusServiceUnavailable, "error", "service temporarily unavailable")
-		return
+		return false
 	}
 	if f.SMSSlow {
 		t := time.NewTimer(s.cfg.Timing.Slow)
@@ -162,60 +196,47 @@ func (s *Sandbox) smsSend(w http.ResponseWriter, r *http.Request) {
 		case <-t.C:
 		case <-r.Context().Done():
 			note(r, "Kiflet stopped waiting for the slow gateway (fault): nothing was sent")
-			return
+			return false
 		case <-s.ctx.Done():
-			return
+			return false
 		}
 	}
 	token, _ := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
-	if f.SMSRefuseTokens || !s.validToken(s.smsTokens, token) {
-		why := "the token is unknown or has expired"
-		if f.SMSRefuseTokens {
-			why = "tokens are refused (fault)"
-		}
-		note(r, "refused: %s", why)
-		gatewayError(w, http.StatusUnauthorized, "error", "invalid or expired token")
-		return
+	if !f.SMSRefuseTokens && s.validToken(s.smsTokens, token) {
+		return true
 	}
-	var req struct {
-		To      string `json:"to"`
-		From    string `json:"from"`
-		Message string `json:"message"`
+	why := "the token is unknown or has expired"
+	if f.SMSRefuseTokens {
+		why = "tokens are refused (fault)"
 	}
-	if !readJSON(w, r, &req) {
-		return
-	}
-	number, ok := "", strings.HasPrefix(req.To, "+251") && len(req.To) == 13
-	if ok {
-		number, ok = localNumber(req.To)
-	}
-	var problem string
+	note(r, "refused: %s", why)
+	gatewayError(w, http.StatusUnauthorized, "error", "invalid or expired token")
+	return false
+}
+
+// smsRequest is a text Kiflet sends.
+type smsRequest struct {
+	To      string `json:"to"`
+	From    string `json:"from"`
+	Message string `json:"message"`
+}
+
+// checkText is the phone a text goes to, or why the gateway won't ever take it.
+func (s *Sandbox) checkText(req smsRequest, f Faults) (number, problem string) {
+	number, ok := localNumber(req.To)
 	switch {
 	case req.From != s.cfg.SMS.SenderID:
-		problem = fmt.Sprintf("sender ID %q is not registered for this account", req.From)
-	case !ok:
-		problem = fmt.Sprintf("invalid destination %q: want +251 and a nine-digit mobile number", req.To)
+		return "", fmt.Sprintf("sender ID %q is not registered for this account", req.From)
+	case !ok || req.To != e164(number):
+		return "", fmt.Sprintf("invalid destination %q: want +251 and a nine-digit mobile number", req.To)
 	case strings.TrimSpace(req.Message) == "":
-		problem = "empty message"
-	case parts(req.Message) > 10:
-		problem = "message longer than 10 parts"
+		return "", "empty message"
+	case parts(req.Message) > mostParts:
+		return "", fmt.Sprintf("message longer than %d parts", mostParts)
 	case f.isBarred(number):
-		problem = "the number is barred (fault)"
+		return "", "the number is barred (fault)"
 	}
-	if problem != "" {
-		note(r, "rejected: %s", problem)
-		gatewayError(w, http.StatusBadRequest, "rejected", problem)
-		return
-	}
-
-	id := "ET" + random(upperChars, 14)
-	s.mu.Lock()
-	s.phoneLocked(number).add(text{ID: id, At: time.Now(), From: req.From, Body: req.Message, State: "Arriving"})
-	s.mu.Unlock()
-	s.terminal.Print(console.Item{Kind: "sms", To: number, Body: req.Message})
-	note(r, "text to %s accepted as %s", number, id)
-	writeJSON(w, http.StatusOK, map[string]string{"message_id": id, "status": "accepted"})
-	s.later(s.cfg.Timing.Report, func() { s.deliveryReport(number, id) })
+	return number, ""
 }
 
 // deliveryReport tells Kiflet a text arrived, or, when the fault says the
@@ -228,15 +249,13 @@ func (s *Sandbox) deliveryReport(number, id string) {
 		state = "Not delivered: the phone is off or out of coverage (fault)"
 	}
 	s.updateText(number, id, func(t *text) { t.State, t.Failed = state, status != "delivered" })
-	body := mustJSON(map[string]string{"message_id": id, "status": status, "error": why, "done_at": time.Now().Format(time.RFC3339)})
-	c := s.newCall("SMS", "delivery report for "+id+": "+status, s.cfg.AppURL+"/api/callbacks/sms/status", s.webhookHeader(), body, 4,
-		func(a answer, last bool) {
-			report := describeAnswer(a)
-			if !a.ok() && !last {
-				report = "Trying again: " + report
-			}
-			s.updateText(number, id, func(t *text) { t.Report = "Report: " + report })
-		})
+	c := s.smsCall("status", "delivery report for "+id+": "+status, map[string]string{
+		"message_id": id, "status": status, "error": why, "done_at": s.now().Format(time.RFC3339),
+	})
+	c.tries = reportTries
+	c.done = func(a answer, last bool) {
+		s.updateText(number, id, func(t *text) { t.Report = "Report: " + describeTry(a, last) })
+	}
 	if f.DropReports {
 		s.updateText(number, id, func(t *text) { t.Report = "Report held back (fault)" })
 		s.hold(c, "delivery reports are dropped (fault)")
@@ -250,13 +269,15 @@ func (s *Sandbox) deliveryReport(number, id string) {
 // given, so a gateway resending one would repeat what it says.
 func (s *Sandbox) textKiflet(number, body string) (text, answer) {
 	id := "MO" + random(upperChars, 14)
-	payload := mustJSON(map[string]string{
+	what := fmt.Sprintf("text from %s: %q", number, clip(body, 40))
+	a := s.attempt(s.ctx, s.smsCall("inbound", what, map[string]string{
 		"message_id": id, "from": e164(number), "to": s.cfg.SMS.Number, "message": body,
-		"received_at": time.Now().Format(time.RFC3339),
-	})
-	c := s.newCall("SMS", fmt.Sprintf("text from %s: %q", number, clip(body, 40)), s.cfg.AppURL+"/api/callbacks/sms/inbound", s.webhookHeader(), payload, 1, nil)
-	a := s.attempt(s.ctx, c)
-	t := text{ID: id, At: time.Now(), From: number, To: s.cfg.SMS.Number, Mine: true, Body: body, State: describeAnswer(a), Failed: !a.ok()}
+		"received_at": s.now().Format(time.RFC3339),
+	}))
+	t := text{
+		ID: id, At: s.now(), From: number, To: s.cfg.SMS.Number, Mine: true, Body: body,
+		State: describeAnswer(a), Failed: !a.ok(),
+	}
 	if a.ok() {
 		var res struct {
 			Detail string `json:"detail"`
@@ -271,17 +292,21 @@ func (s *Sandbox) textKiflet(number, body string) (text, answer) {
 	return t, a
 }
 
-// webhookHeader is the header of the gateway's calls to Kiflet.
-func (s *Sandbox) webhookHeader() http.Header {
+// smsCall is one of the gateway's calls to Kiflet: which webhook, what it is about, and
+// what it says.
+func (s *Sandbox) smsCall(webhook, what string, says map[string]string) *call {
 	h := jsonHeader()
 	h.Set("X-Webhook-Secret", s.cfg.SMS.Secret)
-	return h
+	return s.newCall(call{
+		Service: "SMS", What: what, URL: s.cfg.AppURL + "/api/callbacks/sms/" + webhook,
+		header: h, body: mustJSON(says),
+	})
 }
 
 // issueToken makes a token good for life, forgetting those expired.
 func (s *Sandbox) issueToken(tokens map[string]time.Time, life time.Duration) string {
 	token := random(upperChars+"abcdefghijklmnopqrstuvwxyz", 40)
-	now := time.Now()
+	now := s.now()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for t, until := range tokens {
@@ -298,7 +323,7 @@ func (s *Sandbox) validToken(tokens map[string]time.Time, token string) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	until, ok := tokens[token]
-	return ok && time.Now().Before(until)
+	return ok && s.now().Before(until)
 }
 
 // expireTokens ends every token issued, as a gateway may at any time, so

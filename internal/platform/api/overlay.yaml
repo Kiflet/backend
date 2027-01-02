@@ -12,6 +12,9 @@
 #   a query, or of a load's document, charge or proof, or of an upload, with the
 #   words for what it is of, and so is the number of a picture. An upload
 #   without its token is refused as one with another's is.
+# - In a driver's sync, what the phone left out is the zero value: it says no
+#   more and no less than an empty one. What the answer has none of is null,
+#   as the app reads it, and a list is never null.
 overlay: 1.0.0
 info:
   title: Kiflet API, for its Go types
@@ -63,3 +66,27 @@ actions:
   update: {x-go-type: string}
 - target: $.paths['/driver/uploads/{id}'].put.parameters[?(@.name == 'token')]
   update: {required: false}
+- target: $.components.schemas.SyncRequest.properties['device_id', 'app_version', 'power_saving', 'since', 'tracking_paused', 'statuses', 'pods', 'locations', 'messages']
+  update: {x-go-type-skip-optional-pointer: true}
+- target: $.components.schemas.SyncStatus.properties['reason', 'note', 'recorded_at']
+  update: {x-go-type-skip-optional-pointer: true}
+- target: $.components.schemas.SyncPOD.properties['recipient_phone', 'signature', 'photos', 'notes', 'location_reason', 'photo_files', 'recorded_at']
+  update: {x-go-type-skip-optional-pointer: true}
+- target: $.components.schemas.SyncLocation.properties['shipment_id', 'recorded_at']
+  update: {x-go-type-skip-optional-pointer: true}
+- target: $.components.schemas.SyncMessage.properties.recorded_at
+  update: {x-go-type-skip-optional-pointer: true}
+- target: $.components.schemas.DriverDiagnostics.properties.device_id
+  update: {x-go-type-skip-optional-pointer: true}
+- target: $.components.schemas.DeviceHealth.properties['model', 'os_version', 'location']
+  update: {x-go-type-skip-optional-pointer: true}
+- target: $.components.schemas.SyncResponse.properties['results', 'shipments', 'removed', 'removed_shipment_ids', 'messages', 'more']
+  update: {x-go-type-skip-optional-pointer: true}
+- target: $.components.schemas.SyncResult.properties['retry', 'code', 'message']
+  update: {x-go-type-skip-optional-pointer: true}
+- target: $.components.schemas.DriverMessage.properties['kind', 'note']
+  update: {x-go-type-skip-optional-pointer: true}
+- target: $.components.schemas.DriverShipment.properties['status_reason', 'recent_recipients']
+  update: {x-go-type-skip-optional-pointer: true}
+- target: $.components.schemas.DriverShipment.properties['origin_lat', 'origin_lng', 'destination_lat', 'destination_lng', 'eta', 'planned_pickup', 'picked_up_at', 'delivered_at']
+  update: {x-omitempty: false}

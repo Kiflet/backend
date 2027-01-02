@@ -23,7 +23,7 @@ func TestMetrics(t *testing.T) {
 	id, _ := office.book("Addis Ababa", "Adama", driverID)
 	office.overview(id)
 	d := e.signIn(phone, pin)
-	if r := d.status(clientID(), id, "in_transit"); !r.OK {
+	if r := d.status(clientID(), id, "in_transit"); !r.Ok {
 		t.Fatalf("depart: %+v", r)
 	}
 	e.received("sms", phone, "")
@@ -70,7 +70,7 @@ func TestMetrics(t *testing.T) {
 	// recorded as scripts/backup.sh records it.
 	exec(t, `INSERT INTO job_runs (name, started_at, duration_ms, last_ok_at) VALUES ('backup', now(), 1, to_timestamp(1798000000))
 		ON CONFLICT (name) DO UPDATE SET last_ok_at = EXCLUDED.last_ok_at`)
-	if err := e.svc.Jobs.RunJob(everyone, "outbox_requeue"); err != nil {
+	if err := e.app.Jobs.Do(everyone, "outbox_requeue"); err != nil {
 		t.Fatal(err)
 	}
 	_, body = scrape("Bearer " + metricsToken)

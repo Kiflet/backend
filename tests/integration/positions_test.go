@@ -10,7 +10,7 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/kiflet/backend/internal/service"
+	"github.com/kiflet/backend/internal/modules/tracking"
 )
 
 // TestPositionsInBatches (FR-025, FR-026): a tracking worker writes many
@@ -20,7 +20,7 @@ import (
 func TestPositionsInBatches(t *testing.T) {
 	e := newEnv(t)
 	ctx := everyone
-	tracking := e.svc.Tracking
+	positions := e.app.Positions
 
 	type truck struct{ tenant, driver, shipment uuid.UUID }
 	var trucks []truck
@@ -34,11 +34,11 @@ func TestPositionsInBatches(t *testing.T) {
 		})
 	}
 	start := time.Now().Add(-100 * time.Hour).Truncate(time.Second)
-	fixes := func(tr truck, from, n int) service.PositionBatch {
-		b := service.PositionBatch{TenantID: tr.tenant, DriverID: tr.driver, DriverName: "Driver", DeviceID: "phone-" + tr.driver.String()}
+	fixes := func(tr truck, from, n int) tracking.Batch {
+		b := tracking.Batch{TenantID: tr.tenant, DriverID: tr.driver, DriverName: "Driver", DeviceID: "phone-" + tr.driver.String()}
 		for i := from; i < from+n; i++ {
 			speed := float64(i % 90)
-			b.Pings = append(b.Pings, service.Ping{
+			b.Fixes = append(b.Fixes, tracking.Fix{
 				ClientID: uuid.NewString(), ShipmentID: tr.shipment, Lat: 9 - float64(i)*0.0001, Lng: 38.75,
 				Speed: &speed, RecordedAt: start.Add(time.Duration(i) * time.Minute),
 			})
@@ -55,10 +55,10 @@ func TestPositionsInBatches(t *testing.T) {
 	// The later sync first, as when a queue hands them out of order; and one
 	// whose load has been deleted since.
 	gone := fixes(truck{trucks[0].tenant, trucks[0].driver, uuid.New()}, 900, 1)
-	syncs := []service.PositionBatch{fixes(trucks[0], 20, 10), fixes(trucks[1], 0, 5), gone, fixes(trucks[0], 0, 20)}
+	syncs := []tracking.Batch{fixes(trucks[0], 20, 10), fixes(trucks[1], 0, 5), gone, fixes(trucks[0], 0, 20)}
 	check := func(what string) {
 		t.Helper()
-		errs := tracking.StorePositions(ctx, syncs)
+		errs := positions.Store(ctx, syncs)
 		for i, err := range errs {
 			if (err != nil) != (i == 2) {
 				t.Errorf("%s: sync %d: %v", what, i, err)
@@ -76,7 +76,7 @@ func TestPositionsInBatches(t *testing.T) {
 
 	// One phone with more than a statement holds, in a transaction of its own.
 	many := fixes(trucks[1], 5, 5500)
-	for i, err := range tracking.StorePositions(ctx, []service.PositionBatch{fixes(trucks[0], 30, 1), many, fixes(trucks[0], 31, 1)}) {
+	for i, err := range positions.Store(ctx, []tracking.Batch{fixes(trucks[0], 30, 1), many, fixes(trucks[0], 31, 1)}) {
 		if err != nil {
 			t.Errorf("sync %d: %v", i, err)
 		}
@@ -87,11 +87,11 @@ func TestPositionsInBatches(t *testing.T) {
 
 	// Workers given the same syncs, in different orders, don't deadlock.
 	var wg sync.WaitGroup
-	same := []service.PositionBatch{fixes(trucks[0], 40, 200), fixes(trucks[1], 6000, 200)}
+	same := []tracking.Batch{fixes(trucks[0], 40, 200), fixes(trucks[1], 6000, 200)}
 	for range 4 {
-		for _, order := range [][]service.PositionBatch{{same[0], same[1]}, {same[1], same[0]}} {
+		for _, order := range [][]tracking.Batch{{same[0], same[1]}, {same[1], same[0]}} {
 			wg.Go(func() {
-				for i, err := range tracking.StorePositions(ctx, order) {
+				for i, err := range positions.Store(ctx, order) {
 					if err != nil {
 						t.Errorf("at once, sync %d: %v", i, err)
 					}
@@ -107,7 +107,7 @@ func TestPositionsInBatches(t *testing.T) {
 	// When the database is what fails, every sync is to be tried again.
 	stopped, cancel := context.WithCancel(ctx)
 	cancel()
-	for i, err := range tracking.StorePositions(stopped, syncs[:2]) {
+	for i, err := range positions.Store(stopped, syncs[:2]) {
 		if err == nil {
 			t.Errorf("sync %d counted as stored without the database", i)
 		}

@@ -3,7 +3,7 @@
 -- name: ListShipmentDocuments :many
 SELECT * FROM shipment_documents
 WHERE tenant_id = $1 AND shipment_id = $2
-ORDER BY created_at DESC;
+ORDER BY created_at DESC, id;
 
 -- name: GetShipmentDocument :one
 SELECT * FROM shipment_documents

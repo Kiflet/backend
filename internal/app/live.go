@@ -10,7 +10,7 @@ import (
 
 	"github.com/kiflet/backend/internal/platform/config"
 	"github.com/kiflet/backend/internal/platform/database"
-	"github.com/kiflet/backend/internal/service"
+	"github.com/kiflet/backend/internal/platform/live"
 	"github.com/kiflet/backend/pkg/logger"
 	"github.com/kiflet/backend/pkg/retry"
 )
@@ -27,13 +27,14 @@ const maxNotify = 7900
 // Every role publishes them; the web processes, where dashboards connect,
 // run it to listen.
 type liveUpdates interface {
-	service.Publisher
+	live.Carrier
 	Run(ctx context.Context)
 }
 
 // newLive is through RabbitMQ or Postgres, as the settings say.
 func newLive(cfg config.Queues, conns *connections, hub watchedHub, log *slog.Logger) liveUpdates {
 	if cfg.Live == config.Queue {
+		hub.Lost() // until Run asks RabbitMQ for them
 		return &brokerLive{broker: conns.broker, hub: hub, log: log}
 	}
 	return &liveRelay{pool: conns.raw, direct: conns.direct, hub: hub, log: log}

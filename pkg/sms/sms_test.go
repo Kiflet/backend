@@ -1,194 +1,80 @@
 package sms
 
 import (
+	"errors"
+	"strings"
 	"testing"
+	"time"
 
+	"github.com/kiflet/backend/pkg/console"
 	"github.com/kiflet/backend/pkg/logger"
 )
 
-func TestNormalizeEthiopianPhone(t *testing.T) {
-	tests := []struct {
-		name      string
-		input     string
-		expected  string
-		expectErr error
-	}{
-		{
-			name:      "already normalized with +251 prefix",
-			input:     "+251912345678",
-			expected:  "+251912345678",
-			expectErr: nil,
-		},
-		{
-			name:      "251 prefix needs + prefix",
-			input:     "251912345678",
-			expected:  "+251912345678",
-			expectErr: nil,
-		},
-		{
-			name:      "local format 09XXXXXXXX",
-			input:     "0912345678",
-			expected:  "+251912345678",
-			expectErr: nil,
-		},
-		{
-			name:      "local format 07XXXXXXXX",
-			input:     "0712345678",
-			expected:  "+251712345678",
-			expectErr: nil,
-		},
-		{
-			name:      "without leading 0 - 9XXXXXXX",
-			input:     "912345678",
-			expected:  "+251912345678",
-			expectErr: nil,
-		},
-		{
-			name:      "without leading 0 - 7XXXXXXX",
-			input:     "712345678",
-			expected:  "+251712345678",
-			expectErr: nil,
-		},
-		{
-			name:      "empty string",
-			input:     "",
-			expected:  "",
-			expectErr: ErrInvalidPhone,
-		},
-		{
-			name:      "invalid format - too short",
-			input:     "123",
-			expected:  "",
-			expectErr: ErrInvalidPhone,
-		},
-		{
-			name:      "invalid format - wrong prefix",
-			input:     "+1234567890123",
-			expected:  "",
-			expectErr: ErrInvalidPhone,
-		},
-		{
-			name:      "invalid +251 format - wrong length",
-			input:     "+25191234567",
-			expected:  "",
-			expectErr: ErrInvalidPhone,
-		},
-		{
-			name:      "invalid 251 format - wrong length",
-			input:     "25191234567",
-			expected:  "",
-			expectErr: ErrInvalidPhone,
-		},
-		{
-			name:      "invalid local format - wrong prefix",
-			input:     "0812345678",
-			expected:  "",
-			expectErr: ErrInvalidPhone,
-		},
-		{
-			name:      "invalid short format - wrong digit",
-			input:     "812345678",
-			expected:  "",
-			expectErr: ErrInvalidPhone,
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			result, err := NormalizeEthiopianPhone(tt.input)
-			if err != tt.expectErr {
-				t.Errorf("NormalizeEthiopianPhone(%q) error = %v, want %v", tt.input, err, tt.expectErr)
-			}
-			if result != tt.expected {
-				t.Errorf("NormalizeEthiopianPhone(%q) = %q, want %q", tt.input, result, tt.expected)
-			}
-		})
+func TestInternational(t *testing.T) {
+	for _, tt := range []struct{ number, want string }{
+		{"+251912345678", "+251912345678"},
+		{"251912345678", "+251912345678"},
+		{"0912345678", "+251912345678"},
+		{"0712345678", "+251712345678"},
+		{"912345678", "+251912345678"},
+		{"712345678", "+251712345678"},
+		{"", ""},
+		{"123", ""},
+		{"+1234567890123", ""},
+		{"+25191234567", ""},
+		{"25191234567", ""},
+		{"0812345678", ""},
+		{"812345678", ""},
+	} {
+		got, err := international(tt.number)
+		if got != tt.want || (tt.want == "") != errors.Is(err, ErrInvalidPhone) {
+			t.Errorf("%q: %q, %v; want %q", tt.number, got, err, tt.want)
+		}
 	}
 }
 
-func TestNewProvider_EthioTelecom(t *testing.T) {
-	log := logger.Discard()
-
-	cfg := Config{
-		Provider:             ProviderEthioTelecom,
-		EthioTelecomAPIURL:   "https://api.example.com",
-		EthioTelecomAPIKey:   "test_key",
-		EthioTelecomSenderID: "SENDER",
-	}
-
-	provider, err := NewProvider(cfg, log)
-	if err != nil {
-		t.Fatalf("NewProvider() error = %v", err)
-	}
-	if provider == nil {
-		t.Fatal("NewProvider() returned nil provider")
-	}
-	if provider.Name() != "ethiotelecom" {
-		t.Errorf("provider.Name() = %q, want %q", provider.Name(), "ethiotelecom")
-	}
-}
-
-func TestNewProvider_EthioTelecomMissingConfig(t *testing.T) {
-	log := logger.Discard()
-
-	tests := []struct {
-		name   string
-		config Config
+func TestNew(t *testing.T) {
+	account := EthioTelecomConfig{URL: "https://sms.example.com", APIKey: "key", SenderID: "KIFLET"}
+	for name, tt := range map[string]struct {
+		cfg  Config
+		want string
 	}{
-		{
-			name: "missing APIURL",
-			config: Config{
-				Provider:           ProviderEthioTelecom,
-				EthioTelecomAPIKey: "test_key",
-			},
-		},
-		{
-			name: "missing APIKey",
-			config: Config{
-				Provider:           ProviderEthioTelecom,
-				EthioTelecomAPIURL: "https://api.example.com",
-			},
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			_, err := NewProvider(tt.config, log)
+		"the gateway":             {Config{Provider: "ethiotelecom", EthioTelecom: account}, "ethiotelecom"},
+		"the stand-in":            {Config{Provider: "mock"}, "mock"},
+		"the gateway, no address": {Config{Provider: "ethiotelecom", EthioTelecom: EthioTelecomConfig{APIKey: "key"}}, ""},
+		"the gateway, no key":     {Config{Provider: "ethiotelecom", EthioTelecom: EthioTelecomConfig{URL: account.URL}}, ""},
+		"one there isn't":         {Config{Provider: "pigeon"}, ""},
+	} {
+		p, err := New(tt.cfg, logger.Discard())
+		if tt.want == "" {
 			if err == nil {
-				t.Error("NewProvider() expected error for missing config, got nil")
+				t.Errorf("%s: accepted", name)
 			}
-		})
+			continue
+		}
+		if err != nil || p.Name() != tt.want {
+			t.Errorf("%s: %v, %v", name, p, err)
+		}
 	}
 }
 
-func TestNewProvider_Mock(t *testing.T) {
-	log := logger.Discard()
-
-	cfg := Config{
-		Provider: ProviderMock,
+func TestMock(t *testing.T) {
+	out := console.New(nil, time.Now)
+	m := NewMock(out)
+	first, err := m.Send(t.Context(), "0912345678", "Your code is 482913.")
+	if err != nil || !strings.HasPrefix(first, "mock-") {
+		t.Fatalf("%q, %v", first, err)
 	}
-
-	provider, err := NewProvider(cfg, log)
-	if err != nil {
-		t.Fatalf("NewProvider() error = %v", err)
+	if it, ok := out.Last("sms", "0912345678"); !ok || it.Body != "Your code is 482913." || it.At.IsZero() {
+		t.Errorf("printed %+v", it)
 	}
-	if provider == nil {
-		t.Fatal("NewProvider() returned nil provider")
+	if second, err := m.Send(t.Context(), "0912345678", "Again."); err != nil || second == first {
+		t.Errorf("a second message has the first's ID: %q, %v", second, err)
 	}
-	if provider.Name() != "mock" {
-		t.Errorf("provider.Name() = %q, want %q", provider.Name(), "mock")
+	if _, err := m.Send(t.Context(), "invalid", "No."); !errors.Is(err, ErrRejected) || !errors.Is(err, ErrInvalidPhone) {
+		t.Errorf("to a number that can't be one: %v", err)
 	}
-}
-
-func TestNewProvider_UnknownProvider(t *testing.T) {
-	log := logger.Discard()
-
-	cfg := Config{
-		Provider: ProviderType("unknown"),
-	}
-
-	_, err := NewProvider(cfg, log)
-	if err == nil {
-		t.Error("NewProvider() expected error for unknown provider, got nil")
+	if n := len(out.Items()); n != 2 {
+		t.Errorf("printed %d messages, want 2", n)
 	}
 }

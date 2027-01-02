@@ -274,6 +274,7 @@ flowchart TD
   MS[messaging] --> FL
   MS --> SH
   DS[driversync] --> SH
+  DS --> FL
   DS --> PD
   DS --> TR
   DS --> MS
@@ -299,17 +300,17 @@ flowchart TD
 | shipments | `shipments`, `shipment_events` (append-only), `shipment_documents`, `shipment_charges` | `shipment.booked`, `.assigned`, `.status_changed`, `.delivered`, `.cancelled` | `proof.recorded`, `sms.status_reported` |
 | proof | `proof_of_deliveries`, `pod_media` (each file, with when and where it was taken), `uploads` (presigned uploads not yet used) | `proof.recorded`, `proof.reviewed` | |
 | tracking | `tracking_events` (partitioned; `mocked` marks a position from a mock location), `driver_positions` | `tracking.position_stored`, `.stop_started`, `.off_route`, `.arrived_near`, `.driver_seen` | `tracking.positions` (commands) |
-| alerts | `alerts`, `alert_rules` | `alert.raised`, `alert.resolved` | shipment, tracking and fleet events; `jobs.alerts.*` |
+| alerts | `alerts`, `alert_rules`; of `users`, which alerts each person gets copies of and has seen | `alert.raised`, `alert.resolved` | shipment, tracking and fleet events; `jobs.alerts.*` |
 | notify | `sms_messages`, `sms_opt_outs`, `emails`, `push_tokens` | `sms.status_reported`, `sms.inbound` | `notify.code`, `notify.sms`, `notify.email`; shipment events and `broadcast.sent`, through `notify.push` |
-| messaging | `broadcasts`, `broadcast_recipients`; messages between a driver and the office are shipment events (`shipment_events`), written through shipments | `message.sent` | |
-| driversync | `driver_feed`, `driver_feed_heads`, `driver_devices`, `driver_diagnostics`, `sync_metadata` | | shipment events and `message.sent`, within their transactions (section 11, "The driver sync") |
+| messaging | `broadcasts`, `broadcast_recipients`; messages between a driver and the office are shipment events (`shipment_events`), written through shipments | `broadcast.sent` | |
+| driversync | `driver_feed`, `driver_feed_heads`, `driver_devices`, `driver_diagnostics`, `sync_metadata` | | shipment events and `broadcast.sent`, within their transactions (section 11, "The driver sync") |
 | customer | none: the link and the answer are part of the shipment | shipment events (`shipment.customer_confirmed`, `.customer_issue`) | |
 | billing | `invoices`, `invoice_counters`, `payments`, `billing_notices` | `billing.invoice_issued`, `.paid`, `.standing_changed` | `jobs.billing.*` |
 | integrations | `api_keys`, `webhook_endpoints`, `webhook_deliveries` | | shipment events (delivered as webhooks) |
 | reports | read models (materialised views) | | `jobs.reports.refresh` |
 | support | `support_tickets`, `support_messages` | `support.message` | |
 | audit | `audit_logs` (append-only) | | `audit.*` |
-| data | | | `jobs.retention`, `data.export_requested` |
+| data | none: each module removes its own part when data asks it to | | `jobs.retention`, `data.export_requested` |
 
 ### Inside a module
 
@@ -373,8 +374,8 @@ its own database without untangling joins.
   database had at the check before. When it hasn't, or a read fails there,
   the main database answers.
 - **Append-only tables:** `shipment_events` and `audit_logs` keep their
-  triggers that reject UPDATE, DELETE and TRUNCATE. Purges run in
-  `purgeTx`, as today.
+  triggers that reject UPDATE, DELETE and TRUNCATE. Only the data module's
+  transactions may (`data/app/app.go`, `forgetting`).
 - **Migrations:** goose, run by `server migrate` as a one-off container before
   a deploy, not at API start (several replicas must not race). Each
   migration is rerunnable and backwards-compatible with the version
@@ -480,7 +481,7 @@ What Garage does not do, and what covers it:
   2026-12-27). A file leaves the off-site bucket once no backup lists it.
   `scripts/restore.sh` makes the app's bucket what a list says. The app
   never deletes a POD file except through retention and company deletion
-  (`purgeTx`), and those are logged.
+  (the data module), and those are logged.
 - **Not a backup of itself.** Replication protects against a disk or a VM,
   not against the site. Database backups and archived WAL therefore go to
   the off-site bucket, as `docs/deploy.md` describes today, never only to
@@ -600,7 +601,7 @@ flowchart LR
 ## 7. Redis
 
 Redis counts what every instance must count together: requests, against the
-rate limits (`internal/web/limits.go`), by address and by account. It holds
+rate limits (`internal/http/server/limits.go`), by address and by account. It holds
 nothing else. Without it each instance counts by itself, and nothing is lost,
 so one node is enough.
 
@@ -722,7 +723,10 @@ the routing keys of the tenants whose dashboards are connected to it. A
 message names what changed (`shipment`, `alert`, `payment`) and the IDs;
 the page refetches the parts it shows. Those go at once. Where the trucks
 are goes every five seconds, one `locations` message a company with every
-truck that moved, however many phones synced. Live messages carry no data a user
+truck that moved, however many phones synced. A dashboard's connection opens
+once its replica's queue has its company's key, since the page fetches what it
+shows at that moment and counts on hearing of whatever changes after it. Live
+messages carry no data a user
 of that tenant couldn't read anyway, and are dropped rather than queued for
 long, because the page catches up on its next fetch.
 

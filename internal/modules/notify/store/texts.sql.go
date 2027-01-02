@@ -198,6 +198,25 @@ func (q *Queries) CountTexts(ctx context.Context, tenantID *uuid.UUID) (int64, e
 	return count, err
 }
 
+const countWaitingTexts = `-- name: CountWaitingTexts :one
+SELECT COUNT(*)::bigint AS waiting, COALESCE(EXTRACT(EPOCH FROM now() - MIN(created_at)), 0)::float8 AS oldest_seconds
+FROM sms_messages WHERE status = 'queued'
+`
+
+type CountWaitingTextsRow struct {
+	Waiting       int64   `db:"waiting" json:"waiting"`
+	OldestSeconds float64 `db:"oldest_seconds" json:"oldest_seconds"`
+}
+
+// tenant: none, the figures of the whole platform.
+// Read off the partial index of the queue, so it is cheap to run every minute.
+func (q *Queries) CountWaitingTexts(ctx context.Context) (CountWaitingTextsRow, error) {
+	row := q.db.QueryRow(ctx, countWaitingTexts)
+	var i CountWaitingTextsRow
+	err := row.Scan(&i.Waiting, &i.OldestSeconds)
+	return i, err
+}
+
 const deleteOldTexts = `-- name: DeleteOldTexts :exec
 DELETE FROM sms_messages WHERE created_at < $1
 `
@@ -224,6 +243,7 @@ type DueTextsParams struct {
 // tenant: none, the outbound queue, which sends every company's texts.
 // Texts due to be sent, for the sweeper to hand to RabbitMQ: retries whose
 // time has come, and any whose message was lost. codes as in ClaimTexts.
+// order: any, among those due at one moment: each is sent on its own.
 func (q *Queries) DueTexts(ctx context.Context, arg DueTextsParams) ([]uuid.UUID, error) {
 	rows, err := q.db.Query(ctx, dueTexts, arg.Codes, arg.Most)
 	if err != nil {
@@ -270,7 +290,7 @@ SELECT m.id, m.tenant_id, m.shipment_id, m.direction, m.phone, m.body, m.purpose
 FROM sms_messages m
 LEFT JOIN shipments s ON s.id = m.shipment_id AND s.tenant_id = m.tenant_id
 WHERE m.tenant_id = $1
-ORDER BY m.created_at DESC
+ORDER BY m.created_at DESC, m.id
 LIMIT $3 OFFSET $2
 `
 

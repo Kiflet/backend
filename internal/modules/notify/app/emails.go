@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 	netmail "net/mail"
 	"time"
@@ -91,7 +92,7 @@ func (e *Emails) Deliver(ctx context.Context, ids []uuid.UUID) error {
 }
 
 func (e *Emails) sendDue(ctx context.Context) {
-	err := sendDue(ctx, func(ctx context.Context) ([]store.Email, error) {
+	err := work.SendDue(ctx, func(ctx context.Context) ([]store.Email, error) {
 		return e.q.ClaimEmails(ctx, claimBatch)
 	}, e.sendAll)
 	if err != nil {
@@ -116,7 +117,7 @@ func (e *Emails) handBack(ctx context.Context, emails []store.Email) {
 	for i, m := range emails {
 		ids[i] = m.ID
 	}
-	if err := handBack(ctx, e.q.ReleaseEmails, ids); err != nil {
+	if err := work.HandBack(ctx, e.q.ReleaseEmails, ids); err != nil {
 		e.log.WarnContext(ctx, "hand back claimed email", logger.Err(err), slog.Int("emails", len(ids)))
 	}
 }
@@ -135,13 +136,13 @@ func (e *Emails) send(ctx context.Context, m store.Email) {
 	case again:
 		outcome = outcomeRetry
 		err = e.q.RetryEmail(ctx, store.RetryEmailParams{
-			ID: m.ID, LastError: new(domain.Cut(failure.Error(), errorLength)), NextAttemptAt: e.now().Add(wait),
+			ID: m.ID, LastError: new(domain.Reason(failure.Error())), NextAttemptAt: e.now().Add(wait),
 		})
 	default:
 		outcome = outcomeFailed
 		e.log.WarnContext(ctx, "an email failed for good", logger.Err(failure), purpose)
 		err = e.q.MarkEmailFailed(ctx, store.MarkEmailFailedParams{
-			ID: m.ID, LastError: new(domain.Cut(failure.Error(), errorLength)),
+			ID: m.ID, LastError: new(domain.Reason(failure.Error())),
 		})
 	}
 	metrics.Messages.WithLabelValues("email", provider, outcome).Inc()
@@ -166,4 +167,13 @@ func (e *Emails) RequeueStuck(ctx context.Context) error { return e.q.RequeueStu
 // DeleteOld deletes the email written before a time.
 func (e *Emails) DeleteOld(ctx context.Context, before time.Time) error {
 	return e.q.DeleteOldEmails(ctx, before)
+}
+
+// Waiting is how much email waits to be sent, and for how long the oldest has.
+func (e *Emails) Waiting(ctx context.Context) (emails int, oldest time.Duration, err error) {
+	row, err := e.q.CountWaitingEmails(ctx)
+	if err != nil {
+		return 0, 0, fmt.Errorf("count the email that waits: %w", err)
+	}
+	return int(row.Waiting), time.Duration(row.OldestSeconds * float64(time.Second)), nil
 }

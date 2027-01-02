@@ -91,6 +91,9 @@ func (a Actor) CanManageCompany() bool { return domain.CanManageCompany(a.Role) 
 // IsPlatformAdmin reports whether the platform's operator acted.
 func (a Actor) IsPlatformAdmin() bool { return a.Role == domain.RolePlatformAdmin }
 
+// CompanyRoles are the roles that see a company's billing, and its live updates.
+var CompanyRoles = domain.CompanyRoles
+
 // Where an action came from, matching the shipment_events check
 // constraint.
 const (

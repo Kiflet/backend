@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	"fmt"
 	"time"
 
 	"github.com/google/uuid"
@@ -65,4 +66,13 @@ func (t *Texts) RequeueStuck(ctx context.Context) error { return t.q.RequeueStuc
 // since before another that never found theirs.
 func (t *Texts) DeleteOld(ctx context.Context, before, reportsBefore time.Time) error {
 	return errors.Join(t.q.DeleteOldTexts(ctx, before), t.q.DeleteOldEarlyTextReports(ctx, reportsBefore))
+}
+
+// Waiting is how many texts wait to be sent, and for how long the oldest has.
+func (t *Texts) Waiting(ctx context.Context) (texts int, oldest time.Duration, err error) {
+	row, err := t.q.CountWaitingTexts(ctx)
+	if err != nil {
+		return 0, 0, fmt.Errorf("count the texts that wait: %w", err)
+	}
+	return int(row.Waiting), time.Duration(row.OldestSeconds * float64(time.Second)), nil
 }

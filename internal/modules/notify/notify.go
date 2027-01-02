@@ -15,6 +15,17 @@ import (
 	"github.com/google/uuid"
 )
 
+// Allowance is how many texts a company may send, in parts, which its plan says. It keeps an
+// account from sending spam at the platform's expense. A company that pays has no limit but
+// the hour's: what it sends beyond its month is billed.
+type Allowance struct {
+	PerHour int64
+	// Trial is how many a company on its free trial may send in all, since
+	// TrialSince; none for one that pays.
+	Trial      int64
+	TrialSince time.Time
+}
+
 // PushKind is what a push is about: its data's "type", which the app opens the
 // load or the messages by.
 type PushKind string
@@ -34,17 +45,6 @@ const (
 	ChannelWork     = "work"
 	ChannelMessages = "messages"
 )
-
-// BroadcastSent is the event of a message to every driver on the road, and
-// Broadcast its payload.
-const BroadcastSent = "broadcast.sent"
-
-// Broadcast says whom a message went to; its words stay out of the broker.
-type Broadcast struct {
-	BroadcastID string   `json:"broadcast_id"`
-	SenderID    string   `json:"sender_id"`
-	DriverIDs   []string `json:"driver_ids"`
-}
 
 // Event is a change on the bus, as RabbitMQ carries it.
 type Event struct {

@@ -4,12 +4,16 @@ package integration
 
 import (
 	"encoding/json"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/kiflet/backend/internal/service"
+	trackingapp "github.com/kiflet/backend/internal/modules/tracking/app"
+	"github.com/kiflet/backend/internal/platform/api"
+	"github.com/kiflet/backend/pkg/broker"
+	"github.com/kiflet/backend/pkg/logger"
 )
 
 // TestTwoInstances (FR-005, FR-027; audit O4): two instances of the app
@@ -21,7 +25,6 @@ func TestTwoInstances(t *testing.T) {
 	other := first.company("Other Freight")
 
 	mine, theirs := office.live(), other.live()
-	time.Sleep(200 * time.Millisecond) // the hub registers both
 
 	// Signed in on the first, working on the second: the session is the
 	// database's, not an instance's.
@@ -47,6 +50,33 @@ func TestTwoInstances(t *testing.T) {
 	}
 }
 
+// TestLiveFromTheStart (FR-027): the page fetches what it shows once its socket opens,
+// so an update sent the moment it has must reach it, on a company's first dashboard
+// too, whose updates this instance hadn't asked RabbitMQ for until then.
+func TestLiveFromTheStart(t *testing.T) {
+	e := newEnv(t, withRabbitMQ(rabbitURL(t)))
+	elsewhere, err := broker.Dial(t.Context(), rabbitURL(t), logger.Discard())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer elsewhere.Close()
+	for i := range 5 {
+		office := e.company(fmt.Sprintf("First Look Freight %d", i))
+		live := office.live()
+		if err := elsewhere.PublishLive(t.Context(), office.tenant(), []byte(`{"type":"shipment","data":{"id":"first"}}`)); err != nil {
+			t.Fatal(err)
+		}
+		select {
+		case got := <-live:
+			if got != "shipment first" {
+				t.Errorf("company %d: the first update is %q", i, got)
+			}
+		case <-time.After(5 * time.Second):
+			t.Errorf("company %d: what changed as its first dashboard opened never reached it", i)
+		}
+	}
+}
+
 // TestLiveUpdatesByRole (FR-004, FR-027; audit P1): a payment's live update
 // reaches the company's admins and not its dispatchers, who still get the
 // shipments'.
@@ -56,7 +86,6 @@ func TestLiveUpdatesByRole(t *testing.T) {
 	dispatcher := admin.dispatcher()
 
 	adminLive, dispatcherLive := admin.live(), dispatcher.live()
-	time.Sleep(200 * time.Millisecond) // the hub registers both
 
 	// A payment declined at the checkout, then a load booked.
 	invoiceID := admin.choose("business", "monthly")
@@ -108,19 +137,18 @@ func TestLivePositions(t *testing.T) {
 	now := time.Now().Truncate(time.Second)
 	send := func(i int, lat float64, at time.Time) {
 		t.Helper()
-		resp, _ := phones[i].sync(service.SyncRequest{Locations: []service.SyncLocation{{ClientID: clientID(), ShipmentID: loads[i], Lat: lat, Lng: 38.75, RecordedAt: at}}})
+		resp, _ := phones[i].sync(api.SyncRequest{Locations: []api.SyncLocation{{ClientId: clientID(), ShipmentId: loads[i], Lat: lat, Lng: 38.75, RecordedAt: at}}})
 		if resp.LocationsStored != 1 {
 			t.Fatalf("%d positions stored, want 1", resp.LocationsStored)
 		}
 	}
 	mine, theirs := office.liveRaw(), other.liveRaw()
-	time.Sleep(200 * time.Millisecond) // the hub registers both
 
 	send(0, 9.01, now.Add(-2*time.Minute))
 	send(0, 9.02, now.Add(-time.Minute))
 	send(1, 8.95, now.Add(-time.Minute))
 	send(0, 9.50, now.Add(-time.Hour))
-	e.svc.Tracking.PublishMoved()
+	e.app.Live.Publish(t.Context())
 
 	// The updates' own clock may tick between two syncs, so take them until
 	// both trucks are where they should be; an update never moves one back.
@@ -135,7 +163,7 @@ func TestLivePositions(t *testing.T) {
 			var m struct {
 				Type string `json:"type"`
 				Data struct {
-					Drivers []service.LivePosition `json:"drivers"`
+					Drivers []trackingapp.Truck `json:"drivers"`
 				} `json:"data"`
 			}
 			if err := json.Unmarshal(raw, &m); err != nil {

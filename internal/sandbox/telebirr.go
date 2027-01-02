@@ -6,7 +6,8 @@ package sandbox
 //	POST /telebirr/payment/v1/token                X-APP-Key, {"appSecret"}
 //	                                               → {"token", "effectiveDate", "expirationDate"}
 //	POST /telebirr/payment/v1/merchant/preOrder    X-APP-Key, Authorization: <token>, a signed request
-//	                                               → {"result": "SUCCESS", "code": "0", "biz_content": {"prepay_id", …}}
+//	                                               → {"result": "SUCCESS", "code": "0",
+//	                                                  "biz_content": {"prepay_id", …}}
 //	POST /telebirr/payment/v1/merchant/queryOrder  the same → {"biz_content": {"order_status", …}}
 //	GET  /telebirr/checkout?<signed order>         the payer's page, asking for their number and PIN
 //
@@ -24,6 +25,7 @@ package sandbox
 // codes, and notifications tried 4 times.
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"maps"
@@ -67,7 +69,17 @@ const (
 	orderExpired   = "Expired"
 )
 
-const telebirrTokenLife = time.Hour
+const (
+	telebirrTokenLife = time.Hour
+	// clockDrift is how far off a request's time may be.
+	clockDrift = 5 * time.Minute
+	// nonceLife is how long a nonce_str can't be used again.
+	nonceLife = 15 * time.Minute
+	// compactTime is how the providers write a time.
+	compactTime = "20060102150405"
+	// notificationTries is how many times Kiflet is told how an order ended.
+	notificationTries = 4
+)
 
 // eat is Ethiopian time, telebirr's clock.
 var eat = time.FixedZone("EAT", 3*60*60)
@@ -112,76 +124,118 @@ func (s *Sandbox) telebirrToken(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	token := s.issueToken(s.tbTokens, telebirrTokenLife)
-	now := time.Now().In(eat)
+	now := s.now().In(eat)
 	note(r, "signed in for %s", telebirrTokenLife)
 	writeJSON(w, http.StatusOK, map[string]string{
-		"token": token, "effectiveDate": now.Format("20060102150405"),
-		"expirationDate": now.Add(telebirrTokenLife).Format("20060102150405"),
+		"token": token, "effectiveDate": now.Format(compactTime),
+		"expirationDate": now.Add(telebirrTokenLife).Format(compactTime),
 	})
+}
+
+// signedCall is one of Kiflet's API calls.
+type signedCall struct {
+	Timestamp string         `json:"timestamp"`
+	NonceStr  string         `json:"nonce_str"`
+	Method    string         `json:"method"`
+	Version   string         `json:"version"`
+	Biz       map[string]any `json:"biz_content"`
+	Sign      string         `json:"sign"`
+	SignType  string         `json:"sign_type"`
+}
+
+// refusal is why the gateway turns a call down.
+type refusal struct {
+	status    int
+	code, msg string
+}
+
+func refuse(status int, code, format string, args ...any) *refusal {
+	return &refusal{status: status, code: code, msg: fmt.Sprintf(format, args...)}
+}
+
+func badRequest(format string, args ...any) *refusal {
+	return refuse(http.StatusBadRequest, "40001", format, args...)
 }
 
 // signedRequest reads one of Kiflet's API calls and checks it: the app key
 // and token, then the method, the time, the nonce and the signature. It
 // answers a call that fails a check, and returns biz_content otherwise.
 func (s *Sandbox) signedRequest(w http.ResponseWriter, r *http.Request, method string) (map[string]string, bool) {
-	refuse := func(status int, code, format string, args ...any) (map[string]string, bool) {
-		msg := fmt.Sprintf(format, args...)
-		note(r, "refused: %s", msg)
-		telebirrError(w, status, code, msg)
+	var biz map[string]string
+	no := s.checkLogin(r)
+	if no == nil {
+		var c signedCall
+		if !readJSON(w, r, &c) {
+			return nil, false
+		}
+		if biz, no = c.biz(); no == nil {
+			no = s.checkCall(c, biz, method)
+		}
+	}
+	if no != nil {
+		note(r, "refused: %s", no.msg)
+		telebirrError(w, no.status, no.code, no.msg)
 		return nil, false
 	}
+	return biz, true
+}
+
+// checkLogin checks a call's app key and token.
+func (s *Sandbox) checkLogin(r *http.Request) *refusal {
 	if r.Header.Get("X-APP-Key") != s.cfg.Telebirr.FabricAppID {
 		return refuse(http.StatusUnauthorized, "40100", "X-APP-Key is not a fabric app ID")
 	}
 	if !s.validToken(s.tbTokens, r.Header.Get("Authorization")) {
 		return refuse(http.StatusUnauthorized, "40101", "the token is unknown or has expired")
 	}
-	var req struct {
-		Timestamp string         `json:"timestamp"`
-		NonceStr  string         `json:"nonce_str"`
-		Method    string         `json:"method"`
-		Version   string         `json:"version"`
-		Biz       map[string]any `json:"biz_content"`
-		Sign      string         `json:"sign"`
-		SignType  string         `json:"sign_type"`
-	}
-	if !readJSON(w, r, &req) {
-		return nil, false
-	}
-	biz := map[string]string{}
-	for k, v := range req.Biz {
+	return nil
+}
+
+// biz is a call's biz_content, which holds nothing but strings.
+func (c signedCall) biz() (map[string]string, *refusal) {
+	out := map[string]string{}
+	for k, v := range c.Biz {
 		str, ok := v.(string)
 		if !ok {
-			return refuse(http.StatusBadRequest, "40001", "biz_content.%s is not a string", k)
+			return nil, badRequest("biz_content.%s is not a string", k)
 		}
-		biz[k] = str
+		out[k] = str
 	}
-	ts, err := strconv.ParseInt(req.Timestamp, 10, 64)
+	return out, nil
+}
+
+// checkCall checks what a call says, and that Kiflet signed it.
+func (s *Sandbox) checkCall(c signedCall, biz map[string]string, method string) *refusal {
+	at, err := strconv.ParseInt(c.Timestamp, 10, 64)
 	switch {
-	case req.Method != method:
-		return refuse(http.StatusBadRequest, "40001", "method is %q; this is %s", req.Method, method)
-	case req.Version != "1.0":
-		return refuse(http.StatusBadRequest, "40001", "version is %q, want 1.0", req.Version)
-	case req.SignType != signType:
-		return refuse(http.StatusBadRequest, "40001", "sign_type is %q, want %s", req.SignType, signType)
-	case err != nil || time.Since(time.Unix(ts, 0)).Abs() > 5*time.Minute:
-		return refuse(http.StatusBadRequest, "40001", "timestamp %q isn't the time now in Unix seconds", req.Timestamp)
-	case req.NonceStr == "" || len(req.NonceStr) > 32:
-		return refuse(http.StatusBadRequest, "40001", "nonce_str must be 1 to 32 characters")
+	case c.Method != method:
+		return badRequest("method is %q; this is %s", c.Method, method)
+	case c.Version != "1.0":
+		return badRequest("version is %q, want 1.0", c.Version)
+	case c.SignType != signType:
+		return badRequest("sign_type is %q, want %s", c.SignType, signType)
+	case err != nil || s.now().Sub(time.Unix(at, 0)).Abs() > clockDrift:
+		return badRequest("timestamp %q isn't the time now in Unix seconds", c.Timestamp)
+	case c.NonceStr == "" || len(c.NonceStr) > 32:
+		return badRequest("nonce_str must be 1 to 32 characters")
 	}
 	fields := maps.Clone(biz)
-	fields["timestamp"], fields["nonce_str"], fields["method"], fields["version"] = req.Timestamp, req.NonceStr, req.Method, req.Version
-	if !verify(s.cfg.Telebirr.MerchantKey, fields, req.Sign) {
-		return refuse(http.StatusBadRequest, "40002", "the signature doesn't match: sign every field but sign and sign_type, "+
-			"biz_content's among them, as name=value sorted and joined with &, with the merchant's key (RSA-PSS, SHA-256)")
+	maps.Copy(fields, map[string]string{
+		"timestamp": c.Timestamp, "nonce_str": c.NonceStr, "method": c.Method, "version": c.Version,
+	})
+	if !verify(s.cfg.Telebirr.MerchantKey, fields, c.Sign) {
+		return refuse(http.StatusBadRequest, "40002", "the signature doesn't match: sign every field but sign and "+
+			"sign_type, biz_content's among them, as name=value sorted and joined with &, with the merchant's key "+
+			"(RSA-PSS, SHA-256)")
 	}
 	if biz["appid"] != s.cfg.Telebirr.MerchantAppID || biz["merch_code"] != s.cfg.Telebirr.MerchantCode {
-		return refuse(http.StatusBadRequest, "40003", "appid %q and merch_code %q aren't a merchant of this sandbox", biz["appid"], biz["merch_code"])
+		return refuse(http.StatusBadRequest, "40003", "appid %q and merch_code %q aren't a merchant of this sandbox",
+			biz["appid"], biz["merch_code"])
 	}
-	if !s.fresh(req.NonceStr) {
-		return refuse(http.StatusBadRequest, "40004", "nonce_str %q was used before", req.NonceStr)
+	if !s.fresh(c.NonceStr) {
+		return refuse(http.StatusBadRequest, "40004", "nonce_str %q was used before", c.NonceStr)
 	}
-	return biz, true
+	return nil
 }
 
 // fresh records a nonce_str, reporting false when it was used in the last
@@ -189,9 +243,9 @@ func (s *Sandbox) signedRequest(w http.ResponseWriter, r *http.Request, method s
 func (s *Sandbox) fresh(nonce string) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	now := time.Now()
+	now := s.now()
 	for n, at := range s.nonces {
-		if now.Sub(at) > 15*time.Minute {
+		if now.Sub(at) > nonceLife {
 			delete(s.nonces, n)
 		}
 	}
@@ -212,7 +266,7 @@ func (s *Sandbox) preOrder(w http.ResponseWriter, r *http.Request) {
 		telebirrError(w, http.StatusInternalServerError, "50000", "System busy, please try again later")
 		return
 	}
-	o, problem := newOrder(biz)
+	o, problem := newOrder(biz, s.now())
 	if problem != "" {
 		note(r, "refused: %s", problem)
 		telebirrError(w, http.StatusBadRequest, "40005", problem)
@@ -242,37 +296,66 @@ func (s *Sandbox) preOrder(w http.ResponseWriter, r *http.Request) {
 
 // newOrder checks a preOrder's biz_content, returning the order or what is
 // wrong with it.
-func newOrder(biz map[string]string) (*order, string) {
-	amount, amountErr := parseAmount(biz["total_amount"])
-	minutes, minutesErr := strconv.Atoi(strings.TrimSuffix(biz["timeout_express"], "m"))
-	switch {
-	case biz["trade_type"] != "Checkout":
-		return nil, fmt.Sprintf("trade_type is %q; the web checkout takes Checkout", biz["trade_type"])
-	case biz["business_type"] != "BuyGoods":
-		return nil, fmt.Sprintf("business_type is %q, want BuyGoods", biz["business_type"])
-	case biz["trans_currency"] != "ETB":
-		return nil, fmt.Sprintf("trans_currency is %q, want ETB", biz["trans_currency"])
-	case !lettersAndDigits(biz["merch_order_id"]) || len(biz["merch_order_id"]) > 64:
-		return nil, fmt.Sprintf("merch_order_id %q must be 1 to 64 letters and digits", biz["merch_order_id"])
-	case !titleText(biz["title"]):
-		return nil, fmt.Sprintf("title %q must be letters, digits and spaces, at most 512", biz["title"])
-	case amountErr != nil || amount <= 0:
-		return nil, fmt.Sprintf("total_amount %q is not an amount in birr with at most two decimals", biz["total_amount"])
-	case !strings.HasSuffix(biz["timeout_express"], "m") || minutesErr != nil || minutes < 1 || minutes > 120:
-		return nil, fmt.Sprintf("timeout_express %q is not minutes from 1m to 120m", biz["timeout_express"])
-	case !webURL(biz["notify_url"]):
-		return nil, fmt.Sprintf("notify_url %q is not an http or https URL", biz["notify_url"])
-	case biz["redirect_url"] != "" && !webURL(biz["redirect_url"]):
-		return nil, fmt.Sprintf("redirect_url %q is not an http or https URL", biz["redirect_url"])
+func newOrder(biz map[string]string, now time.Time) (*order, string) {
+	amount, badAmount := orderAmount(biz["total_amount"])
+	open, badTimeout := orderTimeout(biz["timeout_express"])
+	if problem := cmp.Or(badTerms(biz), badAmount, badTimeout, badAddress(biz)); problem != "" {
+		return nil, problem
 	}
-	now := time.Now()
 	return &order{
 		PrepayID: strings.ToLower(random(upperChars, 32)), MerchOrderID: biz["merch_order_id"],
 		AppID: biz["appid"], MerchCode: biz["merch_code"], Title: biz["title"], Amount: amount,
 		NotifyURL: biz["notify_url"], RedirectURL: biz["redirect_url"],
-		Created: now, Expires: now.Add(time.Duration(minutes) * time.Minute), Status: orderPending,
+		Created: now, Expires: now.Add(open), Status: orderPending,
 		request: signedText(biz),
 	}, ""
+}
+
+// orderAmount reads an order's amount, or says what is wrong with it.
+func orderAmount(s string) (santim int64, problem string) {
+	santim, err := parseAmount(s)
+	if err != nil || santim <= 0 {
+		return 0, fmt.Sprintf("total_amount %q is not an amount in birr with at most two decimals", s)
+	}
+	return santim, ""
+}
+
+// orderTimeout reads how long an order stays open, or says what is wrong with it.
+func orderTimeout(s string) (open time.Duration, problem string) {
+	number, inMinutes := strings.CutSuffix(s, "m")
+	minutes, err := strconv.Atoi(number)
+	if !inMinutes || err != nil || minutes < 1 || minutes > 120 {
+		return 0, fmt.Sprintf("timeout_express %q is not minutes from 1m to 120m", s)
+	}
+	return time.Duration(minutes) * time.Minute, ""
+}
+
+// badTerms says what is wrong with an order's kind, its ID or its title.
+func badTerms(biz map[string]string) string {
+	switch {
+	case biz["trade_type"] != "Checkout":
+		return fmt.Sprintf("trade_type is %q; the web checkout takes Checkout", biz["trade_type"])
+	case biz["business_type"] != "BuyGoods":
+		return fmt.Sprintf("business_type is %q, want BuyGoods", biz["business_type"])
+	case biz["trans_currency"] != "ETB":
+		return fmt.Sprintf("trans_currency is %q, want ETB", biz["trans_currency"])
+	case !lettersAndDigits(biz["merch_order_id"]) || len(biz["merch_order_id"]) > 64:
+		return fmt.Sprintf("merch_order_id %q must be 1 to 64 letters and digits", biz["merch_order_id"])
+	case !titleText(biz["title"]):
+		return fmt.Sprintf("title %q must be letters, digits and spaces, at most 512", biz["title"])
+	}
+	return ""
+}
+
+// badAddress says which of an order's addresses can't be called.
+func badAddress(biz map[string]string) string {
+	switch {
+	case !webURL(biz["notify_url"]):
+		return fmt.Sprintf("notify_url %q is not an http or https URL", biz["notify_url"])
+	case biz["redirect_url"] != "" && !webURL(biz["redirect_url"]):
+		return fmt.Sprintf("redirect_url %q is not an http or https URL", biz["redirect_url"])
+	}
+	return ""
 }
 
 func (s *Sandbox) queryOrder(w http.ResponseWriter, r *http.Request) {
@@ -307,7 +390,7 @@ func (s *Sandbox) queryOrder(w http.ResponseWriter, r *http.Request) {
 
 // expire closes an order whose time is up. s.mu must be held.
 func (s *Sandbox) expire(o *order) {
-	if o.Status == orderPending && time.Now().After(o.Expires) {
+	if o.Status == orderPending && s.now().After(o.Expires) {
 		o.Status, o.Finished = orderExpired, o.Expires
 	}
 }
@@ -352,7 +435,8 @@ func (s *Sandbox) checkout(w http.ResponseWriter, r *http.Request) {
 	case q.Get("sign_type") != signType || q.Get("version") != "1.0" || q.Get("trade_type") != "Checkout":
 		problem = "The link needs sign_type=" + signType + ", version=1.0 and trade_type=Checkout."
 	case !verify(s.cfg.Telebirr.MerchantKey, fields, q.Get("sign")):
-		problem = "The link's signature doesn't match it. It must be signed with the merchant's key, over " + strings.Join(checkoutFields, ", ") + "."
+		problem = "The link's signature doesn't match it. It must be signed with the merchant's key, over " +
+			strings.Join(checkoutFields, ", ") + "."
 	case fields["appid"] != s.cfg.Telebirr.MerchantAppID || fields["merch_code"] != s.cfg.Telebirr.MerchantCode:
 		problem = "The link is for another merchant."
 	}
@@ -373,12 +457,12 @@ func (s *Sandbox) checkout(w http.ResponseWriter, r *http.Request) {
 func (s *Sandbox) checkoutAnswer(w http.ResponseWriter, r *http.Request) {
 	number := r.PostFormValue("phone")
 	o, err := s.answerOrder(r.PathValue("prepay"), r.PostFormValue("action"), number, r.PostFormValue("pin"))
-	var pe payerError
+	shown, isPayers := errors.AsType[payerError](err)
 	switch {
 	case errors.Is(err, errNoOrder):
 		s.renderCheckout(w, http.StatusNotFound, checkoutView{Problem: "telebirr has no such order."})
-	case errors.As(err, &pe):
-		s.renderCheckout(w, http.StatusUnprocessableEntity, checkoutView{Order: o, Error: string(pe), Phone: number})
+	case isPayers:
+		s.renderCheckout(w, http.StatusUnprocessableEntity, checkoutView{Order: o, Error: string(shown), Phone: number})
 	case o.RedirectURL != "":
 		// Paid, cancelled, or already closed: back to the merchant.
 		http.Redirect(w, r, o.RedirectURL, http.StatusSeeOther)
@@ -407,6 +491,7 @@ func (s *Sandbox) answerOrder(prepayID, action, number, pin string) (order, erro
 	return o, err
 }
 
+// closeOrder is answerOrder without the notification.
 func (s *Sandbox) closeOrder(prepayID, action, number, pin string) (order, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -419,7 +504,7 @@ func (s *Sandbox) closeOrder(prepayID, action, number, pin string) (order, error
 	case o.Status != orderPending:
 		return *o, errClosed
 	case action == "cancel":
-		o.Status, o.Finished = orderCanceled, time.Now()
+		o.Status, o.Finished = orderCanceled, s.now()
 		return *o, nil
 	case action != "pay":
 		return *o, payerError("Choose Pay or Cancel.")
@@ -433,12 +518,13 @@ func (s *Sandbox) closeOrder(prepayID, action, number, pin string) (order, error
 	}
 	p := s.phoneLocked(local)
 	if p.Telebirr < o.Amount {
-		return *o, payerError(fmt.Sprintf("Your telebirr balance, ETB %s, is less than ETB %s.", birr(p.Telebirr), birr(o.Amount)))
+		return *o, tooLittle("telebirr", p.Telebirr, o.Amount)
 	}
 	p.Telebirr -= o.Amount
-	o.Status, o.Finished, o.Payer = orderCompleted, time.Now(), local
+	o.Status, o.Finished, o.Payer = orderCompleted, s.now(), local
 	o.TransID, o.PaymentID = "TB"+random(upperChars, 10), random(digitChars, 18)
-	s.receive(p, "127", fmt.Sprintf("You have paid ETB %s to %s for %s. Transaction number %s. Your telebirr balance is ETB %s.",
+	s.receive(p, "127", fmt.Sprintf(
+		"You have paid ETB %s to %s for %s. Transaction number %s. Your telebirr balance is ETB %s.",
 		birr(o.Amount), s.cfg.AppName, o.Title, o.TransID, birr(p.Telebirr)))
 	return *o, nil
 }
@@ -458,7 +544,7 @@ func (s *Sandbox) notify(o order) {
 			s.setNotified(o.PrepayID, "Held back (fault)")
 			s.hold(c, "notifications are dropped (fault)")
 		case f.DelayNotifications:
-			s.setNotified(o.PrepayID, "Late (fault): due "+time.Now().Add(s.cfg.Timing.Delay).Format("15:04:05"))
+			s.setNotified(o.PrepayID, "Late (fault): due "+s.now().Add(s.cfg.Timing.Delay).Format("15:04:05"))
 			s.later(s.cfg.Timing.Delay, func() { s.deliver(c) })
 		default:
 			s.deliver(c)
@@ -469,7 +555,7 @@ func (s *Sandbox) notify(o order) {
 // notification is the call telling Kiflet how an order ended.
 func (s *Sandbox) notification(o order, forged bool) *call {
 	fields := map[string]string{
-		"notify_url": o.NotifyURL, "appid": o.AppID, "notify_time": strconv.FormatInt(time.Now().Unix(), 10),
+		"notify_url": o.NotifyURL, "appid": o.AppID, "notify_time": strconv.FormatInt(s.now().Unix(), 10),
 		"merch_code": o.MerchCode, "merch_order_id": o.MerchOrderID, "payment_order_id": o.PaymentID,
 		"total_amount": decimal(o.Amount), "trans_id": o.TransID, "trans_currency": "ETB",
 		"trade_status": o.Status, "trans_end_time": strconv.FormatInt(o.Finished.Unix(), 10),
@@ -479,12 +565,10 @@ func (s *Sandbox) notification(o order, forged bool) *call {
 		key, what = s.forger, what+", signed with the wrong key (fault)"
 	}
 	fields["sign"], fields["sign_type"] = sign(key, fields), signType
-	return s.newCall("telebirr", what, o.NotifyURL, jsonHeader(), mustJSON(fields), 4, func(a answer, last bool) {
-		state := describeAnswer(a)
-		if !a.ok() && !last {
-			state = "Trying again: " + state
-		}
-		s.setNotified(o.PrepayID, state)
+	return s.newCall(call{
+		Service: "telebirr", What: what, URL: o.NotifyURL, header: jsonHeader(), body: mustJSON(fields),
+		tries: notificationTries,
+		done:  func(a answer, last bool) { s.setNotified(o.PrepayID, describeTry(a, last)) },
 	})
 }
 
@@ -496,6 +580,7 @@ func (s *Sandbox) setNotified(prepayID, state string) {
 	}
 }
 
+// lettersAndDigits says whether an ID is one telebirr takes.
 func lettersAndDigits(s string) bool {
 	for _, r := range s {
 		if !(r >= 'A' && r <= 'Z' || r >= 'a' && r <= 'z' || r >= '0' && r <= '9') {
@@ -505,6 +590,7 @@ func lettersAndDigits(s string) bool {
 	return s != ""
 }
 
+// titleText says whether a title is.
 func titleText(s string) bool {
 	for _, r := range s {
 		if !unicode.IsLetter(r) && !unicode.IsDigit(r) && r != ' ' {
@@ -514,6 +600,7 @@ func titleText(s string) bool {
 	return strings.TrimSpace(s) != "" && len([]rune(s)) <= 512
 }
 
+// webURL says whether an address can be called.
 func webURL(s string) bool {
 	u, err := url.Parse(s)
 	return err == nil && (u.Scheme == "http" || u.Scheme == "https") && u.Host != ""

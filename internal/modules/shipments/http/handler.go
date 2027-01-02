@@ -2,8 +2,8 @@
 // loads, a load's own page, booking one, changing it, giving it to a driver, moving
 // it on, writing about it and keeping its papers, for the dashboard and for a
 // company's own systems. Each reads its request, calls one use case and writes the
-// answer; who may call it is internal/web's router's to check. The operations of a
-// load's GPS trail and of reviewing its proofs are still internal/web's.
+// answer; who may call it is internal/http/server's to check. A load's GPS trail is
+// tracking's, and the review of its deliveries is proof's.
 package http
 
 import (
@@ -76,6 +76,8 @@ type board interface {
 	Every(ctx context.Context, tenantID uuid.UUID, f app.Filter) iter.Seq2[app.Listed, error]
 	Counts(ctx context.Context, tenantID uuid.UUID) (map[string]int, error)
 	Names(ctx context.Context, tenantID uuid.UUID) (fleet.Names, error)
+	Latest(ctx context.Context, tenantID uuid.UUID, most int) ([]app.Latest, error)
+	DeliveredToday(ctx context.Context, tenantID uuid.UUID) (int, error)
 }
 
 // views are the views of the list that people save (app.Views).

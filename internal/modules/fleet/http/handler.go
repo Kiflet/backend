@@ -1,6 +1,6 @@
 // Package http is the fleet module's operations of the API: the vehicles and the
 // drivers. Each reads its request, calls one
-// use case and writes the answer; who may call it is internal/web's router's
+// use case and writes the answer; who may call it is internal/http/server's
 // to check, and again the use case's.
 package http
 
@@ -39,6 +39,16 @@ type drivers interface {
 	RemoveDetails(ctx context.Context, by identity.Actor, id uuid.UUID) error
 }
 
+// directory is the list of drivers that the public API gives (app.Drivers).
+type directory interface {
+	Find(ctx context.Context, tenantID uuid.UUID, f app.DriverFilter) ([]domain.ListedDriver, error)
+}
+
+// crew is who of the drivers is at work, for the overview (app.Drivers).
+type crew interface {
+	Crew(ctx context.Context, tenantID uuid.UUID) (app.CrewPage, error)
+}
+
 // papers are the use cases about papers (app.Papers).
 type papers interface {
 	RemindDriver(ctx context.Context, by identity.Actor, driverID uuid.UUID) error
@@ -46,19 +56,23 @@ type papers interface {
 
 // Handler answers the operations.
 type Handler struct {
-	vehicles vehicles
-	drivers  drivers
-	papers   papers
-	site     string
-	readOnly func(*identity.Principal) bool
-	today    func() time.Time
+	vehicles  vehicles
+	drivers   drivers
+	directory directory
+	crew      crew
+	papers    papers
+	site      string
+	readOnly  func(*identity.Principal) bool
+	today     func() time.Time
 }
 
 // Deps are what a Handler needs.
 type Deps struct {
-	Vehicles vehicles
-	Drivers  drivers
-	Papers   papers
+	Vehicles  vehicles
+	Drivers   drivers
+	Directory directory
+	Crew      crew
+	Papers    papers
 	// Site is the address that the driver app is under.
 	Site string
 	// ReadOnly says whether the caller's company may add nothing to its
@@ -71,6 +85,7 @@ type Deps struct {
 // New makes a Handler.
 func New(d Deps) *Handler {
 	return &Handler{
-		vehicles: d.Vehicles, drivers: d.Drivers, papers: d.Papers, site: d.Site, readOnly: d.ReadOnly, today: d.Today,
+		vehicles: d.Vehicles, drivers: d.Drivers, directory: d.Directory, crew: d.Crew, papers: d.Papers,
+		site: d.Site, readOnly: d.ReadOnly, today: d.Today,
 	}
 }

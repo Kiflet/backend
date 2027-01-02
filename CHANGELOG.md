@@ -94,6 +94,26 @@ What changed in each release, newest first.
 
 ### Fixed
 
+- **A driver's day begins at midnight in Addis Ababa** (`docs/rewrite.md`, section
+  10). Their page counted what they delivered today and this month from midnight in
+  UTC, so one delivered between midnight and three in the morning was counted as the
+  day before's.
+- **A message isn't sent for ever because of the answer to it** (`docs/rewrite.md`,
+  section 10). When a webhook's receiver answered with a character that the database
+  can't keep, or the SMS gateway with an error that was cut in the middle of a letter,
+  how the message went wasn't stored, and it was sent again every five minutes. The
+  answer is kept without them now.
+- **A dashboard misses nothing in its first instant** (`docs/rewrite.md`, section
+  10). With RabbitMQ, an instance asked for a company's live updates only after the
+  company's first dashboard had connected, so one sent in between went nowhere, and
+  the page showed what was no longer so until the next change. The connection now
+  opens once the updates come, or after three seconds if RabbitMQ is away.
+- **Lists keep their order** (`docs/rewrite.md`, section 10). The reports' twenty
+  customers and routes, the texts, alerts, invoices, drivers, documents and thirty
+  other lists were sorted by a count, a name or a time alone, so rows that share it
+  could change places from one look to the next, and a row could be on two pages or
+  on none. Each has something last now that settles it, and a test asks it of every
+  query.
 - **A change that fails because of its alerts says why** (`docs/rewrite.md`,
   section 10). When the alerts of a load couldn't be closed, or the deliveries
   still to review counted, the error was dropped and the change failed at its
@@ -306,7 +326,8 @@ What changed in each release, newest first.
   the new code follows, a logger on the standard library, how nothing gets
   lost, and the steps. Its first step is in: the rules
   (`CONTRIBUTING.md`, "How the Go is written") and the linters that check
-  them, with the folders not rewritten yet excused by name.
+  them, with the folders not rewritten yet excused by name. The plan is
+  carried out, so the document is gone; `git log -- docs/rewrite.md` has it.
 - **The tests leave the Go pages** (`docs/rewrite.md`, step 2):
   what a test needs of a company (its sign-up, drivers, loads, staff) is
   done through the API, and so is every flow they check, end to end too.
@@ -320,7 +341,8 @@ What changed in each release, newest first.
 - **`make parity`** (`docs/rewrite.md`, section 8): the app beside itself as
   it was before the rewrite, on two copies of the same data. Both are sent
   the same 5,800 requests, and every answer and every stored row is
-  compared. CI runs it on every pull request until the rewrite is done.
+  compared. CI runs it on every pull request, and goes on doing so after the
+  rewrite (`CONTRIBUTING.md`, "Check your change").
 - **Traces** (`docs/deploy.md`, "Traces"): with the `traces` profile, Grafana
   shows where the time of a request went, through its queries and RabbitMQ to
   the worker that sent the text it caused. Every trace that failed or took over
@@ -863,11 +885,83 @@ What changed in each release, newest first.
   asked in one query that names the company and the load. A picture of a refused
   delivery that can't be deleted is now said in the log, and one that fails
   half-way through is cut off, as a document is. Clients see no difference.
+- **The tracking module has the positions** (`docs/rewrite.md`, step 5): what the
+  phones send, stored in batches and told to the dashboards every five seconds; the
+  trail of a load, the list of its positions and their file; the fleet map; and the
+  tables of the days. What may be a real position, when a truck is standing, which
+  part of a driver's day is a load's trip and where a trail has a gap are rules of
+  their own, apart from the database. What the dashboards are told while they are
+  open is written in one place (`internal/platform/live`). Clients see no
+  difference.
 - **The customer module is rewritten** (`docs/rewrite.md`, step 5), and answers
   its own operations: tracking a load, listing a phone's loads and confirming a
   delivery, with what went wrong in the language of the page. Clients see no
   difference, except that a body that isn't JSON is refused before the link it
   was sent to is looked for.
+- **The messaging module has the messages to every driver** (`docs/rewrite.md`,
+  step 5): who is on the road, what was sent, and sending one. It publishes
+  `broadcast.sent`, and the drivers' feed listens for it like it does for what
+  happens to loads, where sending a message used to write the feed itself.
+- **The driver app's sync is in the driversync module** (`docs/rewrite.md`,
+  step 5), with the app's configuration and the reports that drivers send from its
+  Help. Taking in what a phone sent, reading what it should hold, and its feed and
+  its state are apart now, and what a phone's clock means, when a cursor can be
+  carried on from and why an item is refused are rules of their own. The cursors
+  that phones hold stay good. An error in closing the alert of a driver not heard
+  from, or in reading the driver's company or usual vehicle, is no longer passed
+  over in silence. Clients see no difference.
+- **The router is `internal/http/server`** (`docs/rewrite.md`, step 7, the last):
+  `internal/web` is gone. Who may call each address is read in one place, by
+  audience; who is calling, the limits and the live socket are each a file of their
+  own. The compiler now checks that every operation of the specification is
+  implemented, and no folder is excused from the linters any more. Every address,
+  answer and limit is as it was. The driver app's files have moved with it, to
+  `internal/http/server/static/driver`.
+- **What the modules stand on is up to the rules** (`docs/rewrite.md`, step 6):
+  `pkg`, `internal/platform`, the provider sandbox and the demo data. Long files and
+  functions are split by what they do, the clock and the context are handed in, what
+  nothing used is gone, and no error is dropped without a reason beside it. A message
+  that RabbitMQ can't be told is done ends its connection and is reported; before, no
+  one heard of it. The providers' contracts, the messages, the backups' format and the
+  demo data are as they were.
+- **The support, reports and data modules** (`docs/rewrite.md`, step 5): a
+  company's questions and their answers; the figures, the overview and how the
+  system runs; and a company's download, the removal of people's and customers'
+  details, and deleting a company. Each module removes its own part of what is
+  removed. The timed jobs are a list in `internal/app`, run by
+  `internal/platform/jobs`, and the events that wait for RabbitMQ are
+  `internal/platform/events`'. `internal/service`, `internal/db` and
+  `internal/model` are gone: every rule and query is in the module it belongs to.
+  A file that can't be deleted from storage is no longer passed over in silence.
+  Clients see no difference.
+- **The billing module has what companies pay for** (`docs/rewrite.md`, step 5):
+  the plans, choosing one, renewing it, turning that off, invoices, paying them,
+  what the providers report, the texts beyond a month's allowance, the reminders,
+  the operator's side and the pages that play a provider while payments are
+  simulated. What a choice of plan comes to, when a period runs, what a company
+  owes and may still do, and the words of every email are rules of their own, apart
+  from the database, so each case is one line of a test. A provider that can't be
+  reached, when noting that fails too, and an offer whose open invoice can't be
+  read are no longer passed over in silence. Clients see no difference.
+- **The integrations module has API keys and webhooks** (`docs/rewrite.md`, step
+  5): making, revoking and recognising a key; a company's webhooks; what each was
+  sent, sending it again, and the sending itself. Which changes to a load are sent,
+  how a message is signed, when it goes again and which addresses are the server's
+  own are rules of their own, apart from the database and the network. The leases
+  that texts, email and webhooks are sent under are one piece of code now
+  (`internal/platform/work`). When a webhook can't be written, the change it is
+  about fails with that reason: it failed before too, with another. Clients see no
+  difference.
+- **The alerts module has what the office is told of** (`docs/rewrite.md`, step
+  5): what happens to a load that the office should know of, and what of it that
+  settles; the checks, every minute, for what nobody reports; the papers that run
+  out and the texts that do; the list, the company's rules, and who gets a copy by
+  email or text. What each change means for the alerts, and what every alert says,
+  are rules of their own, apart from the database. When an alert can't be raised, or
+  those who get a copy can't be read, the change that raised it now fails with that
+  reason: it failed before too, with another. A database that doesn't answer while
+  someone's alerts are being chosen is an error, where it was "Person not found."
+  Clients see no other difference.
 - **What the office does with a load is in the shipments module**
   (`docs/rewrite.md`, step 5), the first of its three parts: booking one, from
   a form or a file, changing what was booked, the estimate, giving loads to

@@ -8,10 +8,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/kiflet/backend/internal/model"
-	"github.com/kiflet/backend/internal/modules/driversync"
+	shipmentsdomain "github.com/kiflet/backend/internal/modules/shipments/domain"
+	"github.com/kiflet/backend/internal/platform/api"
 	"github.com/kiflet/backend/internal/platform/appversion"
-	"github.com/kiflet/backend/internal/service"
 )
 
 // TestAppVersions (operations): an app below the minimum version is refused
@@ -39,7 +38,7 @@ func TestAppVersions(t *testing.T) {
 		{"/api/v1/driver/pin-reset/confirm", map[string]string{"phone": phone, "code": "000000", "pin": "4826"}},
 		{"/api/v1/driver/pin", map[string]string{"current_pin": pin, "new_pin": "4826"}},
 		{"/api/v1/driver/uploads", map[string]any{"files": []any{}}},
-		{"/api/v1/driver/sync", service.SyncRequest{}},
+		{"/api/v1/driver/sync", api.SyncRequest{}},
 	} {
 		var fail apiFault
 		if st, _ := e.apiSending(http.MethodPost, op.path, d.token, app("android", "1.1.9"), op.body, &fail); st != http.StatusUpgradeRequired || fail.Error.Code != "app_too_old" {
@@ -49,7 +48,7 @@ func TestAppVersions(t *testing.T) {
 	for name, headers := range map[string]map[string]string{
 		"updated": app("android", "1.2.0"), "another platform": app("ios", "0.9.0"), "the PWA": nil,
 	} {
-		if st, _ := e.apiSending(http.MethodPost, "/api/v1/driver/sync", d.token, headers, service.SyncRequest{}, nil); st != http.StatusOK {
+		if st, _ := e.apiSending(http.MethodPost, "/api/v1/driver/sync", d.token, headers, api.SyncRequest{}, nil); st != http.StatusOK {
 			t.Errorf("a sync, %s: status %d", name, st)
 		}
 	}
@@ -74,15 +73,7 @@ func TestAppVersions(t *testing.T) {
 // when it changed, and each sync names the current one.
 func TestDriverConfig(t *testing.T) {
 	e := newEnv(t)
-	var config struct {
-		Transitions map[string][]string                     `json:"transitions"`
-		Moves       map[string][]model.Move                 `json:"moves"`
-		PODFrom     []string                                `json:"pod_from"`
-		Labels      map[string]map[string]map[string]string `json:"labels"`
-		driversync.Settings
-		SMSCommands map[string]string  `json:"sms_commands"`
-		MapStyles   *map[string]string `json:"map_styles"`
-	}
+	var config api.DriverConfig
 	st, h := e.apiWithHeaders(http.MethodGet, "/api/v1/driver/config", "", nil, &config)
 	tag := h.Get("ETag")
 	if st != http.StatusOK || len(tag) < 3 || tag[0] != '"' {
@@ -90,16 +81,16 @@ func TestDriverConfig(t *testing.T) {
 	}
 
 	// The buttons, main one first.
-	if got := config.Transitions[model.StatusInTransit]; !slices.Equal(got, []string{"arrived", "delayed", "issue"}) {
+	if got := config.Transitions[shipmentsdomain.StatusInTransit]; !slices.Equal(got, []string{"arrived", "delayed", "issue"}) {
 		t.Errorf("transitions from in transit: %v", got)
 	}
-	if got := config.Moves[model.StatusArrived]; len(got) == 0 || got[0] != (model.Move{To: "delivered", Move: "delivered"}) {
+	if got := config.Moves[shipmentsdomain.StatusArrived]; len(got) == 0 || got[0] != (api.DriverMove{To: "delivered", Move: "delivered"}) {
 		t.Errorf("the main button once arrived should record the delivery: %v", got)
 	}
-	if got := config.Moves[model.StatusDelayed]; len(got) == 0 || got[0] != (model.Move{To: "in_transit", Move: "resume"}) {
+	if got := config.Moves[shipmentsdomain.StatusDelayed]; len(got) == 0 || got[0] != (api.DriverMove{To: "in_transit", Move: "resume"}) {
 		t.Errorf("the main button when delayed should be back on the road: %v", got)
 	}
-	if got := config.Moves[model.StatusDelivered]; got == nil || len(got) != 0 {
+	if got := config.Moves[shipmentsdomain.StatusDelivered]; got == nil || len(got) != 0 {
 		t.Errorf("a delivered load has no buttons: %v", got)
 	}
 
@@ -129,13 +120,11 @@ func TestDriverConfig(t *testing.T) {
 	}
 
 	// The numbers the app works by, and the texts it offers without data.
-	if config.Settings != driversync.DefaultSettings {
-		t.Errorf("settings: %+v", config.Settings)
+	if config.Gps.MovedM != 75 || config.PhotoMaxPx != 1280 || config.SyncIntervalS != 60 || config.SmsFallbackAfterS != 900 {
+		t.Errorf("gps %+v, photos of %d px, a sync every %d s, SMS after %d s",
+			config.Gps, config.PhotoMaxPx, config.SyncIntervalS, config.SmsFallbackAfterS)
 	}
-	if config.GPS.MovedM != 75 || config.SMSFallbackAfterS != 900 {
-		t.Errorf("gps %+v, SMS after %d s", config.GPS, config.SMSFallbackAfterS)
-	}
-	if got := config.SMSCommands[model.StatusArrived]; got != "ET {ref} 3" {
+	if got := config.SmsCommands[shipmentsdomain.StatusArrived]; got != "ET {ref} 3" {
 		t.Errorf("the SMS for arrived: %q", got)
 	}
 	if config.MapStyles != nil {
@@ -153,9 +142,9 @@ func TestDriverConfig(t *testing.T) {
 	// Each sync names it.
 	office := e.company("Configured Freight")
 	_, phone, pin := office.addDriver("Hirut Kebede")
-	resp, code := e.signIn(phone, pin).sync(service.SyncRequest{})
-	if code != http.StatusOK || resp.ConfigETag != tag {
-		t.Errorf("sync: status %d, config_etag %q, want %q", code, resp.ConfigETag, tag)
+	resp, code := e.signIn(phone, pin).sync(api.SyncRequest{})
+	if code != http.StatusOK || resp.ConfigEtag != tag {
+		t.Errorf("sync: status %d, config_etag %q, want %q", code, resp.ConfigEtag, tag)
 	}
 }
 

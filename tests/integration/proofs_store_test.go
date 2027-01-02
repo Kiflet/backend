@@ -13,8 +13,8 @@ import (
 
 	proofapp "github.com/kiflet/backend/internal/modules/proof/app"
 	"github.com/kiflet/backend/internal/modules/proof/store"
+	"github.com/kiflet/backend/internal/platform/api"
 	"github.com/kiflet/backend/internal/platform/apperror"
-	"github.com/kiflet/backend/internal/service"
 	"github.com/kiflet/backend/pkg/storage"
 )
 
@@ -33,10 +33,10 @@ func TestProofsOfAnotherCompany(t *testing.T) {
 	exec(t, `UPDATE shipments SET consignee_name = 'The store', consignee_phone = $2 WHERE id = $1`, load, receiver)
 	app := e.signIn(phone, pin)
 	first, second := clientID(), clientID()
-	if r := app.pod(service.SyncPOD{ClientID: first, ShipmentID: id, RecipientName: "Almaz Desta"}); !r.OK {
+	if r := app.pod(api.SyncPOD{ClientId: first, ShipmentId: id, RecipientName: "Almaz Desta"}); !r.Ok {
 		t.Fatalf("the delivery: %+v", r)
 	}
-	if r := app.pod(service.SyncPOD{ClientID: second, ShipmentID: id, RecipientName: "Hana Girma"}); r.Code != "held_for_review" {
+	if r := app.pod(api.SyncPOD{ClientId: second, ShipmentId: id, RecipientName: "Hana Girma"}); r.Code != "held_for_review" {
 		t.Fatalf("a second one: %+v", r)
 	}
 	byClient := func(clientID string) uuid.UUID {
@@ -44,7 +44,7 @@ func TestProofsOfAnotherCompany(t *testing.T) {
 	}
 	accepted, held := byClient(first), byClient(second)
 
-	files, err := storage.NewLocalStorage(e.files)
+	files, err := storage.NewLocal(e.files)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -114,12 +114,7 @@ func TestUploadsOfAnotherCompany(t *testing.T) {
 	photo, _ := uploadFiles(t)
 	ticket := e.signIn(phone, pin).prepare(describe("photo", photo))[0]
 
-	files, err := storage.NewLocalStorage(e.files)
-	if err != nil {
-		t.Fatal(err)
-	}
 	ctx, q := t.Context(), store.New(pool)
-	uploads := proofapp.NewUploads(proofapp.UploadsDeps{DB: everyRow{pool}, Files: files, Now: time.Now})
 	for company, want := range map[uuid.UUID]error{us: pgx.ErrNoRows, them: nil} {
 		if _, err := q.GetUpload(ctx, store.GetUploadParams{TenantID: company, ID: ticket.Id}); !errors.Is(err, want) {
 			t.Errorf("by its ID, by %v: %v, want %v", company, err, want)
@@ -128,11 +123,11 @@ func TestUploadsOfAnotherCompany(t *testing.T) {
 		if !errors.Is(err, want) {
 			t.Errorf("by its key, by %v: %v, want %v", company, err, want)
 		}
-		if keys, err := uploads.TenantKeys(ctx, pool, company); err != nil || slices.Contains(keys, ticket.Key) != (want == nil) {
+		if keys, err := new(proofapp.Proofs).Pictures(ctx, pool, company); err != nil || slices.Contains(keys, ticket.Key) != (want == nil) {
 			t.Errorf("among all of %v's: %v, %v", company, keys, err)
 		}
 	}
-	_, err = q.GetDriverUploadByKey(ctx, store.GetDriverUploadByKeyParams{TenantID: them, DriverID: uuid.MustParse(colleague), StorageKey: ticket.Key})
+	_, err := q.GetDriverUploadByKey(ctx, store.GetDriverUploadByKeyParams{TenantID: them, DriverID: uuid.MustParse(colleague), StorageKey: ticket.Key})
 	if !errors.Is(err, pgx.ErrNoRows) {
 		t.Errorf("a colleague's, by its key: %v", err)
 	}

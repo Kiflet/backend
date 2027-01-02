@@ -18,7 +18,7 @@ import (
 func TestIdempotencyKeys(t *testing.T) {
 	e := newEnv(t)
 	ctx := everyone
-	idem := e.svc.Idempotency
+	idem := e.app.Replays
 	uuidOf := func(sql string, args ...any) uuid.UUID {
 		t.Helper()
 		var u uuid.UUID
@@ -92,7 +92,7 @@ func TestIdempotencyKeys(t *testing.T) {
 
 	// Retention prunes keys older than a day.
 	exec(t, `UPDATE idempotency_keys SET created_at = now() - interval '25 hours' WHERE key = 'book-2'`)
-	if err := e.svc.Jobs.Retention(ctx); err != nil {
+	if err := e.job(ctx, "retention"); err != nil {
 		t.Fatal(err)
 	}
 	if n := scalar[int64](t, `SELECT count(*) FROM idempotency_keys WHERE key = 'book-2'`); n != 0 {

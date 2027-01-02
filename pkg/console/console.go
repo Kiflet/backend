@@ -23,24 +23,29 @@ type Item struct {
 	// Title is an email's subject or a payment's summary; empty for SMS.
 	Title string
 	Body  string
-	At    time.Time
+	// At is when; now, when it is left out.
+	At time.Time
 }
 
 // Console prints deliveries and remembers the latest ones.
 type Console struct {
+	out io.Writer
+	now func() time.Time
+
 	mu    sync.Mutex
-	out   io.Writer
 	items []Item
 }
 
 const (
-	keep  = 100
+	// keep is how many items are remembered.
+	keep = 100
+	// width is how many characters a line of a frame holds.
 	width = 76
 )
 
 // New returns a console printing to out; nil prints nothing and only keeps
 // the items.
-func New(out io.Writer) *Console { return &Console{out: out} }
+func New(out io.Writer, now func() time.Time) *Console { return &Console{out: out, now: now} }
 
 // Print records an item and writes it as a framed block:
 //
@@ -49,7 +54,7 @@ func New(out io.Writer) *Console { return &Console{out: out} }
 //	└──────────────────────────────────────────────────────────
 func (c *Console) Print(it Item) {
 	if it.At.IsZero() {
-		it.At = time.Now()
+		it.At = c.now()
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -58,7 +63,7 @@ func (c *Console) Print(it Item) {
 		c.items = c.items[len(c.items)-keep:]
 	}
 	if c.out != nil {
-		_, _ = io.WriteString(c.out, frame(it))
+		io.WriteString(c.out, frame(it)) //nolint:errcheck // a terminal that has gone shows nothing
 	}
 }
 
@@ -78,9 +83,10 @@ func (c *Console) Last(kind, to string) (Item, bool) {
 func (c *Console) Items() []Item {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	return append([]Item(nil), c.items...)
+	return slices.Clone(c.items)
 }
 
+// frame is an item as it is printed.
 func frame(it Item) string {
 	var b strings.Builder
 	head := fmt.Sprintf("┌─ %s to %s ", strings.ToUpper(it.Kind), it.To)

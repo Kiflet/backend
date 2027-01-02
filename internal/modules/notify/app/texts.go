@@ -15,21 +15,20 @@ import (
 	"github.com/kiflet/backend/internal/platform/phone"
 	"github.com/kiflet/backend/internal/platform/work"
 	"github.com/kiflet/backend/pkg/logger"
-	"github.com/kiflet/backend/pkg/sms"
 )
 
-// textProvider carries texts to phones (sms.SMSProvider).
+// textProvider carries texts to phones (sms.Provider).
 type textProvider interface {
 	Name() string
 	// Send tries once, and returns the provider's name for the text, which its
 	// delivery reports give.
-	Send(ctx context.Context, to, body string, kind sms.MessageType) (string, error)
+	Send(ctx context.Context, to, body string) (string, error)
 }
 
 // allowances say how many texts a company may send, which is its plan's to
 // say.
 type allowances interface {
-	TextAllowance(ctx context.Context, conn database.Conn, tenantID uuid.UUID) (domain.Allowance, error)
+	TextAllowance(ctx context.Context, conn database.Conn, tenantID uuid.UUID) (notify.Allowance, error)
 }
 
 // Texts are the texts Kiflet sends. They are written with the change they are
@@ -41,7 +40,7 @@ type Texts struct {
 	provider   textProvider
 	work       *work.Handoff
 	allowances allowances
-	paused     func(ctx context.Context, tx *database.Tx, tenantID uuid.UUID, why string)
+	paused     func(ctx context.Context, tx *database.Tx, tenantID uuid.UUID, why string) error
 	now        func() time.Time
 	log        *slog.Logger
 }
@@ -60,7 +59,7 @@ type TextsDeps struct {
 func NewTexts(d TextsDeps) *Texts {
 	return &Texts{
 		db: d.DB, q: store.New(d.DB), provider: d.Provider, work: d.Work, allowances: d.Allowances,
-		paused: func(context.Context, *database.Tx, uuid.UUID, string) {}, now: d.Now, log: d.Log,
+		paused: func(context.Context, *database.Tx, uuid.UUID, string) error { return nil }, now: d.Now, log: d.Log,
 	}
 }
 
@@ -68,7 +67,9 @@ func NewTexts(d TextsDeps) *Texts {
 // company has sent all the texts it may, with what to tell its office. It is
 // set as the app is put together: the alerts it raises are texted, so they are
 // made after Texts.
-func (t *Texts) WhenPaused(tell func(ctx context.Context, tx *database.Tx, tenantID uuid.UUID, why string)) {
+func (t *Texts) WhenPaused(
+	tell func(ctx context.Context, tx *database.Tx, tenantID uuid.UUID, why string) error,
+) {
 	t.paused = tell
 }
 
@@ -94,7 +95,9 @@ func (t *Texts) queue(ctx context.Context, tx *database.Tx, m notify.Text) error
 		return fmt.Errorf("check the company's limits: %w", err)
 	}
 	if refusal != nil {
-		t.paused(ctx, tx, m.TenantID, refusal.Alert)
+		if err := t.paused(ctx, tx, m.TenantID, refusal.Alert); err != nil {
+			return fmt.Errorf("tell the office that its texts are paused: %w", err)
+		}
 		return t.skip(ctx, tx, m, refusal.Reason)
 	}
 	id, err := store.New(tx).QueueText(ctx, store.QueueTextParams{
@@ -129,10 +132,11 @@ func (t *Texts) refusal(
 	if tenantID == uuid.Nil {
 		return nil, nil //nolint:nilnil // no company, no limits
 	}
-	allowed, err := t.allowances.TextAllowance(ctx, conn, tenantID)
+	given, err := t.allowances.TextAllowance(ctx, conn, tenantID)
 	if err != nil {
 		return nil, err
 	}
+	allowed := domain.Allowance(given)
 	q := store.New(conn)
 	sentSince := func(since time.Time) (int64, error) {
 		return q.CountPartsSince(ctx, store.CountPartsSinceParams{TenantID: &tenantID, Since: since})

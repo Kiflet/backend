@@ -124,7 +124,7 @@ func newTelebirr(t *testing.T, apiURL string) *Telebirr {
 	tb, err := NewTelebirr(TelebirrConfig{
 		APIURL: apiURL + "/gw", CheckoutURL: "https://checkout.telebirr.test/payment/web/paygate?",
 		FabricAppID: "fabric-app", AppSecret: "app-secret", MerchantAppID: "merchant-app", MerchantCode: "100200",
-		PrivateKey: pemPrivate(merchant), PublicKey: pemPublic(&telebirr.PublicKey),
+		PrivateKey: pemPrivate(merchant), PublicKey: pemPublic(&telebirr.PublicKey), Now: time.Now,
 	})
 	if err != nil {
 		t.Fatal(err)

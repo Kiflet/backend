@@ -7,9 +7,12 @@ import (
 	"strings"
 )
 
+// LocalDisk keeps the files on the server's own disk (STORAGE_TYPE).
+const LocalDisk = "local"
+
 // Storage is where signatures, photos and documents are kept.
 type Storage struct {
-	// Type is local, for files under Path, or s3.
+	// Type is LocalDisk, for files under Path, or s3.
 	Type string
 	Path string
 	S3   S3
@@ -35,7 +38,7 @@ type S3 struct {
 
 func loadStorage(c *Config) (err error) {
 	c.Storage = Storage{
-		Type: text("STORAGE_TYPE", "local"),
+		Type: text("STORAGE_TYPE", LocalDisk),
 		Path: text("STORAGE_PATH", "./uploads"),
 		S3: S3{
 			Bucket:         text("S3_BUCKET", ""),

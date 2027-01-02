@@ -59,7 +59,7 @@ func (p *played) call(t *testing.T, method, body, ifMatch string, out any) *http
 		DriverApp: "https://kiflet.example/driver", KeptDays: 365,
 	})
 	ops := apihttp.Operations(struct {
-		apihttp.NotMoved
+		apihttp.Others
 		*Handler
 	}{Handler: h}, apihttp.NewErrors(slog.New(slog.DiscardHandler)))
 	mux := http.NewServeMux()

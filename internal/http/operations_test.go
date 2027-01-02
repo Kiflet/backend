@@ -181,3 +181,50 @@ func TestLanguage(t *testing.T) {
 		}
 	}
 }
+
+// TestRefusing: an operation's own words are said of its own parameters, and of no others.
+func TestRefusing(t *testing.T) {
+	own := apperror.Invalid("driver", "Choose one of your drivers.")
+	var got error
+	Refusing(map[string]error{"driver": own}, http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		for _, about := range []error{&api.InvalidParamFormatError{ParamName: "driver"}, &api.RequiredParamError{ParamName: "driver"}} {
+			if got = paramError(r, about); !errors.Is(got, own) {
+				t.Errorf("%v: told %v", about, got)
+			}
+		}
+		if other, _ := apperror.As(paramError(r, &api.InvalidParamFormatError{ParamName: "from"})); other.Field != "from" {
+			t.Errorf("of another: %+v", other)
+		}
+	})).ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/reports", http.NoBody))
+	if got == nil {
+		t.Error("the operation wasn't called")
+	}
+}
+
+func TestWithoutEmpty(t *testing.T) {
+	var got string
+	h := WithoutEmpty("driver", http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) { got = r.URL.RawQuery }))
+	for query, want := range map[string]string{
+		"": "", "driver=": "", "driver=&from=2026-12-01": "from=2026-12-01", "driver=abebe": "driver=abebe", "from=": "from=",
+	} {
+		h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/reports?"+query, http.NoBody))
+		if got != want {
+			t.Errorf("%q becomes %q, want %q", query, got, want)
+		}
+	}
+}
+
+// TestReadableFlag: what is neither true nor false isn't refused, but passed over.
+func TestReadableFlag(t *testing.T) {
+	var got string
+	h := ReadableFlag("active", http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) { got = r.URL.RawQuery }))
+	for query, want := range map[string]string{
+		"": "", "active=true": "active=true", "q=abe&active=false": "q=abe&active=false",
+		"q=abe&active=yes": "q=abe", "active=": "", "active=0": "",
+	} {
+		h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/drivers?"+query, http.NoBody))
+		if got != want {
+			t.Errorf("%q becomes %q, want %q", query, got, want)
+		}
+	}
+}

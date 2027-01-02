@@ -4,19 +4,19 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/kiflet/backend/internal/model"
+	shipmentsdomain "github.com/kiflet/backend/internal/modules/shipments/domain"
 	"github.com/kiflet/backend/internal/platform/text"
 )
 
 // A customer is told the reason for a delay or a problem, in their
 // language; prose passes through.
 func TestReasons(t *testing.T) {
-	for _, code := range slices.Concat(model.DelayReasons, model.IssueReasons) {
+	for _, code := range slices.Concat(shipmentsdomain.DelayReasons, shipmentsdomain.IssueReasons) {
 		if !text.HasLabel(text.Amharic, text.Customer, text.KindReason, code) {
 			t.Errorf("reason %s has no Amharic", code)
 		}
-		if got := text.Reason(text.English, code); got != model.ReasonLabel(code) {
-			t.Errorf("Reason(en, %s) = %q, want the office's %q", code, got, model.ReasonLabel(code))
+		if got := text.Reason(text.English, code); got != shipmentsdomain.ReasonLabel(code) {
+			t.Errorf("Reason(en, %s) = %q, want the office's %q", code, got, shipmentsdomain.ReasonLabel(code))
 		}
 	}
 	if got := text.Reason(text.Amharic, "flat tyre near Mojo"); got != "flat tyre near Mojo" {
@@ -25,14 +25,14 @@ func TestReasons(t *testing.T) {
 }
 
 func TestStatus(t *testing.T) {
-	for _, s := range model.AllStatuses {
+	for _, s := range shipmentsdomain.AllStatuses {
 		for _, l := range text.Languages {
 			if got := text.Status(l.Code, s); got == "" || got == s {
 				t.Errorf("Status(%s, %s) = %q", l.Code, s, got)
 			}
 		}
 	}
-	if got := text.Status(text.English, model.StatusIssue); got != "Delayed" {
+	if got := text.Status(text.English, shipmentsdomain.StatusIssue); got != "Delayed" {
 		t.Errorf("a customer is told an issue is a delay, got %q", got)
 	}
 }

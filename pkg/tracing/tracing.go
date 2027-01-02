@@ -30,7 +30,13 @@ import (
 	"go.opentelemetry.io/otel/trace"
 )
 
-const name = "github.com/kiflet/backend"
+const (
+	name = "github.com/kiflet/backend"
+	// sendTimeout is how long the collector has to take a batch.
+	sendTimeout = 5 * time.Second
+	// quietFor is how long nothing more is said of one that is away.
+	quietFor = time.Minute
+)
 
 func tracer() trace.Tracer { return otel.Tracer(name) }
 
@@ -42,18 +48,21 @@ func tracer() trace.Tracer { return otel.Tracer(name) }
 //
 // OTEL_TRACES_SAMPLER and OTEL_TRACES_SAMPLER_ARG say how many traces are
 // begun: all of them, unless they are set.
-func Setup(ctx context.Context, endpoint, service, roles string, lost func(error)) (func(context.Context) error, error) {
+func Setup(
+	ctx context.Context, endpoint, service, roles string, lost func(error),
+) (flush func(context.Context) error, err error) {
 	if endpoint == "" {
 		return func(context.Context) error { return nil }, nil
 	}
-	exporter, err := otlptracehttp.New(ctx, otlptracehttp.WithEndpointURL(endpoint+"/v1/traces"), otlptracehttp.WithTimeout(5*time.Second))
+	exporter, err := otlptracehttp.New(ctx,
+		otlptracehttp.WithEndpointURL(endpoint+"/v1/traces"), otlptracehttp.WithTimeout(sendTimeout))
 	if err != nil {
 		return nil, fmt.Errorf("tracing: %w", err)
 	}
-	var last atomic.Int64
+	var said atomic.Bool
 	otel.SetErrorHandler(otel.ErrorHandlerFunc(func(err error) {
-		now := time.Now().Unix()
-		if before := last.Load(); now-before >= 60 && last.CompareAndSwap(before, now) {
+		if said.CompareAndSwap(false, true) {
+			time.AfterFunc(quietFor, func() { said.Store(false) })
 			lost(err)
 		}
 	}))
@@ -84,11 +93,13 @@ func End(span trace.Span, err error) {
 	span.End()
 }
 
+// fail marks a span as failed, with an error of a kind.
 func fail(span trace.Span, kind string) {
 	span.SetAttributes(attribute.String("error.type", kind))
 	span.SetStatus(codes.Error, "")
 }
 
+// kind is what sort of error err is, without its words.
 func kind(err error) string {
 	switch {
 	case errors.Is(err, context.Canceled):
@@ -121,6 +132,7 @@ func Carrier(ctx context.Context) string {
 	return m[header]
 }
 
+// from is ctx where a carrier says it was sent from.
 func from(ctx context.Context, carrier string) context.Context {
 	return format.Extract(ctx, propagation.MapCarrier{header: carrier})
 }
@@ -129,7 +141,8 @@ func from(ctx context.Context, carrier string) context.Context {
 // trace when it names one: Kiflet/web's server does, and Caddy lets no one
 // else.
 func Request(r *http.Request) (*http.Request, trace.Span) {
-	ctx, span := tracer().Start(from(r.Context(), r.Header.Get(header)), r.Method, trace.WithSpanKind(trace.SpanKindServer))
+	ctx, span := tracer().Start(from(r.Context(), r.Header.Get(header)), r.Method,
+		trace.WithSpanKind(trace.SpanKindServer))
 	return r.WithContext(ctx), span
 }
 
@@ -139,7 +152,7 @@ func Answered(span trace.Span, method, route string, status int) {
 	span.SetName(method + " " + route)
 	span.SetAttributes(attribute.String("http.request.method", method), attribute.String("http.route", route),
 		attribute.Int("http.response.status_code", status))
-	if status >= 500 {
+	if status >= http.StatusInternalServerError {
 		fail(span, fmt.Sprint(status))
 	}
 	span.End()
@@ -158,13 +171,14 @@ func Consume(ctx context.Context, queue string, carriers []string) (context.Cont
 	)}
 	var links []trace.Link
 	seen := map[string]bool{}
+	nowhere := trace.ContextWithSpanContext(ctx, trace.SpanContext{})
 	for _, c := range carriers {
 		if c == "" || seen[c] || len(links) == mostLinks {
 			continue
 		}
 		seen[c] = true
-		if l := trace.LinkFromContext(from(context.Background(), c)); l.SpanContext.IsValid() {
-			links = append(links, l)
+		if sent := trace.SpanContextFromContext(from(nowhere, c)); sent.IsValid() {
+			links = append(links, trace.Link{SpanContext: sent})
 		}
 	}
 	if len(links) == 1 {
@@ -192,11 +206,12 @@ type transport struct {
 
 func (t transport) RoundTrip(r *http.Request) (*http.Response, error) {
 	ctx, span := tracer().Start(r.Context(), "call "+t.whom, trace.WithSpanKind(trace.SpanKindClient),
-		trace.WithAttributes(attribute.String("http.request.method", r.Method), attribute.String("peer.service", t.whom)))
+		trace.WithAttributes(
+			attribute.String("http.request.method", r.Method), attribute.String("peer.service", t.whom)))
 	res, err := t.next.RoundTrip(r.WithContext(ctx))
 	if err == nil {
 		span.SetAttributes(attribute.Int("http.response.status_code", res.StatusCode))
-		if res.StatusCode >= 500 {
+		if res.StatusCode >= http.StatusInternalServerError {
 			fail(span, fmt.Sprint(res.StatusCode))
 		}
 	}

@@ -9,5 +9,5 @@ import (
 const tcpUserTimeout = 0x12
 
 func setUserTimeout(fd uintptr, d time.Duration) error {
-	return syscall.SetsockoptInt(int(fd), syscall.IPPROTO_TCP, tcpUserTimeout, int(d.Milliseconds())) // a file descriptor
+	return syscall.SetsockoptInt(int(fd), syscall.IPPROTO_TCP, tcpUserTimeout, int(d.Milliseconds()))
 }

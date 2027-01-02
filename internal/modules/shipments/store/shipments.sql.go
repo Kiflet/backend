@@ -578,7 +578,7 @@ WHERE driver_id = $1
   AND status IN ('assigned', 'in_transit', 'delayed', 'arrived', 'issue')
 ORDER BY CASE priority WHEN 'urgent' THEN 0 WHEN 'high' THEN 1 ELSE 2 END,
          estimated_delivery ASC NULLS LAST,
-         created_at ASC
+         created_at ASC, id
 `
 
 type ListActiveShipmentsByDriverParams struct {
@@ -653,7 +653,7 @@ func (q *Queries) ListActiveShipmentsByDriver(ctx context.Context, arg ListActiv
 const listRecentShipmentsByDriver = `-- name: ListRecentShipmentsByDriver :many
 SELECT id, tenant_id, tracking_number, origin_address, destination_address, customer_name, customer_phone, cargo_description, cargo_weight, cargo_value, special_instructions, driver_id, vehicle_id, status, status_note, status_reason, estimated_delivery, actual_delivery, created_at, updated_at, created_by, status_changed_at, priority, origin_city, destination_city, origin_lat, origin_lng, destination_lat, destination_lng, destination_precise, picked_up_at, confirm_token, customer_confirmed_at, customer_feedback, eta_manual, planned_pickup_at, anonymised_at, consignee_name, consignee_phone, cargo_pieces, cargo_unit, cargo_value_santim, version FROM shipments
 WHERE driver_id = $1 AND tenant_id = $2
-ORDER BY created_at DESC
+ORDER BY created_at DESC, id
 LIMIT $3
 `
 
@@ -810,7 +810,7 @@ FROM shipments s
 JOIN tenants t ON t.id = s.tenant_id
 WHERE (s.customer_phone = $1 OR s.consignee_phone = $1)
   AND s.created_at > NOW() - INTERVAL '90 days'
-ORDER BY s.created_at DESC
+ORDER BY s.created_at DESC, s.id
 LIMIT 50
 `
 
@@ -864,7 +864,7 @@ WHERE driver_id = $1
     status IN ('assigned', 'in_transit', 'delayed', 'arrived', 'issue')
     OR updated_at > NOW() - INTERVAL '7 days'
   )
-ORDER BY created_at DESC
+ORDER BY created_at DESC, id
 LIMIT 200
 `
 
@@ -949,7 +949,7 @@ WHERE tenant_id = $1
   AND destination_city = $3
   AND actual_delivery IS NOT NULL
   AND actual_delivery > COALESCE(picked_up_at, created_at)
-ORDER BY actual_delivery DESC
+ORDER BY actual_delivery DESC, id
 LIMIT 50
 `
 

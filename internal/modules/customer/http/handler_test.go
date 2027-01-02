@@ -86,7 +86,7 @@ func (p *played) Picture(_ context.Context, token string, n int) (proof.Picture,
 func (p *played) call(t *testing.T, method, path, body string, header map[string]string, out any) *http.Response {
 	t.Helper()
 	ops := apihttp.Operations(struct {
-		apihttp.NotMoved
+		apihttp.Others
 		*Handler
 	}{Handler: New(Deps{Tracking: p, Lookups: p, Confirmations: p, SecureCookies: true})}, apihttp.NewErrors(slog.New(slog.DiscardHandler)))
 	r := chi.NewRouter()

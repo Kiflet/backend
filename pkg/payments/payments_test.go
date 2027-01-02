@@ -60,7 +60,7 @@ func TestMockVerifiesSignedNotifications(t *testing.T) {
 	// Another provider's (or deployment's) signature is not valid here.
 	other := NewMock("cbebirr", "CBE Birr", []byte("test-secret-0123456789abcdef0123"), nil)
 	form.Set("signature", other.Sign(n))
-	if _, err := m.Verify(notifyRequest(form)); err != ErrBadSignature {
+	if _, err := m.Verify(notifyRequest(form)); !errors.Is(err, ErrBadSignature) {
 		t.Errorf("err = %v, want ErrBadSignature", err)
 	}
 

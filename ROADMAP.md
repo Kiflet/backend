@@ -17,14 +17,10 @@ repository and run beside it.
 
 ## Where things stand
 
-- One Go application, being reorganised into modules: 49,700 lines of Go
-  (13,100 of them still in `internal/service`), 37 tables from 13
-  migrations, 327 queries; 210 unit tests, 127 integration tests against
-  Postgres, RabbitMQ, Redis, Garage and the provider sandbox, and 9
-  end-to-end tests on staging. The integration tests cover 76% of the
-  code. Audit, tenancy, identity and fleet have moved to
-  `internal/modules`, and shipments in part; the events bus, the queues,
-  Redis and Garage are in place.
+- One Go application, in seventeen modules: 40 tables from 30
+  migrations, 383 queries; 1,017 unit tests, 249 integration tests against
+  Postgres, RabbitMQ, Redis, Garage and the provider sandbox, and 15
+  end-to-end tests on staging.
 - Kiflet/web has every page people see; the Go ones were deleted on
   2026-12-28. The driver PWA (ES modules, no build step) is still here,
   **frozen since 2026-11-19** (fixes, and what the pilot needs), until
@@ -143,7 +139,7 @@ pages and the PWA (phase 6).
 - [ ] M7: the two-step sign-in; positions attributed to every load the
       driver carries; mock locations stored and shown.
 
-The modules these touch move out of `internal/service` with them:
+The modules that these touch are written:
 driversync, proof, tracking, messaging, notify and the rest of identity.
 
 ### Phase 4: the web's API, with Kiflet/web
@@ -160,8 +156,7 @@ driversync, proof, tracking, messaging, notify and the rest of identity.
 - [x] Wave 8: the operator's pages.
 - [x] Wave 9: landing and plans.
 
-The Go pages were deleted before the modules are rewritten
-(`docs/rewrite.md`, step 4; 2026-12-28), once their flows were tested
+The Go pages were deleted on 2026-12-28, once their flows were tested
 through the API (T1).
 
 ### Phase 5: production readiness
@@ -191,14 +186,11 @@ through the API (T1).
 
 ### Phase 6: removing the old
 
-How, and in what order, is in `docs/rewrite.md`: the plan for rewriting
-the Go code as the modules move (approved 2026-12-28).
-
 - [ ] The PWA, once no driver has used it for 30 days.
 - [x] The pages, with `/app/live` and `/app/api/*`.
-- [ ] `internal/web` becomes `internal/http`; `internal/service`,
-      `internal/model` and `internal/db` are gone.
-- [ ] The documents.
+- [x] `internal/service`, `internal/model` and `internal/db`.
+- [x] `internal/web` becomes `internal/http/server`.
+- [x] The documents.
 
 ## Finish the rename
 
@@ -267,7 +259,7 @@ Renaming again costs little while nobody is live. The first rename was
 these commands and no edits by hand, 604 lines in 126 files:
 
 ```bash
-git grep -lzi kiflet -- . ':!internal/db' ':!CHANGELOG.md' ':!ROADMAP.md' |
+git grep -lzi kiflet -- . ':!CHANGELOG.md' ':!ROADMAP.md' |
   xargs -0 sed -i 's/Kiflet/Newname/g; s/kiflet/newname/g; s/KIFLET/NEWNAME/g'
 git mv deployments/grafana/dashboards/kiflet.json \
        deployments/grafana/dashboards/newname.json
@@ -353,6 +345,11 @@ for the migration.
 - **The Go pages deleted before anyone moved to Kiflet/web** (2026-12-28):
   nobody uses them yet, and the rewrite would have carried 7,000 lines to
   throw away. Production and staging need Kiflet/web to have any page.
+- **The Go code rewritten in place, a module at a time** (2026-12-28 to
+  2026-12-31), with the same folders, API and database, rather than begun
+  again in an empty repository: each step was compared with the app before it
+  (`make parity`) and left a product that works. Its plan is in git history
+  (`git log -- docs/rewrite.md`), and its rules are `CONTRIBUTING.md`'s.
 - **No CSRF tokens; numbered pages** (2026-11-19). Every request the
   session cookie authenticates passes Go's cross-origin check, as both the
   backend's and the web's plans now say. Lists are numbered pages with a

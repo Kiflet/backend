@@ -54,7 +54,7 @@ ON CONFLICT (driver_id) DO UPDATE SET
 -- The phones a driver has used, the latest first.
 SELECT * FROM driver_devices
 WHERE driver_id = sqlc.arg(driver_id) AND tenant_id = sqlc.arg(tenant_id)
-ORDER BY last_sync_at DESC
+ORDER BY last_sync_at DESC, device_id
 LIMIT 10;
 
 -- name: AddDiagnostics :one
@@ -73,7 +73,7 @@ RETURNING id;
 -- name: ListDiagnostics :many
 SELECT id, device_id, platform, app_version, app_build, created_at FROM driver_diagnostics
 WHERE driver_id = sqlc.arg(driver_id) AND tenant_id = sqlc.arg(tenant_id)
-ORDER BY created_at DESC;
+ORDER BY created_at DESC, id;
 
 -- name: GetDiagnostics :one
 SELECT report FROM driver_diagnostics

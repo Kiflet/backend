@@ -38,9 +38,10 @@ import (
 	"github.com/testcontainers/testcontainers-go/wait"
 
 	"github.com/kiflet/backend/internal/app"
+	"github.com/kiflet/backend/internal/modules/tracking"
+	"github.com/kiflet/backend/internal/platform/api"
 	"github.com/kiflet/backend/internal/platform/config"
 	"github.com/kiflet/backend/internal/platform/database"
-	"github.com/kiflet/backend/internal/service"
 	"github.com/kiflet/backend/migrations"
 	"github.com/kiflet/backend/pkg/console"
 	"github.com/kiflet/backend/pkg/logger"
@@ -153,7 +154,6 @@ type env struct {
 	t     *testing.T
 	srv   *httptest.Server
 	app   *app.App
-	svc   *service.Services
 	stop  func() // stops the background workers, once they finish what they hold
 	inbox *console.Console
 	// texts, when set, are the texts a phone has received, for an app whose
@@ -221,12 +221,12 @@ func newEnv(t *testing.T, options ...func(*setup)) *env {
 	if os.Getenv("TEST_LOG") != "" { // the server's log, to see why a request failed
 		log = logger.New(logger.Options{Text: true, Output: os.Stderr})
 	}
-	inbox := console.New(nil)
+	inbox := console.New(nil, time.Now)
 	a, err := app.New(cfg, s.pool, log, app.Options{Console: inbox, NoJobs: !s.jobs})
 	if err != nil {
 		t.Fatal(err)
 	}
-	e := &env{t: t, srv: ts, app: a, svc: a.Services, inbox: inbox, texts: s.texts, seen: map[string]time.Time{}, files: cfg.Storage.Path}
+	e := &env{t: t, srv: ts, app: a, inbox: inbox, texts: s.texts, seen: map[string]time.Time{}, files: cfg.Storage.Path}
 	if os.Getenv("TEST_RABBITMQ") != "" && e.texts == nil {
 		// Any running app's worker may take a text from the shared queue,
 		// as with one real provider: every running app's outbox is read.
@@ -243,6 +243,16 @@ func newEnv(t *testing.T, options ...func(*setup)) *env {
 	ts.Start()
 	t.Cleanup(ts.Close)
 	return e
+}
+
+// job does one of the timed jobs now, whichever process has its turn.
+func (e *env) job(ctx context.Context, name string) error {
+	e.t.Helper()
+	job, ok := e.app.Jobs.List.Find(name)
+	if !ok {
+		e.t.Fatalf("there is no job %q", name)
+	}
+	return job.Do(ctx)
 }
 
 // work starts the app's background workers, as the server does on start.
@@ -375,10 +385,10 @@ func (e *env) signIn(phone, tempPIN string) *driverApp {
 	return d
 }
 
-func (d *driverApp) sync(req service.SyncRequest) (service.SyncResponse, int) {
+func (d *driverApp) sync(req api.SyncRequest) (api.SyncResponse, int) {
 	d.e.t.Helper()
-	req.DeviceID = d.device
-	var resp service.SyncResponse
+	req.DeviceId = d.device
+	var resp api.SyncResponse
 	code := d.e.api("POST", "/api/v1/driver/sync", d.token, req, &resp)
 	if os.Getenv("TEST_RABBITMQ") != "" && resp.LocationsStored > 0 {
 		// Through RabbitMQ the positions are written a moment later: the
@@ -386,7 +396,7 @@ func (d *driverApp) sync(req service.SyncRequest) (service.SyncResponse, int) {
 		var loads []string
 		var lats, lngs []float64
 		for _, l := range req.Locations {
-			loads, lats, lngs = append(loads, l.ShipmentID), append(lats, l.Lat), append(lngs, l.Lng)
+			loads, lats, lngs = append(loads, l.ShipmentId), append(lats, l.Lat), append(lngs, l.Lng)
 		}
 		eventually(d.e.t, "the positions written by the tracking worker", func() bool {
 			return scalar[int64](d.e.t, `SELECT count(*) FROM tracking_events
@@ -428,17 +438,17 @@ func (s *inboxSet) items() []console.Item {
 
 // status reports one status change made now and returns the server's
 // verdict on it.
-func (d *driverApp) status(clientID, shipmentID, status string) service.SyncResult {
+func (d *driverApp) status(clientID, shipmentID, status string) api.SyncResult {
 	d.e.t.Helper()
 	return d.statusAt(clientID, shipmentID, status, time.Now())
 }
 
 // statusAt reports a status change the driver made at a given time, as a
 // phone sending its outbox after being offline does.
-func (d *driverApp) statusAt(clientID, shipmentID, status string, at time.Time) service.SyncResult {
+func (d *driverApp) statusAt(clientID, shipmentID, status string, at time.Time) api.SyncResult {
 	d.e.t.Helper()
-	resp, code := d.sync(service.SyncRequest{Statuses: []service.SyncStatus{{
-		ClientID: clientID, ShipmentID: shipmentID, Status: status, RecordedAt: at,
+	resp, code := d.sync(api.SyncRequest{Statuses: []api.SyncStatus{{
+		ClientId: clientID, ShipmentId: shipmentID, Status: status, RecordedAt: at,
 	}}})
 	if code != http.StatusOK || len(resp.Results) != 1 {
 		d.e.t.Fatalf("sync %s: status %d, results %+v", status, code, resp.Results)
@@ -447,10 +457,10 @@ func (d *driverApp) statusAt(clientID, shipmentID, status string, at time.Time) 
 }
 
 // pod sends a proof of delivery and returns the server's verdict on it.
-func (d *driverApp) pod(p service.SyncPOD) service.SyncResult {
+func (d *driverApp) pod(p api.SyncPOD) api.SyncResult {
 	d.e.t.Helper()
-	if p.ClientID == "" {
-		p.ClientID = clientID()
+	if p.ClientId == "" {
+		p.ClientId = clientID()
 	}
 	if p.Signature == "" {
 		p.Signature = signaturePNG
@@ -458,7 +468,7 @@ func (d *driverApp) pod(p service.SyncPOD) service.SyncResult {
 	if p.RecordedAt.IsZero() {
 		p.RecordedAt = time.Now()
 	}
-	resp, code := d.sync(service.SyncRequest{PODs: []service.SyncPOD{p}})
+	resp, code := d.sync(api.SyncRequest{Pods: []api.SyncPOD{p}})
 	if code != http.StatusOK || len(resp.Results) != 1 {
 		d.e.t.Fatalf("sync POD: status %d, results %+v", code, resp.Results)
 	}
@@ -485,15 +495,15 @@ func clientID() string { return fmt.Sprintf("c-%d", rand.Int64()) }
 // worker does.
 func (e *env) position(shipmentID string, lat, lng float64, ago time.Duration) {
 	e.t.Helper()
-	b := service.PositionBatch{
+	b := tracking.Batch{
 		TenantID: scalar[uuid.UUID](e.t, `SELECT tenant_id FROM shipments WHERE id = $1`, shipmentID),
 		DriverID: scalar[uuid.UUID](e.t, `SELECT driver_id FROM shipments WHERE id = $1`, shipmentID),
-		Pings: []service.Ping{{
+		Fixes: []tracking.Fix{{
 			ClientID: clientID(), ShipmentID: scalar[uuid.UUID](e.t, `SELECT $1::uuid`, shipmentID),
 			Lat: lat, Lng: lng, RecordedAt: time.Now().Add(-ago),
 		}},
 	}
-	for _, err := range e.svc.Tracking.StorePositions(everyone, []service.PositionBatch{b}) {
+	for _, err := range e.app.Positions.Store(everyone, []tracking.Batch{b}) {
 		if err != nil {
 			e.t.Fatal(err)
 		}

@@ -15,7 +15,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/kiflet/backend/internal/service"
+	integrationsdomain "github.com/kiflet/backend/internal/modules/integrations/domain"
 )
 
 // witness watches an app's connections and notes as which company's work each
@@ -133,14 +133,14 @@ func TestBackgroundWorkIsWalledOff(t *testing.T) {
 	neighbour, _, _ := second.addDriver("Dawit Alemu")
 
 	rc := newReceiver(t)
-	hook := office.addWebhook(rc.srv.URL, service.WebhookDelivered)
+	hook := office.addWebhook(rc.srv.URL, integrationsdomain.Delivered)
 	w.forget()
 	office.call(http.StatusOK, "POST", hook+"/test", nil, nil)
-	rc.next(service.WebhookTest)
+	rc.next(integrationsdomain.Test)
 	waitFor(t, "the webhook recorded as delivered", func() bool {
 		return scalar[int64](t, `SELECT count(*) FROM webhook_deliveries WHERE tenant_id = $1 AND status = 'delivered'`, ours) == 1
 	})
-	w.confined(t, "a webhook", []string{ours}, "GetWebhookTarget", "MarkWebhookDelivered")
+	w.confined(t, "a webhook", []string{ours}, "GetTarget", "MarkMessageDelivered")
 
 	token := pushToken()
 	if st := e.signIn(phone, pin).pushTo(token); st != http.StatusOK {
@@ -156,30 +156,30 @@ func TestBackgroundWorkIsWalledOff(t *testing.T) {
 	_, checkout := office.startPayment(office.choose("starter", "monthly"))
 	w.forget()
 	e.answer(checkout, "approve")
-	w.confined(t, "a payment", []string{ours}, "LockInvoice", "SaveSubscription", "MarkInvoicePaid", "ListBillingContacts")
+	w.confined(t, "a payment", []string{ours}, "HoldAccount", "HoldInvoice", "SaveSubscription", "MarkInvoicePaid", "ListContacts")
 
 	exec(t, `UPDATE tenants SET period_start = NOW() - INTERVAL '1 month' - INTERVAL '1 minute', period_end = NOW() - INTERVAL '1 minute',
 		sms_billed_month = date_trunc('month', NOW() - INTERVAL '2 months') WHERE id = $1`, ours)
-	if err := e.svc.Billing.Run(everyone); err != nil {
+	if err := e.app.Billing.Run(everyone); err != nil {
 		t.Fatal(err)
 	}
-	w.confined(t, "a renewal", []string{ours}, "SaveSubscription", "CreateInvoice", "SetSMSBilledMonth")
+	w.confined(t, "a renewal", []string{ours}, "SaveSubscription", "CreateInvoice", "SettleTexts")
 	exec(t, `UPDATE invoices SET due_at = NOW() - INTERVAL '1 day' WHERE tenant_id = $1 AND kind = 'renewal'`, ours)
-	if err := e.svc.Billing.Run(everyone); err != nil {
+	if err := e.app.Billing.Run(everyone); err != nil {
 		t.Fatal(err)
 	}
-	w.confined(t, "a reminder", []string{ours}, "AddBillingNotice", "ListBillingContacts")
+	w.confined(t, "a reminder", []string{ours}, "AddNotice", "ListContacts")
 
 	// Two companies' alerts, raised in one transaction.
 	next, _ := second.book("Addis Ababa", "Mekelle", neighbour)
 	exec(t, `UPDATE shipments SET status = 'in_transit', estimated_delivery = NOW() - INTERVAL '1 hour' WHERE id = ANY($1::uuid[])`, []string{load, next})
 	exec(t, `UPDATE users SET licence_expires_on = CURRENT_DATE + 10 WHERE id = $1`, driverID)
 	w.forget()
-	if err := e.svc.Jobs.CheckETAs(everyone); err != nil {
+	if err := e.app.Checks.ETAs(everyone); err != nil {
 		t.Fatal(err)
 	}
-	w.confined(t, "late loads", []string{ours, theirs}, "CreateAlert", "ListAlertEmailRecipients")
-	if err := e.svc.Jobs.CheckPapers(everyone); err != nil {
+	w.confined(t, "late loads", []string{ours, theirs}, "CreateAlert", "ListEmailCopies")
+	if err := e.job(everyone, "papers_check"); err != nil {
 		t.Fatal(err)
 	}
 	w.confined(t, "a licence running out", []string{ours}, "AcknowledgePapersAlerts", "CreateAlert")

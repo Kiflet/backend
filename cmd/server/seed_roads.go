@@ -1,8 +1,8 @@
 package main
 
 import (
-	"math"
 	"math/rand/v2"
+	"slices"
 
 	"github.com/kiflet/backend/internal/platform/geo"
 )
@@ -10,7 +10,7 @@ import (
 // The demo's GPS trails follow the main roads, so a trip on the map looks
 // like one: the towns each demo route passes through, in order, between its
 // two ends. Real trails need none of this; they are the phone's positions.
-var demoRoads = map[demoRoute][][2]float64{
+var demoRoads = map[demoRoute][]point{
 	{"Addis Ababa", "Adama"}: {
 		{8.80, 38.90}, {8.75, 38.98}, {8.58, 39.12}, // Dukem, Bishoftu, Mojo
 	},
@@ -55,47 +55,69 @@ var demoRoads = map[demoRoute][][2]float64{
 	},
 }
 
-// roadTrail is the demo's GPS trail for a trip from the pickup to the
-// drop-off, along the route's road: n+1 positions evenly spaced over the
-// first `progress` of it (1 for the whole way), wobbling a little as a
-// phone's fixes do.
-func roadTrail(rng *rand.Rand, r demoRoute, fromLat, fromLng, toLat, toLng, progress float64, n int) [][2]float64 {
-	via, ok := demoRoads[r]
-	if !ok {
-		if back, found := demoRoads[demoRoute{r.to, r.from}]; found {
-			via = make([][2]float64, len(back))
-			for i, p := range back {
-				via[len(back)-1-i] = p
-			}
-		}
-	}
-	line := append([][2]float64{{fromLat, fromLng}}, via...)
-	line = append(line, [2]float64{toLat, toLng})
+// point is a place on the map.
+type point struct{ lat, lng float64 }
 
+// between is the place a fraction of the way from one to another.
+func (p point) between(q point, f float64) point {
+	return point{p.lat + (q.lat-p.lat)*f, p.lng + (q.lng-p.lng)*f}
+}
+
+// jitter moves a place by at most so many degrees, as a phone's fixes wobble.
+func jitter(rng *rand.Rand, p point, deg float64) point {
+	return point{p.lat + (rng.Float64()*2-1)*deg, p.lng + (rng.Float64()*2-1)*deg}
+}
+
+// trip is a truck's way from the pickup to the drop-off, along the route's road.
+type trip struct {
+	route    demoRoute
+	from, to point
+	// progress is how much of the way it has gone, 1 for all of it, and steps how many
+	// stretches the positions divide that into.
+	progress float64
+	steps    int
+}
+
+// roadTrail is the demo's GPS trail for a trip: positions evenly spaced over what it has
+// gone, one more than its steps, wobbling a little as a phone's fixes do.
+func roadTrail(rng *rand.Rand, t trip) []point {
+	line := slices.Concat([]point{t.from}, roadOf(t.route), []point{t.to})
 	legs := make([]float64, len(line)-1)
 	total := 0.0
 	for i := range legs {
-		legs[i] = geo.DistanceMeters(line[i][0], line[i][1], line[i+1][0], line[i+1][1])
+		legs[i] = geo.DistanceMeters(line[i].lat, line[i].lng, line[i+1].lat, line[i+1].lng)
 		total += legs[i]
 	}
-	out := make([][2]float64, 0, n+1)
-	for k := 0; k <= n; k++ {
-		at := total * progress * float64(k) / float64(n)
-		i := 0
-		for i < len(legs)-1 && at > legs[i] {
-			at -= legs[i]
-			i++
+	out := make([]point, 0, t.steps+1)
+	for k := range t.steps + 1 {
+		p := along(line, legs, total*t.progress*float64(k)/float64(t.steps))
+		if k > 0 && k < t.steps {
+			p = jitter(rng, p, 0.003)
 		}
-		f := 0.0
-		if legs[i] > 0 {
-			f = math.Min(at/legs[i], 1)
-		}
-		lat := line[i][0] + (line[i+1][0]-line[i][0])*f
-		lng := line[i][1] + (line[i+1][1]-line[i][1])*f
-		if k > 0 && k < n {
-			lat, lng = jitter(rng, lat, lng, 0.003)
-		}
-		out = append(out, [2]float64{lat, lng})
+		out = append(out, p)
 	}
 	return out
+}
+
+// roadOf is the towns a route passes, which are the way back's in reverse.
+func roadOf(r demoRoute) []point {
+	if via, ok := demoRoads[r]; ok {
+		return via
+	}
+	back := slices.Clone(demoRoads[demoRoute{r.to, r.from}])
+	slices.Reverse(back)
+	return back
+}
+
+// along is the place so many metres down a line, whose legs are so long.
+func along(line []point, legs []float64, metres float64) point {
+	i := 0
+	for i < len(legs)-1 && metres > legs[i] {
+		metres -= legs[i]
+		i++
+	}
+	if legs[i] <= 0 {
+		return line[i]
+	}
+	return line[i].between(line[i+1], min(metres/legs[i], 1))
 }

@@ -15,7 +15,6 @@ import (
 
 	identityapp "github.com/kiflet/backend/internal/modules/identity/app"
 	"github.com/kiflet/backend/internal/platform/api"
-	"github.com/kiflet/backend/internal/service"
 )
 
 // TestDriverPINReset (FR-002): a driver who forgot their PIN gets a code by
@@ -98,7 +97,7 @@ func TestRetentionClearsAccountLinks(t *testing.T) {
 	exec(t, `INSERT INTO pending_signups (token_hash, company, city, full_name, email, phone, password_hash, expires_at)
 		VALUES ($1, 'Stale Co', 'Adama', 'Someone', $2, $3, 'x', NOW() - INTERVAL '1 minute')`, "stale-"+ph, ph+"@example.et", ph)
 
-	if err := e.svc.Jobs.Retention(everyone); err != nil {
+	if err := e.job(everyone, "retention"); err != nil {
 		t.Fatal(err)
 	}
 	if n := scalar[int64](t, `SELECT COUNT(*) FROM email_tokens WHERE email = $1`, office.email); n != 0 {
@@ -326,14 +325,14 @@ func TestDriversBehindOneAddress(t *testing.T) {
 		// (signing in made a request or two).
 		for i := range 290 {
 			for n, d := range phones {
-				if _, code := d.sync(service.SyncRequest{}); code != http.StatusOK {
+				if _, code := d.sync(api.SyncRequest{}); code != http.StatusOK {
 					return fmt.Sprintf("sync %d from phone %d: status %d", i+1, n+1, code)
 				}
 			}
 		}
 		// One phone going on runs into its own allowance.
 		for i := range 11 {
-			if _, code := phones[0].sync(service.SyncRequest{}); code == http.StatusTooManyRequests {
+			if _, code := phones[0].sync(api.SyncRequest{}); code == http.StatusTooManyRequests {
 				return ""
 			} else if code != http.StatusOK {
 				return fmt.Sprintf("sync %d more: status %d", i+1, code)

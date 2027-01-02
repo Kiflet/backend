@@ -1,6 +1,5 @@
--- The tenancy module's own table, tenants: the companies. Billing's plan
--- and standing columns are still written by internal/service until the
--- billing module moves (docs/migration.md, phase 4).
+-- The tenancy module's own table, tenants: the companies. What a company
+-- pays for, in the same table, is changed by the billing module only.
 
 -- name: GetTenantByID :one
 -- tenant: none, the company itself, by its ID; the caller holds it from the principal or the payment.
@@ -48,3 +47,7 @@ UPDATE tenants SET is_active = $2 WHERE id = $1;
 -- name: TenantNamesByIDs :many
 -- tenant: none, the operator's view of every company's audit log (audit's Reader checks the role).
 SELECT id, name FROM tenants WHERE id = ANY(sqlc.arg(ids)::uuid[]);
+
+-- name: DeleteTenant :exec
+-- tenant: none, deleting the company itself, by its ID, for the platform's operator.
+DELETE FROM tenants WHERE id = $1;

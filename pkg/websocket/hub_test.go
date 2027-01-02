@@ -1,246 +1,197 @@
 package websocket
 
 import (
-	"log/slog"
+	"context"
+	"slices"
 	"testing"
+	"testing/synctest"
 	"time"
-
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 
 	"github.com/kiflet/backend/pkg/logger"
 )
 
-func newTestHubLogger() *slog.Logger {
-	return logger.Discard()
+func newHub() *Hub { return NewHub(time.Now, logger.Discard()) }
+
+// joined is a client that has joined, of a dispatcher.
+func joined(h *Hub, company, user string) *Client {
+	c := NewClient(h, company, user, "dispatcher")
+	h.Join(c)
+	return c
 }
 
-func newTestHubClient(t *testing.T, hub *Hub, tenantID, userID string) *Client {
-	return NewClient(hub, nil, tenantID, userID, "dispatcher")
-}
-
-func TestNewHub(t *testing.T) {
-	hub := NewHub(newTestHubLogger())
-
-	require.NotNil(t, hub)
-	assert.NotNil(t, hub.Register)
-	assert.NotNil(t, hub.Unregister)
-	assert.Equal(t, 0, hub.ClientCount())
-}
-
-func TestHub_registerClient(t *testing.T) {
-	t.Run("adds the client to its company", func(t *testing.T) {
-		hub := NewHub(newTestHubLogger())
-		client := newTestHubClient(t, hub, "tenant-123", "user-1")
-
-		hub.registerClient(client)
-
-		assert.True(t, hub.tenants["tenant-123"][client])
-		assert.Equal(t, 1, hub.ClientCount())
-	})
-
-	t.Run("keeps a company's clients together", func(t *testing.T) {
-		hub := NewHub(newTestHubLogger())
-		client1 := newTestHubClient(t, hub, "tenant-123", "user-1")
-		client2 := newTestHubClient(t, hub, "tenant-123", "user-2")
-
-		hub.registerClient(client1)
-		hub.registerClient(client2)
-
-		assert.Equal(t, 2, hub.ClientCount())
-		assert.Len(t, hub.tenants, 1)
-		assert.Len(t, hub.tenants["tenant-123"], 2)
-	})
-
-	t.Run("keeps companies apart", func(t *testing.T) {
-		hub := NewHub(newTestHubLogger())
-		client1 := newTestHubClient(t, hub, "tenant-123", "user-1")
-		client2 := newTestHubClient(t, hub, "tenant-456", "user-2")
-
-		hub.registerClient(client1)
-		hub.registerClient(client2)
-
-		assert.Equal(t, 2, hub.ClientCount())
-		assert.Len(t, hub.tenants["tenant-123"], 1)
-		assert.Len(t, hub.tenants["tenant-456"], 1)
-	})
-
-	t.Run("counts a client registered twice once", func(t *testing.T) {
-		hub := NewHub(newTestHubLogger())
-		client := newTestHubClient(t, hub, "tenant-123", "user-1")
-
-		hub.registerClient(client)
-		hub.registerClient(client)
-
-		assert.Equal(t, 1, hub.ClientCount())
-	})
-}
-
-func TestHub_unregisterClient(t *testing.T) {
-	t.Run("removes the client and closes its channel", func(t *testing.T) {
-		hub := NewHub(newTestHubLogger())
-		client := newTestHubClient(t, hub, "tenant-123", "user-1")
-		hub.registerClient(client)
-		require.Equal(t, 1, hub.ClientCount())
-
-		hub.unregisterClient(client)
-
-		assert.Equal(t, 0, hub.ClientCount())
-		_, open := <-client.Send
-		assert.False(t, open, "the client's channel should be closed")
-		assert.Empty(t, hub.tenants, "a company with no clients should be forgotten")
-	})
-
-	t.Run("ignores a client it doesn't know", func(t *testing.T) {
-		hub := NewHub(newTestHubLogger())
-		client := newTestHubClient(t, hub, "tenant-123", "user-1")
-
-		assert.NotPanics(t, func() {
-			hub.unregisterClient(client)
-		})
-	})
-
-	t.Run("ignores a client unregistered twice", func(t *testing.T) {
-		hub := NewHub(newTestHubLogger())
-		client := newTestHubClient(t, hub, "tenant-123", "user-1")
-		hub.registerClient(client)
-
-		assert.NotPanics(t, func() {
-			hub.unregisterClient(client)
-			hub.unregisterClient(client)
-		})
-	})
-
-	t.Run("keeps the company's other clients", func(t *testing.T) {
-		hub := NewHub(newTestHubLogger())
-		client1 := newTestHubClient(t, hub, "tenant-123", "user-1")
-		client2 := newTestHubClient(t, hub, "tenant-123", "user-2")
-
-		hub.registerClient(client1)
-		hub.registerClient(client2)
-		require.Equal(t, 2, hub.ClientCount())
-
-		hub.unregisterClient(client1)
-
-		assert.Equal(t, 1, hub.ClientCount())
-		assert.True(t, hub.tenants["tenant-123"][client2])
-	})
-}
-
-func TestHub_BroadcastToTenant(t *testing.T) {
-	t.Run("reaches the company's clients and nobody else's", func(t *testing.T) {
-		hub := NewHub(newTestHubLogger())
-		go hub.Run()
-		client1 := newTestHubClient(t, hub, "tenant-123", "user-1")
-		client2 := newTestHubClient(t, hub, "tenant-123", "user-2")
-		other := newTestHubClient(t, hub, "tenant-456", "user-3")
-		hub.Register <- client1
-		hub.Register <- client2
-		hub.Register <- other
-
-		message := []byte(`{"type":"test"}`)
-		hub.BroadcastToTenant("tenant-123", message)
-
-		for _, client := range []*Client{client1, client2} {
-			select {
-			case msg := <-client.Send:
-				assert.Equal(t, message, msg)
-			case <-time.After(2 * time.Second):
-				t.Fatal("a client of the company did not receive the message")
-			}
-		}
+// sent is what waits to be sent to a client.
+func sent(c *Client) (got []string) {
+	for {
 		select {
-		case <-other.Send:
-			t.Fatal("another company's client received the message")
-		case <-time.After(100 * time.Millisecond):
-		}
-	})
-
-	t.Run("does nothing for a company with no clients", func(t *testing.T) {
-		hub := NewHub(newTestHubLogger())
-		client := newTestHubClient(t, hub, "tenant-123", "user-1")
-		hub.registerClient(client)
-
-		hub.send(tenantMessage{tenantID: "tenant-456", message: []byte("x")})
-
-		assert.Empty(t, client.Send)
-	})
-
-	t.Run("skips a client whose buffer is full", func(t *testing.T) {
-		hub := NewHub(newTestHubLogger())
-		slow := newTestHubClient(t, hub, "tenant-123", "user-1")
-		quick := newTestHubClient(t, hub, "tenant-123", "user-2")
-		hub.registerClient(slow)
-		hub.registerClient(quick)
-		for len(slow.Send) < cap(slow.Send) {
-			slow.Send <- []byte("earlier")
-		}
-
-		message := []byte(`{"type":"test"}`)
-		hub.send(tenantMessage{tenantID: "tenant-123", message: message})
-
-		assert.Len(t, slow.Send, cap(slow.Send))
-		assert.Equal(t, message, <-quick.Send)
-	})
-}
-
-// A message that names roles reaches only the clients of those roles
-// (audit P1); one that names none reaches everyone in the company.
-func TestHub_Roles(t *testing.T) {
-	hub := NewHub(newTestHubLogger())
-	admin := NewClient(hub, nil, "tenant-123", "user-1", "admin")
-	dispatcher := NewClient(hub, nil, "tenant-123", "user-2", "dispatcher")
-	hub.registerClient(admin)
-	hub.registerClient(dispatcher)
-
-	payment := []byte(`{"type":"payment","data":{},"roles":["admin","platform_admin"]}`)
-	hub.send(tenantMessage{tenantID: "tenant-123", message: payment})
-	assert.Equal(t, payment, <-admin.Send)
-	assert.Empty(t, dispatcher.Send, "a dispatcher was sent a payment")
-
-	shipment := []byte(`{"type":"shipment","data":{}}`)
-	hub.send(tenantMessage{tenantID: "tenant-123", message: shipment})
-	assert.Equal(t, shipment, <-admin.Send)
-	assert.Equal(t, shipment, <-dispatcher.Send)
-}
-
-func TestHub_ClientCount(t *testing.T) {
-	hub := NewHub(newTestHubLogger())
-	assert.Equal(t, 0, hub.ClientCount())
-
-	client1 := newTestHubClient(t, hub, "tenant-123", "user-1")
-	hub.registerClient(client1)
-	assert.Equal(t, 1, hub.ClientCount())
-
-	client2 := newTestHubClient(t, hub, "tenant-456", "user-2")
-	hub.registerClient(client2)
-	assert.Equal(t, 2, hub.ClientCount())
-
-	hub.unregisterClient(client1)
-	assert.Equal(t, 1, hub.ClientCount())
-}
-
-func TestHubTenants(t *testing.T) {
-	hub := NewHub(newTestHubLogger())
-	changed := func() bool {
-		select {
-		case <-hub.Changed():
-			return true
+		case m := <-c.send:
+			got = append(got, string(m))
 		default:
-			return false
+			return got
 		}
 	}
-	first := newTestHubClient(t, hub, "tenant-1", "user-1")
-	second := newTestHubClient(t, hub, "tenant-1", "user-2")
-	assert.False(t, changed())
+}
 
-	hub.registerClient(first)
-	assert.True(t, changed(), "a company's first dashboard")
-	assert.Equal(t, []string{"tenant-1"}, hub.Tenants())
-	hub.registerClient(second)
-	hub.unregisterClient(first)
-	assert.False(t, changed(), "the company still has one open")
-	hub.unregisterClient(second)
-	assert.True(t, changed(), "its last one went")
-	assert.Empty(t, hub.Tenants())
+func TestJoinAndLeave(t *testing.T) {
+	h := newHub()
+	if n := h.ClientCount(); n != 0 {
+		t.Fatalf("%d clients at first", n)
+	}
+	first, second, other := joined(h, "a", "1"), joined(h, "a", "2"), joined(h, "b", "3")
+	h.Join(first) // again
+	if n := h.ClientCount(); n != 3 {
+		t.Errorf("%d clients, want 3", n)
+	}
+	h.Leave(first)
+	h.Leave(first) // again
+	h.Leave(NewClient(h, "a", "4", "admin"))
+	if n := h.ClientCount(); n != 2 {
+		t.Errorf("%d clients after one left, want 2", n)
+	}
+	if _, open := <-first.send; open {
+		t.Error("a client that left is still sent to")
+	}
+	h.send(tenantMessage{"a", []byte("x")})
+	if got := sent(second); !slices.Equal(got, []string{"x"}) {
+		t.Errorf("the company's other client was sent %q", got)
+	}
+	h.Leave(second)
+	h.Leave(other)
+	if len(h.tenants) != 0 {
+		t.Errorf("companies without a client are remembered: %v", h.tenants)
+	}
+}
+
+func TestBroadcast(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		h := newHub()
+		go h.Run()
+		defer close(h.broadcast)
+		mine, colleague, other := joined(h, "a", "1"), joined(h, "a", "2"), joined(h, "b", "3")
+
+		h.BroadcastToTenant("a", []byte("one"))
+		h.BroadcastToTenant("a", []byte("two"))
+		h.BroadcastToTenant("nobody's", []byte("three"))
+		synctest.Wait()
+
+		for _, c := range []*Client{mine, colleague} {
+			if got := sent(c); !slices.Equal(got, []string{"one", "two"}) {
+				t.Errorf("user %s was sent %q", c.user, got)
+			}
+		}
+		if got := sent(other); got != nil {
+			t.Errorf("another company was sent %q", got)
+		}
+	})
+}
+
+// TestSlowClient: one that doesn't keep up misses what comes, and holds nobody up.
+func TestSlowClient(t *testing.T) {
+	h := newHub()
+	slow, quick := joined(h, "a", "1"), joined(h, "a", "2")
+	for range clientBuffer {
+		h.send(tenantMessage{"a", []byte("before")})
+	}
+	sent(quick)
+	h.send(tenantMessage{"a", []byte("last")})
+	if got := sent(quick); !slices.Equal(got, []string{"last"}) {
+		t.Errorf("the quick one was sent %q", got)
+	}
+	if got := sent(slow); len(got) != clientBuffer || slices.Contains(got, "last") {
+		t.Errorf("the slow one was sent %d messages, want the first %d", len(got), clientBuffer)
+	}
+}
+
+// TestRoles: a message that names roles reaches only the clients of those roles
+// (audit P1); one that names none reaches everyone in the company.
+func TestRoles(t *testing.T) {
+	h := newHub()
+	admin, dispatcher := NewClient(h, "a", "1", "admin"), joined(h, "a", "2")
+	h.Join(admin)
+	payment, shipment := `{"type":"payment","roles":["admin","platform_admin"]}`, `{"type":"shipment"}`
+	h.send(tenantMessage{"a", []byte(payment)})
+	h.send(tenantMessage{"a", []byte(shipment)})
+	if got := sent(admin); !slices.Equal(got, []string{payment, shipment}) {
+		t.Errorf("the admin was sent %q", got)
+	}
+	if got := sent(dispatcher); !slices.Equal(got, []string{shipment}) {
+		t.Errorf("the dispatcher was sent %q", got)
+	}
+}
+
+func TestTenants(t *testing.T) {
+	h := newHub()
+	changed := func(want bool, when string) {
+		t.Helper()
+		got := false
+		select {
+		case <-h.Changed():
+			got = true
+		default:
+		}
+		if got != want {
+			t.Errorf("%s: changed %v, want %v", when, got, want)
+		}
+	}
+	changed(false, "at first")
+	first := joined(h, "a", "1")
+	changed(true, "a company's first dashboard")
+	if got := h.Tenants(); !slices.Equal(got, []string{"a"}) {
+		t.Errorf("companies: %q", got)
+	}
+	second := joined(h, "a", "2")
+	h.Leave(first)
+	changed(false, "the company still has one open")
+	h.Leave(second)
+	changed(true, "its last one went")
+	if got := h.Tenants(); len(got) != 0 {
+		t.Errorf("companies afterwards: %q", got)
+	}
+}
+
+// TestAwait: a dashboard that opens hears of whatever changes from then on. It waits for
+// its company's updates to come here, wherever they come from.
+func TestAwait(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		h := newHub()
+		heard := func(company string) bool {
+			ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+			defer cancel()
+			return h.Await(ctx, company) == nil
+		}
+		if !heard("a") {
+			t.Error("every company's updates come here, as through Postgres")
+		}
+		h.Lost()
+		if heard("a") {
+			t.Error("nobody asked for them")
+		}
+
+		opened := make(chan bool, 2)
+		for _, company := range []string{"a", "b"} {
+			go func() { opened <- heard(company) }()
+		}
+		synctest.Wait()
+		h.Heard("a")
+		synctest.Wait()
+		if len(opened) != 1 || !<-opened {
+			t.Error("not only the company whose updates come was told so")
+		}
+		if <-opened {
+			t.Error("the other's updates never came")
+		}
+
+		client := joined(h, "a", "1")
+		if h.Drop("a") || !heard("a") {
+			t.Error("they stopped with a dashboard open")
+		}
+		h.Leave(client)
+		if !h.Drop("a") || heard("a") {
+			t.Error("they went on after the last one went")
+		}
+		h.Heard("a")
+		h.Lost()
+		if heard("a") {
+			t.Error("the connection was lost")
+		}
+	})
 }

@@ -11,7 +11,6 @@ import (
 
 	"github.com/kiflet/backend/internal/modules/shipments"
 	"github.com/kiflet/backend/internal/platform/api"
-	"github.com/kiflet/backend/internal/service"
 )
 
 const (
@@ -38,7 +37,7 @@ func TestAlertRules(t *testing.T) {
 	driverID, phone, pin := office.addDriver("Kebede Alemu")
 	id, _ := office.book("Addis Ababa", "Hawassa", driverID)
 	d := e.signIn(phone, pin)
-	if r := d.status(clientID(), id, "in_transit"); !r.OK {
+	if r := d.status(clientID(), id, "in_transit"); !r.Ok {
 		t.Fatalf("depart: %+v", r)
 	}
 	count := func(kind string) int64 {
@@ -57,23 +56,23 @@ func TestAlertRules(t *testing.T) {
 		t.Errorf("the rules saved: %+v", rules)
 	}
 	exec(t, `UPDATE shipments SET estimated_delivery = NOW() - INTERVAL '30 minutes' WHERE id = $1`, id)
-	if err := e.svc.Jobs.CheckETAs(ctx); err != nil {
+	if err := e.app.Checks.ETAs(ctx); err != nil {
 		t.Fatal(err)
 	}
 	if n := count("eta_exceeded"); n != 0 {
 		t.Errorf("alerted %d times 30 minutes past the ETA, with the rule at an hour", n)
 	}
 	exec(t, `UPDATE shipments SET estimated_delivery = NOW() - INTERVAL '61 minutes' WHERE id = $1`, id)
-	if err := e.svc.Jobs.CheckETAs(ctx); err != nil {
+	if err := e.app.Checks.ETAs(ctx); err != nil {
 		t.Fatal(err)
 	}
 	if n := count("eta_exceeded"); n != 1 {
 		t.Errorf("%d late alerts an hour past the ETA, want 1", n)
 	}
-	resp, code := d.sync(service.SyncRequest{Statuses: []service.SyncStatus{{
-		ClientID: clientID(), ShipmentID: id, Status: "delayed", Reason: "traffic", RecordedAt: time.Now(),
+	resp, code := d.sync(api.SyncRequest{Statuses: []api.SyncStatus{{
+		ClientId: clientID(), ShipmentId: id, Status: "delayed", Reason: "traffic", RecordedAt: time.Now(),
 	}}})
-	if code != http.StatusOK || !resp.Results[0].OK {
+	if code != http.StatusOK || !resp.Results[0].Ok {
 		t.Fatalf("delay: %d %+v", code, resp.Results)
 	}
 	if n := count("delay_reported"); n != 0 {
@@ -87,7 +86,7 @@ func TestAlertRules(t *testing.T) {
 	office.call(http.StatusOK, "PUT", alertRulesPath, alertRules(fields{"offline_minutes": 30}), nil)
 	exec(t, `UPDATE sync_metadata SET last_sync_at = NOW() - INTERVAL '40 minutes' WHERE driver_id = $1`, driverID)
 	exec(t, `UPDATE shipments SET status_changed_at = NOW() - INTERVAL '40 minutes', created_at = NOW() - INTERVAL '1 hour' WHERE id = $1`, id)
-	if err := e.svc.Jobs.CheckDrivers(ctx); err != nil {
+	if err := e.app.Checks.Drivers(ctx); err != nil {
 		t.Fatal(err)
 	}
 	if n := scalar[int64](t, `SELECT count(*) FROM alerts WHERE driver_id = $1 AND alert_type = 'driver_offline'`, driverID); n != 1 {
@@ -104,7 +103,7 @@ func TestLongStop(t *testing.T) {
 	driverID, phone, pin := office.addDriver("Hana Girma")
 	id, _ := office.book("Addis Ababa", "Mekelle", driverID)
 	d := e.signIn(phone, pin)
-	if r := d.status(clientID(), id, "in_transit"); !r.OK {
+	if r := d.status(clientID(), id, "in_transit"); !r.Ok {
 		t.Fatalf("depart: %+v", r)
 	}
 	exec(t, `UPDATE shipments SET picked_up_at = NOW() - INTERVAL '3 hours' WHERE id = $1`, id)
@@ -118,7 +117,7 @@ func TestLongStop(t *testing.T) {
 		ping(10.30, 40.00, time.Duration(m)*time.Minute)
 	}
 	for range 2 {
-		if err := e.svc.Jobs.CheckStops(ctx); err != nil {
+		if err := e.app.Checks.Stops(ctx); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -131,7 +130,7 @@ func TestLongStop(t *testing.T) {
 
 	// It moves on.
 	ping(10.33, 40.00, 0)
-	if err := e.svc.Jobs.CheckStops(ctx); err != nil {
+	if err := e.app.Checks.Stops(ctx); err != nil {
 		t.Fatal(err)
 	}
 	if n := open(); n != 0 {
@@ -148,7 +147,7 @@ func TestLongStop(t *testing.T) {
 	for m := 60; m >= 0; m -= 5 {
 		ping(10.30, 40.00, time.Duration(m)*time.Minute)
 	}
-	if err := e.svc.Jobs.CheckStops(ctx); err != nil {
+	if err := e.app.Checks.Stops(ctx); err != nil {
 		t.Fatal(err)
 	}
 	if n := open(); n != 0 {
@@ -166,7 +165,7 @@ func TestResolveAndRecipients(t *testing.T) {
 	driverID, phone, pin := office.addDriver("Abebe Kebede")
 	id, _ := office.book("Addis Ababa", "Adama", driverID)
 	d := e.signIn(phone, pin)
-	if r := d.status(clientID(), id, "in_transit"); !r.OK {
+	if r := d.status(clientID(), id, "in_transit"); !r.Ok {
 		t.Fatalf("depart: %+v", r)
 	}
 
@@ -180,16 +179,16 @@ func TestResolveAndRecipients(t *testing.T) {
 		return scalar[int64](t, `SELECT count(*) FROM sms_messages WHERE phone = $1 AND purpose = 'alert'`, office.phone)
 	}
 	exec(t, `UPDATE shipments SET estimated_delivery = NOW() - INTERVAL '5 minutes' WHERE id = $1`, id)
-	if err := e.svc.Jobs.CheckETAs(ctx); err != nil {
+	if err := e.app.Checks.ETAs(ctx); err != nil {
 		t.Fatal(err)
 	}
 	if n := texts(); n != 0 {
 		t.Errorf("a late load was texted to someone who wants problems only (%d)", n)
 	}
-	resp, code := d.sync(service.SyncRequest{Statuses: []service.SyncStatus{{
-		ClientID: clientID(), ShipmentID: id, Status: "issue", Reason: "breakdown", Note: "Flat tyre", RecordedAt: time.Now(),
+	resp, code := d.sync(api.SyncRequest{Statuses: []api.SyncStatus{{
+		ClientId: clientID(), ShipmentId: id, Status: "issue", Reason: "breakdown", Note: "Flat tyre", RecordedAt: time.Now(),
 	}}})
-	if code != http.StatusOK || !resp.Results[0].OK {
+	if code != http.StatusOK || !resp.Results[0].Ok {
 		t.Fatalf("problem: %d %+v", code, resp.Results)
 	}
 	if n := texts(); n != 1 {
@@ -224,15 +223,15 @@ func TestAlertsFromTheRoad(t *testing.T) {
 		return scalar[string](t, `SELECT coalesce(max(message), '') FROM alerts WHERE shipment_id = $1 AND alert_type = $2 AND acknowledged_at IS NULL`, id, typ)
 	}
 
-	resp, _ := d.sync(service.SyncRequest{Messages: []service.SyncMessage{{ClientID: clientID(), ShipmentID: first, Text: "Loading bay closed until noon"}}})
-	if len(resp.Results) != 1 || !resp.Results[0].OK {
+	resp, _ := d.sync(api.SyncRequest{Messages: []api.SyncMessage{{ClientId: clientID(), ShipmentId: first, Text: "Loading bay closed until noon"}}})
+	if len(resp.Results) != 1 || !resp.Results[0].Ok {
 		t.Fatalf("message: %+v", resp.Results)
 	}
 	if got := alert(first, "driver_message"); !strings.Contains(got, "Tsegaye Mamo") || !strings.Contains(got, "Loading bay closed") {
 		t.Errorf("driver message alert %q", got)
 	}
 
-	if r := d.status(clientID(), first, "in_transit"); !r.OK {
+	if r := d.status(clientID(), first, "in_transit"); !r.Ok {
 		t.Fatalf("depart: %+v", r)
 	}
 	d.statusAt(clientID(), first, "delayed", time.Now().Add(-time.Hour))
@@ -240,14 +239,14 @@ func TestAlertsFromTheRoad(t *testing.T) {
 		t.Errorf("an offline report the office had overtaken: alert %q", got)
 	}
 
-	if r := d.status(clientID(), second, "in_transit"); !r.OK {
+	if r := d.status(clientID(), second, "in_transit"); !r.Ok {
 		t.Fatalf("depart: %+v", r)
 	}
 	office.call(http.StatusOK, "POST", "/api/v1/sms/simulate", fields{"from": phone, "body": "ET " + shipments.ShortRef(tracking) + " 4"}, nil)
 	if got := alert(second, "delivered_without_pod"); !strings.Contains(got, "without a signature") {
 		t.Fatalf("delivered by SMS: alert %q", got)
 	}
-	if r := d.pod(service.SyncPOD{ShipmentID: second, RecipientName: "Store keeper"}); !r.OK {
+	if r := d.pod(api.SyncPOD{ShipmentId: second, RecipientName: "Store keeper"}); !r.Ok {
 		t.Fatalf("proof after the text: %+v", r)
 	}
 	if got := alert(second, "delivered_without_pod"); got != "" {

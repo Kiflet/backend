@@ -6,6 +6,7 @@ import (
 	"errors"
 	"log/slog"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -23,7 +24,7 @@ func TestAnswersOfAnotherCompany(t *testing.T) {
 	us, them := uuid.MustParse(ours.tenant()), uuid.MustParse(theirs.tenant())
 	id, _ := theirs.book("Addis Ababa", "Adama", "")
 	load := uuid.MustParse(id)
-	loads := shipmentsapp.New(events.New(false, nil, slog.New(slog.DiscardHandler)))
+	loads := shipmentsapp.New(events.New(false, time.Now, slog.New(slog.DiscardHandler)))
 	kept := func() string {
 		return scalar[string](t, `SELECT concat_ws(' ', customer_confirmed_at IS NOT NULL, customer_feedback) FROM shipments WHERE id = $1`, load)
 	}

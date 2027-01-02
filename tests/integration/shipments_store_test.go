@@ -24,11 +24,11 @@ import (
 	shipmentsapp "github.com/kiflet/backend/internal/modules/shipments/app"
 	"github.com/kiflet/backend/internal/modules/shipments/domain"
 	"github.com/kiflet/backend/internal/modules/shipments/store"
+	trackingapp "github.com/kiflet/backend/internal/modules/tracking/app"
 	"github.com/kiflet/backend/internal/platform/api"
 	"github.com/kiflet/backend/internal/platform/apperror"
 	"github.com/kiflet/backend/internal/platform/database"
 	"github.com/kiflet/backend/internal/platform/events"
-	"github.com/kiflet/backend/internal/service"
 	"github.com/kiflet/backend/pkg/storage"
 )
 
@@ -49,7 +49,7 @@ func TestShipmentsOfAnotherCompany(t *testing.T) {
 	load := uuid.MustParse(id)
 
 	ctx, q := t.Context(), store.New(pool)
-	loads := shipmentsapp.New(events.New(false, nil, slog.New(slog.DiscardHandler)))
+	loads := shipmentsapp.New(events.New(false, time.Now, slog.New(slog.DiscardHandler)))
 	kept := func() string {
 		return scalar[string](t, `SELECT concat_ws(' ', status, version, driver_id, vehicle_id, customer_name, destination_city)
 			FROM shipments WHERE id = $1`, load)
@@ -227,7 +227,7 @@ func TestBoardOfAnotherCompany(t *testing.T) {
 
 	ctx := t.Context()
 	board := shipmentsapp.NewBoard(shipmentsapp.BoardDeps{
-		DB: everyRow{pool}, Loads: shipmentsapp.New(events.New(false, nil, slog.New(slog.DiscardHandler))), Fleet: fleetapp.Fleet{},
+		DB: everyRow{pool}, Loads: shipmentsapp.New(events.New(false, time.Now, slog.New(slog.DiscardHandler))), Fleet: fleetapp.Fleet{},
 	})
 	for _, f := range []shipmentsapp.Filter{
 		{}, {DriverID: uuid.MustParse(driverID)}, {Search: number}, {Search: "Derartu"}, {Origin: "Addis Ababa", Sort: "driver"},
@@ -301,14 +301,14 @@ func TestPageOfAnotherCompany(t *testing.T) {
 	exec(t, `UPDATE shipments SET created_at = now() - INTERVAL '3 hours', picked_up_at = now() - INTERVAL '1 hour' WHERE id = $1`, id)
 	e.position(id, 8.75, 38.98, time.Minute)
 	for _, recipient := range []string{"Almaz Desta", "Hana Girma"} { // the second is held
-		app.pod(service.SyncPOD{ClientID: clientID(), ShipmentID: id, RecipientName: recipient, Photos: []string{signaturePNG}})
+		app.pod(api.SyncPOD{ClientId: clientID(), ShipmentId: id, RecipientName: recipient, Photos: []string{signaturePNG}})
 	}
 
-	users, loads := identityapp.NewUsers(pool), shipmentsapp.New(events.New(false, nil, slog.New(slog.DiscardHandler)))
+	users, loads := identityapp.NewUsers(pool), shipmentsapp.New(events.New(false, time.Now, slog.New(slog.DiscardHandler)))
 	page := shipmentsapp.NewPage(shipmentsapp.PageDeps{
-		DB: everyRow{pool}, People: users, Phones: driversyncapp.New(everyRow{pool}, nil), Fleet: fleetapp.Fleet{},
+		DB: everyRow{pool}, People: users, Phones: driversyncapp.NewPhones(everyRow{pool}, time.Now), Fleet: fleetapp.Fleet{},
 		Papers:     shipmentsapp.NewPapers(shipmentsapp.PapersDeps{DB: everyRow{pool}, Loads: loads}),
-		Deliveries: proofapp.NewProofs(proofapp.ProofsDeps{DB: everyRow{pool}}), Trail: e.svc.Shipments,
+		Deliveries: proofapp.NewProofs(proofapp.ProofsDeps{DB: everyRow{pool}}), Trail: trackingapp.NewTrips(everyRow{pool}, time.Now),
 	})
 	load, err := loads.Get(everyone, pool, uuid.MustParse(theirs.tenant()), uuid.MustParse(id))
 	if err != nil {
@@ -344,13 +344,13 @@ func TestPapersOfAnotherCompany(t *testing.T) {
 	load, other := uuid.MustParse(id), uuid.MustParse(second)
 
 	ctx, files := t.Context(), t.TempDir()
-	disk, err := storage.NewLocalStorage(files)
+	disk, err := storage.NewLocal(files)
 	if err != nil {
 		t.Fatal(err)
 	}
 	log := slog.New(slog.DiscardHandler)
 	papers := shipmentsapp.NewPapers(shipmentsapp.PapersDeps{
-		DB: everyRow{pool}, Loads: shipmentsapp.New(events.New(false, nil, log)), Standing: paid{},
+		DB: everyRow{pool}, Loads: shipmentsapp.New(events.New(false, time.Now, log)), Standing: paid{},
 		Files: disk, Audit: auditapp.NewLog(log), Log: log,
 	})
 	clerk := identity.Actor{TenantID: them, Name: "Almaz"}

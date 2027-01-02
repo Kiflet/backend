@@ -34,6 +34,8 @@ var (
 	ErrBadSignature = errors.New("payment notification signature is invalid")
 	// ErrUnauthorized means a provider's call carried the wrong credentials.
 	ErrUnauthorized = errors.New("payment provider credentials are invalid")
+	// ErrMalformed means a provider's call could not be read.
+	ErrMalformed = errors.New("the provider's message could not be read")
 )
 
 // Flow is how payments are made with a provider.
@@ -132,7 +134,7 @@ type BillPayment struct {
 	Raw []byte
 }
 
-// Answers about a reference.
+// Why a reference can't be paid.
 var (
 	ErrUnknownBill = errors.New("there is no invoice with this reference")
 	ErrBillPaid    = errors.New("the invoice is already paid")
@@ -184,19 +186,20 @@ func Decimal(santim int64) string {
 	return fmt.Sprintf("%d.%02d", santim/100, santim%100)
 }
 
+// maxBirr is the most that an amount may be.
+const maxBirr = 1_000_000_000_000
+
 // ParseDecimal reads an amount in birr, with at most two decimals, as
 // santim: "2875" is 287500, and "2875.5" and "2875.50" are both 287550.
 func ParseDecimal(s string) (int64, error) {
 	s = strings.TrimSpace(s)
 	whole, frac, _ := strings.Cut(s, ".")
-	if whole == "" || len(frac) > 2 || strings.Trim(whole, "0123456789") != "" || strings.Trim(frac, "0123456789") != "" {
+	if whole == "" || len(frac) > 2 || strings.Trim(whole+frac, "0123456789") != "" {
 		return 0, fmt.Errorf("amount %q is not a number of birr", s)
 	}
-	birr, err := strconv.ParseInt(whole, 10, 64)
-	if err != nil || birr > 1e12 {
+	santim, err := strconv.ParseInt(whole+frac+strings.Repeat("0", 2-len(frac)), 10, 64)
+	if err != nil || santim/100 > maxBirr {
 		return 0, fmt.Errorf("amount %q is out of range", s)
 	}
-	frac += strings.Repeat("0", 2-len(frac))
-	santim, _ := strconv.ParseInt(frac, 10, 64)
-	return birr*100 + santim, nil
+	return santim, nil
 }
