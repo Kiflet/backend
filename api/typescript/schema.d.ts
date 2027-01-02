@@ -5612,6 +5612,8 @@ export interface components {
             shipments_30_days: number;
             /** Format: date-time */
             last_shipment_at: string | null;
+            /** @description extend_trial, offer, withdraw_offer, suspend, restore, delete. */
+            actions: string[];
         };
         PlatformCompanies: {
             companies: components["schemas"]["CompanyRow"][];

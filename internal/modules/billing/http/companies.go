@@ -42,6 +42,7 @@ func (h *Handler) companyRow(c domain.Company) api.CompanyRow {
 		PeriodEnd: apihttp.UTC(c.PeriodEnd),
 		Drivers:   api.Allowance{Used: c.Work.Drivers, Allowed: int(c.Drivers)}, Staff: c.Work.Staff,
 		Shipments30Days: c.Work.Booked, LastShipmentAt: apihttp.UTC(c.Work.LastBooked),
+		Actions: c.Actions(),
 	}
 	if !c.OnTrial() {
 		out.Cycle = new(apihttp.Code(text.KindCycle, c.Cycle))
@@ -95,7 +96,7 @@ func (h *Handler) company(ctx context.Context, id uuid.UUID) (api.PlatformCompan
 		Offer: row.Offer, Drivers: row.Drivers, Staff: row.Staff,
 		Shipments30Days: row.Shipments30Days, LastShipmentAt: row.LastShipmentAt,
 		Email: c.Email, Tin: c.TIN, Texts: api.Allowance{Used: int(used.Texts), Allowed: int(used.TextsAllowed)},
-		Invoices: summariesJSON(invoices, h.Now()), Tickets: tickets, Actions: c.Actions(),
+		Invoices: summariesJSON(invoices, h.Now()), Tickets: tickets, Actions: row.Actions,
 	}, nil
 }
 

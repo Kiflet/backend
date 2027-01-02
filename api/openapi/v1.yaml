@@ -12720,6 +12720,7 @@ components:
       - staff
       - shipments_30_days
       - last_shipment_at
+      - actions
       properties:
         id:
           type: string
@@ -12773,6 +12774,11 @@ components:
           - string
           - 'null'
           format: date-time
+        actions:
+          type: array
+          description: extend_trial, offer, withdraw_offer, suspend, restore, delete.
+          items:
+            type: string
     PlatformCompanies:
       type: object
       required:
