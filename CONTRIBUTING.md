@@ -22,6 +22,9 @@ and payments are simulated: codes and links are printed in the terminal
 running `make run`. `make sandbox` and `make run-sandbox` run the real
 provider adapters against the provider sandbox instead.
 
+Settings of your own go in `.env`, which these commands read
+(`scripts/with-env.sh`) and the tests and staging don't.
+
 ## Check your change
 
 ```bash

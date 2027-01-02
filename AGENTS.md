@@ -171,6 +171,9 @@ make vet
 make lint                          # golangci-lint, node --check, gitleaks over the history
 ```
 
+- `make run` and the other commands that run the app on this computer read
+  `.env` (`scripts/with-env.sh`); the app itself reads only its environment.
+  The tests and staging never see `.env`.
 - The PWA's files are reloaded from disk with `DEV_RELOAD=true` (`make run`
   sets it). Its CSP is `script-src 'self'`, so no inline scripts.
 - Every query is scoped by tenant. Keep it that way in new queries; one

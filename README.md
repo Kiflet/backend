@@ -188,6 +188,11 @@ make seed    # migrate and load a demo company
 make run     # http://localhost:8080: the API, and the driver app at /driver/
 ```
 
+No settings are needed. To change some, put them in `.env` (git ignores it;
+`.env.example` lists them all): `make run`, `dev`, `seed`, `migrate`, `sandbox`
+and `run-sandbox` read it. The shell does the reading, so a value with spaces
+needs quotes. One given with the command wins: `PORT=8090 make run`.
+
 The pages are [Kiflet/web](https://github.com/Kiflet/web)'s. From a clone of
 it, with this running (its README says what it needs first):
 
