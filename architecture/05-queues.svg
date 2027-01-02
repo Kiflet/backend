@@ -1,10 +1,10 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 900" width="1280" height="900" role="img" aria-labelledby="t d" font-family="Barlow, 'Segoe UI', 'Helvetica Neue', Arial, 'Noto Sans', sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 908" width="1280" height="908" role="img" aria-labelledby="t d" font-family="Barlow, 'Segoe UI', 'Helvetica Neue', Arial, 'Noto Sans', sans-serif">
 <title id="t">RabbitMQ: what is sent, and who takes it</title>
 <desc id="d">Exchanges, queues and consumers that exist today and those that are planned.</desc>
 <defs><marker id="e-sync" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#121a15"/></marker><marker id="s-sync" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M10 0 L0 5 L10 10 z" fill="#121a15"/></marker><marker id="e-async" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#1f5a99"/></marker><marker id="s-async" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M10 0 L0 5 L10 10 z" fill="#1f5a99"/></marker><marker id="e-plan" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#7b897f"/></marker><marker id="s-plan" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M10 0 L0 5 L10 10 z" fill="#7b897f"/></marker><marker id="e-bad" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#c3231a"/></marker><marker id="s-bad" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M10 0 L0 5 L10 10 z" fill="#c3231a"/></marker><marker id="e-green" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#00663a"/></marker><marker id="s-green" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M10 0 L0 5 L10 10 z" fill="#00663a"/></marker></defs>
-<rect width="1280" height="900" fill="#edf1ed"/>
+<rect width="1280" height="908" fill="#edf1ed"/>
 <text x="40" y="50" font-size="26" fill="#121a15" font-weight="700" text-anchor="start">RabbitMQ: what is sent, and who takes it</text>
-<text x="40" y="76" font-size="15" fill="#526058" font-weight="400" text-anchor="start">pkg/broker/broker.go. Work is published with a confirm, live updates without. Work queues are quorum queues, on one node.</text>
+<text x="40" y="76" font-size="15" fill="#526058" font-weight="400" text-anchor="start">pkg/broker/topology.go. Work is published with a confirm, live updates without. Work queues are quorum queues: on one node, or on three with three machines.</text>
 <text x="40" y="118" font-size="13" fill="#526058" font-weight="700" text-anchor="start">PUBLISHERS</text>
 <text x="350" y="118" font-size="13" fill="#526058" font-weight="700" text-anchor="start">EXCHANGES</text>
 <text x="620" y="118" font-size="13" fill="#526058" font-weight="700" text-anchor="start">QUEUES</text>
@@ -18,7 +18,7 @@
 <text x="54" y="333.5" font-size="13" fill="#ffffff" font-weight="400" text-anchor="start" data-in="40,270,220,92">(after it commits)</text>
 <rect x="40" y="408" width="220" height="74" rx="8" fill="#00663a" stroke="#00482a" stroke-width="1.5"/>
 <text x="54" y="433.5" font-size="16" fill="#ffffff" font-weight="700" text-anchor="start" data-in="40,408,220,74">Scheduler</text>
-<text x="54" y="453.5" font-size="13" fill="#ffffff" font-weight="400" text-anchor="start" data-in="40,408,220,74">one leader; the timed jobs</text>
+<text x="54" y="453.5" font-size="13" fill="#ffffff" font-weight="400" text-anchor="start" data-in="40,408,220,74">one leader; 13 timed jobs</text>
 <rect x="40" y="528" width="220" height="74" rx="8" fill="#00663a" stroke="#00482a" stroke-width="1.5"/>
 <text x="54" y="553.5" font-size="16" fill="#ffffff" font-weight="700" text-anchor="start" data-in="40,528,220,74">Any change shown live</text>
 <text x="54" y="573.5" font-size="13" fill="#ffffff" font-weight="400" text-anchor="start" data-in="40,528,220,74">and where trucks are, each 5 s</text>
@@ -35,94 +35,95 @@
 <text x="364" y="452.8" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="350,408,180,74">direct</text>
 <rect x="350" y="528" width="180" height="74" rx="8" fill="#ffffff" stroke="#1f5a99" stroke-width="1.5"/>
 <text x="364" y="552.8" font-size="15" fill="#121a15" font-weight="700" text-anchor="start" data-in="350,528,180,74">kiflet.live</text>
-<text x="364" y="572.8" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="350,528,180,74">topic, not kept</text>
+<text x="364" y="572.8" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="350,528,180,74">topic, not kept: 10 s</text>
 <rect x="350" y="660" width="180" height="92" rx="8" fill="#ffffff" stroke="#1f5a99" stroke-width="1.5"/>
 <text x="364" y="684.8" font-size="15" fill="#121a15" font-weight="700" text-anchor="start" data-in="350,660,180,92">kiflet.events</text>
 <text x="364" y="704.8" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="350,660,180,92">topic: what happened</text>
-<text x="364" y="722.8" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="350,660,180,92">shipment.*</text>
+<text x="364" y="722.8" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="350,660,180,92">shipment.*, broadcast.sent</text>
 <rect x="620" y="136" width="270" height="46" rx="8" fill="#ffffff" stroke="#1f5a99" stroke-width="1.5"/>
-<text x="634" y="156" font-size="15" fill="#121a15" font-weight="700" text-anchor="start">tracking.ingest</text>
-<text x="634" y="173" font-size="12" fill="#526058" font-weight="400" text-anchor="start">30 tries, 10 s apart</text>
+<text x="634" y="156" font-size="15" fill="#121a15" font-weight="700" text-anchor="start" data-in="620,136,270,46">tracking.ingest</text>
+<text x="634" y="173" font-size="12" fill="#526058" font-weight="400" text-anchor="start" data-in="620,136,270,46">30 tries, 10 s apart</text>
 <rect x="980" y="136" width="260" height="46" rx="8" fill="#00663a" stroke="#00482a" stroke-width="1.5"/>
-<text x="994" y="156" font-size="15" fill="#ffffff" font-weight="700" text-anchor="start">Tracking worker</text>
-<text x="994" y="173" font-size="12" fill="#ffffff" font-weight="400" text-anchor="start">500 syncs in one transaction</text>
+<text x="994" y="156" font-size="15" fill="#ffffff" font-weight="700" text-anchor="start" data-in="980,136,260,46">Tracking worker</text>
+<text x="994" y="173" font-size="12" fill="#ffffff" font-weight="400" text-anchor="start" data-in="980,136,260,46">up to 500 syncs in one transaction</text>
+<path d="M890 159.0 L978 159.0" fill="none" stroke="#1f5a99" stroke-width="1.8" stroke-dasharray="7 4" marker-end="url(#e-async)"/>
 <path d="M530 250 L575 250 L585 159 L618 159" fill="none" stroke="#1f5a99" stroke-width="1.8" stroke-dasharray="7 4" marker-end="url(#e-async)"/>
-<path d="M890 159 L978 159" fill="none" stroke="#1f5a99" stroke-width="1.8" stroke-dasharray="7 4" marker-end="url(#e-async)"/>
 <rect x="620" y="189" width="270" height="46" rx="8" fill="#ffffff" stroke="#1f5a99" stroke-width="1.5"/>
-<text x="634" y="209" font-size="15" fill="#121a15" font-weight="700" text-anchor="start">notify.code</text>
-<text x="634" y="226" font-size="12" fill="#526058" font-weight="400" text-anchor="start">codes and passwords</text>
+<text x="634" y="209" font-size="15" fill="#121a15" font-weight="700" text-anchor="start" data-in="620,189,270,46">notify.code</text>
+<text x="634" y="226" font-size="12" fill="#526058" font-weight="400" text-anchor="start" data-in="620,189,270,46">codes and passwords; 5 tries, 10 s apart</text>
 <rect x="980" y="189" width="260" height="46" rx="8" fill="#00663a" stroke="#00482a" stroke-width="1.5"/>
-<text x="994" y="209" font-size="15" fill="#ffffff" font-weight="700" text-anchor="start">Code sender</text>
-<text x="994" y="226" font-size="12" fill="#ffffff" font-weight="400" text-anchor="start">4 texts at a time, 30 s timeout</text>
+<text x="994" y="209" font-size="15" fill="#ffffff" font-weight="700" text-anchor="start" data-in="980,189,260,46">Code sender</text>
+<text x="994" y="226" font-size="12" fill="#ffffff" font-weight="400" text-anchor="start" data-in="980,189,260,46">4 texts at a time, 25 s for an answer</text>
+<path d="M890 212.0 L978 212.0" fill="none" stroke="#1f5a99" stroke-width="1.8" stroke-dasharray="7 4" marker-end="url(#e-async)"/>
 <path d="M530 250 L575 250 L585 212 L618 212" fill="none" stroke="#1f5a99" stroke-width="1.8" stroke-dasharray="7 4" marker-end="url(#e-async)"/>
-<path d="M890 212 L978 212" fill="none" stroke="#1f5a99" stroke-width="1.8" stroke-dasharray="7 4" marker-end="url(#e-async)"/>
 <rect x="620" y="242" width="270" height="46" rx="8" fill="#ffffff" stroke="#1f5a99" stroke-width="1.5"/>
-<text x="634" y="262" font-size="15" fill="#121a15" font-weight="700" text-anchor="start">notify.sms</text>
-<text x="634" y="279" font-size="12" fill="#526058" font-weight="400" text-anchor="start">names rows of sms_messages</text>
+<text x="634" y="262" font-size="15" fill="#121a15" font-weight="700" text-anchor="start" data-in="620,242,270,46">notify.sms</text>
+<text x="634" y="279" font-size="12" fill="#526058" font-weight="400" text-anchor="start" data-in="620,242,270,46">names rows of sms_messages; 5 tries, 30 s</text>
 <rect x="980" y="242" width="260" height="46" rx="8" fill="#00663a" stroke="#00482a" stroke-width="1.5"/>
-<text x="994" y="262" font-size="15" fill="#ffffff" font-weight="700" text-anchor="start">SMS sender</text>
-<text x="994" y="279" font-size="12" fill="#ffffff" font-weight="400" text-anchor="start">4 texts at a time, 30 s timeout</text>
+<text x="994" y="262" font-size="15" fill="#ffffff" font-weight="700" text-anchor="start" data-in="980,242,260,46">SMS sender</text>
+<text x="994" y="279" font-size="12" fill="#ffffff" font-weight="400" text-anchor="start" data-in="980,242,260,46">4 texts at a time, 25 s for an answer</text>
+<path d="M890 265.0 L978 265.0" fill="none" stroke="#1f5a99" stroke-width="1.8" stroke-dasharray="7 4" marker-end="url(#e-async)"/>
 <path d="M530 250 L575 250 L585 265 L618 265" fill="none" stroke="#1f5a99" stroke-width="1.8" stroke-dasharray="7 4" marker-end="url(#e-async)"/>
-<path d="M890 265 L978 265" fill="none" stroke="#1f5a99" stroke-width="1.8" stroke-dasharray="7 4" marker-end="url(#e-async)"/>
 <rect x="620" y="295" width="270" height="46" rx="8" fill="#ffffff" stroke="#1f5a99" stroke-width="1.5"/>
-<text x="634" y="315" font-size="15" fill="#121a15" font-weight="700" text-anchor="start">notify.email</text>
-<text x="634" y="332" font-size="12" fill="#526058" font-weight="400" text-anchor="start">names rows of emails</text>
+<text x="634" y="315" font-size="15" fill="#121a15" font-weight="700" text-anchor="start" data-in="620,295,270,46">notify.email</text>
+<text x="634" y="332" font-size="12" fill="#526058" font-weight="400" text-anchor="start" data-in="620,295,270,46">names rows of emails; 5 tries, 30 s</text>
 <rect x="980" y="295" width="260" height="46" rx="8" fill="#00663a" stroke="#00482a" stroke-width="1.5"/>
-<text x="994" y="315" font-size="15" fill="#ffffff" font-weight="700" text-anchor="start">Email sender</text>
-<text x="994" y="332" font-size="12" fill="#ffffff" font-weight="400" text-anchor="start">one email at a time</text>
+<text x="994" y="315" font-size="15" fill="#ffffff" font-weight="700" text-anchor="start" data-in="980,295,260,46">Email sender</text>
+<text x="994" y="332" font-size="12" fill="#ffffff" font-weight="400" text-anchor="start" data-in="980,295,260,46">one email at a time, a minute each</text>
+<path d="M890 318.0 L978 318.0" fill="none" stroke="#1f5a99" stroke-width="1.8" stroke-dasharray="7 4" marker-end="url(#e-async)"/>
 <path d="M530 250 L575 250 L585 318 L618 318" fill="none" stroke="#1f5a99" stroke-width="1.8" stroke-dasharray="7 4" marker-end="url(#e-async)"/>
-<path d="M890 318 L978 318" fill="none" stroke="#1f5a99" stroke-width="1.8" stroke-dasharray="7 4" marker-end="url(#e-async)"/>
 <rect x="620" y="348" width="270" height="46" rx="8" fill="#ffffff" stroke="#1f5a99" stroke-width="1.5"/>
-<text x="634" y="368" font-size="15" fill="#121a15" font-weight="700" text-anchor="start">webhook.deliver</text>
-<text x="634" y="385" font-size="12" fill="#526058" font-weight="400" text-anchor="start">names rows of webhook_deliveries</text>
+<text x="634" y="368" font-size="15" fill="#121a15" font-weight="700" text-anchor="start" data-in="620,348,270,46">webhook.deliver</text>
+<text x="634" y="385" font-size="12" fill="#526058" font-weight="400" text-anchor="start" data-in="620,348,270,46">names rows of webhook_deliveries; 5, 30 s</text>
 <rect x="980" y="348" width="260" height="46" rx="8" fill="#00663a" stroke="#00482a" stroke-width="1.5"/>
-<text x="994" y="368" font-size="15" fill="#ffffff" font-weight="700" text-anchor="start">Webhook sender</text>
-<text x="994" y="385" font-size="12" fill="#ffffff" font-weight="400" text-anchor="start">several at a time, 10 s timeout</text>
+<text x="994" y="368" font-size="15" fill="#ffffff" font-weight="700" text-anchor="start" data-in="980,348,260,46">Webhook sender</text>
+<text x="994" y="385" font-size="12" fill="#ffffff" font-weight="400" text-anchor="start" data-in="980,348,260,46">8 at a time, 10 s for an answer</text>
+<path d="M890 371.0 L978 371.0" fill="none" stroke="#1f5a99" stroke-width="1.8" stroke-dasharray="7 4" marker-end="url(#e-async)"/>
 <path d="M530 250 L575 250 L585 371 L618 371" fill="none" stroke="#1f5a99" stroke-width="1.8" stroke-dasharray="7 4" marker-end="url(#e-async)"/>
-<path d="M890 371 L978 371" fill="none" stroke="#1f5a99" stroke-width="1.8" stroke-dasharray="7 4" marker-end="url(#e-async)"/>
 <rect x="620" y="418" width="270" height="54" rx="8" fill="#ffffff" stroke="#1f5a99" stroke-width="1.5"/>
-<text x="634" y="442.8" font-size="15" fill="#121a15" font-weight="700" text-anchor="start" data-in="620,418,270,54">jobs.scheduled</text>
-<text x="634" y="461.8" font-size="12" fill="#526058" font-weight="400" text-anchor="start" data-in="620,418,270,54">one try; the next turn repeats it</text>
+<text x="634" y="442" font-size="15" fill="#121a15" font-weight="700" text-anchor="start" data-in="620,418,270,54">jobs.scheduled</text>
+<text x="634" y="459" font-size="12" fill="#526058" font-weight="400" text-anchor="start" data-in="620,418,270,54">one try; the next turn repeats it</text>
 <rect x="980" y="418" width="260" height="54" rx="8" fill="#00663a" stroke="#00482a" stroke-width="1.5"/>
-<text x="994" y="442.8" font-size="15" fill="#ffffff" font-weight="700" text-anchor="start" data-in="980,418,260,54">Jobs worker</text>
-<text x="994" y="461.8" font-size="12" fill="#ffffff" font-weight="400" text-anchor="start" data-in="980,418,260,54">4 jobs at a time</text>
+<text x="994" y="442" font-size="15" fill="#ffffff" font-weight="700" text-anchor="start" data-in="980,418,260,54">Jobs worker</text>
+<text x="994" y="459" font-size="12" fill="#ffffff" font-weight="400" text-anchor="start" data-in="980,418,260,54">4 jobs at a time</text>
+<path d="M890 445.0 L978 445.0" fill="none" stroke="#1f5a99" stroke-width="1.8" stroke-dasharray="7 4" marker-end="url(#e-async)"/>
 <rect x="620" y="538" width="270" height="54" rx="8" fill="#ffffff" stroke="#1f5a99" stroke-width="1.5"/>
-<text x="634" y="562.8" font-size="15" fill="#121a15" font-weight="700" text-anchor="start" data-in="620,538,270,54">one queue for each web process</text>
-<text x="634" y="581.8" font-size="12" fill="#526058" font-weight="400" text-anchor="start" data-in="620,538,270,54">the companies with a dashboard open on it</text>
+<text x="634" y="562" font-size="15" fill="#121a15" font-weight="700" text-anchor="start" data-in="620,538,270,54">one queue for each web process</text>
+<text x="634" y="579" font-size="12" fill="#526058" font-weight="400" text-anchor="start" data-in="620,538,270,54">the companies with a dashboard open on it</text>
 <rect x="980" y="538" width="260" height="54" rx="8" fill="#00663a" stroke="#00482a" stroke-width="1.5"/>
-<text x="994" y="562.8" font-size="15" fill="#ffffff" font-weight="700" text-anchor="start" data-in="980,538,260,54">WebSocket hub</text>
-<text x="994" y="581.8" font-size="12" fill="#ffffff" font-weight="400" text-anchor="start" data-in="980,538,260,54">keeps what its browsers may see</text>
-<path d="M530 445 L618 445" fill="none" stroke="#1f5a99" stroke-width="1.8" stroke-dasharray="7 4" marker-end="url(#e-async)"/>
-<path d="M890 445 L978 445" fill="none" stroke="#1f5a99" stroke-width="1.8" stroke-dasharray="7 4" marker-end="url(#e-async)"/>
+<text x="994" y="562" font-size="15" fill="#ffffff" font-weight="700" text-anchor="start" data-in="980,538,260,54">WebSocket hub</text>
+<text x="994" y="579" font-size="12" fill="#ffffff" font-weight="400" text-anchor="start" data-in="980,538,260,54">keeps what its browsers may see</text>
+<path d="M890 565.0 L978 565.0" fill="none" stroke="#1f5a99" stroke-width="1.8" stroke-dasharray="7 4" marker-end="url(#e-async)"/>
+<rect x="620" y="632" width="270" height="54" rx="8" fill="#ffffff" stroke="#1f5a99" stroke-width="1.5"/>
+<text x="634" y="656" font-size="15" fill="#121a15" font-weight="700" text-anchor="start" data-in="620,632,270,54">notify.push</text>
+<text x="634" y="673" font-size="12" fill="#526058" font-weight="400" text-anchor="start" data-in="620,632,270,54">3 tries, 30 s apart, then given up</text>
+<rect x="980" y="632" width="260" height="54" rx="8" fill="#00663a" stroke="#00482a" stroke-width="1.5"/>
+<text x="994" y="656" font-size="15" fill="#ffffff" font-weight="700" text-anchor="start" data-in="980,632,260,54">Push sender</text>
+<text x="994" y="673" font-size="12" fill="#ffffff" font-weight="400" text-anchor="start" data-in="980,632,260,54">100 events at a time, through Expo</text>
+<path d="M890 659.0 L978 659.0" fill="none" stroke="#1f5a99" stroke-width="1.8" stroke-dasharray="7 4" marker-end="url(#e-async)"/>
+<path d="M530 690 L575 690 L585 659 L618 659" fill="none" stroke="#1f5a99" stroke-width="1.8" stroke-dasharray="7 4" marker-end="url(#e-async)"/>
 <path d="M260 445 L348 445" fill="none" stroke="#1f5a99" stroke-width="1.8" stroke-dasharray="7 4" marker-end="url(#e-async)"/>
-<path d="M530 565 L618 565" fill="none" stroke="#1f5a99" stroke-width="1.8" stroke-dasharray="7 4" marker-end="url(#e-async)"/>
-<path d="M890 565 L978 565" fill="none" stroke="#1f5a99" stroke-width="1.8" stroke-dasharray="7 4" marker-end="url(#e-async)"/>
+<path d="M530 445 L618 445" fill="none" stroke="#1f5a99" stroke-width="1.8" stroke-dasharray="7 4" marker-end="url(#e-async)"/>
 <path d="M260 565 L348 565" fill="none" stroke="#1f5a99" stroke-width="1.8" stroke-dasharray="7 4" marker-end="url(#e-async)"/>
+<path d="M530 565 L618 565" fill="none" stroke="#1f5a99" stroke-width="1.8" stroke-dasharray="7 4" marker-end="url(#e-async)"/>
 <path d="M260 187 L300 187 L310 235 L348 235" fill="none" stroke="#1f5a99" stroke-width="1.8" stroke-dasharray="7 4" marker-end="url(#e-async)"/>
 <path d="M260 316 L300 316 L310 268 L348 268" fill="none" stroke="#1f5a99" stroke-width="1.8" stroke-dasharray="7 4" marker-end="url(#e-async)"/>
 <path d="M260 706 L348 706" fill="none" stroke="#1f5a99" stroke-width="1.8" stroke-dasharray="7 4" marker-end="url(#e-async)"/>
-<rect x="620" y="632" width="270" height="54" rx="8" fill="#ffffff" stroke="#1f5a99" stroke-width="1.5"/>
-<text x="634" y="652" font-size="15" fill="#121a15" font-weight="700" text-anchor="start">notify.push</text>
-<text x="634" y="669" font-size="12" fill="#526058" font-weight="400" text-anchor="start">loads and messages, 4 tries</text>
-<rect x="980" y="632" width="260" height="54" rx="8" fill="#00663a" stroke="#00482a" stroke-width="1.5"/>
-<text x="994" y="652" font-size="15" fill="#ffffff" font-weight="700" text-anchor="start">Push sender</text>
-<text x="994" y="669" font-size="12" fill="#ffffff" font-weight="400" text-anchor="start">drivers&#x27; phones, through Expo</text>
-<path d="M530 690 L575 690 L585 659 L618 659" fill="none" stroke="#1f5a99" stroke-width="1.8" stroke-dasharray="7 4" marker-end="url(#e-async)"/>
-<path d="M890 659 L978 659" fill="none" stroke="#1f5a99" stroke-width="1.8" stroke-dasharray="7 4" marker-end="url(#e-async)"/>
 <rect x="620" y="704" width="270" height="92" rx="8" fill="none" stroke="#7b897f" stroke-width="1.5" stroke-dasharray="6 5"/>
-<text x="634" y="728.8" font-size="15" fill="#526058" font-weight="700" text-anchor="start" data-in="620,704,270,92">Planned</text>
+<text x="634" y="728.8" font-size="15" fill="#526058" font-weight="700" text-anchor="start" data-in="620,704,270,92">Planned, not built</text>
 <text x="634" y="748.8" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="620,704,270,92">alerts.evaluate, webhooks.fanout,</text>
 <text x="634" y="766.8" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="620,704,270,92">audit.write, tracking.analyse</text>
 <rect x="980" y="704" width="260" height="92" rx="8" fill="none" stroke="#7b897f" stroke-width="1.5" stroke-dasharray="6 5"/>
 <text x="994" y="728.8" font-size="15" fill="#526058" font-weight="700" text-anchor="start" data-in="980,704,260,92">Planned consumers</text>
-<text x="994" y="748.8" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="980,704,260,92">take the reactions out of the</text>
-<text x="994" y="766.8" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="980,704,260,92">change&#x27;s own transaction</text>
+<text x="994" y="748.8" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="980,704,260,92">would take these reactions out of</text>
+<text x="994" y="766.8" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="980,704,260,92">the change&#x27;s own transaction</text>
 <path d="M530 725 L575 725 L585 750 L618 750" fill="none" stroke="#7b897f" stroke-width="1.8" stroke-dasharray="3 5" marker-end="url(#e-plan)"/>
 <path d="M890 750 L978 750" fill="none" stroke="#7b897f" stroke-width="1.8" stroke-dasharray="3 5" marker-end="url(#e-plan)"/>
-<rect x="40" y="806" width="1200" height="48" rx="8" fill="#fff2c7" stroke="#c79a1c" stroke-width="1.5"/>
-<text x="54" y="831.5" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="40,806,1200,48">Each work queue has a .retry queue (waits, then comes back) and a .dead queue (parked after its last try). An alert watches .dead, and `kiflet parked` puts its messages back.</text>
-<path d="M40 880 L78 880" stroke="#1f5a99" stroke-width="1.8" stroke-dasharray="7 4" marker-end="url(#e-async)"/>
-<text x="90" y="884" font-size="13" fill="#526058" font-weight="400" text-anchor="start">carried by RabbitMQ</text>
-<path d="M249.1 880 L287.1 880" stroke="#7b897f" stroke-width="1.8" stroke-dasharray="3 5" marker-end="url(#e-plan)"/>
-<text x="299.1" y="884" font-size="13" fill="#526058" font-weight="400" text-anchor="start">planned</text>
+<rect x="40" y="806" width="1200" height="58" rx="8" fill="#fff2c7" stroke="#c79a1c" stroke-width="1.5"/>
+<text x="54" y="831.5" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="40,806,1200,58">Each work queue has a .retry queue (waits, then comes back) and a .dead queue (parked after its last try). An alert watches .dead, and `kiflet parked` puts its messages back.</text>
+<text x="54" y="849.5" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="40,806,1200,58">These tries are for the database being away. What its receiver refuses is tried again from its own row: a text over 21 minutes, an email over 7 hours, a webhook over 21.</text>
+<path d="M40 888 L78 888" stroke="#1f5a99" stroke-width="1.8" stroke-dasharray="7 4" marker-end="url(#e-async)"/>
+<text x="90" y="892" font-size="13" fill="#526058" font-weight="400" text-anchor="start">carried by RabbitMQ</text>
+<path d="M249.1 888 L287.1 888" stroke="#7b897f" stroke-width="1.8" stroke-dasharray="3 5" marker-end="url(#e-plan)"/>
+<text x="299.1" y="892" font-size="13" fill="#526058" font-weight="400" text-anchor="start">planned</text>
 </svg>

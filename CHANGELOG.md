@@ -828,6 +828,14 @@ What changed in each release, newest first.
 
 ### Changed
 
+- **`architecture/` describes the system as it is now,** not as the audit of
+  25 December 2026 found it. All eleven diagrams were checked against the
+  code: pushes read the events, screens ask again only for the parts that
+  changed, and the modules show the 46 tables they and the platform own. The
+  audit's test was run again: with 12,000 trucks, one worker stores 1,300 to
+  1,800 syncs a second (17 to 106 before), no position waits more than 28
+  seconds, and one takes 241 bytes (526). Its README says what became of each
+  finding. `docs/architecture.md` and `ROADMAP.md` have the same figures.
 - **One package gets queued texts, email and webhooks to their senders**
   (`internal/platform/work`), where each of the three had its own copy of
   the loop, the wake-up and the hand-off to RabbitMQ. Nothing changes in how

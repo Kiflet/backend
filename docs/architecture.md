@@ -295,13 +295,13 @@ flowchart TD
 | Module | Owns (tables) | Publishes | Consumes |
 |---|---|---|---|
 | identity | `users`, `sessions`, `verification_codes`, `email_tokens`, `pending_signups` | `user.created`, `user.disabled` | |
-| tenancy | `tenants`, `saved_filters` | `tenant.created`, `tenant.suspended`, `tenant.deleted` | `billing.standing_changed` |
+| tenancy | `tenants` | `tenant.created`, `tenant.suspended`, `tenant.deleted` | `billing.standing_changed` |
 | fleet | `vehicles`, fleet papers, driver profile fields | `fleet.papers_due` | `tracking.driver_seen` |
-| shipments | `shipments`, `shipment_events` (append-only), `shipment_documents`, `shipment_charges` | `shipment.booked`, `.assigned`, `.status_changed`, `.delivered`, `.cancelled` | `proof.recorded`, `sms.status_reported` |
+| shipments | `shipments`, `shipment_events` (append-only), `shipment_documents`, `shipment_charges`, `saved_filters` | `shipment.booked`, `.assigned`, `.status_changed`, `.delivered`, `.cancelled` | `proof.recorded`, `sms.status_reported` |
 | proof | `proof_of_deliveries`, `pod_media` (each file, with when and where it was taken), `uploads` (presigned uploads not yet used) | `proof.recorded`, `proof.reviewed` | |
 | tracking | `tracking_events` (partitioned; `mocked` marks a position from a mock location), `driver_positions` | `tracking.position_stored`, `.stop_started`, `.off_route`, `.arrived_near`, `.driver_seen` | `tracking.positions` (commands) |
 | alerts | `alerts`, `alert_rules`; of `users`, which alerts each person gets copies of and has seen | `alert.raised`, `alert.resolved` | shipment, tracking and fleet events; `jobs.alerts.*` |
-| notify | `sms_messages`, `sms_opt_outs`, `emails`, `push_tokens` | `sms.status_reported`, `sms.inbound` | `notify.code`, `notify.sms`, `notify.email`; shipment events and `broadcast.sent`, through `notify.push` |
+| notify | `sms_messages`, `sms_opt_outs`, `sms_early_reports`, `emails`, `push_tokens` | `sms.status_reported`, `sms.inbound` | `notify.code`, `notify.sms`, `notify.email`; shipment events and `broadcast.sent`, through `notify.push` |
 | messaging | `broadcasts`, `broadcast_recipients`; messages between a driver and the office are shipment events (`shipment_events`), written through shipments | `broadcast.sent` | |
 | driversync | `driver_feed`, `driver_feed_heads`, `driver_devices`, `driver_diagnostics`, `sync_metadata` | | shipment events and `broadcast.sent`, within their transactions (section 11, "The driver sync") |
 | customer | none: the link and the answer are part of the shipment | shipment events (`shipment.customer_confirmed`, `.customer_issue`) | |
@@ -408,7 +408,7 @@ on a busy day at 20,000 drivers (section 15).
   keeps a driver's positions together in order of time, and
   `(shipment_id, recorded_at)`. No GiST index: no query searches positions
   by place. The columns are the narrowest that hold a GPS fix, widest
-  first, 244 bytes a row with both indexes.
+  first, 241 bytes a row with both indexes.
 - **Stored once:** a phone that never heard the answer sends its positions
   again, each a moment apart from the first time, since the phone's clock is
   measured anew with each request. A position of the same driver with the
@@ -561,10 +561,10 @@ flowchart LR
 | `tracking.analyse` | quorum | tracking worker | 100 | retry; the next position re-evaluates anyway |
 | `alerts.evaluate` | quorum | jobs worker | 50 | retry ×5, dead letter |
 | `notify.code` | quorum | notify worker, its own consumer | 5 messages, 4 texts at a time | codes and passwords, which someone is waiting for: a retry after a minute, then marked failed when the code has expired |
-| `notify.sms` | quorum | notify worker | 5 messages of up to 20 texts, 4 texts at a time | delayed retries over 24 h, then marked failed in `sms_messages` |
-| `notify.email` | quorum | notify worker | 20 | delayed retries over 24 h |
+| `notify.sms` | quorum | notify worker | 5 messages of up to 20 texts, 4 texts at a time | tried again after 1, 5 and 15 minutes, then marked failed in `sms_messages` |
+| `notify.email` | quorum | notify worker | 5 messages of up to 20 emails, one at a time | tried again after 1 minute, 10 minutes, an hour and 6 hours, then marked failed in `emails` |
 | `notify.push` | quorum | notify worker | 100, bound to `shipment.*` and `broadcast.sent` | 3 tries, half a minute apart, then given up: the phone syncs anyway. A token Expo says is gone, at once or in its receipt 15 minutes later, is deleted, and so is one whose sign-in has ended |
-| `webhook.deliver` | quorum, one per delivery | integrations worker | 20 | Standard Webhooks schedule over 24 h, as today |
+| `webhook.deliver` | quorum | integrations worker | 5 messages of up to 20 deliveries, 8 at a time | tried again after 1, 5 and 30 minutes, then 2, 6 and 12 hours |
 | `webhooks.fanout` | quorum | integrations worker | 50 | retry; creates `webhook_deliveries` rows |
 | `audit.write` | quorum | jobs worker | 200 | retry; never dropped |
 | `jobs.scheduled` | quorum | jobs worker | 1 | the next tick runs it again |
@@ -1287,7 +1287,7 @@ drivers on the road at once.
 | Positions a second, burst | 3,000 phones reconnecting with 2 hours each (120 positions) inside 5 minutes = **1,200/s** for 5 minutes, absorbed by the queue |
 | Sync requests a second | 12,000 phones every 60 s = **200/s**; each small (gzip, and only what changed) |
 | Positions a day | ~6 million (10 hours of driving each) |
-| `tracking_events` size | 244 bytes a row with indexes, as measured → ~1.5 GB a day, **~130 GB** over 90 days before simplification, ~45 GB after |
+| `tracking_events` size | 241 bytes a row with indexes, as measured → ~1.5 GB a day, **~130 GB** over 90 days before simplification, ~45 GB after |
 | Dashboard users online | ~2,000 dispatchers, one WebSocket each |
 | Live messages | positions coalesced per tenant to one message every 5 s: under 1,000/s across all sockets |
 | SMS | ~10 texts per shipment; 10,000 shipments a day → **100,000 texts a day**, ~5/s at peak, limited by the gateway |
@@ -1299,9 +1299,10 @@ What each part handles at that load, with room to spare:
 - **api ×3:** 200 sync/s plus ~500 web requests/s; Go handles several
   thousand simple requests a second per core, so CPU is not the limit;
   Postgres connections are, which is why PgBouncer.
-- **tracking workers ×2:** batches of 500 positions with `COPY` store
-  10,000+ positions a second each, so a 1,200/s burst drains as fast as it
-  comes.
+- **tracking workers ×2:** each stores up to 500 syncs in a transaction. One
+  stored 7,300 to 9,900 positions a second on a laptop
+  ([measured](../architecture/README.md#3-what-was-measured)), so a 1,200/s
+  burst drains as fast as it comes.
 - **RabbitMQ (3 nodes):** a few thousand messages a second is light work
   for quorum queues on modest VMs.
 - **Postgres:** ~400 writes a second in batches and indexed reads; the
