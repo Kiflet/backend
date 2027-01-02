@@ -242,7 +242,7 @@ func (p *pairs) tree(at string, older, newer any) (diffs []string) {
 			}
 		}
 		for _, k := range slices.Sorted(maps.Keys(n)) {
-			if _, ok := o[k]; !ok {
+			if _, ok := o[k]; !ok && !addedSince(o, k) {
 				diffs = append(diffs, fmt.Sprintf("%s: new, %.200s", strings.TrimPrefix(at+"."+k, "."), show(n[k])))
 			}
 		}
@@ -332,6 +332,21 @@ func wordedNow(v any) bool {
 func dayOfADriver(figures map[string]any, field string) bool {
 	_, driver := figures["delivered_in_all"]
 	return driver && (field == "delivered_today" || field == "delivered_this_month")
+}
+
+// added are the fields that answers have had since the old app, each with one that was
+// there beside it, which says whose answer it is.
+var added = map[string]string{
+	"actions":      "shipments_30_days", // a company in the operator's list
+	"status_note":  "quick_messages",    // a load's page
+	"status_since": "quick_messages",
+}
+
+// addedSince says whether field is one of those, missing from what the old app answered.
+func addedSince(older map[string]any, field string) bool {
+	beside, ok := added[field]
+	_, its := older[beside]
+	return ok && its
 }
 
 // unexpected are the differences in an operation's answer but for the one made

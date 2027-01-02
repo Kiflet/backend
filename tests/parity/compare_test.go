@@ -84,6 +84,13 @@ func TestPairs(t *testing.T) {
 			"a filter that offers another", `{"actions":[{"code":"login","label":"Signed in"}]}`,
 			`{"actions":[{"code":"login","label":"Signed in"},{"code":"logout","label":"Signed out"}]}`, "actions: 2 items, was 1",
 		},
+		{
+			"what may be done to a company in the list", `{"companies":[{"shipments_30_days":4}]}`,
+			`{"companies":[{"shipments_30_days":4,"actions":["suspend"]}]}`, "",
+		},
+		{"what may be done to something else", `{"vehicle":{"id":1}}`, `{"vehicle":{"id":1,"actions":["update"]}}`, "vehicle.actions: new"},
+		{"what was said with a load's status", `{"quick_messages":[]}`, `{"quick_messages":[],"status_note":"Flat tyre","status_since":null}`, ""},
+		{"something else of its page", `{"quick_messages":[]}`, `{"quick_messages":[],"status_by":"Abebe"}`, "status_by: new"},
 		{"a longer file", "a\n1", "a\n1\n2", "lines, was"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
