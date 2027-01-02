@@ -321,6 +321,9 @@ What changed in each release, newest first.
 
 ### Added
 
+- **`make run` reads `.env`**, and so do `dev`, `seed`, `migrate`, `sandbox` and
+  `run-sandbox` (`scripts/with-env.sh`). What is given with the command wins over
+  it, and a mistake in it stops the command. The tests and staging don't read it.
 - **A plan for rewriting the Go code** (`docs/rewrite.md`), module by module,
   with the same architecture, folders and API: what is wrong today, the rules
   the new code follows, a logger on the standard library, how nothing gets

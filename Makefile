@@ -16,6 +16,12 @@ export RABBITMQ_URL
 REDIS_PORT ?= 6380
 REDIS_URL ?= redis://localhost:$(REDIS_PORT)/0
 export REDIS_URL
+# Runs a command with .env's settings, when there is one: the app, its demo
+# data and the sandbox, but not the tests or staging, which have their own.
+# .env wins over the three defaults above, and what is given with the command
+# (PORT=8090 make run) wins over .env.
+WITH_ENV = scripts/with-env.sh
+export DEFAULTED = $(foreach v,DATABASE_URL RABBITMQ_URL REDIS_URL,$(if $(filter file,$(origin $v)),$v))
 # Development: the database, and the sandbox in a container if wanted.
 DEV = docker compose -f deployments/dev/compose.yml
 # Runs a command with sandbox.env's settings, for the app and the sandbox.
@@ -75,19 +81,20 @@ db-stop:
 	$(DEV) down
 
 run:
-	DEV_RELOAD=true go run ./cmd/server serve
+	DEV_RELOAD=true $(WITH_ENV) go run ./cmd/server serve
 
 dev:
 	@command -v air >/dev/null || go install github.com/air-verse/air@v1.62.0
-	DEV_RELOAD=true air -c .air.toml
+	DEV_RELOAD=true $(WITH_ENV) air -c .air.toml
 
 # The provider sandbox and the app pointed at it, in two terminals with the
-# same PORT. The telebirr keys are made on the first run.
+# same PORT. The telebirr keys are made on the first run. sandbox.env's
+# settings win over .env's.
 sandbox: sandbox-keys
-	$(WITH_SANDBOX_ENV) go run ./cmd/sandbox
+	$(WITH_SANDBOX_ENV) $(WITH_ENV) go run ./cmd/sandbox
 
 run-sandbox: sandbox-keys
-	$(WITH_SANDBOX_ENV) DEV_RELOAD=true go run ./cmd/server serve
+	$(WITH_SANDBOX_ENV) DEV_RELOAD=true $(WITH_ENV) go run ./cmd/server serve
 
 sandbox-keys:
 	@go run ./cmd/sandbox keys
@@ -97,10 +104,10 @@ build:
 	CGO_ENABLED=0 go build -trimpath -o bin/kiflet-sandbox ./cmd/sandbox
 
 migrate:
-	go run ./cmd/server migrate
+	$(WITH_ENV) go run ./cmd/server migrate
 
 seed:
-	go run ./cmd/server seed
+	$(WITH_ENV) go run ./cmd/server seed
 
 test:
 	go test ./...
