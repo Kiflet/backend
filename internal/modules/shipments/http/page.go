@@ -54,6 +54,7 @@ func (h *Handler) GetShipmentOverview(
 func (h *Handler) overviewOf(w app.Whole, readOnly bool) api.ShipmentOverview {
 	now := h.now()
 	out := api.ShipmentOverview{
+		StatusNote: w.StatusNote, StatusSince: apihttp.UTC(w.StatusChangedAt),
 		OriginPinned: shipments.OriginPinned(w.Shipment), DestinationPinned: w.DestinationPrecise,
 		DueByOffice: w.EtaManual, Late: domain.Late(w.Status, w.EstimatedDelivery, now),
 		OnTime:           deliveredOnTime(w.Shipment),

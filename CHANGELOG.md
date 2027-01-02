@@ -324,6 +324,9 @@ What changed in each release, newest first.
 - What the operator may do about each company (`actions`) comes with the list of them,
   as it does with a company's own page, so that one can be suspended or restored from
   the list.
+- A load's page (`GET /shipments/{ref}/overview`) says what was said with its status
+  (`status_note`), such as the driver's own words about a problem, and since when
+  (`status_since`).
 - **`make run` reads `.env`**, and so do `dev`, `seed`, `migrate`, `sandbox` and
   `run-sandbox` (`scripts/with-env.sh`). What is given with the command wins over
   it, and a mistake in it stops the command. The tests and staging don't read it.

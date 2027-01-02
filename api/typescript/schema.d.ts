@@ -4588,6 +4588,13 @@ export interface components {
         /** @description A shipment's page. */
         ShipmentOverview: {
             shipment: components["schemas"]["Shipment"];
+            /** @description What was said with its status, such as the driver's own words about a delay or a problem. */
+            status_note: string | null;
+            /**
+             * Format: date-time
+             * @description When it came to its status.
+             */
+            status_since: string | null;
             /** @description The exact place was given, rather than the town's centre. For the edit form, and to book the same again. */
             origin_pinned: boolean;
             destination_pinned: boolean;
