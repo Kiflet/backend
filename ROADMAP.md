@@ -17,8 +17,8 @@ repository and run beside it.
 
 ## Where things stand
 
-- One Go application, in seventeen modules: 40 tables from 30
-  migrations, 383 queries; 1,017 unit tests, 249 integration tests against
+- One Go application, in seventeen modules: 46 tables from 30
+  migrations, 383 queries; 1,019 unit tests, 249 integration tests against
   Postgres, RabbitMQ, Redis, Garage and the provider sandbox, and 15
   end-to-end tests on staging.
 - Kiflet/web has every page people see; the Go ones were deleted on

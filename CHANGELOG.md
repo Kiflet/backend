@@ -321,6 +321,15 @@ What changed in each release, newest first.
 
 ### Added
 
+- What the operator may do about each company (`actions`) comes with the list of them,
+  as it does with a company's own page, so that one can be suspended or restored from
+  the list.
+- A load's page (`GET /shipments/{ref}/overview`) says what was said with its status
+  (`status_note`), such as the driver's own words about a problem, and since when
+  (`status_since`).
+- **`make run` reads `.env`**, and so do `dev`, `seed`, `migrate`, `sandbox` and
+  `run-sandbox` (`scripts/with-env.sh`). What is given with the command wins over
+  it, and a mistake in it stops the command. The tests and staging don't read it.
 - **A plan for rewriting the Go code** (`docs/rewrite.md`), module by module,
   with the same architecture, folders and API: what is wrong today, the rules
   the new code follows, a logger on the standard library, how nothing gets
@@ -825,6 +834,14 @@ What changed in each release, newest first.
 
 ### Changed
 
+- **`architecture/` describes the system as it is now,** not as the audit of
+  25 December 2026 found it. All eleven diagrams were checked against the
+  code: pushes read the events, screens ask again only for the parts that
+  changed, and the modules show the 46 tables they and the platform own. The
+  audit's test was run again: with 12,000 trucks, one worker stores 1,300 to
+  1,800 syncs a second (17 to 106 before), no position waits more than 28
+  seconds, and one takes 241 bytes (526). Its README says what became of each
+  finding. `docs/architecture.md` and `ROADMAP.md` have the same figures.
 - **One package gets queued texts, email and webhooks to their senders**
   (`internal/platform/work`), where each of the three had its own copy of
   the loop, the wake-up and the hand-off to RabbitMQ. Nothing changes in how

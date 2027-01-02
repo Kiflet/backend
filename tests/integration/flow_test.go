@@ -160,6 +160,9 @@ func TestDriverSMSCommands(t *testing.T) {
 	if got := scalar[string](t, `SELECT status FROM shipments WHERE id = $1`, shipmentID); got != "delayed" {
 		t.Errorf("after lower-case delay command: status %q", got)
 	}
+	if o := office.overview(tracking); orEmpty(o.StatusNote) != "bridge closed at Gibe" || o.StatusSince == nil {
+		t.Errorf("the load's page says %q, since %v", orEmpty(o.StatusNote), o.StatusSince)
+	}
 	if n := scalar[int64](t, `SELECT count(*) FROM sms_messages WHERE phone = $1 AND direction = 'outbound' AND body LIKE '%recorded%'`, phone); n != 2 {
 		t.Errorf("%d confirmations texted back, want 2", n)
 	}

@@ -3,7 +3,7 @@
 <desc id="d">Message by message: how statuses, deliveries, photos and GPS positions travel from the phone to the office&#x27;s screen.</desc>
 <defs><marker id="e-sync" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#121a15"/></marker><marker id="s-sync" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M10 0 L0 5 L10 10 z" fill="#121a15"/></marker><marker id="e-async" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#1f5a99"/></marker><marker id="s-async" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M10 0 L0 5 L10 10 z" fill="#1f5a99"/></marker><marker id="e-plan" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#7b897f"/></marker><marker id="s-plan" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M10 0 L0 5 L10 10 z" fill="#7b897f"/></marker><marker id="e-bad" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#c3231a"/></marker><marker id="s-bad" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M10 0 L0 5 L10 10 z" fill="#c3231a"/></marker><marker id="e-green" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#00663a"/></marker><marker id="s-green" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M10 0 L0 5 L10 10 z" fill="#00663a"/></marker></defs>
 <rect width="1280" height="1130" fill="#edf1ed"/>
-<rect x="20" y="844" width="1240" height="258" rx="10" fill="#dcece2" opacity="0.55"/>
+<rect x="20" y="844" width="1240" height="244" rx="10" fill="#dcece2" opacity="0.55"/>
 <text x="40" y="50" font-size="26" fill="#121a15" font-weight="700" text-anchor="start">A driver&#x27;s phone syncs</text>
 <text x="40" y="76" font-size="15" fill="#526058" font-weight="400" text-anchor="start">Once a minute on the road, and whenever something waits. Everything has a client ID, so sending it twice changes nothing.</text>
 <path d="M100.0 162 L100.0 1080" stroke="#cfd8d1" stroke-width="2"/>
@@ -65,7 +65,7 @@
 <text x="288.0" y="421" font-size="13" fill="#121a15" text-anchor="middle" stroke="#edf1ed" stroke-width="6" stroke-linejoin="round" paint-order="stroke">POST /api/v1/driver/sync: all that waits, and the cursor</text>
 <circle cx="100.0" cy="432" r="12" fill="#00663a" stroke="#edf1ed" stroke-width="2"/>
 <text x="100.0" y="436.5" font-size="13" fill="#ffffff" font-weight="700" text-anchor="middle">4</text>
-<text x="558.0" y="467" font-size="13" fill="#121a15" text-anchor="middle" stroke="#edf1ed" stroke-width="6" stroke-linejoin="round" paint-order="stroke">session, company, vehicle</text>
+<text x="558.0" y="467" font-size="13" fill="#121a15" text-anchor="middle" stroke="#edf1ed" stroke-width="6" stroke-linejoin="round" paint-order="stroke">session, driver, company</text>
 <circle cx="460.0" cy="478" r="12" fill="#00663a" stroke="#edf1ed" stroke-width="2"/>
 <text x="460.0" y="482.5" font-size="13" fill="#ffffff" font-weight="700" text-anchor="middle">5</text>
 <rect x="295.0" y="502" width="390" height="34" rx="6" fill="#ffffff" stroke="#cfd8d1" stroke-width="1.5"/>
@@ -77,8 +77,8 @@
 <text x="648.0" y="635" font-size="13" fill="#121a15" text-anchor="middle" stroke="#edf1ed" stroke-width="6" stroke-linejoin="round" paint-order="stroke">positions to tracking.ingest, confirmed</text>
 <circle cx="460.0" cy="646" r="12" fill="#00663a" stroke="#edf1ed" stroke-width="2"/>
 <text x="460.0" y="650.5" font-size="13" fill="#ffffff" font-weight="700" text-anchor="middle">7</text>
-<text x="558.0" y="681" font-size="13" fill="#121a15" text-anchor="middle" stroke="#edf1ed" stroke-width="6" stroke-linejoin="round" paint-order="stroke">the driver&#x27;s feed after the</text>
-<text x="558.0" y="697" font-size="13" fill="#121a15" text-anchor="middle" stroke="#edf1ed" stroke-width="6" stroke-linejoin="round" paint-order="stroke">cursor, in one snapshot</text>
+<text x="558.0" y="681" font-size="13" fill="#121a15" text-anchor="middle" stroke="#edf1ed" stroke-width="6" stroke-linejoin="round" paint-order="stroke">the phone&#x27;s health; the feed</text>
+<text x="558.0" y="697" font-size="13" fill="#121a15" text-anchor="middle" stroke="#edf1ed" stroke-width="6" stroke-linejoin="round" paint-order="stroke">after the cursor, in a snapshot</text>
 <circle cx="460.0" cy="708" r="12" fill="#00663a" stroke="#edf1ed" stroke-width="2"/>
 <text x="460.0" y="712.5" font-size="13" fill="#ffffff" font-weight="700" text-anchor="middle">8</text>
 <text x="272.0" y="743" font-size="13" fill="#121a15" text-anchor="middle" stroke="#edf1ed" stroke-width="6" stroke-linejoin="round" paint-order="stroke">a result for each item, what changed, the new cursor</text>

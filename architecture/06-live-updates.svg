@@ -1,12 +1,12 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 860" width="1280" height="860" role="img" aria-labelledby="t d" font-family="Barlow, 'Segoe UI', 'Helvetica Neue', Arial, 'Noto Sans', sans-serif">
 <title id="t">Live updates on the office&#x27;s screens</title>
-<desc id="d">How a change reaches every open dashboard today, and how it should at 20,000 drivers.</desc>
+<desc id="d">How a change reaches every open dashboard, and what each message makes a screen ask for.</desc>
 <defs><marker id="e-sync" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#121a15"/></marker><marker id="s-sync" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M10 0 L0 5 L10 10 z" fill="#121a15"/></marker><marker id="e-async" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#1f5a99"/></marker><marker id="s-async" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M10 0 L0 5 L10 10 z" fill="#1f5a99"/></marker><marker id="e-plan" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#7b897f"/></marker><marker id="s-plan" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M10 0 L0 5 L10 10 z" fill="#7b897f"/></marker><marker id="e-bad" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#c3231a"/></marker><marker id="s-bad" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M10 0 L0 5 L10 10 z" fill="#c3231a"/></marker><marker id="e-green" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#00663a"/></marker><marker id="s-green" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M10 0 L0 5 L10 10 z" fill="#00663a"/></marker></defs>
 <rect width="1280" height="860" fill="#edf1ed"/>
 <text x="40" y="50" font-size="26" fill="#121a15" font-weight="700" text-anchor="start">Live updates on the office&#x27;s screens</text>
-<text x="40" y="76" font-size="15" fill="#526058" font-weight="400" text-anchor="start">Best effort: a lost update costs nothing, because pages fetch what they show again.</text>
+<text x="40" y="76" font-size="15" fill="#526058" font-weight="400" text-anchor="start">Best effort: a lost update costs nothing, because a screen asks again for what it shows when it connects.</text>
 <rect x="30" y="96" width="1220" height="350" rx="12" fill="none" stroke="#cfd8d1" stroke-width="1.5"/>
-<text x="44" y="118" font-size="13" fill="#526058" font-weight="700" text-anchor="start">TODAY</text>
+<text x="44" y="118" font-size="13" fill="#526058" font-weight="700" text-anchor="start">HOW A CHANGE GETS THERE</text>
 <rect x="60" y="140" width="200" height="84" rx="8" fill="#00663a" stroke="#00482a" stroke-width="1.5"/>
 <text x="74" y="164.8" font-size="15" fill="#ffffff" font-weight="700" text-anchor="start" data-in="60,140,200,84">Any web process</text>
 <text x="74" y="184.8" font-size="13" fill="#ffffff" font-weight="400" text-anchor="start" data-in="60,140,200,84">a load changed, an alert,</text>
@@ -30,11 +30,11 @@
 <path d="M552 262 L606 262 L606 192 L658 192" fill="none" stroke="#1f5a99" stroke-width="1.8" stroke-dasharray="7 4" marker-end="url(#e-async)"/>
 <rect x="1010" y="140" width="210" height="104" rx="8" fill="#ffffff" stroke="#7b897f" stroke-width="1.5"/>
 <text x="1024" y="164.8" font-size="15" fill="#121a15" font-weight="700" text-anchor="start" data-in="1010,140,210,104">Its browsers</text>
-<text x="1024" y="184.8" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="1010,140,210,104">map: trucks move together</text>
-<text x="1024" y="202.8" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="1010,140,210,104">load changed: the whole</text>
-<text x="1024" y="220.8" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="1010,140,210,104">page is fetched again</text>
+<text x="1024" y="184.8" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="1010,140,210,104">trucks move from the</text>
+<text x="1024" y="202.8" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="1010,140,210,104">message itself; the rest</text>
+<text x="1024" y="220.8" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="1010,140,210,104">is asked for again, in parts</text>
 <path d="M912 180 L1008 180" fill="none" stroke="#121a15" stroke-width="1.8" marker-end="url(#e-sync)"/>
-<path d="M1008 218 L912 218" fill="none" stroke="#c3231a" stroke-width="1.8" marker-end="url(#e-bad)"/>
+<path d="M1008 218 L912 218" fill="none" stroke="#121a15" stroke-width="1.8" marker-end="url(#e-sync)"/>
 <rect x="660" y="310" width="250" height="104" rx="8" fill="#00663a" stroke="#00482a" stroke-width="1.5"/>
 <text x="674" y="334.8" font-size="15" fill="#ffffff" font-weight="700" text-anchor="start" data-in="660,310,250,104">Web process 2</text>
 <text x="674" y="354.8" font-size="13" fill="#ffffff" font-weight="400" text-anchor="start" data-in="660,310,250,104">is sent only the companies</text>
@@ -43,63 +43,41 @@
 <path d="M552 290 L606 290 L606 362 L658 362" fill="none" stroke="#1f5a99" stroke-width="1.8" stroke-dasharray="7 4" marker-end="url(#e-async)"/>
 <rect x="1010" y="310" width="210" height="104" rx="8" fill="#ffffff" stroke="#7b897f" stroke-width="1.5"/>
 <text x="1024" y="334.8" font-size="15" fill="#121a15" font-weight="700" text-anchor="start" data-in="1010,310,210,104">Its browsers</text>
-<text x="1024" y="354.8" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="1010,310,210,104">map: trucks move together</text>
-<text x="1024" y="372.8" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="1010,310,210,104">load changed: the whole</text>
-<text x="1024" y="390.8" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="1010,310,210,104">page is fetched again</text>
+<text x="1024" y="354.8" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="1010,310,210,104">trucks move from the</text>
+<text x="1024" y="372.8" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="1010,310,210,104">message itself; the rest</text>
+<text x="1024" y="390.8" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="1010,310,210,104">is asked for again, in parts</text>
 <path d="M912 350 L1008 350" fill="none" stroke="#121a15" stroke-width="1.8" marker-end="url(#e-sync)"/>
-<path d="M1008 388 L912 388" fill="none" stroke="#c3231a" stroke-width="1.8" marker-end="url(#e-bad)"/>
+<path d="M1008 388 L912 388" fill="none" stroke="#121a15" stroke-width="1.8" marker-end="url(#e-sync)"/>
 <rect x="30" y="470" width="1220" height="330" rx="12" fill="none" stroke="#cfd8d1" stroke-width="1.5"/>
-<text x="44" y="492" font-size="13" fill="#526058" font-weight="700" text-anchor="start">AT 20,000 DRIVERS</text>
-<rect x="60" y="520" width="200" height="84" rx="8" fill="#00663a" stroke="#00482a" stroke-width="1.5"/>
-<text x="74" y="544.8" font-size="15" fill="#ffffff" font-weight="700" text-anchor="start" data-in="60,520,200,84">API</text>
-<text x="74" y="564.8" font-size="13" fill="#ffffff" font-weight="400" text-anchor="start" data-in="60,520,200,84">changes, by company</text>
-<rect x="60" y="690" width="200" height="84" rx="8" fill="#00663a" stroke="#00482a" stroke-width="1.5"/>
-<text x="74" y="714.8" font-size="15" fill="#ffffff" font-weight="700" text-anchor="start" data-in="60,690,200,84">Tracking worker</text>
-<text x="74" y="734.8" font-size="13" fill="#ffffff" font-weight="400" text-anchor="start" data-in="60,690,200,84">one message for a company</text>
-<text x="74" y="752.8" font-size="13" fill="#ffffff" font-weight="400" text-anchor="start" data-in="60,690,200,84">every 5 seconds</text>
-<rect x="360" y="590" width="190" height="110" rx="8" fill="#ffffff" stroke="#1f5a99" stroke-width="1.5"/>
-<text x="374" y="614.8" font-size="15" fill="#121a15" font-weight="700" text-anchor="start" data-in="360,590,190,110">kiflet.live</text>
-<text x="374" y="634.8" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="360,590,190,110">live.tenant.&lt;company&gt;</text>
-<path d="M262 562 L310 562 L310 626 L358 626" fill="none" stroke="#1f5a99" stroke-width="1.8" stroke-dasharray="7 4" marker-end="url(#e-async)"/>
-<path d="M262 732 L310 732 L310 664 L358 664" fill="none" stroke="#1f5a99" stroke-width="1.8" stroke-dasharray="7 4" marker-end="url(#e-async)"/>
-<rect x="660" y="510" width="250" height="104" rx="8" fill="#00663a" stroke="#00482a" stroke-width="1.5"/>
-<text x="674" y="534.8" font-size="15" fill="#ffffff" font-weight="700" text-anchor="start" data-in="660,510,250,104">Realtime process 1</text>
-<text x="674" y="554.8" font-size="13" fill="#ffffff" font-weight="400" text-anchor="start" data-in="660,510,250,104">binds only the companies whose</text>
-<text x="674" y="572.8" font-size="13" fill="#ffffff" font-weight="400" text-anchor="start" data-in="660,510,250,104">people are connected to it;</text>
-<text x="674" y="590.8" font-size="13" fill="#ffffff" font-weight="400" text-anchor="start" data-in="660,510,250,104">roles in a header, not the body</text>
-<path d="M552 631 L606 631 L606 562 L658 562" fill="none" stroke="#1f5a99" stroke-width="1.8" stroke-dasharray="7 4" marker-end="url(#e-async)"/>
-<rect x="1010" y="510" width="210" height="104" rx="8" fill="#ffffff" stroke="#7b897f" stroke-width="1.5"/>
-<text x="1024" y="534.8" font-size="15" fill="#121a15" font-weight="700" text-anchor="start" data-in="1010,510,210,104">Its browsers</text>
-<text x="1024" y="554.8" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="1010,510,210,104">map: trucks move together</text>
-<text x="1024" y="572.8" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="1010,510,210,104">load changed: that panel</text>
-<text x="1024" y="590.8" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="1010,510,210,104">is fetched again, spread out</text>
-<path d="M912 550 L1008 550" fill="none" stroke="#121a15" stroke-width="1.8" marker-end="url(#e-sync)"/>
-<path d="M1008 588 L912 588" fill="none" stroke="#121a15" stroke-width="1.8" marker-end="url(#e-sync)"/>
-<rect x="660" y="680" width="250" height="104" rx="8" fill="#00663a" stroke="#00482a" stroke-width="1.5"/>
-<text x="674" y="704.8" font-size="15" fill="#ffffff" font-weight="700" text-anchor="start" data-in="660,680,250,104">Realtime process 2</text>
-<text x="674" y="724.8" font-size="13" fill="#ffffff" font-weight="400" text-anchor="start" data-in="660,680,250,104">binds only the companies whose</text>
-<text x="674" y="742.8" font-size="13" fill="#ffffff" font-weight="400" text-anchor="start" data-in="660,680,250,104">people are connected to it;</text>
-<text x="674" y="760.8" font-size="13" fill="#ffffff" font-weight="400" text-anchor="start" data-in="660,680,250,104">roles in a header, not the body</text>
-<path d="M552 659 L606 659 L606 732 L658 732" fill="none" stroke="#1f5a99" stroke-width="1.8" stroke-dasharray="7 4" marker-end="url(#e-async)"/>
-<rect x="1010" y="680" width="210" height="104" rx="8" fill="#ffffff" stroke="#7b897f" stroke-width="1.5"/>
-<text x="1024" y="704.8" font-size="15" fill="#121a15" font-weight="700" text-anchor="start" data-in="1010,680,210,104">Its browsers</text>
-<text x="1024" y="724.8" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="1010,680,210,104">map: trucks move together</text>
-<text x="1024" y="742.8" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="1010,680,210,104">load changed: that panel</text>
-<text x="1024" y="760.8" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="1010,680,210,104">is fetched again, spread out</text>
-<path d="M912 720 L1008 720" fill="none" stroke="#121a15" stroke-width="1.8" marker-end="url(#e-sync)"/>
-<path d="M1008 758 L912 758" fill="none" stroke="#121a15" stroke-width="1.8" marker-end="url(#e-sync)"/>
+<text x="44" y="492" font-size="13" fill="#526058" font-weight="700" text-anchor="start">WHAT A SCREEN ASKS FOR AGAIN, OF WHAT IT SHOWS</text>
+<text x="54" y="520" font-size="12.5" fill="#526058" font-weight="700" text-anchor="start">THE MESSAGE</text>
+<text x="300" y="520" font-size="12.5" fill="#526058" font-weight="700" text-anchor="start">AT ONCE</text>
+<text x="590" y="520" font-size="12.5" fill="#526058" font-weight="700" text-anchor="start">A SECOND LATER, TOGETHER</text>
+<text x="920" y="520" font-size="12.5" fill="#526058" font-weight="700" text-anchor="start">EVERY 30 SECONDS AT MOST</text>
+<rect x="44" y="534" width="1192" height="36" rx="6" fill="#ffffff" stroke="#cfd8d1" stroke-width="1.5"/>
+<text x="54" y="557" font-size="13.5" fill="#121a15" font-weight="700" text-anchor="start" data-in="40,534,246,36">a load changed</text>
+<text x="300" y="557" font-size="13.5" fill="#121a15" font-weight="400" text-anchor="start" data-in="286,534,290,36">the load</text>
+<text x="590" y="557" font-size="13.5" fill="#121a15" font-weight="400" text-anchor="start" data-in="576,534,330,36">shipments, drivers, overview, map, alerts</text>
+<rect x="44" y="576" width="1192" height="36" rx="6" fill="#ffffff" stroke="#cfd8d1" stroke-width="1.5"/>
+<text x="54" y="599" font-size="13.5" fill="#121a15" font-weight="700" text-anchor="start" data-in="40,576,246,36">an alert</text>
+<text x="300" y="599" font-size="13.5" fill="#121a15" font-weight="400" text-anchor="start" data-in="286,576,290,36">the alerts, and how many are new</text>
+<text x="590" y="599" font-size="13.5" fill="#121a15" font-weight="400" text-anchor="start" data-in="576,576,330,36">the overview</text>
+<rect x="44" y="618" width="1192" height="36" rx="6" fill="#ffffff" stroke="#cfd8d1" stroke-width="1.5"/>
+<text x="54" y="641" font-size="13.5" fill="#121a15" font-weight="700" text-anchor="start" data-in="40,618,246,36">a payment, an invoice</text>
+<text x="300" y="641" font-size="13.5" fill="#121a15" font-weight="400" text-anchor="start" data-in="286,618,290,36">that one, the billing page</text>
+<rect x="44" y="660" width="1192" height="36" rx="6" fill="#ffffff" stroke="#cfd8d1" stroke-width="1.5"/>
+<text x="54" y="683" font-size="13.5" fill="#121a15" font-weight="700" text-anchor="start" data-in="40,660,246,36">where the trucks are</text>
+<text x="300" y="683" font-size="13.5" fill="#121a15" font-weight="400" text-anchor="start" data-in="286,660,290,36">nothing: the map moves them</text>
+<text x="920" y="683" font-size="13.5" fill="#121a15" font-weight="400" text-anchor="start" data-in="906,660,316,36">drivers, shipments, the load, the map</text>
+<text x="54" y="724" font-size="13.5" fill="#526058" font-weight="400" text-anchor="start">When the socket drops, it is opened again within a second to half a minute, and everything on screen is asked for. After three failures the screen asks every 30 seconds instead.</text>
+<text x="54" y="746" font-size="13.5" fill="#526058" font-weight="400" text-anchor="start">With 200 trucks on the road, the overview is 16 KB and takes Postgres 10 ms, the map 168 KB and 2 ms, a load 1 KB and 0.1 ms.</text>
+<text x="54" y="776" font-size="13.5" fill="#121a15" font-weight="700" text-anchor="start">Still ahead: a role of its own for the sockets, when they crowd the API. Today they are part of the web role.</text>
 <path d="M40 830 L78 830" stroke="#121a15" stroke-width="1.8" marker-end="url(#e-sync)"/>
 <text x="90" y="834" font-size="13" fill="#526058" font-weight="400" text-anchor="start">asked and answered at once</text>
 <path d="M297.4 830 L335.4 830" stroke="#1f5a99" stroke-width="1.8" stroke-dasharray="7 4" marker-end="url(#e-async)"/>
 <text x="347.4" y="834" font-size="13" fill="#526058" font-weight="400" text-anchor="start">through RabbitMQ</text>
-<path d="M485.79999999999995 830 L523.8 830" stroke="#c3231a" stroke-width="1.8" marker-end="url(#e-bad)"/>
-<text x="535.8" y="834" font-size="13" fill="#526058" font-weight="400" text-anchor="start">20 queries and 225 KB, for each open page</text>
 <text x="960" y="173.0" font-size="12.5" fill="#121a15" text-anchor="middle" stroke="#edf1ed" stroke-width="6" stroke-linejoin="round" paint-order="stroke">WebSocket</text>
-<text x="960" y="211.0" font-size="12.5" fill="#c3231a" text-anchor="middle" stroke="#edf1ed" stroke-width="6" stroke-linejoin="round" paint-order="stroke">GET page</text>
+<text x="960" y="211.0" font-size="12.5" fill="#121a15" text-anchor="middle" stroke="#edf1ed" stroke-width="6" stroke-linejoin="round" paint-order="stroke">GET part</text>
 <text x="960" y="343.0" font-size="12.5" fill="#121a15" text-anchor="middle" stroke="#edf1ed" stroke-width="6" stroke-linejoin="round" paint-order="stroke">WebSocket</text>
-<text x="960" y="381.0" font-size="12.5" fill="#c3231a" text-anchor="middle" stroke="#edf1ed" stroke-width="6" stroke-linejoin="round" paint-order="stroke">GET page</text>
-<text x="960" y="543.0" font-size="12.5" fill="#121a15" text-anchor="middle" stroke="#edf1ed" stroke-width="6" stroke-linejoin="round" paint-order="stroke">WebSocket</text>
-<text x="960" y="581.0" font-size="12.5" fill="#121a15" text-anchor="middle" stroke="#edf1ed" stroke-width="6" stroke-linejoin="round" paint-order="stroke">GET part</text>
-<text x="960" y="713.0" font-size="12.5" fill="#121a15" text-anchor="middle" stroke="#edf1ed" stroke-width="6" stroke-linejoin="round" paint-order="stroke">WebSocket</text>
-<text x="960" y="751.0" font-size="12.5" fill="#121a15" text-anchor="middle" stroke="#edf1ed" stroke-width="6" stroke-linejoin="round" paint-order="stroke">GET part</text>
+<text x="960" y="381.0" font-size="12.5" fill="#121a15" text-anchor="middle" stroke="#edf1ed" stroke-width="6" stroke-linejoin="round" paint-order="stroke">GET part</text>
 </svg>

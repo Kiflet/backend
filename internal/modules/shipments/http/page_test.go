@@ -144,6 +144,20 @@ func TestGetShipmentOverview(t *testing.T) {
 	}
 }
 
+// The office reads at once what the driver says is wrong, and since when.
+func TestOverviewOfAProblem(t *testing.T) {
+	d := opened()
+	if got := d.overview(t); got.StatusNote != nil || got.StatusSince != nil {
+		t.Errorf("nothing was said, and yet %v since %v", got.StatusNote, got.StatusSince)
+	}
+	d.load.Status, d.load.StatusReason = domain.StatusIssue, new("vehicle_breakdown")
+	d.load.StatusNote, d.load.StatusChangedAt = new("Flat tyre at Mojo"), new(morning.Add(-10*time.Minute).In(addis))
+	got := d.overview(t)
+	if *got.StatusNote != "Flat tyre at Mojo" || *got.StatusSince != morning.Add(-10*time.Minute) || got.Shipment.StatusReason.Code != "vehicle_breakdown" {
+		t.Errorf("a problem: %q since %v, because of %+v", *got.StatusNote, got.StatusSince, got.Shipment.StatusReason)
+	}
+}
+
 func TestOverviewWithLittle(t *testing.T) {
 	d := opened()
 	d.load.Status, d.load.DriverID, d.load.OriginLat = domain.StatusPending, nil, nil

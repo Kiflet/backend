@@ -188,6 +188,11 @@ make seed    # migrate and load a demo company
 make run     # http://localhost:8080: the API, and the driver app at /driver/
 ```
 
+No settings are needed. To change some, put them in `.env` (git ignores it;
+`.env.example` lists them all): `make run`, `dev`, `seed`, `migrate`, `sandbox`
+and `run-sandbox` read it. The shell does the reading, so a value with spaces
+needs quotes. One given with the command wins: `PORT=8090 make run`.
+
 The pages are [Kiflet/web](https://github.com/Kiflet/web)'s. From a clone of
 it, with this running (its README says what it needs first):
 
@@ -328,7 +333,7 @@ connecting telebirr, CBE Birr and Ethio telecom.
 
 ## Documents
 
-- [`architecture/`](architecture/README.md): how every part communicates, in diagrams, and the audit of December 2026: whether it scales, and what to build next
+- [`architecture/`](architecture/README.md): how every part communicates, in diagrams; how far it scales, measured; and what is still ahead
 - [`docs/architecture.md`](docs/architecture.md): the target architecture: backend modules, RabbitMQ, Redis, the web and driver apps, deployment
 - [`docs/migration.md`](docs/migration.md): the phased plan from this codebase to that one, across the three repositories
 - [`docs/deploy.md`](docs/deploy.md): running it in production, backups, staging and connecting the providers

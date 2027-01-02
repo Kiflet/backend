@@ -35,7 +35,7 @@
 <text x="338" y="283.5" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="324,130,120,338">(ip_hash)</text>
 <rect x="610" y="130" width="220" height="220" rx="8" fill="#00663a" stroke="#00482a" stroke-width="1.5"/>
 <text x="624" y="157.0" font-size="18" fill="#ffffff" font-weight="700" text-anchor="start" data-in="610,130,220,220">app  (role: web)</text>
-<text x="624" y="178.0" font-size="14" fill="#ffffff" font-weight="400" text-anchor="start" data-in="610,130,220,220">1 or 2 (APP_REPLICAS)</text>
+<text x="624" y="178.0" font-size="14" fill="#ffffff" font-weight="400" text-anchor="start" data-in="610,130,220,220">1, 2 or more (APP_REPLICAS)</text>
 <text x="624" y="197.0" font-size="14" fill="#ffffff" font-weight="400" text-anchor="start" data-in="610,130,220,220"></text>
 <text x="624" y="216.0" font-size="14" fill="#ffffff" font-weight="400" text-anchor="start" data-in="610,130,220,220">API, driver sync and PWA,</text>
 <text x="624" y="235.0" font-size="14" fill="#ffffff" font-weight="400" text-anchor="start" data-in="610,130,220,220">callbacks, WebSocket hub</text>
@@ -53,7 +53,7 @@
 <rect x="570" y="450" width="260" height="92" rx="8" fill="#ffffff" stroke="#1f5a99" stroke-width="1.5"/>
 <text x="584" y="475.5" font-size="16" fill="#121a15" font-weight="700" text-anchor="start" data-in="570,450,260,92">RabbitMQ 4</text>
 <text x="584" y="495.5" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="570,450,260,92">7 work queues; live updates;</text>
-<text x="584" y="513.5" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="570,450,260,92">events, read for pushes so far</text>
+<text x="584" y="513.5" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="570,450,260,92">events, which the pushes read</text>
 <path d="M640 352 L640 448" fill="none" stroke="#1f5a99" stroke-width="1.8" stroke-dasharray="7 4" marker-end="url(#e-async)"/>
 <path d="M780 448 L780 352" fill="none" stroke="#1f5a99" stroke-width="1.8" stroke-dasharray="7 4" marker-end="url(#e-async)"/>
 <rect x="570" y="640" width="260" height="210" rx="8" fill="#00663a" stroke="#00482a" stroke-width="1.5"/>
@@ -111,37 +111,41 @@
 <rect x="324" y="520" width="170" height="98" rx="8" fill="#e3e9e4" stroke="#7b897f" stroke-width="1.5"/>
 <text x="338" y="544.8" font-size="15" fill="#121a15" font-weight="700" text-anchor="start" data-in="324,520,170,98">Prometheus</text>
 <text x="338" y="564.8" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="324,520,170,98">reads /metrics of app,</text>
-<text x="338" y="582.8" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="324,520,170,98">worker, RabbitMQ, and</text>
-<text x="338" y="600.8" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="324,520,170,98">of other machines</text>
+<text x="338" y="582.8" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="324,520,170,98">worker, RabbitMQ, Garage</text>
+<text x="338" y="600.8" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="324,520,170,98">and other machines</text>
 <rect x="324" y="640" width="170" height="66" rx="8" fill="#e3e9e4" stroke="#7b897f" stroke-width="1.5"/>
 <text x="338" y="664.8" font-size="15" fill="#121a15" font-weight="700" text-anchor="start" data-in="324,640,170,66">Grafana</text>
 <text x="338" y="684.8" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="324,640,170,66">18 alert rules, by email</text>
 <rect x="324" y="770" width="170" height="100" rx="8" fill="#fff2c7" stroke="#c79a1c" stroke-width="1.5"/>
 <text x="338" y="794.8" font-size="15" fill="#121a15" font-weight="700" text-anchor="start" data-in="324,770,170,100">Nightly backup</text>
-<text x="338" y="814.8" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="324,770,170,100">pg_dump and the</text>
-<text x="338" y="832.8" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="324,770,170,100">new files, kept</text>
-<text x="338" y="850.8" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="324,770,170,100">on this disk</text>
+<text x="338" y="814.8" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="324,770,170,100">pg_dump and the new</text>
+<text x="338" y="832.8" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="324,770,170,100">files, on this disk until</text>
+<text x="338" y="850.8" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="324,770,170,100">there is a bucket off it</text>
 <path d="M409 638 L409 620" fill="none" stroke="#121a15" stroke-width="1.8" marker-end="url(#e-sync)"/>
 <path d="M496 545 L530 545 L530 320 L608 320" fill="none" stroke="#121a15" stroke-width="1.8" marker-end="url(#e-sync)"/>
 <path d="M530 545 L530 745 L568 745" fill="none" stroke="#121a15" stroke-width="1.8" marker-end="url(#e-sync)"/>
 <path d="M496 855 L520 855 L520 896 L1232 896 L1232 700 L1222 700" fill="none" stroke="#121a15" stroke-width="1.8" marker-end="url(#e-sync)"/>
 <path d="M1232 830 L1222 830" fill="none" stroke="#121a15" stroke-width="1.8" marker-end="url(#e-sync)"/>
-<rect x="324" y="946" width="190" height="58" rx="8" fill="#ffffff" stroke="#7b897f" stroke-width="1.5"/>
-<text x="338" y="970.8" font-size="15" fill="#121a15" font-weight="700" text-anchor="start" data-in="324,946,190,58">Ethio telecom SMS</text>
-<text x="338" y="990.8" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="324,946,190,58">HTTPS</text>
-<path d="M600 852 L600 880 L419 880 L419 944" fill="none" stroke="#1f5a99" stroke-width="1.8" stroke-dasharray="7 4" marker-end="url(#e-async)"/>
-<rect x="534" y="946" width="190" height="58" rx="8" fill="#ffffff" stroke="#7b897f" stroke-width="1.5"/>
-<text x="548" y="970.8" font-size="15" fill="#121a15" font-weight="700" text-anchor="start" data-in="534,946,190,58">Email server</text>
-<text x="548" y="990.8" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="534,946,190,58">SMTP</text>
-<path d="M664 852 L664 874 L629 874 L629 944" fill="none" stroke="#1f5a99" stroke-width="1.8" stroke-dasharray="7 4" marker-end="url(#e-async)"/>
-<rect x="744" y="946" width="190" height="58" rx="8" fill="#ffffff" stroke="#7b897f" stroke-width="1.5"/>
-<text x="758" y="970.8" font-size="15" fill="#121a15" font-weight="700" text-anchor="start" data-in="744,946,190,58">Companies&#x27; webhooks</text>
-<text x="758" y="990.8" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="744,946,190,58">HTTPS, signed</text>
-<path d="M728 852 L728 868 L839 868 L839 944" fill="none" stroke="#1f5a99" stroke-width="1.8" stroke-dasharray="7 4" marker-end="url(#e-async)"/>
-<rect x="954" y="946" width="190" height="58" rx="8" fill="#ffffff" stroke="#7b897f" stroke-width="1.5"/>
-<text x="968" y="970.8" font-size="15" fill="#121a15" font-weight="700" text-anchor="start" data-in="954,946,190,58">telebirr</text>
-<text x="968" y="990.8" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="954,946,190,58">HTTPS; app calls it too</text>
-<path d="M800 852 L800 888 L1049 888 L1049 944" fill="none" stroke="#121a15" stroke-width="1.8" marker-end="url(#e-sync)"/>
+<rect x="324" y="946" width="172" height="58" rx="8" fill="#ffffff" stroke="#7b897f" stroke-width="1.5"/>
+<text x="338" y="970.8" font-size="15" fill="#121a15" font-weight="700" text-anchor="start" data-in="324,946,172,58">Ethio telecom SMS</text>
+<text x="338" y="990.8" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="324,946,172,58">HTTPS</text>
+<path d="M590 852 L590 878 L410 878 L410 944" fill="none" stroke="#1f5a99" stroke-width="1.8" stroke-dasharray="7 4" marker-end="url(#e-async)"/>
+<rect x="510" y="946" width="172" height="58" rx="8" fill="#ffffff" stroke="#7b897f" stroke-width="1.5"/>
+<text x="524" y="970.8" font-size="15" fill="#121a15" font-weight="700" text-anchor="start" data-in="510,946,172,58">Email server</text>
+<text x="524" y="990.8" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="510,946,172,58">SMTP</text>
+<path d="M650 852 L650 886 L596 886 L596 944" fill="none" stroke="#1f5a99" stroke-width="1.8" stroke-dasharray="7 4" marker-end="url(#e-async)"/>
+<rect x="696" y="946" width="172" height="58" rx="8" fill="#ffffff" stroke="#7b897f" stroke-width="1.5"/>
+<text x="710" y="970.8" font-size="15" fill="#121a15" font-weight="700" text-anchor="start" data-in="696,946,172,58">Webhooks</text>
+<text x="710" y="990.8" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="696,946,172,58">HTTPS, signed</text>
+<path d="M712 852 L712 886 L782 886 L782 944" fill="none" stroke="#1f5a99" stroke-width="1.8" stroke-dasharray="7 4" marker-end="url(#e-async)"/>
+<rect x="882" y="946" width="172" height="58" rx="8" fill="#ffffff" stroke="#7b897f" stroke-width="1.5"/>
+<text x="896" y="970.8" font-size="15" fill="#121a15" font-weight="700" text-anchor="start" data-in="882,946,172,58">Expo push</text>
+<text x="896" y="990.8" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="882,946,172,58">HTTPS; off until set</text>
+<path d="M760 852 L760 878 L968 878 L968 944" fill="none" stroke="#1f5a99" stroke-width="1.8" stroke-dasharray="7 4" marker-end="url(#e-async)"/>
+<rect x="1068" y="946" width="172" height="58" rx="8" fill="#ffffff" stroke="#7b897f" stroke-width="1.5"/>
+<text x="1082" y="970.8" font-size="15" fill="#121a15" font-weight="700" text-anchor="start" data-in="1068,946,172,58">telebirr</text>
+<text x="1082" y="990.8" font-size="13" fill="#526058" font-weight="400" text-anchor="start" data-in="1068,946,172,58">HTTPS; app calls it too</text>
+<path d="M808 852 L808 869 L1154 869 L1154 944" fill="none" stroke="#121a15" stroke-width="1.8" marker-end="url(#e-sync)"/>
 <path d="M40 1024 L78 1024" stroke="#121a15" stroke-width="1.8" marker-end="url(#e-sync)"/>
 <text x="90" y="1028" font-size="13" fill="#526058" font-weight="400" text-anchor="start">asked and answered at once</text>
 <path d="M297.4 1024 L335.4 1024" stroke="#1f5a99" stroke-width="1.8" stroke-dasharray="7 4" marker-end="url(#e-async)"/>
@@ -166,6 +170,6 @@
 <path d="M446 280 L474 280" fill="none" stroke="#121a15" stroke-width="1.8" marker-end="url(#e-sync)"/>
 <rect x="324" y="714" width="170" height="48" rx="8" fill="#e3e9e4" stroke="#7b897f" stroke-width="1.5"/>
 <text x="338" y="734" font-size="15" fill="#121a15" font-weight="700" text-anchor="start" data-in="324,714,170,48">Collector, Tempo</text>
-<text x="338" y="752" font-size="12.5" fill="#526058" font-weight="400" text-anchor="start" data-in="324,714,170,48">traces of app and worker</text>
+<text x="338" y="752" font-size="12.5" fill="#526058" font-weight="400" text-anchor="start" data-in="324,714,170,48">traces of web, app, worker</text>
 <path d="M568 728 L498 728" fill="none" stroke="#121a15" stroke-width="1.8" marker-end="url(#e-sync)"/>
 </svg>

@@ -73,6 +73,7 @@ func TestListCompanies(t *testing.T) {
 			Plan: label("business", "Business"), Cycle: new(label("monthly", "Monthly")), Standing: api.Standing{State: "active"},
 			PeriodEnd: new(inUTC.AddDate(0, 0, 20)), Drivers: api.Allowance{Used: 5, Allowed: 50}, Staff: 3,
 			Shipments30Days: 20, LastShipmentAt: new(inUTC.Add(-time.Hour)),
+			Actions: []string{"offer", "suspend", "delete"},
 		}},
 	})
 	same(t, "searched for", p.said, []string{"abay"})

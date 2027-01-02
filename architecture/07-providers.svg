@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 1010" width="1280" height="1010" role="img" aria-labelledby="t d" font-family="Barlow, 'Segoe UI', 'Helvetica Neue', Arial, 'Noto Sans', sans-serif">
 <title id="t">Texts and payments: the outside providers</title>
-<desc id="d">How Kiflet exchanges messages with Ethio telecom, telebirr, CBE Birr and companies&#x27; webhook receivers.</desc>
+<desc id="d">How Kiflet exchanges messages with Ethio telecom, telebirr and CBE Birr.</desc>
 <defs><marker id="e-sync" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#121a15"/></marker><marker id="s-sync" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M10 0 L0 5 L10 10 z" fill="#121a15"/></marker><marker id="e-async" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#1f5a99"/></marker><marker id="s-async" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M10 0 L0 5 L10 10 z" fill="#1f5a99"/></marker><marker id="e-plan" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#7b897f"/></marker><marker id="s-plan" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M10 0 L0 5 L10 10 z" fill="#7b897f"/></marker><marker id="e-bad" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#c3231a"/></marker><marker id="s-bad" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M10 0 L0 5 L10 10 z" fill="#c3231a"/></marker><marker id="e-green" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#00663a"/></marker><marker id="s-green" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M10 0 L0 5 L10 10 z" fill="#00663a"/></marker></defs>
 <rect width="1280" height="1010" fill="#edf1ed"/>
 <text x="40" y="50" font-size="26" fill="#121a15" font-weight="700" text-anchor="start">Texts and payments: the outside providers</text>
@@ -14,7 +14,7 @@
 <rect x="380" y="140" width="200" height="80" rx="8" fill="#00663a" stroke="#00482a" stroke-width="1.5"/>
 <text x="394" y="164.8" font-size="15" fill="#ffffff" font-weight="700" text-anchor="start" data-in="380,140,200,80">worker</text>
 <text x="394" y="184.3" font-size="12.5" fill="#ffffff" font-weight="400" text-anchor="start" data-in="380,140,200,80">4 texts at a time; up to</text>
-<text x="394" y="201.8" font-size="12.5" fill="#ffffff" font-weight="400" text-anchor="start" data-in="380,140,200,80">30 s for each answer</text>
+<text x="394" y="201.8" font-size="12.5" fill="#ffffff" font-weight="400" text-anchor="start" data-in="380,140,200,80">25 s for each answer</text>
 <rect x="720" y="140" width="200" height="80" rx="8" fill="#ffffff" stroke="#7b897f" stroke-width="1.5"/>
 <text x="734" y="164.8" font-size="15" fill="#121a15" font-weight="700" text-anchor="start" data-in="720,140,200,80">Ethio telecom</text>
 <text x="734" y="184.3" font-size="12.5" fill="#526058" font-weight="400" text-anchor="start" data-in="720,140,200,80">gateway</text>
@@ -83,7 +83,7 @@
 <text x="90" y="984" font-size="13" fill="#526058" font-weight="400" text-anchor="start">asked and answered at once</text>
 <path d="M297.4 980 L335.4 980" stroke="#1f5a99" stroke-width="1.8" stroke-dasharray="7 4" marker-end="url(#e-async)"/>
 <text x="347.4" y="984" font-size="13" fill="#526058" font-weight="400" text-anchor="start">through RabbitMQ</text>
-<text x="320" y="172.0" font-size="12.5" fill="#1f5a99" text-anchor="middle" stroke="#edf1ed" stroke-width="6" stroke-linejoin="round" paint-order="stroke">notify.sms</text>
+<text x="320" y="172.0" font-size="12.5" fill="#1f5a99" text-anchor="middle" stroke="#edf1ed" stroke-width="6" stroke-linejoin="round" paint-order="stroke">notify.code, .sms</text>
 <text x="650" y="172.0" font-size="12.5" fill="#121a15" text-anchor="middle" stroke="#edf1ed" stroke-width="6" stroke-linejoin="round" paint-order="stroke">HTTPS</text>
 <text x="975" y="172.0" font-size="12.5" fill="#121a15" text-anchor="middle" stroke="#edf1ed" stroke-width="6" stroke-linejoin="round" paint-order="stroke">SMS</text>
 <text x="490" y="266.0" font-size="12.5" fill="#121a15" text-anchor="middle" stroke="#edf1ed" stroke-width="6" stroke-linejoin="round" paint-order="stroke">POST /api/callbacks/sms/status: delivered or not</text>

@@ -35,9 +35,9 @@ until Kiflet/mobile replaces it, the driver PWA. The Go module is
   contract (phase 2), the driver's part of it with Kiflet/mobile (phase 3),
   the web's with Kiflet/web (phase 4). Until a phase is done, the
   Architecture section below describes what is running.
-- `architecture/`: the audit of 25 December 2026 (whether it scales, measured,
-  and the order to continue in), with diagrams of how every part
-  communicates. A change to what talks to what changes its diagram
+- `architecture/`: how every part communicates, in diagrams, how far it
+  scales, measured, and what is still ahead. It describes the system as it
+  is: a change to what talks to what, or to a number there, changes it
 - `CONTRIBUTING.md`: these rules at full length, with how the Go is written
 - `ROADMAP.md`: what comes next, in order. Delete a section once it is done.
 - `CHANGELOG.md`: what changed in each release. It is the only file that
@@ -171,6 +171,9 @@ make vet
 make lint                          # golangci-lint, node --check, gitleaks over the history
 ```
 
+- `make run` and the other commands that run the app on this computer read
+  `.env` (`scripts/with-env.sh`); the app itself reads only its environment.
+  The tests and staging never see `.env`.
 - The PWA's files are reloaded from disk with `DEV_RELOAD=true` (`make run`
   sets it). Its CSP is `script-src 'self'`, so no inline scripts.
 - Every query is scoped by tenant. Keep it that way in new queries; one

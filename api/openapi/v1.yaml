@@ -10170,6 +10170,8 @@ components:
       description: A shipment's page.
       required:
       - shipment
+      - status_note
+      - status_since
       - origin_pinned
       - destination_pinned
       - due_by_office
@@ -10193,6 +10195,17 @@ components:
       properties:
         shipment:
           $ref: '#/components/schemas/Shipment'
+        status_note:
+          type:
+          - string
+          - 'null'
+          description: What was said with its status, such as the driver's own words about a delay or a problem.
+        status_since:
+          type:
+          - string
+          - 'null'
+          format: date-time
+          description: When it came to its status.
         origin_pinned:
           type: boolean
           description: The exact place was given, rather than the town's centre. For the edit form, and to book the same again.
@@ -12720,6 +12733,7 @@ components:
       - staff
       - shipments_30_days
       - last_shipment_at
+      - actions
       properties:
         id:
           type: string
@@ -12773,6 +12787,11 @@ components:
           - string
           - 'null'
           format: date-time
+        actions:
+          type: array
+          description: extend_trial, offer, withdraw_offer, suspend, restore, delete.
+          items:
+            type: string
     PlatformCompanies:
       type: object
       required:
